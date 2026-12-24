@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../platform.dart';
 import '../solar_icons.dart';
 import 'settings_panel.dart' show SettingsPage;
 
@@ -114,9 +113,7 @@ SettingsPageRow? settingsPageRow(SettingsPage page) {
 }
 
 String settingsPageLabel(SettingsPage page) =>
-    !kMobile && page == SettingsPage.appearance
-        ? 'Theme'
-        : settingsPageRow(page)?.label ?? 'Settings';
+    settingsPageRow(page)?.label ?? 'Settings';
 
 String settingsPageIcon(SettingsPage page) =>
     settingsPageRow(page)?.icon ?? 'laptop';

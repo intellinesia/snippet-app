@@ -374,7 +374,7 @@ class _DesktopWakesState extends State<DesktopWakes> {
           ),
           Expanded(
             child: SettingsChromeScope(
-              child: SettingsReadingColumn(children: [
+              child: SettingsReadingColumn(top: 32, children: [
                 AgentWakePanel(
                     client: widget.client,
                     owner: e.owner,

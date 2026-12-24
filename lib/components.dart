@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'ambient_loop.dart';
 import 'desk/desk_tip.dart';
 import 'desk_tokens.dart' show Desk;
+import 'desktop_layout.dart' show SettingsChromeScope, SettingsReadingColumn;
 import 'platform.dart';
 import 'theme.dart';
 import 'screens/action_list.dart' show ActionGroup, ActionRow;
@@ -1073,7 +1074,15 @@ class PageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final side = kMobile ? S.s16 : S.s24;
+    final flat = SettingsChromeScope.flat(context);
+    final side = kMobile
+        ? S.s16
+        : flat
+            ? SettingsReadingColumn.side
+            : S.s24;
+    final maxWidth = flat && this.maxWidth.isFinite
+        ? SettingsReadingColumn.maxWidth
+        : this.maxWidth;
     return LayoutBuilder(
       builder: (context, constraints) {
         final extra = (constraints.maxWidth - (maxWidth + side * 2)) / 2;

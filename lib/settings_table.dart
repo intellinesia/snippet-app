@@ -144,7 +144,7 @@ class SettingsTable extends StatelessWidget {
 
   Widget _row(SettingsTableRowData r, bool flat) {
     final content = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: flat ? 52 : 48),
+      constraints: BoxConstraints(minHeight: flat ? 44 : 48),
       child: Padding(
         padding: EdgeInsets.only(left: flat ? 0 : 16, right: flat ? 0 : 8),
         child: Row(children: [
@@ -166,8 +166,9 @@ class SettingsTable extends StatelessWidget {
                       style: i == 0
                           ? (r.monoFirst
                               ? mono(12.5, color: AppColors.fg1)
-                              : sans(13.5,
-                                  weight: W.label, color: AppColors.fg1))
+                              : sans(flat ? 14 : 13.5,
+                                  weight: flat ? null : W.label,
+                                  color: AppColors.fg1))
                           : sans(13, color: AppColors.fg2),
                     ),
                   ),

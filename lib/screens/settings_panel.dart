@@ -1,7 +1,5 @@
 import '../error_text.dart';
-import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../desk_prefs.dart';
-import '../desk_tokens.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -2868,215 +2866,116 @@ class AppearanceScreen extends StatelessWidget {
           );
         }
 
-        final looks = <(String, ThemePreset, String)>[
-          ('Light', deskLightPreset, 'quiet-light'),
-          ('Dark', deskDarkPreset, 'quiet'),
-        ];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < looks.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 20),
-                  Expanded(
-                    child: _ThemeTile(
-                      key: ValueKey('theme-look-${looks[i].$1.toLowerCase()}'),
-                      preset: looks[i].$2,
-                      label: looks[i].$1,
-                      selected: tm.current.name == looks[i].$3,
-                      onTap: () => unawaited(_runThemeUpdate(
-                          context, () => tm.applyTheme(looks[i].$3))),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            ListenableBuilder(
-              listenable: DeskPrefs.instance,
-              builder: (context, _) {
-                final dp = DeskPrefs.instance;
-                return SettingsGroup(
-                  header: 'Reading',
-                  children: [
-                    SettingsRow(
-                      label: 'Text width',
-                      sub: 'How wide chats and transcripts can grow',
-                      trailing: SettingsPopup<ChatWidth>(
-                        key: const Key('appearance-chat-width'),
-                        label: dp.width.label,
-                        items: [for (final w in ChatWidth.values) (w, w.label)],
-                        selected: dp.width,
-                        onSelected: (w) => unawaited(dp.setWidth(w)),
-                      ),
-                    ),
-                    SettingsRow(
-                      label: 'Reduce motion',
-                      sub: 'Fewer and gentler animations. On by itself when '
-                          'the system asks for it.',
-                      onTap: () =>
-                          unawaited(dp.setReduceMotion(!dp.reduceMotion)),
-                      trailing: SettingsSwitch(
-                        key: const Key('appearance-reduce-motion'),
-                        value: dp.reduceMotion,
-                        onChanged: (on) => unawaited(dp.setReduceMotion(on)),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            SettingsGroup(
-              header: 'Type',
-              children: [
-                SettingsRow(
-                  label: 'Interface font',
-                  sub: 'Headings, chat and controls',
-                  trailing: SettingsPopup<String>(
-                    key: const Key('appearance-ui-font'),
-                    label: tm.currentFont.label,
-                    items: [for (final f in allFonts) (f.family, f.label)],
-                    selected: tm.currentFont.family,
-                    onSelected: (f) => unawaited(
-                        _runThemeUpdate(context, () => tm.setFontFamily(f))),
-                  ),
-                ),
-                SettingsRow(
-                  label: 'Code font',
-                  sub: 'Diffs, terminals and IDs',
-                  trailing: SettingsPopup<String>(
-                    key: const Key('appearance-code-font'),
-                    label: tm.currentMonoFont.label,
-                    items: [for (final f in allMonoFonts) (f.family, f.label)],
-                    selected: tm.currentMonoFont.family,
-                    onSelected: (f) => unawaited(_runThemeUpdate(
-                        context, () => tm.setMonoFontFamily(f))),
-                  ),
-                ),
-              ],
-            ),
-            const SettingsFootnote('Saved on this device only.'),
-          ],
-        );
+        return const _DeskAppearance();
       },
     );
   }
 }
 
-/// A small picture of the desktop in [preset], its name, and a worded chosen
-/// state so the choice never rests on colour alone.
-class _ThemeTile extends StatelessWidget {
-  const _ThemeTile({
-    super.key,
-    required this.preset,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-  final ThemePreset preset;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  Widget _bar(double w, double h, Color color, double r) => SizedBox(
-        width: w,
-        height: h,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-              color: color, borderRadius: BorderRadius.circular(r)),
-        ),
-      );
-
-  Widget _picture() {
-    final lit = preset.name == 'quiet-light';
-    final mark = Desk.previewMark(lit);
-    return ExcludeSemantics(
-      child: Container(
-        height: 148,
-        decoration: BoxDecoration(
-          color: preset.bg,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-                color: selected ? Desk.working : Desk.switchOutline,
-                spreadRadius: selected ? 2 : 1),
-          ],
-        ),
-        child: Stack(children: [
-          for (final top in const [14.0, 42.0])
-            Positioned(left: 12, top: top, child: _bar(20, 20, mark, 10)),
-          Positioned(
-              left: 44, top: 14, child: _bar(74, 22, Desk.previewRow(lit), 6)),
-          Positioned(left: 44, top: 46, child: _bar(60, 6, mark, 3)),
-          Positioned(
-            left: 130,
-            right: 6,
-            top: 6,
-            bottom: 6,
-            child: Container(
-              clipBehavior: Clip.hardEdge,
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              decoration: BoxDecoration(
-                  color: preset.surface1,
-                  borderRadius: BorderRadius.circular(8)),
-              child: SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Aa',
-                        textScaler: TextScaler.noScaling,
-                        style: sans(22, color: preset.fg1)
-                            .copyWith(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 12),
-                    _bar(120, 6, mark, 3),
-                    const SizedBox(height: 8),
-                    _bar(84, 6, mark, 3),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
+class _DeskAppearance extends StatefulWidget {
+  const _DeskAppearance();
 
   @override
-  Widget build(BuildContext context) => ReaderPressable(
-        label: '$label theme',
-        selected: selected,
-        radius: 12,
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _picture(),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 36),
-              child: Row(children: [
-                Expanded(
-                  child: Text(label,
-                      style: sans(14.5,
-                          height: 22 / 14.5,
-                          weight: W.label,
-                          color: AppColors.fg1)),
-                ),
-                if (selected) ...[
-                  AppIcon('check', size: 15, color: AppColors.fg3),
-                  const SizedBox(width: 4),
-                  Text('Selected',
-                      style: sans(13.5,
-                          height: 20 / 13.5,
-                          weight: W.label,
-                          color: AppColors.fg3)),
-                ],
-              ]),
-            ),
-          ],
+  State<_DeskAppearance> createState() => _DeskAppearanceState();
+}
+
+class _DeskAppearanceState extends State<_DeskAppearance> with SettingsSaves {
+  Widget _pick<V>(String row, String label, String? sub, String shown,
+          List<(V, String)> items, V selected, Future<void> Function(V) save,
+          {required Key key}) =>
+      savedRow(
+        row,
+        SettingsRow(
+          label: label,
+          sub: sub,
+          trailing: SettingsPopup<V>(
+            key: key,
+            label: shown,
+            items: items,
+            selected: selected,
+            onSelected: (v) => unawaited(saveRow(row, v, () => save(v))),
+          ),
         ),
       );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable:
+            Listenable.merge([ThemeManager.instance, DeskPrefs.instance]),
+        builder: (context, _) {
+          final tm = ThemeManager.instance;
+          final prefs = DeskPrefs.instance;
+          final light = tm.current.name == 'quiet-light';
+          final locked = MediaQuery.disableAnimationsOf(context);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsGroup(header: 'Appearance', children: [
+                _pick(
+                    'mode',
+                    'Colour mode',
+                    null,
+                    light ? 'Light' : 'Dark',
+                    const [('quiet', 'Dark'), ('quiet-light', 'Light')],
+                    light ? 'quiet-light' : 'quiet',
+                    tm.applyTheme,
+                    key: const Key('appearance-colour-mode')),
+              ]),
+              SettingsGroup(header: 'Reading', children: [
+                _pick(
+                    'width',
+                    'Text width',
+                    'How wide chats and transcripts can grow.',
+                    prefs.width.label,
+                    [for (final w in ChatWidth.values) (w, w.label)],
+                    prefs.width,
+                    prefs.setWidth,
+                    key: const Key('appearance-chat-width')),
+                savedRow(
+                  'motion',
+                  SettingsRow(
+                    label: 'Reduce motion',
+                    sub: locked
+                        ? 'Always on while ${kMacOS ? 'macOS' : 'the system'} '
+                            'reduces motion.'
+                        : 'Use fewer and gentler animations.',
+                    onTap: locked ? null : () => _motion(!prefs.reduceMotion),
+                    trailing: SettingsSwitch(
+                      key: const Key('appearance-reduce-motion'),
+                      value: locked || prefs.reduceMotion,
+                      onChanged: locked ? null : _motion,
+                    ),
+                  ),
+                ),
+              ]),
+              SettingsGroup(header: 'Type', children: [
+                _pick(
+                    'font',
+                    'Interface font',
+                    'Headings, chat and controls.',
+                    tm.currentFont.label,
+                    [for (final f in allFonts) (f.family, f.label)],
+                    tm.currentFont.family,
+                    tm.setFontFamily,
+                    key: const Key('appearance-ui-font')),
+                _pick(
+                    'code',
+                    'Code font',
+                    'Diffs, terminals and code.',
+                    tm.currentMonoFont.label,
+                    [for (final f in allMonoFonts) (f.family, f.label)],
+                    tm.currentMonoFont.family,
+                    tm.setMonoFontFamily,
+                    key: const Key('appearance-code-font')),
+              ]),
+              const SettingsFootnote('Saved on this device only.'),
+            ],
+          );
+        },
+      );
+
+  void _motion(bool on) => unawaited(
+      saveRow('motion', on, () => DeskPrefs.instance.setReduceMotion(on)));
 }
 
 Future<void> _runThemeUpdate(

@@ -1,14 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 
-import 'desk/desk_button.dart';
 import 'desk/desk_press.dart';
 import 'desk/desk_rail.dart' show deskFocusRing;
 import 'desk/desk_tip.dart';
 import 'desk/reader/reader_header.dart' show ReaderPressable;
 import 'desk_tokens.dart';
-import 'desktop_layout.dart' show SettingsChromeScope;
+import 'desktop_layout.dart' show SettingsChromeScope, SettingsFit;
 import 'plain_error.dart';
 import 'platform.dart';
 import 'theme.dart';
@@ -225,8 +226,10 @@ class SettingsSectionLabel extends StatelessWidget {
       ? Semantics(
           header: true,
           child: Text(text,
-              style: sans(14.5, height: 20 / 14.5, color: AppColors.fg1)
-                  .copyWith(fontWeight: FontWeight.w600)),
+              style: sans(13,
+                  height: 18 / 13,
+                  weight: FontWeight.w500,
+                  color: AppColors.fg1)),
         )
       : Padding(
           // Desktop captions sit on the card edge, in line with page text and tables.
@@ -247,8 +250,9 @@ class SettingsGroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(
-            top: SettingsChromeScope.flat(context) ? 28 : Grouped.sectionGap),
+        padding: SettingsChromeScope.flat(context)
+            ? const EdgeInsets.only(top: 32, bottom: 8)
+            : EdgeInsets.only(top: Grouped.sectionGap),
         child: SettingsSectionLabel(text),
       );
 }
@@ -400,14 +404,16 @@ class SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: SettingsChromeScope.flat(context)
-            ? EdgeInsets.only(top: (header ?? '').isEmpty ? 0 : 27)
+            ? EdgeInsets.only(top: (header ?? '').isEmpty ? 0 : 32)
             : EdgeInsets.only(bottom: Grouped.sectionGap),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (header != null && header!.isNotEmpty)
+            if (header != null && header!.isNotEmpty) ...[
               SettingsSectionLabel(header!),
+              if (SettingsChromeScope.flat(context)) const SizedBox(height: 8),
+            ],
             if (children.isNotEmpty) GroupedTiles(children: children),
             if (footer != null && footer!.isNotEmpty) SettingsFootnote(footer!),
           ],
@@ -548,9 +554,8 @@ class SettingsRow extends StatelessWidget {
                 maxLines: largeText ? null : 1,
                 overflow: largeText ? null : TextOverflow.ellipsis,
                 style: flat
-                    ? sans(14.5,
-                        height: 22 / 14.5,
-                        weight: W.label,
+                    ? sans(14,
+                        height: 20 / 14,
                         color: tint ?? AppColors.fg1)
                     : Grouped.titleStyle(tint)),
         if (hasSub)
@@ -562,13 +567,13 @@ class SettingsRow extends StatelessWidget {
                     overflow:
                         subMaxLines == null ? null : TextOverflow.ellipsis,
                     style: flat
-                        ? sans(13.5, height: 18 / 13.5, color: AppColors.fg3)
+                        ? sans(13, height: 19 / 13, color: AppColors.fg3)
                         : Grouped.subStyle()),
           ),
       ],
     );
     final double minHeight = flat
-        ? 64
+        ? 44
         : hasSub
             ? Grouped.rowMinTwoLine
             : Grouped.rowMin;
@@ -578,13 +583,34 @@ class SettingsRow extends StatelessWidget {
             : flat
                 ? 0
                 : 16,
-        vertical: flat ? 10 : Grouped.padY);
-    final double gap = flat ? 16 : 12;
+        vertical: flat ? 6 : Grouped.padY);
+    final double gap = flat ? 18 : 12;
     TextStyle valueStyle() => flat
-        ? sans(13.5, height: 20 / 13.5, color: valueColor ?? AppColors.fg3)
+        ? sans(13, height: 19 / 13, color: valueColor ?? AppColors.fg3)
         : Grouped.valueStyle(valueColor);
     final v = value;
     final hasValue = v != null && v.isNotEmpty;
+    final control = trailing is SettingsSwitch || trailing is SettingsPopup;
+    // A narrow page gives the menu a line of its own.
+    if (flat && trailing is SettingsPopup && SettingsFit.of(context).stacked) {
+      return MergeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                if (lead != null) ...[lead, SizedBox(width: Grouped.iconGap)],
+                Expanded(child: text),
+                if (saving) SettingsRowSaving.mark(),
+              ]),
+              const SizedBox(height: 8),
+              trailing!,
+            ],
+          ),
+        ),
+      );
+    }
     // Large text: the value or control wraps under the name, never clips.
     if (largeText && (hasValue || trailing != null)) {
       final stacked = ConstrainedBox(
@@ -621,6 +647,7 @@ class SettingsRow extends StatelessWidget {
           ]),
         ),
       );
+      if (flat && control) return _controlRow(stacked);
       if (onTap == null && onLongPress == null) return stacked;
       if (flat && onTap != null) {
         return SettingsFlatTap(onTap: onTap!, child: stacked);
@@ -674,6 +701,7 @@ class SettingsRow extends StatelessWidget {
                     row(c.maxWidth.isFinite ? c.maxWidth * 0.45 : null)),
       ),
     );
+    if (flat && control) return _controlRow(content);
     if (onTap == null && onLongPress == null) return content;
     if (flat && onTap != null) {
       return SettingsFlatTap(onTap: onTap!, child: content);
@@ -690,9 +718,20 @@ class SettingsRow extends StatelessWidget {
       ),
     );
   }
+
+  /// The switch or menu takes the focus and is spoken with the row's name.
+  Widget _controlRow(Widget row) => MergeSemantics(
+        child: onTap == null
+            ? row
+            : GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: onTap,
+                child: row),
+      );
 }
 
-/// A pressable row on the reader: its hover fill reaches 10 past the text.
+/// A pressable row on the reader: its focus ring reaches 10 past the text.
 class SettingsFlatTap extends StatelessWidget {
   const SettingsFlatTap(
       {super.key, required this.onTap, required this.child, this.focusNode});
@@ -710,13 +749,9 @@ class SettingsFlatTap extends StatelessWidget {
             right: -10,
             top: 0,
             bottom: 0,
-            child: AnimatedContainer(
-              duration: deskFade(context),
-              decoration: BoxDecoration(
-                color: Desk.hoverFill.withValues(alpha: state.hover ? 1 : 0),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              foregroundDecoration: deskFocusRing(state.focus, 10),
+            child: DecoratedBox(
+              decoration:
+                  deskFocusRing(state.focus, 7) ?? const BoxDecoration(),
             ),
           ),
           child,
@@ -804,6 +839,22 @@ class SettingsPickerRow<T> extends StatelessWidget {
             onTap: tap,
           );
         }
+        final choices = items;
+        if (choices != null && SettingsChromeScope.flat(context)) {
+          return SettingsRow(
+            label: label,
+            icon: icon,
+            iconData: iconData,
+            sub: hasDetail ? d : null,
+            trailing: SettingsPopup<T?>(
+              label: value,
+              color: valueColor,
+              items: choices,
+              selected: selected,
+              onSelected: enabled ? (v) => onSelected!(v as T) : null,
+            ),
+          );
+        }
         return SettingsRow(
           label: label,
           icon: icon,
@@ -830,30 +881,7 @@ class SettingsDropdownBox extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => SettingsChromeScope.flat(context)
-      ? Container(
-          constraints: const BoxConstraints(minHeight: 32, maxWidth: 280),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-              color: Desk.secondaryFill,
-              borderRadius: BorderRadius.circular(9)),
-          foregroundDecoration: Desk.buttonOutline(9),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 7)],
-            Flexible(
-              child: Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(13.5,
-                      height: 20 / 13.5,
-                      weight: W.label,
-                      color: color ?? AppColors.fg1)),
-            ),
-            const SizedBox(width: 7),
-            AppIcon('chevron-down', size: 13, color: AppColors.fg1),
-          ]),
-        )
-      : Container(
+  Widget build(BuildContext context) => Container(
           height: 28,
           constraints: const BoxConstraints(minWidth: 112, maxWidth: 240),
           padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
@@ -1175,36 +1203,65 @@ class SettingsPopup<T> extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.leading,
+    this.color,
     this.sheetHeightFactor,
   });
   final double? sheetHeightFactor;
+  final Color? color;
   final String label;
   final List<(T, String)> items;
   final T selected;
-  final ValueChanged<T> onSelected;
+
+  /// Null while the choice cannot be changed.
+  final ValueChanged<T>? onSelected;
   final Widget? leading;
 
   Future<void> _open(BuildContext context, BuildContext anchor) async {
+    final width = SettingsChromeScope.flat(context) ? anchor.size?.width : null;
     final picked = await showAppMenu<T>(context,
         anchor: anchor,
         below: true,
         alignEnd: !kMobile,
-        minWidth: 160,
-        maxWidth: 300,
+        minWidth: width ?? 160,
+        maxWidth: math.max(width ?? 0, 300),
         sheetHeightFactor: sheetHeightFactor,
         items: [
           for (final (v, l) in items)
             appMenuItem(value: v, label: l, selected: v == selected),
         ]);
-    if (picked != null) onSelected(picked);
+    if (picked != null) onSelected?.call(picked);
   }
 
   @override
   Widget build(BuildContext context) {
     if (SettingsChromeScope.flat(context)) {
       return Builder(
-        builder: (anchor) => DeskButton(label,
-            menu: true, leading: leading, onTap: () => _open(context, anchor)),
+        builder: (anchor) => ReaderPressable(
+          label: label,
+          radius: 8,
+          outlined: true,
+          onTap: onSelected == null ? null : () => _open(context, anchor),
+          child: Container(
+            width: SettingsFit.of(context).control,
+            constraints: const BoxConstraints(minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 7)],
+              Expanded(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13,
+                        height: 20 / 13,
+                        color: onSelected == null
+                            ? AppColors.fg3
+                            : color ?? AppColors.fg1)),
+              ),
+              const SizedBox(width: 8),
+              AppIcon('chevron-down', size: 15, color: AppColors.fg2),
+            ]),
+          ),
+        ),
       );
     }
     if (!kMobile) {
@@ -1233,7 +1290,7 @@ class SettingsPopup<T> extends StatelessWidget {
                   for (final (v, l) in items)
                     appMenuItem(value: v, label: l, selected: v == selected),
                 ]);
-            if (picked != null) onSelected(picked);
+            if (picked != null) onSelected?.call(picked);
           },
           child: Container(
             height: kMobile ? 32 : 26,

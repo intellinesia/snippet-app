@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../desk_tokens.dart';
-import '../../desktop_layout.dart' show SettingsBreadcrumbController;
+import '../../desktop_layout.dart'
+    show SettingsBreadcrumbController, SettingsFit, SettingsReadingColumn;
 import '../../motion.dart' show Swap;
 import '../../screens/settings_overlay.dart' show SettingsHost;
 import '../../screens/settings_pages.dart';
@@ -12,6 +13,7 @@ import '../../widgets.dart' show AppIcon, HeaderAction;
 import '../desk_button.dart';
 import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_press.dart';
+import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
 import '../desk_search_field.dart';
 import '../desk_seam.dart';
@@ -293,7 +295,7 @@ class DeskSettingsPage extends StatelessWidget {
   Widget _header() {
     final crumb = model.breadcrumb.current;
     final from = model.backLabel;
-    return ReaderHeader(
+    return DeskSettingsHeader(
       leading: [
         if (crumb != null)
           ReaderIconButton('back',
@@ -306,6 +308,8 @@ class DeskSettingsPage extends StatelessWidget {
               tooltip: 'Back to $from',
               onTap: model.back),
       ],
+      parent: crumb?.parent,
+      onParent: model.back,
       title: crumb?.title ?? settingsPageLabel(model.page),
       actions: [
         for (final a in model.breadcrumb.actions)
@@ -334,12 +338,91 @@ class DeskSettingsPage extends StatelessWidget {
               // Another machine's page starts over, with nothing left in it.
               child: KeyedSubtree(
                 key: ValueKey(host.client.baseUrl),
-                child: host.body(model.page,
-                    onOpenPage: model.open, breadcrumb: model.breadcrumb),
+                child: SettingsFit.wrap(host.body(model.page,
+                    onOpenPage: model.open, breadcrumb: model.breadcrumb)),
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The page's name in line with its rows, after the page it sits under.
+class DeskSettingsHeader extends StatelessWidget {
+  const DeskSettingsHeader({
+    super.key,
+    this.leading = const [],
+    this.parent,
+    this.onParent,
+    required this.title,
+    this.actions = const [],
+  });
+  final List<Widget> leading;
+  final String? parent;
+  final VoidCallback? onParent;
+  final String title;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = sans(20,
+        height: 26 / 20,
+        spacing: -0.3,
+        weight: FontWeight.w500,
+        color: AppColors.fg1);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          SettingsReadingColumn.side, 12, SettingsReadingColumn.side, 0),
+      child: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+              minHeight: 36, maxWidth: SettingsReadingColumn.maxWidth),
+          child: Row(children: [
+            for (final w in leading) ...[w, const SizedBox(width: 8)],
+            Expanded(
+              child: Row(children: [
+                if (parent case final up?) ...[
+                  Flexible(
+                    child: DeskPress(
+                      label: 'Back to $up',
+                      onTap: onParent ?? () {},
+                      builder: (_, state) => Container(
+                        foregroundDecoration: deskFocusRing(state.focus, 6),
+                        child: Text(up,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style.copyWith(
+                                color: state.hover
+                                    ? AppColors.fg1
+                                    : AppColors.fg3)),
+                      ),
+                    ),
+                  ),
+                  ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text('/',
+                          style: style.copyWith(color: AppColors.fg3)),
+                    ),
+                  ),
+                ],
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style),
+                  ),
+                ),
+              ]),
+            ),
+            for (final w in actions) ...[const SizedBox(width: 10), w],
+          ]),
+        ),
       ),
     );
   }
