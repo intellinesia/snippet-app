@@ -271,4 +271,47 @@ void main() {
             .length,
         lessThan(120));
   });
+
+  desktop('the panel names what is missing, and Escape returns to the row',
+      (t) async {
+    final step = ToolStep(tool: 'bash', args: const {
+      'command': 'make'
+    }, result: const {
+      'status': 'ok',
+      'data': {
+        'exit_code': 2,
+        'stdout': 'built\nran',
+        'stderr': 'boom',
+        'total_lines': 90,
+      }
+    });
+    await pump(t, [step]);
+    await t.tap(find.text('make'));
+    await t.pumpAndSettle();
+    for (final text in ['Command', 'Output', 'Error', 'boom', 'Failed, exit 2']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.textContaining('Showing 3 of 90 lines'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.byType(StepPage), findsNothing);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'work log row');
+  });
+
+  desktop('an open panel follows its step to the result', (t) async {
+    const open = ToolStep(tool: 'bash', args: {'command': 'make'});
+    await pump(t, [open], live: true);
+    await t.tap(find.text('make'));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Output appears when the command finishes'),
+        findsOneWidget);
+    await pump(t, [bash('make', out: 'all good')], live: true);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    final page = find.byType(StepPage);
+    expect(find.descendant(of: page, matching: find.text('all good')),
+        findsOneWidget);
+    expect(find.descendant(of: page, matching: find.text('Done')),
+        findsOneWidget);
+  });
 }

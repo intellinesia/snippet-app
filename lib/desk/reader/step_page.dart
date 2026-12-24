@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,15 +10,22 @@ import '../../tool_views.dart';
 import '../../widgets.dart';
 import '../desk_search_field.dart';
 import 'reader_header.dart' show ReaderIconButton;
-import 'work_log.dart' show isFailureLine, stepOutput;
+import 'work_log.dart'
+    show RunningClock, WorkState, isFailureLine, stepOutput, stepTook, workState;
 
-/// Everything one step of the work log said, on its own page.
+/// A step as the transcript last saw it. [attached] drops when its row is
+/// gone, and with it any further news of a running call.
+typedef LiveStep = ({ToolStep step, bool attached});
+
+/// One step of the work log in full: its command, output and error.
 class StepPage extends StatefulWidget {
-  const StepPage({super.key, required this.step, required this.command});
-  final ToolStep step;
+  const StepPage(
+      {super.key, required this.live, required this.command, this.onClose});
+  final ValueListenable<LiveStep> live;
 
   /// Shows the command and its output, line by line.
   final bool command;
+  final VoidCallback? onClose;
 
   @override
   State<StepPage> createState() => _StepPageState();
@@ -23,146 +33,297 @@ class StepPage extends StatefulWidget {
 
 class _StepPageState extends State<StepPage> {
   static const _short = 60;
+  static const _widest = 2000;
   final _scroll = ScrollController();
   final _middle = GlobalKey();
-  late final _lines =
-      widget.command ? stepOutput(widget.step) : const <String>[];
+  late ToolStep _step = widget.live.value.step;
+
+  /// Output then error, each under its heading.
+  late List<({String text, bool heading})> _lines = _read();
+  late int _from = _opensAt();
   String _find = '';
 
+  List<({String text, bool heading})> _read() {
+    if (!widget.command) return const [];
+    final out = shownLines(_step.stdout);
+    var err = shownLines(_step.data?['stderr']);
+    if (_step.skipped) {
+      err = shownLines(_step.skippedMessage);
+    } else if (out.isEmpty && err.isEmpty) {
+      final r = _step.result;
+      final e = r is Map ? r['error'] : null;
+      err = shownLines(e is Map ? e['message'] : e);
+    }
+    return [
+      for (final (label, lines) in [('Output', out), ('Error', err)])
+        if (lines.isNotEmpty) ...[
+          (text: label, heading: true),
+          for (final l in lines) (text: l, heading: false),
+        ],
+    ];
+  }
+
   /// The line a long output opens at: its first error, else near its end.
-  late final int _from = () {
+  int _opensAt() {
     if (_lines.length <= _short) return 0;
-    final error =
-        stepFailedOutput ? _lines.indexWhere(isFailureLine) : -1;
+    final error = _step.failed || verifyOutputFailed(_step)
+        ? _lines.indexWhere((l) => !l.heading && isFailureLine(l.text))
+        : -1;
     return error >= 0 ? error : _lines.length - _short;
-  }();
-  bool get stepFailedOutput =>
-      widget.step.failed || verifyOutputFailed(widget.step);
+  }
+
+  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        }
+      });
+
+  void _update() {
+    final follow = !_scroll.hasClients || _scroll.position.extentAfter < 24;
+    setState(() {
+      _step = widget.live.value.step;
+      _lines = _read();
+      _from = _opensAt();
+    });
+    if (follow) _toEnd();
+  }
 
   @override
   void initState() {
     super.initState();
-    if (_from == 0 || _lines.indexWhere(isFailureLine) == _from) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
-      }
-    });
+    widget.live.addListener(_update);
+    if (_from > 0 && _from == _lines.length - _short) _toEnd();
   }
 
   @override
   void dispose() {
+    widget.live.removeListener(_update);
     _scroll.dispose();
     super.dispose();
   }
 
-  Widget _line(String text) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Text(text.isEmpty ? ' ' : text,
-            style: codeMono(12, height: 18 / 12, color: AppColors.fg2)),
+  static TextStyle _mono(Color color) =>
+      codeMono(12, height: 18 / 12, color: color);
+
+  Widget _heading(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+        child: Text(text,
+            style: sans(12,
+                height: 16 / 12, weight: W.label, color: AppColors.fg2)),
       );
+
+  Widget _line(({String text, bool heading}) l) => l.heading
+      ? _heading(l.text)
+      : Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(l.text.isEmpty ? ' ' : l.text,
+              style: _mono(AppColors.fg2)),
+        );
+
+  /// As wide as the longest line, so columns hold and the view scrolls across.
+  double _width(BuildContext context) {
+    var longest = 0;
+    for (final l in _lines) {
+      if (l.text.length > longest) longest = l.text.length;
+    }
+    final glyph = TextPainter(
+        text: TextSpan(text: '0', style: _mono(AppColors.fg2)),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context))
+      ..layout();
+    final width = glyph.width * (longest.clamp(0, _widest) + 1) + 32;
+    glyph.dispose();
+    return width;
+  }
+
+  Widget _header() {
+    final live = widget.live.value;
+    final state = workState(_step, live: true);
+    final code = _step.exitCode;
+    final status = switch (state) {
+      WorkState.waiting => 'Waiting for approval',
+      WorkState.denied => 'Denied',
+      WorkState.stopped => 'Stopped',
+      WorkState.skipped => 'Skipped',
+      WorkState.running => live.attached ? 'Running' : 'Updates stopped',
+      WorkState.unknown => 'No result',
+      WorkState.failed =>
+        code != null && code != 0 ? 'Failed, exit $code' : 'Failed',
+      WorkState.done => 'Done',
+    };
+    final meta = sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
+    final took = stepTook(_step);
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.only(left: 16, right: 8),
+      child: Row(children: [
+        Expanded(
+          child: Text(toolSentence(_step),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: sans(13, weight: W.label, color: AppColors.fg1)),
+        ),
+        const SizedBox(width: 12),
+        Text(status,
+            style: state == WorkState.failed
+                ? meta.copyWith(color: AppColors.fault)
+                : meta),
+        if (state == WorkState.running &&
+            live.attached &&
+            _step.startMs != null) ...[
+          const SizedBox(width: 12),
+          RunningClock(from: _step.startMs!, style: meta),
+        ] else if (took != null) ...[
+          const SizedBox(width: 12),
+          Text(took, style: meta),
+        ],
+        const SizedBox(width: 8),
+        if (_lines.isNotEmpty)
+          ReaderIconButton('copy', tooltip: 'Copy output', onTap: () {
+            Clipboard.setData(
+                ClipboardData(text: stepOutput(_step).join('\n')));
+            toast(context, 'Copied');
+          }),
+      ]),
+    );
+  }
+
+  /// What is missing from the top of an output, said plainly.
+  String _missing() {
+    final saved = outputSavedPath(_step) ??
+        _step.data?['saved_output_path']?.toString();
+    final total = _step.data?['total_lines'];
+    final have = stepOutput(_step).length;
+    return [
+      if (total is num && total > have)
+        'Showing $have of ${total.toInt()} lines. The rest is not loaded.',
+      if (saved != null && saved.isNotEmpty) 'The full log is in $saved',
+    ].join(' ');
+  }
+
+  Widget _output(BuildContext context) {
+    final find = _find.trim().toLowerCase();
+    final found = find.isEmpty
+        ? _lines
+        : _lines
+            .where((l) => !l.heading && l.text.toLowerCase().contains(find))
+            .toList();
+    final from = find.isEmpty ? _from : 0;
+    if (found.isEmpty) {
+      return Center(
+          child: Text(
+              _lines.isNotEmpty
+                  ? 'No lines match'
+                  : _step.running
+                      ? 'Output appears when the command finishes'
+                      : 'No output',
+              style: sans(13, color: AppColors.fg3)));
+    }
+    return LayoutBuilder(builder: (context, box) {
+      final width = math.max(box.maxWidth, _width(context));
+      return Scrollbar(
+        controller: _scroll,
+        notificationPredicate: (n) => n.depth == 1,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: width,
+            height: box.maxHeight,
+            child: SelectionArea(
+              // Lines before the middle build upwards, so a long output opens
+              // at its point without laying out the rest.
+              child: ScrollConfiguration(
+                behavior:
+                    ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                child: CustomScrollView(
+                  controller: _scroll,
+                  center: _middle,
+                  slivers: [
+                    SliverList.builder(
+                        itemCount: from,
+                        itemBuilder: (_, i) => _line(found[from - 1 - i])),
+                    SliverList.builder(
+                        key: _middle,
+                        itemCount: found.length - from,
+                        itemBuilder: (_, i) => _line(found[from + i])),
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final args = widget.step.args;
-    final command = args is Map ? '${args['command'] ?? ''}'.trim() : '';
-    final saved = outputSavedPath(widget.step) ??
-        widget.step.data?['saved_output_path']?.toString();
-    final find = _find.trim().toLowerCase();
-    final found = find.isEmpty
-        ? _lines
-        : _lines.where((l) => l.toLowerCase().contains(find)).toList();
-    final from = find.isEmpty ? _from : 0;
-    return Material(
-      color: AppColors.paneBg,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DeskTabHeader(
-            title: widget.command ? 'Output' : toolSentence(widget.step),
-            actions: [
-              if (_lines.isNotEmpty)
-                ReaderIconButton('copy',
-                    tooltip: 'Copy output',
-                    onTap: () {
-                      Clipboard.setData(
-                          ClipboardData(text: _lines.join('\n')));
-                      toast(context, 'Copied');
-                    }),
-            ],
-          ),
-          if (!widget.command)
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
-                child: SelectionArea(
-                  child: safeToolDetailView(context,
-                      tool: widget.step.tool,
-                      args: widget.step.args,
-                      result: widget.step.result),
-                ),
-              ),
-            )
-          else ...[
-            if (command.isNotEmpty)
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height / 3),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                  child: SelectableText(command,
-                      style: codeMono(12,
-                          height: 20 / 12, color: AppColors.fg1)),
-                ),
-              ),
-            if (_lines.length > 12)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                child: DeskSearchField(
-                    hint: 'Find in output',
-                    text: _find,
-                    onChanged: (v) => setState(() => _find = v)),
-              ),
-            if (saved != null && saved.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                child: SelectableText(
-                    'Part of this output is missing. The full log is in $saved',
-                    style: sans(12, height: 16 / 12, color: AppColors.fg3)),
-              ),
-            Expanded(
-              child: found.isEmpty
-                  ? Center(
-                      child: Text(
-                          _lines.isEmpty
-                              ? widget.step.running
-                                  ? 'No output yet'
-                                  : 'No output'
-                              : 'No lines match',
-                          style: sans(13, color: AppColors.fg3)))
-                  : SelectionArea(
-                      // Lines before the middle build upwards, so a long
-                      // output opens at its point without laying out the rest.
-                      child: CustomScrollView(
-                        controller: _scroll,
-                        center: _middle,
-                        slivers: [
-                          SliverList.builder(
-                              itemCount: from,
-                              itemBuilder: (_, i) =>
-                                  _line(found[from - 1 - i])),
-                          SliverList.builder(
-                              key: _middle,
-                              itemCount: found.length - from,
-                              itemBuilder: (_, i) => _line(found[from + i])),
-                          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                        ],
+    final args = _step.args;
+    final command = args is Map ? '${args['command'] ?? ''}'.trimRight() : '';
+    final missing = widget.command ? _missing() : '';
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            widget.onClose?.call(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Material(
+          color: AppColors.paneBg,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(),
+              Container(height: 1, color: AppColors.line),
+              if (!widget.command)
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: SelectionArea(
+                      child: safeToolDetailView(context,
+                          tool: _step.tool,
+                          args: _step.args,
+                          result: _step.result),
+                    ),
+                  ),
+                )
+              else ...[
+                if (command.isNotEmpty) ...[
+                  _heading('Command'),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height / 4),
+                    child: SingleChildScrollView(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: SelectableText(command,
+                            style: _mono(AppColors.fg1)),
                       ),
                     ),
-            ),
-          ],
-        ],
+                  ),
+                ],
+                if (_lines.length > 12)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: DeskSearchField(
+                        hint: 'Find in output',
+                        text: _find,
+                        onChanged: (v) => setState(() => _find = v)),
+                  ),
+                if (missing.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: SelectableText(missing,
+                        style: sans(12, height: 16 / 12, color: AppColors.fg3)),
+                  ),
+                Expanded(child: _output(context)),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

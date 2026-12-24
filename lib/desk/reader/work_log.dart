@@ -99,7 +99,7 @@ String _clock(Duration d) {
   return '${d.inHours}h ${m % 60}m';
 }
 
-String? _took(ToolStep s) {
+String? stepTook(ToolStep s) {
   final from = s.startMs, to = s.endMs;
   if (from == null || to == null || to - from < 1000) return null;
   return _clock(Duration(milliseconds: to - from));
@@ -182,7 +182,7 @@ List<WorkRow> _rowsOf(String id, ToolStep s, WorkState state) {
 Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
   final name = toolBaseName(s.tool);
   final args = s.args is Map ? s.args as Map : const {};
-  final took = _took(s);
+  final took = stepTook(s);
   if (state == WorkState.waiting) {
     yield WorkRow(
         id: id,
@@ -611,6 +611,32 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
   bool _hover = false;
   bool _peek = false;
 
+  /// Set once the panel has been opened on this row.
+  ValueNotifier<LiveStep>? _shown;
+
+  void _tell({bool attached = true}) {
+    final shown = _shown;
+    if (shown == null) return;
+    final news = (step: _row.step, attached: attached);
+    // The panel is another subtree: it cannot be rebuilt mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) => shown.value = news);
+  }
+
+  @override
+  void didUpdateWidget(_RowView old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.row.step.result, widget.row.step.result) ||
+        old.row.step.mark != widget.row.step.mark) {
+      _tell();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tell(attached: false);
+    super.dispose();
+  }
+
   WorkRow get _row => widget.row;
   void Function(String)? get _openFile =>
       WorkLogScope.maybeOf(context)?.onOpenFile;
@@ -624,7 +650,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
         _ => toolHasDetail(_row.step),
       };
 
-  Future<void> _open({bool byKey = false}) async {
+  Future<void> _open() async {
     if (!_opens) return;
     final row = _row;
     if (row.file != null) {
@@ -637,6 +663,8 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     }
     final diff = row.changes.isNotEmpty;
     final openFile = _openFile;
+    final shown = _shown ??= ValueNotifier((step: row.step, attached: true));
+    shown.value = (step: row.step, attached: true);
     await presentScreen<void>(context,
         maxWidth: 760,
         maxHeight: 640,
@@ -649,8 +677,9 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
                 : row.verb,
         builder: (_, close) => diff
             ? FileChangesScreen(steps: [row.step], onOpenFile: openFile)
-            : StepPage(step: row.step, command: row.isCommand));
-    if (byKey && mounted) widget.node.requestFocus();
+            : StepPage(
+                live: shown, command: row.isCommand, onClose: close));
+    if (mounted) widget.node.requestFocus();
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
@@ -678,7 +707,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
       case LogicalKeyboardKey.enter ||
             LogicalKeyboardKey.numpadEnter ||
             LogicalKeyboardKey.space:
-        if (e is KeyDownEvent) _open(byKey: true);
+        if (e is KeyDownEvent) _open();
       case LogicalKeyboardKey.escape:
         final leave = WorkLogScope.maybeOf(context)?.onLeave;
         if (leave == null) return KeyEventResult.ignored;
@@ -748,7 +777,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
                   ? fact.copyWith(color: AppColors.fault)
                   : fact),
         if (running && row.step.startMs != null)
-          _RunningClock(from: row.step.startMs!, style: fact),
+          RunningClock(from: row.step.startMs!, style: fact),
       ],
     );
     final reads = row.file != null;
@@ -950,16 +979,16 @@ class _LinkState extends State<_Link> {
 }
 
 /// Time so far, from the third second on. It alone redraws each second.
-class _RunningClock extends StatefulWidget {
-  const _RunningClock({required this.from, required this.style});
+class RunningClock extends StatefulWidget {
+  const RunningClock({super.key, required this.from, required this.style});
   final int from;
   final TextStyle style;
 
   @override
-  State<_RunningClock> createState() => _RunningClockState();
+  State<RunningClock> createState() => RunningClockState();
 }
 
-class _RunningClockState extends State<_RunningClock> {
+class RunningClockState extends State<RunningClock> {
   late final Timer _tick = ActivityPoll(const Duration(seconds: 1), (_) {
     if (mounted) setState(() {});
   });
