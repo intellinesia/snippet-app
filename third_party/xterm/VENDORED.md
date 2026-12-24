@@ -18,3 +18,7 @@ after 1000 characters. Phones use delete detection and keep the upstream path.
 
 Go back to the pub.dev package once a release sends only new text:
 `test/terminal_input_test.dart` must pass against it.
+
+The fix is proposed upstream in
+https://github.com/TerminalStudio/xterm.dart/pull/250. The related
+https://github.com/TerminalStudio/xterm.dart/pull/226 changes the same method.
