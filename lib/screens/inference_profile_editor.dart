@@ -137,6 +137,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
   bool _xSearch = false;
   String _effort = ''; // '' = provider default
   Map<String, dynamic>? _reasoning;
+  Object? _effortError;
   Timer? _reasoningDebounce;
   int _reasoningSeq = 0;
   bool _busy = false;
@@ -179,6 +180,9 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
     // The Save button's enabled state depends on this field; without a listener
     // typing never rebuilt, leaving Save stuck disabled on desktop.
     _model.addListener(() => setState(() {}));
+    for (final c in [_name, _baseUrl, _ctx, _compact, _key]) {
+      c.addListener(() => setState(() {}));
+    }
     _model.addListener(_scheduleReasoning);
     _modelSearch.addListener(() => setState(() {}));
     _loadReasoning();
@@ -202,9 +206,17 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
       final spec =
           await widget.client.reasoningSpec(_provider, _model.text.trim());
       if (!mounted || seq != _reasoningSeq) return;
-      setState(() => _reasoning = spec);
-    } catch (_) {
-      if (mounted && seq == _reasoningSeq) setState(() => _reasoning = null);
+      setState(() {
+        _reasoning = spec;
+        _effortError = null;
+      });
+    } catch (e) {
+      if (mounted && seq == _reasoningSeq) {
+        setState(() {
+          _reasoning = null;
+          _effortError = e;
+        });
+      }
     }
   }
 
@@ -219,7 +231,15 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
     };
     final spec = _reasoning;
     if (spec == null) {
-      return [('', 'Default'), ...labels.entries.map((e) => (e.key, e.value))];
+      if (kMobile) {
+        return [('', 'Default'), ...labels.entries.map((e) => (e.key, e.value))];
+      }
+      // Unchecked levels are not offered; a saved one is never lost.
+      return [
+        ('', 'Default'),
+        for (final v in {widget.existing?.reasoningEffort ?? '', _effort})
+          if (v.isNotEmpty) (v, labels[v] ?? v),
+      ];
     }
     final options = (spec['options'] as List? ?? const []).cast<String>();
     return [
@@ -848,6 +868,9 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
                         : 'Not adjustable',
                     style: sans(13, color: AppColors.fg3)),
           ),
+          if (_effortError != null && _reasoning == null)
+            SettingsFailed("Couldn't check effort levels",
+                error: _effortError, onRetry: _loadReasoning),
         ],
       ),
       SettingsGroup(header: 'Context', children: [
@@ -933,7 +956,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
               value: _active, onChanged: (v) => setState(() => _active = v)),
         ),
       ]),
-      if (!hosted && _isEdit && widget.onDelete != null)
+      if (_isEdit && widget.onDelete != null)
         SettingsGroup(children: [
           SettingsRow(
               label: 'Delete profile', danger: true, onTap: widget.onDelete),
@@ -979,18 +1002,20 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
                     : null,
               )
             : null,
-        footerLeft: _isEdit && widget.onDelete != null
-            ? Btn('Delete profile',
-                small: true, variant: BtnVariant.danger, onTap: widget.onDelete)
+        footerLeft: _isEdit
+            ? null
             : Text('Used for new sessions if set active',
                 style: sans(11.5, color: AppColors.fg3)),
-        footerRight: Row(mainAxisSize: MainAxisSize.min, children: [
-          Btn('Cancel',
-              small: true, variant: BtnVariant.ghost, onTap: _dismiss),
-          const SizedBox(width: 8),
-          Btn((_isEdit ? 'Save changes' : 'Add profile'), busy: _busy,
-              small: true, disabled: _busy, onTap: _save),
-        ]),
+        // An untouched profile has nothing to save or cancel.
+        footerRight: _isEdit && !dirty && !_busy
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                Btn('Cancel',
+                    small: true, variant: BtnVariant.ghost, onTap: _dismiss),
+                const SizedBox(width: 8),
+                Btn((_isEdit ? 'Save changes' : 'Add profile'),
+                    busy: _busy, small: true, disabled: _busy, onTap: _save),
+              ]),
         children: [if (widget.notice case final note?) note, ...sections],
       );
     }
