@@ -244,7 +244,7 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
                 if (l.model.isNotEmpty) l.model,
                 if (l.line.isNotEmpty) l.line
               ].join(' · ');
-              return MkRow(
+              final row = MkRow(
                 title: l.agent.shortName,
                 leading: AgentMochi(l.agent.id, size: 40),
                 subtitleWidget: sub.isEmpty
@@ -274,6 +274,8 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
                 onLongPress: () => showAgentPinSheet(context, l.agent,
                     host: widget.client.baseUrl),
               );
+              return agentPinSemantics(context, l.agent,
+                  host: widget.client.baseUrl, child: row);
             }(),
         ]));
       }

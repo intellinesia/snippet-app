@@ -312,6 +312,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
 
   void _setFolder(String path) {
     setState(() {
+      // The last folder's worktrees must not be pickable while these load.
+      if (kMobile && path != _folder) _worktrees = const [];
       _folder = path;
       _existing = null;
       if (_wt == _Wt.existing) _wt = _Wt.fresh;
@@ -396,8 +398,9 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       below: _sheet,
       minWidth: 260,
       maxWidth: 360,
+      title: kMobile ? 'Inference profile' : null,
       items: [
-        appMenuHeading<String>('Inference profile'),
+        if (!kMobile) appMenuHeading<String>('Inference profile'),
         for (final p in _profiles)
           appMenuRow<String>(
             value: p.name,
@@ -418,13 +421,22 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   }
 
   Future<void> _pickAgent(BuildContext anchor) async {
-    if (_agents.isEmpty) return;
+    if (_agents.isEmpty) {
+      if (!kMobile || _profilesLoading) return;
+      await _loadProfiles(force: true);
+      if (!mounted || !anchor.mounted) return;
+      if (_agents.isEmpty) {
+        toast(context, 'Agents did not load. Try again.', danger: true);
+        return;
+      }
+    }
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
       below: _sheet,
       minWidth: 220,
       maxWidth: 300,
+      title: kMobile ? 'Agent' : null,
       items: [
         for (final a in _agents.where((a) => a.kind != 'group'))
           appMenuRow<String>(
@@ -455,6 +467,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       anchor: anchor,
       minWidth: 240,
       maxWidth: 320,
+      title: kMobile ? 'Workspace' : null,
       items: [
         appMenuRow<Object>(
             value: _Wt.fresh,
@@ -473,6 +486,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                 value: w,
                 icon: 'git-branch',
                 label: _wtName(w),
+                description: kMobile ? w.path : null,
                 selected: _wt == _Wt.existing && _existing?.path == w.path),
         ],
       ],
@@ -1281,7 +1295,15 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         !_starting && (_input.text.trim().isNotEmpty || _files.isNotEmpty);
     final cancel = widget.onCancel ?? () => Navigator.of(context).maybePop();
     final current = _current;
-    final profileLabel = current?.name ?? _agentName;
+    // Never name a model that has not loaded.
+    final profileLabel = current?.name ??
+        (_profilesLoading
+            ? 'Loading'
+            : _profilesFailed
+                ? 'Not loaded, tap to retry'
+                : _profiles.isEmpty
+                    ? 'No profiles'
+                    : 'Choose profile');
     final box = a ? AppColors.surface1 : AppColors.surface2;
     final hint = _agent == null ? 'What should it do?' : 'What should $_agentName do?';
     Widget start;
@@ -1450,6 +1472,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         button: true,
         label: said,
         hint: label,
+        onTap: onTap,
         excludeSemantics: true,
         child: InkWell(
           onTap: onTap,
@@ -1550,6 +1573,14 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       _Wt.existing => 'Continues in the $_worktreeLabel worktree.',
       _ => _folder == null ? null : 'Starts in this folder.',
     };
+    final path = _wt == _Wt.existing ? _existing?.path : _folder;
+    // Folders share names; the machine and path say which one this is.
+    final destination = path == null
+        ? null
+        : [
+            if (widget.machineLabel.isNotEmpty) widget.machineLabel,
+            path.replaceFirst(RegExp(r'^/(home|Users)/[^/]+'), '~'),
+          ].join(' · ');
     final sheetBg = a
         ? AppColors.bg
         : Color.lerp(AppColors.surface1, AppColors.surface2, 0.5)!;
@@ -1571,6 +1602,11 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
             child: Text(note, style: sans(13, color: AppColors.fg3)),
+          ),
+        if (destination != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Text(destination, style: sans(13, color: AppColors.fg3)),
           ),
       ],
     );
