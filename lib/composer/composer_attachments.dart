@@ -95,6 +95,9 @@ class ComposerAttachment {
       );
 }
 
+const failedFileNotice = 'Upload failed. Retry or remove the file.';
+const missingFileNotice = 'File not found. Remove it to send.';
+
 /// Manages picked attachments, background uploads, previewing, and marker
 /// formatting for chat composers.
 class ComposerAttachmentController extends ChangeNotifier {
@@ -130,6 +133,13 @@ class ComposerAttachmentController extends ChangeNotifier {
   bool get isNotEmpty => items.isNotEmpty;
   bool get isUploading => items.any((a) => a.uploading);
   int get fileCount => items.where((a) => a.pastedText == null).length;
+
+  /// Why the message cannot be sent with these files, in one line.
+  String? get problem => firstMissing != null
+      ? missingFileNotice
+      : firstFailed != null
+          ? failedFileNotice
+          : null;
 
   List<ComposerAttachment> get failedItems => [
         for (final a in items)

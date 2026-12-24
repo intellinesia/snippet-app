@@ -4,7 +4,7 @@ import '../toast_avoid.dart';
 import '../quiet.dart'
     show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
 import '../composer/composer_attachments.dart'
-    show ComposerAttachmentController, showAttachMenu;
+    show ComposerAttachmentController, showAttachMenu, failedFileNotice, missingFileNotice;
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/fold_card.dart' show kCardRadius;
 import '../chat/chat_style.dart'
@@ -939,6 +939,9 @@ class _SessionScreenState extends State<SessionScreen>
   // snapshot; (2) a watchdog forces a resync if _pending doesn't clear in time.
   bool _freshConn = false;
 
+  /// Runs from a press of Stop until the turn ends or gives no sign of it.
+  Timer? _stopping;
+
   /// This connection has carried a frame, so typing in a terminal reaches it.
   bool _termAttached = false;
 
@@ -1312,7 +1315,7 @@ class _SessionScreenState extends State<SessionScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.onMacControls
-            ?.call(() => _send({'kind': 'interrupt'}), _performMacAction);
+            ?.call(_interrupt, _performMacAction);
       }
     });
     if (!_live && _state != null) _parked = true;
@@ -1766,6 +1769,7 @@ class _SessionScreenState extends State<SessionScreen>
     _ackTimer?.cancel();
     _decisionTimer?.cancel();
     _decisionGiveUp?.cancel();
+    _stopping?.cancel();
     if (_sharedAnswer case final shared?) ApprovalAnswers.instance.drop(shared);
     _streamFlushTimer?.cancel();
     _liveFrame.dispose();

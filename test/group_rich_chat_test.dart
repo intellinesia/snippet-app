@@ -791,46 +791,36 @@ void main() {
             await frames();
             expect(find.byType(ComposerAttachmentTile), findsNWidgets(2));
           }
+          final added = scenario == 'new attachment';
           post.completeError(TimeoutException('response lost'));
           await frames();
 
           expect(
             tester.widget<TextField>(input).controller!.text,
-            switch (scenario) {
-              'new attachment' => 'next draft',
-              'untouched' => 'first draft',
-              _ => '',
-            },
+            added ? 'first draft\n\nnext draft' : 'first draft',
           );
+          expect(find.byType(ComposerAttachmentTile),
+              findsNWidgets(added ? 4 : 2));
+          client.beforeGroupPost = null;
+          await tester.tap(send);
+          await frames();
+          expect(client.groupPosts, hasLength(2));
+          final retried = client.groupPosts.last;
+          expect(retried.body,
+              added ? 'first draft\n\nnext draft' : 'first draft');
           expect(
-              find.byType(ComposerAttachmentTile),
-              scenario == 'edited then cleared'
-                  ? findsNothing
-                  : findsNWidgets(2));
-          if (scenario != 'edited then cleared') {
-            final oldDraft = scenario == 'untouched';
-            final prefix = oldDraft ? 'first' : 'next';
-            final absent = oldDraft ? 'next' : 'first';
-            for (final suffix in ['a', 'b']) {
-              expect(find.text('$prefix-$suffix.txt'), findsOneWidget);
-              expect(find.text('$absent-$suffix.txt'), findsNothing);
-            }
-            client.beforeGroupPost = null;
-            await tester.tap(send);
-            await frames();
-            expect(client.groupPosts, hasLength(2));
-            final retried = client.groupPosts.last;
-            expect(retried.body, '$prefix draft');
-            expect(retried.attachments.map((a) => a.path), [
-              '/tmp/uploads/$prefix-a.txt',
-              '/tmp/uploads/$prefix-b.txt',
-            ]);
-            if (oldDraft) {
-              expect(retried.idempotencyKey, firstPost.idempotencyKey);
-            } else {
-              expect(retried.idempotencyKey, isNot(firstPost.idempotencyKey));
-            }
-          }
+              retried.attachments.map((a) => a.path),
+              unorderedEquals([
+                for (final prefix in ['first', if (added) 'next'])
+                  for (final suffix in ['a', 'b'])
+                    '/tmp/uploads/$prefix-$suffix.txt',
+              ]));
+          // The same message again is one the service can recognise.
+          expect(
+              retried.idempotencyKey,
+              added
+                  ? isNot(firstPost.idempotencyKey)
+                  : firstPost.idempotencyKey);
           await tester.pumpWidget(const SizedBox());
           debugDefaultTargetPlatformOverride = null;
         },

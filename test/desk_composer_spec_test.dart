@@ -76,13 +76,11 @@ void main() {
     await _pumpComposer(tester, input: input, voice: voice, running: true);
     expect(_action(tester).stop, isTrue);
     expect(find.byType(DeskSendButton), findsOneWidget);
-    expect(find.byKey(const ValueKey('composer-stop')), findsNothing);
 
-    // A draft takes the slot for Send, so Stop moves beside it.
+    // Only an empty field offers Stop.
     await tester.enterText(find.byType(TextField), 'also this');
     await tester.pump();
     expect(_action(tester).stop, isFalse);
-    expect(find.byKey(const ValueKey('composer-stop')), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 

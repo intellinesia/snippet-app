@@ -62,6 +62,9 @@ class Draft {
   bool get isEmpty => text.trim().isEmpty && attachments.isEmpty;
 }
 
+String joinDraftText(String first, String then) =>
+    [first, then].where((t) => t.trim().isNotEmpty).join('\n\n');
+
 /// Unsent composer text and attachments, per session, kept on the device.
 ///
 /// Switching sessions (or the app restarting) used to throw away whatever was
@@ -136,6 +139,18 @@ class Drafts extends ChangeNotifier {
   void addAttachment(String key, DraftAttachment a) {
     final d = _drafts[key] ?? const Draft();
     save(key, Draft(text: d.text, attachments: [...d.attachments, a]),
+        now: true);
+  }
+
+  /// Puts back what a failed send took out of [key]'s composer, ahead of
+  /// anything written there since.
+  void putBack(String key, Draft sent) {
+    final now = _drafts[key] ?? const Draft();
+    save(
+        key,
+        Draft(
+            text: joinDraftText(sent.text, now.text),
+            attachments: [...sent.attachments, ...now.attachments]),
         now: true);
   }
 

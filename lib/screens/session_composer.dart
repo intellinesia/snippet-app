@@ -14,6 +14,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     }
     if (kind == 'user_message' && _settled) _setState(() => _settled = false);
     final payload = jsonEncode(m);
+    // A stop kept for later would end some other turn.
+    if (!kMobile && kind == 'interrupt') tracked = true;
     final ch = _channel;
     if (ch == null) {
       if (!tracked) _outbox.add(payload); // untracked messages use outbox
@@ -44,6 +46,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
 
   Future<void> _sendMessageOnce({bool steer = false}) async {
     if (_sendingAudio || _voice.isConfirming) return;
+    // The line over the composer says why; the draft stays.
+    if (!kMobile && _connError != null) return;
 
     // Attachment guards come before touching the recorder: a rejected send
     // must never stop, attach or discard the user's open voice take.
@@ -185,6 +189,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (text.isEmpty && ready.isEmpty) return;
     final (:body, :files) = _outgoing(text, ready);
     final name = _recipientAgentName ?? agentId;
+    final draftKey = _draftKey;
     _setState(() {
       _recipientAgentId = null;
       _recipientAgentName = null;
@@ -207,10 +212,57 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       // transcript. A local row on top of that would show the same send twice.
       _toast('Sent to $name');
     } catch (e) {
-      // Put the text back: a failed send must not cost the user what they wrote.
-      _input.text = body;
+      // Put it back: a failed send must not cost the user what they wrote.
+      if (kMobile) {
+        _input.text = body;
+      } else if (!mounted || _draftKey != draftKey) {
+        Drafts.instance.putBack(draftKey,
+            Draft(text: text, attachments: [for (final a in ready) a.toDraft()]));
+      } else {
+        _setState(() {
+          _attachments.insertAll(0, ready);
+          _recipientAgentId ??= agentId;
+          _recipientAgentName ??= name;
+        });
+        _putBackText(text);
+      }
       _toast(thrownText(e));
     }
+  }
+
+  /// Puts [text] ahead of anything typed since, without reading it as a paste.
+  void _putBackText(String text) {
+    final all = joinDraftText(text, _input.text);
+    _restoringInput = true;
+    _input.value = TextEditingValue(
+        text: all, selection: TextSelection.collapsed(offset: all.length));
+    _restoringInput = false;
+    _lastInput = all;
+  }
+
+  /// Asks the turn to stop, once. Says so when it does not.
+  void _interrupt() {
+    if (kMobile) {
+      _send({'kind': 'interrupt'});
+      return;
+    }
+    if (_stopping != null || _state?.status != 'running') return;
+    if (_channel == null) {
+      _toast('Reconnecting. The turn was not stopped.');
+      return;
+    }
+    _setState(() => _stopping = Timer(const Duration(seconds: 12), () {
+          if (!mounted) return;
+          _setState(() => _stopping = null);
+          toast(context, "Couldn't confirm the turn stopped. Try again.",
+              danger: true);
+        }));
+    _send({'kind': 'interrupt'});
+  }
+
+  void _stopSettled() {
+    _stopping?.cancel();
+    _stopping = null;
   }
 
   /// [text] with pasted blocks inline, and the uploaded files that ride
@@ -311,8 +363,12 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (visible < 0 || visible >= _heldQueue.length) return;
     final item = _heldQueue[visible];
     final cleanText = _queuedText(item.text);
-    _input.text = cleanText;
-    _input.selection = TextSelection.collapsed(offset: cleanText.length);
+    if (kMobile) {
+      _input.text = cleanText;
+      _input.selection = TextSelection.collapsed(offset: cleanText.length);
+    } else {
+      _putBackText(cleanText);
+    }
     _cancelQueuedAt(visible);
     _inputFocus.requestFocus();
   }
@@ -353,13 +409,17 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   void _interruptAndSendQueuedAt(int visible) {
     final held = _heldQueue;
     if (visible < 0 || visible >= held.length) return;
-    _send({'kind': 'interrupt'});
+    _interrupt();
     _steerQueuedAt(visible);
   }
 
   /// A wake-up or limit wait that only matters while it lasts, shown above
   /// the composer instead of as a transcript row.
   Widget _waitLine() {
+    // Whatever stops the message is said alone.
+    if (!kMobile && (_connError != null || _fileProblem != null)) {
+      return const SizedBox.shrink();
+    }
     return ValueListenableBuilder<SessionView>(
       valueListenable: _viewFeed,
       builder: (context, view, _) {
@@ -562,6 +622,19 @@ extension _SessionScreenComposerExt on _SessionScreenState {
 
   bool get _canSend => _canAttemptSend && !_anyUploading && !_sendingAudio;
 
+  String? get _fileProblem => _attachments.any((a) => a.failed && a.missing)
+      ? missingFileNotice
+      : _attachments.any((a) => a.failed)
+          ? failedFileNotice
+          : null;
+
+  /// Enter waits for the turn; this goes into it.
+  void _sendNow() {
+    if (_canAttemptSend) {
+      _sendMessage(steer: !kMobile && _state?.status == 'running');
+    }
+  }
+
   bool get _dropsOn =>
       widget.acceptDrops || (mounted && TickerMode.valuesOf(context).enabled);
 
@@ -695,10 +768,10 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         if (!kMobile)
           SingleActivator(LogicalKeyboardKey.keyV,
               meta: kMacOS, control: !kMacOS): _pasteFromShortcut,
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
-          if (_canAttemptSend) _sendMessage();
-        },
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
+        SingleActivator(LogicalKeyboardKey.enter,
+            meta: kMacOS, control: !kMacOS): _sendNow,
+        SingleActivator(LogicalKeyboardKey.enter,
+            meta: !kMacOS, control: kMacOS): () {
           if (_canAttemptSend) _sendMessage();
         },
       };
@@ -1058,7 +1131,10 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       canSend: () => _canSend,
       onSend: () => _sendMessage(),
       onSteer: () => _sendMessage(steer: true),
-      onStop: () => _send({'kind': 'interrupt'}),
+      onStop: _interrupt,
+      offline: _connError != null,
+      stopping: _stopping != null,
+      fileProblem: () => _fileProblem,
     );
   }
 
