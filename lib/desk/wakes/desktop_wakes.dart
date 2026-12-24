@@ -1,16 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../api.dart';
+import '../../app_activity.dart' show ActivityPoll;
+import '../../chat/mc_panel_sections.dart' show mcOpenSession;
+import '../../desktop_layout.dart'
+    show SettingsChromeScope, SettingsReadingColumn;
 import '../../plain_error.dart';
+import '../../screens/agent_wake_panel.dart' show AgentWakePanel;
 import '../../wake_models.dart';
 import '../../widgets.dart';
-import '../desk_list.dart' show DeskRetry;
-import '../desk_note.dart';
+import '../desk_confirm.dart';
+import '../desk_lines.dart';
 import '../desk_seam.dart';
 import '../reader/reader_header.dart';
 import 'wake_editor.dart';
+import 'wake_history.dart';
 import 'wake_reader.dart';
 import 'wakes_list.dart';
 import 'wakes_model.dart';
@@ -24,8 +31,8 @@ class DesktopWakes extends StatefulWidget {
   State<DesktopWakes> createState() => _DesktopWakesState();
 }
 
-/// The owner's own wake page, open in the reader in place of a wake.
-typedef _Editing = ({String owner, String? wake, WakeEditMode mode});
+/// What the reader shows in place of a wake.
+enum _Page { create, edit, reports, runs }
 
 class _DesktopWakesState extends State<DesktopWakes> {
   late final _model = WakesModel(widget.client);
@@ -38,14 +45,25 @@ class _DesktopWakesState extends State<DesktopWakes> {
           onMenu: (context, e, point) => _menu(context, e, point: point),
         ),
   );
-  _Editing? _editing;
+  final _firstAction = FocusNode(debugLabel: 'wake action');
+  late final Timer _tick;
+
+  /// The page over the wake it belongs to, which is null for a new one.
+  (_Page, WakeEntry?)? _page;
+
+  /// The last change that failed, shown on the wake it was for.
+  ({String key, String text, VoidCallback retry})? _refused;
 
   @override
   void initState() {
     super.initState();
     _claim();
     DeskSeam.instance.wake.addListener(_showAsked);
-    _model.addListener(_showAsked);
+    DeskSeam.instance.wakePick.addListener(_showPicked);
+    _model
+      ..addListener(_showAsked)
+      ..addListener(_showPicked);
+    _tick = ActivityPoll(const Duration(seconds: 30), (_) => _model.tick());
   }
 
   @override
@@ -66,8 +84,13 @@ class _DesktopWakesState extends State<DesktopWakes> {
 
   @override
   void dispose() {
+    _tick.cancel();
     DeskSeam.instance.wake.removeListener(_showAsked);
-    _model.removeListener(_showAsked);
+    DeskSeam.instance.wakePick.removeListener(_showPicked);
+    _model
+      ..removeListener(_showAsked)
+      ..removeListener(_showPicked);
+    _firstAction.dispose();
     final tool = _tool;
     // The list is still in the tree here, so it goes once the frame is done.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -89,105 +112,184 @@ class _DesktopWakesState extends State<DesktopWakes> {
       if (!mounted || DeskSeam.instance.wake.value != ask) return;
       DeskSeam.instance.wake.value = null;
       if (e == null) return;
-      _open(e);
-      if (WakeCan(_model, e).edit) {
-        _edit(e.owner, e.wakeName, WakeEditMode.edit);
-      }
+      _show(e);
+      if (_canEdit(e)) _go(_Page.edit, e);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _open(WakeEntry e) {
+  void _showPicked() {
+    final key = DeskSeam.instance.wakePick.value;
+    if (key == null || !mounted || _model.book == null) return;
+    final e = _model.entries.where((e) => wakeKey(e) == key).firstOrNull;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || DeskSeam.instance.wakePick.value != key) return;
+      DeskSeam.instance.wakePick.value = null;
+      if (e != null) _show(e);
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _show(WakeEntry e) {
     _model.select(wakeKey(e));
-    if (_editing != null) setState(() => _editing = null);
+    if (_page != null) setState(() => _page = null);
     DeskSeam.instance.closeListOver?.call();
   }
 
-  void _edit(String owner, String? wake, WakeEditMode mode) {
-    setState(() => _editing = (owner: owner, wake: wake, mode: mode));
+  void _open(WakeEntry e) {
+    _show(e);
+    // The list is gone in a narrow window, so the keyboard follows.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _listHidden) _firstAction.requestFocus();
+    });
+  }
+
+  bool get _listHidden =>
+      !(DeskSeam.instance.stage.value?.listShown ?? true);
+
+  void _backToList() {
+    DeskSeam.instance.showList?.call();
+    _model.focusSelected();
+  }
+
+  void _go(_Page page, [WakeEntry? e]) {
+    setState(() => _page = (page, e));
     DeskSeam.instance.closeListOver?.call();
   }
 
-  /// A wake's name, or when it runs if it has none.
-  String? _wakeName(String owner, String? wake) {
-    final w = _model.book?.every
-        .where((w) => w.owner == owner && w.name == wake)
-        .firstOrNull;
-    if (w == null) return null;
-    if (w.givenName.isNotEmpty) return w.givenName;
-    final when = w.scheduleText.isEmpty ? w.schedule : w.scheduleText;
-    return when.isEmpty ? null : when;
+  void _leavePage() {
+    if (!mounted) return;
+    setState(() => _page = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _firstAction.context != null) _firstAction.requestFocus();
+    });
   }
 
-  void _doneEditing() {
-    if (mounted) setState(() => _editing = null);
-  }
-
-  Future<void> _run(Future<void> Function() change) async {
+  Future<void> _run(
+      WakeEntry e, String what, Future<void> Function() change) async {
+    if (_refused != null) setState(() => _refused = null);
     try {
       await change();
-    } catch (e) {
-      if (mounted) toast(context, thrownText(e), danger: true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _refused = (
+            key: wakeKey(e),
+            text: "Couldn't $what this wake. ${thrownText(error)}",
+            retry: () => unawaited(_run(e, what, change)),
+          ));
+      // A row's menu can act on a wake that is not on show.
+      _model.select(wakeKey(e));
     }
   }
 
-  void _toggle(WakeEntry e) =>
-      unawaited(_run(() => _model.setEnabled(e.id, !e.enabled)));
+  void _toggle(WakeEntry e) => unawaited(_run(
+      e,
+      e.enabled ? 'pause' : 'resume',
+      () => _model.setEnabled(e.id, !e.enabled)));
 
   Future<void> _cancel(WakeEntry e) async {
-    // A one-off is spent either way; the others lose their schedule for good.
-    if (e.type != WakeType.once) {
-      final name = wakeTitle(e, _model.ownerName(e.owner));
-      final yes = await confirmAction(context,
-          title: 'Cancel $name?',
-          body: 'It is deleted and will not wake '
-              '${_model.ownerName(e.owner)} again.',
-          confirmLabel: 'Cancel wake');
-      if (!yes || !mounted) return;
+    final yes = await confirmDesk(context,
+        title: 'Cancel \u201c${_title(e)}\u201d?',
+        keep: 'Keep wake',
+        act: 'Cancel wake');
+    if (yes && mounted) await _run(e, 'cancel', () => _model.cancel(e));
+  }
+
+  String _title(WakeEntry e) => wakeTitle(e, _model.ownerName(e.owner));
+
+  void _new() {
+    if (_model.book != null) _go(_Page.create);
+  }
+
+  void _openSession(String id) =>
+      mcOpenSession(context, widget.client, id, _model.sessionTitle(id));
+
+  bool _canPause(WakeEntry e) => e.type != WakeType.once && e.id.isNotEmpty;
+
+  // Jobs from before wakes had an editor cannot be changed here.
+  bool _canEdit(WakeEntry e) => _model.schedule(e)?.legacy == false;
+
+  bool _canCancel(WakeEntry e) =>
+      e.id.isNotEmpty && (e.type != WakeType.once || e.status.live);
+
+  /// The header's buttons for the state the wake is in.
+  List<({String id, String label, VoidCallback onTap})> _actions(WakeEntry e) {
+    final session = _model.session(e);
+    final toggle = (
+      id: 'toggle',
+      label: e.enabled ? 'Pause' : 'Resume',
+      onTap: () => _toggle(e)
+    );
+    final edit = (id: 'edit', label: 'Edit', onTap: () => _go(_Page.edit, e));
+    if (_model.running(e) case final run?) {
+      return [
+        (
+          id: 'session',
+          label: 'Open session',
+          onTap: () => _openSession(run.sessionId)
+        )
+      ];
     }
-    await _run(() => _model.cancel(e));
+    return switch (e.status) {
+      WakeStatus.failed => [
+          if (_canEdit(e)) edit,
+          if (session != null)
+            (
+              id: 'session',
+              label: 'Open last run',
+              onTap: () => _openSession(session)
+            ),
+        ],
+      WakeStatus.overdue || WakeStatus.queued => [if (_canEdit(e)) edit],
+      WakeStatus.fired => [
+          if (session != null)
+            (
+              id: 'session',
+              label: 'Open session',
+              onTap: () => _openSession(session)
+            ),
+        ],
+      _ => [if (_canPause(e)) toggle, if (_canEdit(e)) edit],
+    };
   }
 
-  Future<void> _new(BuildContext anchor) async {
-    final agents = _model.agents;
-    if (agents == null) return;
-    final owner = await showAppMenu<String>(anchor, anchor: anchor, items: [
-      appMenuHeading<String>('Wake who?'),
-      appMenuItem(value: 'lead', label: 'Lead', icon: 'sparkles'),
-      for (final a in agents)
-        if (a.id != 'lead')
-          appMenuItem(value: a.id, label: a.humanName, icon: 'agent'),
-    ]);
-    if (owner != null && mounted) _edit(owner, null, WakeEditMode.create);
-  }
-
-  Future<void> _menu(BuildContext anchor, WakeEntry e, {Offset? point}) async {
-    final can = WakeCan(_model, e);
+  /// More, and a row's own menu. [shown] is what the header already offers.
+  Future<void> _menu(BuildContext anchor, WakeEntry e,
+      {Offset? point, Set<String> shown = const {}}) async {
     final items = [
-      if (can.edit) appMenuItem(value: 'edit', label: 'Edit', icon: 'edit'),
-      if (can.pause)
+      if (_canPause(e) && !shown.contains('toggle'))
         appMenuItem(
             value: 'toggle',
             label: e.enabled ? 'Pause' : 'Resume',
             icon: e.enabled ? 'pause' : 'play'),
-      if (can.page)
-        appMenuItem(
-            value: 'page', label: 'Reports and recent runs', icon: 'clock'),
-      if (can.cancel)
-        appMenuItem(
-            value: 'cancel', label: 'Cancel wake', icon: 'x', danger: true),
+      if (_canEdit(e) && !shown.contains('edit'))
+        appMenuItem(value: 'edit', label: 'Edit', icon: 'edit'),
+      if (e.type == WakeType.every)
+        appMenuItem(value: 'reports', label: 'Reports', icon: 'filetext'),
+      if (e.type != WakeType.once)
+        appMenuItem(value: 'runs', label: 'Recent runs', icon: 'history'),
+      if (_canCancel(e))
+        appMenuItem(value: 'cancel', label: 'Cancel wake', icon: 'trash'),
     ];
     if (items.isEmpty) return;
     final picked = await showAppMenu<String>(anchor,
-        anchor: anchor, point: point, alignEnd: true, items: items);
-    if (!mounted) return;
+        anchor: anchor,
+        point: point,
+        alignEnd: true,
+        minWidth: 220,
+        maxWidth: 220,
+        items: items);
+    if (!mounted || picked == null) return;
+    if (point != null && picked != 'toggle') _show(e);
     switch (picked) {
       case 'edit':
-        _edit(e.owner, e.wakeName, WakeEditMode.edit);
+        _go(_Page.edit, e);
       case 'toggle':
         _toggle(e);
-      case 'page':
-        _edit(e.owner, e.wakeName, WakeEditMode.page);
+      case 'reports':
+        _go(_Page.reports, e);
+      case 'runs':
+        _go(_Page.runs, e);
       case 'cancel':
         await _cancel(e);
     }
@@ -198,13 +300,87 @@ class _DesktopWakesState extends State<DesktopWakes> {
     if (to != null) _model.select(wakeKey(to));
   }
 
-  Widget _message(String title, String body, {Widget? action}) => Column(
+  /// What the hidden list would say, for a window with no room for it.
+  Widget _message(Widget child) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const ReaderHeader(title: 'Wakes'),
           Expanded(
             child: DeskUnlisted(
-              child: DeskNote(title, body, action: action),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+                    child: child),
+              ),
+            ),
+          ),
+        ],
+      );
+
+  Widget? _over() {
+    final (page, e) = _page ?? (null, null);
+    switch (page) {
+      case null:
+        return null;
+      case _Page.create:
+        return WakeEditor(
+            key: const ValueKey('new-wake'), model: _model, onDone: _saved);
+      case _Page.edit:
+        final wake = _model.schedule(e!);
+        if (wake == null) return null;
+        return WakeEditor(
+            key: ValueKey('edit-${wakeKey(e)}'),
+            model: _model,
+            wake: wake,
+            title: wake.givenName,
+            onDone: _saved);
+      case _Page.reports || _Page.runs when e!.type == WakeType.watch:
+        return _watchPage(e);
+      case _Page.reports || _Page.runs:
+        return WakeHistory(
+            key: ValueKey('${page.name}-${wakeKey(e!)}'),
+            model: _model,
+            entry: e,
+            reports: page == _Page.reports,
+            onBack: _leavePage,
+            onOpen: _openSession);
+    }
+  }
+
+  void _saved(WakeSchedule? wake) {
+    if (wake != null) {
+      final e = _model.entries
+          .where((e) =>
+              e.type == WakeType.every &&
+              e.owner == wake.owner &&
+              e.wakeName == wake.name)
+          .firstOrNull;
+      if (e != null) _model.select(wakeKey(e));
+    }
+    _leavePage();
+  }
+
+  /// A watch keeps its checks and script on its agent's own page.
+  Widget _watchPage(WakeEntry e) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ReaderHeader(
+            leading: [
+              ReaderIconButton('back',
+                  iconSize: 17, tooltip: 'Back to the wake', onTap: _leavePage),
+            ],
+            title: 'Recent runs',
+          ),
+          Expanded(
+            child: SettingsChromeScope(
+              child: SettingsReadingColumn(children: [
+                AgentWakePanel(
+                    client: widget.client,
+                    owner: e.owner,
+                    name: _model.ownerName(e.owner),
+                    onChanged: _model.refresh),
+              ]),
             ),
           ),
         ],
@@ -214,70 +390,44 @@ class _DesktopWakesState extends State<DesktopWakes> {
   Widget build(BuildContext context) {
     Theme.of(context);
     return ListenableBuilder(
-      listenable: _model,
+      listenable: Listenable.merge([_model, DeskSeam.instance.stage]),
       builder: (context, _) {
-        final editing = _editing;
-        if (editing != null) {
-          return WakeEditor(
-            key: ValueKey(editing),
-            client: widget.client,
-            owner: editing.owner,
-            name: _model.ownerName(editing.owner),
-            wake: editing.wake,
-            title: _wakeName(editing.owner, editing.wake),
-            mode: editing.mode,
-            onDone: _doneEditing,
-            onChanged: _model.refresh,
-          );
-        }
+        if (_over() case final page?) return page;
         final e = _model.selected;
         if (e == null) {
-          if (_model.book == null) {
-            return _model.error == null
-                ? const Column(children: [
-                    ReaderHeader(title: 'Wakes'),
-                    Expanded(child: Center(child: DelayedSpinner(size: 18))),
-                  ])
-                : _message(
-                    "Couldn't load wakes", 'Check the connection and try again.',
-                    action: DeskRetry(onTap: _model.refresh));
+          if (_model.book != null) {
+            return _message(DeskLineNote('No wakes yet.',
+                action: DeskAct('New wake', onTap: _new)));
           }
-          return _model.entries.isEmpty
-              ? _message(
-                  'No wakes', 'Agents wake on their own when you set one.')
-              : _message('Nothing matches', 'Try another search or filter.');
+          return _message(_model.error == null
+              ? const DeskLate(child: DeskLineLoading('Loading wakes'))
+              : DeskLineNote("Couldn't load wakes",
+                  action: DeskAct('Retry', onTap: _model.refresh)));
         }
-        final can = WakeCan(_model, e);
-        return WakeReader(
-          key: ValueKey(wakeKey(e)),
-          model: _model,
-          entry: e,
-          onPrevious: _model.neighbour(-1) == null ? null : () => _step(-1),
-          onNext: _model.neighbour(1) == null ? null : () => _step(1),
-          onToggle: can.pause ? () => _toggle(e) : null,
-          onEdit: can.edit
-              ? () => _edit(e.owner, e.wakeName, WakeEditMode.edit)
-              : null,
-          onMore: can.page || can.cancel
-              ? (anchor) => unawaited(_menu(anchor, e))
-              : null,
+        final actions = _actions(e);
+        final hidden = _listHidden;
+        return CallbackShortcuts(
+          bindings: {
+            if (hidden)
+              const SingleActivator(LogicalKeyboardKey.escape): _backToList,
+          },
+          child: WakeReader(
+            key: ValueKey(wakeKey(e)),
+            model: _model,
+            entry: e,
+            refused: _refused?.key == wakeKey(e) ? _refused : null,
+            onBack: hidden ? _backToList : null,
+            onPrevious: _model.neighbour(-1) == null ? null : () => _step(-1),
+            onNext: _model.neighbour(1) == null ? null : () => _step(1),
+            actions: actions,
+            firstAction: _firstAction,
+            onMore: _canCancel(e) || e.type != WakeType.once
+                ? (anchor) => unawaited(_menu(anchor, e,
+                    shown: {for (final a in actions) a.id}))
+                : null,
+          ),
         );
       },
     );
   }
-}
-
-/// What a wake allows.
-class WakeCan {
-  WakeCan(WakesModel model, WakeEntry e)
-      : pause = e.type != WakeType.once && e.id.isNotEmpty,
-        cancel = e.id.isNotEmpty && (e.type != WakeType.once || e.status.live),
-        // Jobs from before wakes had an editor are not on the owner's page.
-        edit = model.schedule(e)?.legacy == false,
-        page = e.type == WakeType.watch || model.schedule(e)?.legacy == false;
-
-  final bool pause;
-  final bool cancel;
-  final bool edit;
-  final bool page;
 }

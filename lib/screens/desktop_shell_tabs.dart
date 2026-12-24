@@ -1017,6 +1017,11 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       title: 'Wakes',
       builder: (_, close) => DesktopWakes(client: client),
     )));
+    // Narrow windows show one at a time, so the list comes first.
+    final seam = DeskSeam.instance;
+    if (_narrow && seam.wake.value == null && seam.wakePick.value == null) {
+      _setState(() => _listOver = true);
+    }
   }
 
   void _openThreadsTab() {

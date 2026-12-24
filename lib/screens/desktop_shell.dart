@@ -577,6 +577,7 @@ class _DesktopShellState extends State<DesktopShell>
         ..open = _openDeskItem
         ..closeListOver = _closeListOver
         ..openWakes = _openWakesTile
+        ..showList = _showList
         ..toggleSidePanel = _toggleSidePanel;
     }
     if (kMobile) ShareInbound.listen(_onInboundShare);
@@ -611,6 +612,7 @@ class _DesktopShellState extends State<DesktopShell>
           ..open = null
           ..closeListOver = null
           ..openWakes = null
+          ..showList = null
           ..toggleSidePanel = null;
       }
     }
@@ -1029,6 +1031,10 @@ class _DesktopShellState extends State<DesktopShell>
       textScale: desktopTextScale(context));
 
   bool get _listShown => _narrow ? _listOver : !_listHidden;
+
+  void _showList() {
+    if (!_listShown) _toggleSidebar();
+  }
 
   /// Brings up the inbox list, from a tool's page too.
   void _showInbox() {
