@@ -2669,14 +2669,21 @@ class RecordingWindow {
         toMs = (j['to_ms'] as num?)?.toInt() ?? 0;
 }
 
+/// The service sends recording times as ISO text; older data used numbers.
+int _epochMs(Object? v) => switch (v) {
+      num n => n.toInt(),
+      String s => DateTime.tryParse(s)?.millisecondsSinceEpoch ?? 0,
+      _ => 0,
+    };
+
 class RecordingEntry {
   final String id, path;
   final int started, ended, lines;
   RecordingEntry.fromJson(Map<String, dynamic> j)
       : id = '${j['id'] ?? ''}',
         path = '${j['path'] ?? ''}',
-        started = (j['started'] as num?)?.toInt() ?? 0,
-        ended = (j['ended'] as num?)?.toInt() ?? 0,
+        started = _epochMs(j['started']),
+        ended = _epochMs(j['ended']),
         lines = (j['lines'] as num?)?.toInt() ?? 0;
 }
 

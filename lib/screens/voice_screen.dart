@@ -418,6 +418,7 @@ class _VoiceScreenState extends State<VoiceScreen>
   static String _clock(DateTime t) => wallClock(t);
 
   static String _when(int ms) {
+    if (ms == 0) return 'Time unknown';
     final t = DateTime.fromMillisecondsSinceEpoch(ms);
     const m = [
       'Jan',

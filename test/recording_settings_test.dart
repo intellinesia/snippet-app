@@ -112,7 +112,13 @@ final _json = {
     }
   ],
   'recordings': [
-    {'id': 'a', 'started': 1700000000000, 'ended': 1700000600000, 'lines': 12, 'path': '/x'}
+    {
+      'id': 'a',
+      'started': '2023-11-14T22:13:20+00:00',
+      'ended': '2023-11-14T22:23:20+00:00',
+      'lines': 12,
+      'path': '/x'
+    }
   ],
 };
 
@@ -127,6 +133,13 @@ void main() {
     expect(p.rules[1].weekdays, isNull);
     expect(p.windows.single.toMs, 2000);
     expect(p.recordings.single.lines, 12);
+    expect(p.recordings.single.started, 1700000000000);
+    expect(p.recordings.single.ended, 1700000600000);
+  });
+
+  test('a recording time may be a number, and a missing one is zero', () {
+    final e = RecordingEntry.fromJson({'id': 'b', 'started': 5, 'ended': ''});
+    expect((e.started, e.ended), (5, 0));
   });
 
   test('auto call_state carries the label', () {
