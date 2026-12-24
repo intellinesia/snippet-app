@@ -63,6 +63,7 @@ import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
 import '../desk/reader/work_log.dart' show WorkLogScope;
+import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../keyboard_moves.dart' show movingByKeyboard;
