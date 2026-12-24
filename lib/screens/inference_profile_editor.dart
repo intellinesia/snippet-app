@@ -70,6 +70,9 @@ class InferenceProfileEditor extends StatefulWidget {
   final VoidCallback? onDelete;
   final bool detail;
 
+  /// Said above the form, such as a delete that did not go through.
+  final Widget? notice;
+
   /// Shown beside the profile list, so the breadcrumb back is redundant.
   final bool inSplit;
   const InferenceProfileEditor(
@@ -77,6 +80,7 @@ class InferenceProfileEditor extends StatefulWidget {
       this.inSplit = false,
       this.onDelete,
       this.detail = false,
+      this.notice,
       required this.client,
       this.existing,
       this.embedded = false,
@@ -987,7 +991,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor>
           Btn((_isEdit ? 'Save changes' : 'Add profile'), busy: _busy,
               small: true, disabled: _busy, onTap: _save),
         ]),
-        children: sections,
+        children: [if (widget.notice case final note?) note, ...sections],
       );
     }
     return SettingsColumn(children: [
@@ -1712,9 +1716,19 @@ class _SubSignInState extends State<_SubSignIn> {
   Future<void> _signOut() async {
     try {
       await widget.signOut(widget.client);
-      if (mounted) setState(() => _signedIn = false);
+      if (mounted) {
+        setState(() {
+          _signedIn = false;
+          _err = null;
+        });
+      }
     } catch (e) {
-      if (mounted) toast(context, "Couldn't sign out: ${thrownText(e)}", danger: true);
+      if (!mounted) return;
+      if (kMobile) {
+        toast(context, "Couldn't sign out: ${thrownText(e)}", danger: true);
+      } else {
+        setState(() => _err = "Couldn't sign out. ${thrownText(e)}");
+      }
     }
   }
 
@@ -1725,12 +1739,22 @@ class _SubSignInState extends State<_SubSignIn> {
       return SizedBox(height: S.s20);
     }
     if (_signedIn) {
-      return Row(children: [
+      final row = Row(children: [
         AppIcon('check', size: 16, color: AppColors.ok),
         SizedBox(width: S.s8),
         Text(widget.signedInLabel, style: sans(13, color: AppColors.fg2)),
         const Spacer(),
-        TapDetector(onTap: _signOut, child: Text('Sign out', style: TS.meta())),
+        TapDetector(
+            onTap: _signOut,
+            child: Text(_err == null ? 'Sign out' : 'Retry sign out',
+                style: TS.meta())),
+      ]);
+      final err = _err;
+      if (err == null) return row;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        row,
+        SizedBox(height: S.s8),
+        ErrorText(err, style: sans(13, color: AppColors.fault)),
       ]);
     }
     if (_code != null) {

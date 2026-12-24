@@ -495,10 +495,13 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
         final cfg = snap.data;
         final profiles = _withSaving(cfg?.profiles ?? const []);
         final keep = _keepTaskProfile ?? cfg?.keepTaskProfile ?? true;
-        void back() => setState(() {
-              _deskSel = null;
-              _deskAdding = false;
-            });
+        void back() {
+          clearSave('delete');
+          setState(() {
+            _deskSel = null;
+            _deskAdding = false;
+          });
+        }
         final selected = _deskAdding
             ? null
             : profiles.where((p) => p.name == _deskSel).firstOrNull;
@@ -510,6 +513,9 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
             embedded: true,
             // Saving an existing profile keeps you on it; a new one returns.
             detail: selected != null,
+            notice: selected == null
+                ? null
+                : rowFailure('delete', "Couldn't delete ${selected.name}"),
             onDelete: selected == null
                 ? null
                 : () async {
@@ -618,6 +624,16 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     );
   }
 
+  Future<void> _delete(InferenceProfile p) async {
+    await widget.client.deleteProfile(p.name);
+    if (!mounted) return;
+    widget.client.invalidateConfig();
+    setState(() {
+      if (_deskSel == p.name) _deskSel = null;
+      _load(force: true);
+    });
+  }
+
   Future<bool> _confirmDelete(InferenceProfile p) async {
     final ok = await confirmAction(context,
         title: 'Delete ${p.name}?',
@@ -625,6 +641,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
             ? 'This is the active profile. New chats will need another one.'
             : 'Chats already using it keep their history.');
     if (!ok || !mounted) return false;
+    if (!kMobile) return saveRow('delete', null, () => _delete(p));
     setState(() => _deletingProfiles.add(p.name));
     try {
       await widget.client.deleteProfile(p.name);

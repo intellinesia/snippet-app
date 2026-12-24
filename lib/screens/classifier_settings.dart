@@ -138,7 +138,6 @@ class _ClassifierSettingsState extends State<ClassifierSettings>
     }
     final generation = _generation;
     final client = widget.client;
-    _key.clear();
     setState(() {
       _busy = true;
       _error = null;
@@ -158,6 +157,7 @@ class _ClassifierSettingsState extends State<ClassifierSettings>
         google = status.geminiKeySet;
       }
       if (!mounted || generation != _generation) return;
+      _key.clear();
       setState(() {
         _jev = jev;
         _gemini = google;

@@ -12,7 +12,7 @@ class _ClassifierDaemon extends DaemonClient {
     String baseUrl = 'http://localhost:1',
   }) : super(baseUrl, 'test');
   final bool legacy, failure;
-  bool geminiSet = false;
+  bool geminiSet = false, saveFails = false;
   int ambientReads = 0;
   final writes = <(String?, String?)>[];
 
@@ -36,6 +36,7 @@ class _ClassifierDaemon extends DaemonClient {
     String? geminiApiKey,
   }) async {
     writes.add((jevApiKey, geminiApiKey));
+    if (saveFails) throw StateError('offline');
     geminiSet = geminiApiKey?.isNotEmpty ?? geminiSet;
     return ClassifierSettingsStatus(jevKeySet: true, geminiKeySet: geminiSet);
   }
@@ -123,6 +124,24 @@ void main() {
     expect(find.text('synthetic-gemini-fixture'), findsNothing);
     expect(find.text('Gemini'), findsOneWidget);
     expect(c.ambientReads, 0);
+  });
+
+  testWidgets('a key that was not saved stays typed for another try',
+      (t) async {
+    final c = _ClassifierDaemon()..saveFails = true;
+    await _show(t, c);
+    await t.tap(find.text('Gemini'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(EditableText), 'synthetic-key');
+    await t.pump();
+    await t.tap(find.text('Save key'));
+    await t.pumpAndSettle();
+    expect(find.text('Couldn’t update the key.'), findsOneWidget);
+    c.saveFails = false;
+    await t.tap(find.text('Save key'));
+    await t.pumpAndSettle();
+    expect(c.writes, [(null, 'synthetic-key'), (null, 'synthetic-key')]);
+    expect(find.byType(EditableText), findsNothing);
   });
 
   testWidgets(

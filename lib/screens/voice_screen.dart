@@ -217,12 +217,20 @@ class _VoiceScreenState extends State<VoiceScreen>
 
   Future<void> _deleteVoiceprint(String? id) async {
     if (_busy) return;
-    setState(() => _busy = true);
-    try {
+    Future<void> send() async {
       final next = await widget.client.deleteVoiceprint(id: id);
       if (!mounted) return;
       setState(() => _ambient = next);
       toast(context, id == null ? 'Cleared voice samples' : 'Removed sample');
+    }
+
+    if (!kMobile) {
+      await saveRow('samples', null, send);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await send();
     } catch (e) {
       if (mounted) toast(context, "Couldn't remove sample: ${thrownText(e)}", danger: true);
     } finally {
@@ -272,8 +280,9 @@ class _VoiceScreenState extends State<VoiceScreen>
     }
   }
 
-  Widget _saves(String row, Widget child) =>
-      kMobile ? child : savedRow(row, child);
+  Widget _saves(String row, Widget child,
+          {String failed = "Couldn't save"}) =>
+      kMobile ? child : savedRow(row, child, failed: failed);
 
   Future<void> _save({bool? enabled, int? maxSeconds}) =>
       _change(enabled != null ? 'notes' : 'longest', enabled ?? maxSeconds,
@@ -290,9 +299,37 @@ class _VoiceScreenState extends State<VoiceScreen>
   Future<void> _loadRecording() async {
     try {
       final r = await widget.client.getRecording();
-      if (mounted) setState(() => _rec = r);
-    } catch (_) {}
+      _loaded('recording', () => _rec = r);
+    } catch (e) {
+      _notLoaded('recording', e);
+    }
   }
+
+  // Desktop says which part did not load. Phones leave it out, as before.
+  final _missing = <String, Object>{};
+
+  void _loaded(String part, VoidCallback keep) {
+    if (!mounted) return;
+    setState(() {
+      _missing.remove(part);
+      keep();
+    });
+  }
+
+  void _notLoaded(String part, Object error) {
+    // An older service has no such settings to load.
+    if (!mounted || '$error'.contains('(HTTP 404)')) return;
+    setState(() => _missing[part] = error);
+  }
+
+  List<Widget> _failedPart(
+          String part, String header, String label, VoidCallback retry) =>
+      [
+        if (_missing[part] case final error? when !kMobile)
+          SettingsGroup(header: header, children: [
+            SettingsFailed(label, error: error, onRetry: retry),
+          ]),
+      ];
 
   Future<void> _recAct(
     String row,
@@ -421,7 +458,10 @@ class _VoiceScreenState extends State<VoiceScreen>
 
   List<Widget> _recordingGroups() {
     final r = _rec;
-    if (r == null) return const [];
+    if (r == null) {
+      return _failedPart('recording', 'Recording',
+          "Couldn't load recording settings", _loadRecording);
+    }
     final days = <int>{7, 30, 60, 90, r.retentionDays}.toList()..sort();
     final snoozing = _snoozeLabel(r) != 'Off';
     final keep = shownValue('retention', r.retentionDays);
@@ -555,12 +595,16 @@ class _VoiceScreenState extends State<VoiceScreen>
   Future<void> _loadAmbient() async {
     try {
       final a = await widget.client.getAmbientSettings();
-      if (mounted) setState(() => _ambient = a);
-    } catch (_) {}
+      _loaded('listening', () => _ambient = a);
+    } catch (e) {
+      _notLoaded('listening', e);
+    }
     try {
       final t = await widget.client.ambientTuning();
-      if (mounted) setState(() => _tuning = t);
-    } catch (_) {}
+      _loaded('attention', () => _tuning = t);
+    } catch (e) {
+      _notLoaded('attention', e);
+    }
   }
 
   Future<void> _setTuning(
@@ -943,7 +987,8 @@ class _VoiceScreenState extends State<VoiceScreen>
                 done: 'Rime model saved',
               ),
             )),
-            _saves('voice', SettingsPickerRow<void>(
+            _saves('voices', failed: "Couldn't load the voices",
+                _saves('voice', SettingsPickerRow<void>(
               label: 'Voice',
               icon: 'mic',
               value: rimeVoice.isEmpty
@@ -952,6 +997,20 @@ class _VoiceScreenState extends State<VoiceScreen>
               onTap: _busy
                   ? null
                   : () async {
+                      if (!kMobile) {
+                        await saveRow('voices', null, () async {
+                          final list = await rimeVoices(a.rimeModel);
+                          if (list.isEmpty) {
+                            throw 'The voice list is not available.';
+                          }
+                          if (!mounted) return;
+                          setState(() {
+                            _pickerOpen = 'rime';
+                            _pickerVoices = list;
+                          });
+                        });
+                        return;
+                      }
                       final list = await rimeVoices(a.rimeModel);
                       if (!mounted) return;
                       if (list.isEmpty) {
@@ -960,13 +1019,6 @@ class _VoiceScreenState extends State<VoiceScreen>
                           "Couldn't load the Rime voice list",
                           danger: true,
                         );
-                        return;
-                      }
-                      if (!kMobile) {
-                        setState(() {
-                          _pickerOpen = 'rime';
-                          _pickerVoices = list;
-                        });
                         return;
                       }
                       final v = await showVoicePicker(
@@ -980,7 +1032,7 @@ class _VoiceScreenState extends State<VoiceScreen>
                             rimeVoice: v, done: 'Voice saved');
                       }
                     },
-            )),
+            ))),
             if (_pickerOpen == 'rime')
               InlineVoicePicker(
                 voices: _pickerVoices,
@@ -1057,7 +1109,11 @@ class _VoiceScreenState extends State<VoiceScreen>
             ...deepgramRows,
         ],
       ),
-      if (_tuning != null) _attentionGroup(_tuning!),
+      if (_tuning != null)
+        _attentionGroup(_tuning!)
+      else
+        ..._failedPart('attention', 'Attention',
+            "Couldn't load attention settings", _loadAmbient),
       SettingsGroup(
         children: [
           SettingsPickerRow<void>(
@@ -1087,12 +1143,12 @@ class _VoiceScreenState extends State<VoiceScreen>
         ],
       ),
       ..._recordingGroups(),
-      VoiceprintGroup(
+      _saves('samples', failed: "Couldn't remove the sample", VoiceprintGroup(
         ambient: a,
         phase: _phase,
         live: _live,
         manageOpen: _manageOpen,
-        busy: _busy,
+        busy: _busy || savingRow('samples'),
         error: _enrolError,
         onRecord: _startSample,
         onStop: _finishSample,
@@ -1101,7 +1157,7 @@ class _VoiceScreenState extends State<VoiceScreen>
         onToggleManage: () => setState(() => _manageOpen = !_manageOpen),
         onRemove: _deleteVoiceprint,
         onClear: () => _deleteVoiceprint(null),
-      ),
+      )),
       SettingsGroup(
         header: a.watcherJevEnabled != null ? 'Voice classifier' : null,
         children: [
@@ -1145,7 +1201,11 @@ class _VoiceScreenState extends State<VoiceScreen>
     }.where((s) => s >= v.minSeconds && s <= v.maxSecondsLimit).toList()
       ..sort();
     return [
-      if (_ambient != null) ..._ambientGroups(_ambient!),
+      if (_ambient != null)
+        ..._ambientGroups(_ambient!)
+      else
+        ..._failedPart('listening', 'Listening and replies',
+            "Couldn't load listening settings", _loadAmbient),
       SettingsGroup(
         header: 'Voice notes',
         children: [
