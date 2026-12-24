@@ -224,7 +224,7 @@ void main() {
   });
 
   testWidgets(
-      'a finished run shows every step and its proof without a click',
+      'a finished run shows every step closed, one line each',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -254,7 +254,7 @@ void main() {
     expect(find.byType(WorkLog), findsOneWidget);
     expect(find.text('Edited'), findsOneWidget);
     expect(find.text('lib/a.dart'), findsOneWidget);
-    expect(find.text('+ b'), findsOneWidget);
+    expect(find.text('+ b'), findsNothing);
     expect(find.text('echo hi'), findsOneWidget);
     expect(find.byType(DisclosureChevron), findsNothing);
     debugDefaultTargetPlatformOverride = null;

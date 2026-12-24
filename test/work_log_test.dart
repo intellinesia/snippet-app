@@ -75,7 +75,7 @@ void desktop(String name, Future<void> Function(WidgetTester) body) =>
     });
 
 void main() {
-  test('steps keep their order and only neighbouring reads share a row', () {
+  test('every call keeps its own row, in order', () {
     final r = rows([
       read('lib/a.dart'),
       read('lib/b.dart'),
@@ -85,14 +85,14 @@ void main() {
       read('lib/d.dart'),
     ]);
     expect(r.map((e) => '${e.verb} ${e.subject}'), [
-      'Read a.dart, b.dart',
+      'Read a.dart',
+      'Read b.dart',
       'Ran make',
       'Read c.dart',
       'Read gone.dart',
       'Read d.dart',
     ]);
-    expect(r.first.facts, ['2 files']);
-    expect(r[3].state, WorkState.failed);
+    expect(r[4].state, WorkState.failed);
   });
 
   test('each outcome has its own words, and only a failure is a failure', () {
@@ -118,22 +118,6 @@ void main() {
       expect((r.icon, r.verb, r.state), (icon, verb, state));
     }
     expect(rows([bash('make', code: 2)]).single.facts, ['exit 2', '45s']);
-  });
-
-  test('an output shows its end and counts what is above', () {
-    final long = [for (var i = 1; i <= 214; i++) 'line $i'].join('\n');
-    var p = outputPreview(bash('t', out: long), failed: false);
-    expect(p.lines, ['line 213', 'line 214']);
-    expect(p.earlier, 212);
-    p = outputPreview(bash('t', out: 'a\nb\nc'), failed: false);
-    expect(p.lines, ['a', 'b', 'c']);
-    expect(p.earlier, 0);
-    final broken = '$long\nadds rows [E]\n  Expected: 2\n  Actual: 1\n1 failed';
-    p = outputPreview(bash('t', code: 1, out: broken), failed: true);
-    expect(p.lines.first, 'adds rows [E]');
-    expect((p.lines.length, p.earlier), (4, 214));
-    p = outputPreview(bash('t', code: 1, out: long), failed: true);
-    expect((p.lines.length, p.earlier), (12, 202));
   });
 
   test('a command is shown as it was written', () {
@@ -200,7 +184,7 @@ void main() {
         [StepMark.denied, null]);
   });
 
-  desktop('a failure and a stop are plain without a click', (t) async {
+  desktop('a failure and a stop are plain while closed', (t) async {
     await pump(
         t,
         [
@@ -210,15 +194,15 @@ void main() {
         ],
         stopped: true);
     expect(find.text('exit 1'), findsOneWidget);
-    expect(find.text('boom'), findsOneWidget);
+    expect(find.text('boom'), findsNothing);
     expect(find.text('Stopped'), findsOneWidget);
     expect(find.text('You stopped the run'), findsOneWidget);
   });
 
-  desktop('words and proof share the left edge the design gives', (t) async {
+  desktop('rows share the left edge the design gives', (t) async {
     await pump(t, [read('a.dart'), bash('make', out: 'ok')],
         onOpenFile: (_) {});
-    for (final text in ['Read', 'Ran', 'ok']) {
+    for (final text in ['Read', 'Ran']) {
       expect(t.getTopLeft(find.text(text)).dx, 36, reason: text);
     }
     expect(t.getTopRight(find.text('45s')).dx, 800 - 12);
@@ -231,11 +215,10 @@ void main() {
       (t) async {
     final opened = <String>[];
     var left = false;
-    await pump(t, [read('lib/a.dart'), read('lib/b.dart'), bash('make', out: 'x')],
+    await pump(t, [read('lib/a.dart'), read('lib/b.dart'), bash('make', out: 'a\nb\nc\nd')],
         onOpenFile: opened.add, onLeave: () => left = true);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(opened, ['lib/b.dart']);
     await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -248,13 +231,35 @@ void main() {
     expect(left, isTrue);
   });
 
-  desktop('a very long output builds a few lines in the chat and the page',
+  desktop('rows are closed, and only a complete short output opens in place',
+      (t) async {
+    await pump(t, [
+      bash('git status', out: 'clean'),
+      bash('t', code: 1, out: 'a\nb\nc\nd'),
+      edit('lib/a.dart', 'x', 'y'),
+    ]);
+    expect(find.text('clean'), findsNothing);
+    expect(find.textContaining('earlier'), findsNothing);
+    expect(find.text('- x'), findsNothing);
+    await t.tap(find.text('git status'));
+    await t.pump();
+    expect(find.text('clean'), findsOneWidget);
+    expect(find.byType(StepPage), findsNothing);
+    await t.tap(find.text('git status'));
+    await t.pump();
+    expect(find.text('clean'), findsNothing);
+    await t.tap(find.text('t'));
+    await t.pumpAndSettle();
+    expect(find.byType(StepPage), findsOneWidget);
+  });
+
+  desktop('a very long output stays out of the chat and builds lazily',
       (t) async {
     final step =
         bash('make', out: [for (var i = 0; i < 10000; i++) 'l$i'].join('\n'));
     await pump(t, [step]);
-    expect(find.textContaining(RegExp(r'^l\d')), findsNWidgets(2));
-    await t.tap(find.text('9998 earlier lines'));
+    expect(find.textContaining(RegExp(r'^l\d')), findsNothing);
+    await t.tap(find.text('make'));
     await t.pumpAndSettle();
     expect(find.text('l9999', skipOffstage: true), findsWidgets);
     expect(

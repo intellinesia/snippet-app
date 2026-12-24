@@ -56,10 +56,9 @@ class WorkRow {
     required this.verb,
     required this.step,
     this.object = '',
-    this.files = const [],
+    this.file,
     this.facts = const [],
     this.changes = const [],
-    this.wholeObject = false,
   });
 
   final String id;
@@ -71,19 +70,15 @@ class WorkRow {
   /// The path, command or query.
   final String object;
 
-  /// Files read, each of which opens; used in place of [object].
-  final List<String> files;
+  /// The file read, which opens; used in place of [object].
+  final String? file;
   final List<String> facts;
 
   /// One file's changes, for an edit.
   final List<Map> changes;
 
-  /// Shows [object] in full instead of its first three lines.
-  final bool wholeObject;
-
   bool get isCommand => toolBaseName(step.tool) == 'bash';
-  String get subject =>
-      files.isEmpty ? object : files.map(fileNameOf).join(', ');
+  String get subject => file == null ? object : fileNameOf(file!);
 }
 
 String fileNameOf(String path) =>
@@ -136,8 +131,7 @@ String? _readRange(ToolStep s) {
   return from == null || to == null || to < from ? null : 'lines $from to $to';
 }
 
-/// The steps of a run as rows, in the order they happened. Only neighbouring
-/// reads share a row; one that failed keeps its own.
+/// The steps of a run as rows, one per call, in the order they happened.
 List<WorkRow> workRows(List<(String, ToolStep)> steps, {required bool live}) {
   final out = <WorkRow>[];
   for (final (id, s) in steps) {
@@ -146,33 +140,14 @@ List<WorkRow> workRows(List<(String, ToolStep)> steps, {required bool live}) {
     if (path != null &&
         (state == WorkState.done || state == WorkState.running)) {
       final image = toolBaseName(s.tool) == 'view_image';
-      final running = state == WorkState.running;
-      final icon = image ? 'image' : 'file-text';
-      final last = out.lastOrNull;
-      if (last != null &&
-          last.files.isNotEmpty &&
-          last.icon == icon &&
-          (last.state == WorkState.done || last.state == WorkState.running)) {
-        final files = {...last.files, path}.toList();
-        final busy = running || last.state == WorkState.running;
-        out.last = WorkRow(
-          id: last.id,
-          state: busy ? WorkState.running : WorkState.done,
-          icon: icon,
-          verb: toolVerb(image ? 'view_image' : 'read_file', running: busy),
-          step: busy && !running ? last.step : s,
-          files: files,
-          facts: [if (files.length > 1) '${files.length} files'],
-        );
-        continue;
-      }
       out.add(WorkRow(
         id: id,
         state: state,
-        icon: icon,
-        verb: toolVerb(image ? 'view_image' : 'read_file', running: running),
+        icon: image ? 'image' : 'file-text',
+        verb: toolVerb(image ? 'view_image' : 'read_file',
+            running: state == WorkState.running),
         step: s,
-        files: [path],
+        file: path,
         facts: [if (_readRange(s) case final r?) r],
       ));
       continue;
@@ -294,7 +269,6 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
       object: object,
       facts: facts,
       step: s,
-      wholeObject: state == WorkState.denied,
     );
     return;
   }
@@ -355,26 +329,6 @@ List<String> _readOutput(ToolStep s) {
   return shownLines(error is Map ? error['message'] : error);
 }
 
-/// The part of an output shown under its row, and how many lines come before.
-({List<String> lines, int earlier}) outputPreview(ToolStep s,
-    {required bool failed}) {
-  final all = stepOutput(s);
-  final said = s.data?['total_lines'];
-  final total =
-      said is num && said > all.length ? said.toInt() : all.length;
-  List<String> lines;
-  if (failed) {
-    lines = all.length > 12 ? all.sublist(all.length - 12) : all;
-    final at = lines.indexWhere(isFailureLine);
-    if (at > 0 && total > 12) lines = lines.sublist(at);
-  } else {
-    // The line naming what is hidden takes one of the three.
-    final n = total > 3 ? 2 : 3;
-    lines = all.length > n ? all.sublist(all.length - n) : all;
-  }
-  return (lines: lines, earlier: total - lines.length);
-}
-
 /// The changed lines of an edit with one line around each, first 12 of them.
 ({List<ChangeLine> lines, int more}) diffPreview(List<Map> changes) =>
     _diffs[changes] ??= _readDiff(changes);
@@ -393,8 +347,7 @@ List<String> _readOutput(ToolStep s) {
   return (lines: shown, more: kept.length - shown.length);
 }
 
-/// A run of tool steps as a flat record: every step in order, with its proof
-/// under it and nothing to open first.
+/// A run of tool steps as a flat record: one closed line per call.
 class WorkLog extends StatefulWidget {
   const WorkLog(
       {super.key, required this.rows, this.live = false, this.stopped = false});
@@ -656,15 +609,16 @@ class _RowView extends StatefulWidget {
 
 class _RowViewState extends State<_RowView> with KeyFocusMark {
   bool _hover = false;
-  int _file = 0;
+  bool _peek = false;
 
   WorkRow get _row => widget.row;
   void Function(String)? get _openFile =>
       WorkLogScope.maybeOf(context)?.onOpenFile;
 
   bool get _opens => switch (_row.state) {
-        WorkState.waiting || WorkState.skipped => false,
-        _ when _row.files.isNotEmpty => _openFile != null,
+        WorkState.waiting => false,
+        WorkState.skipped => _inset() != null,
+        _ when _row.file != null => _openFile != null,
         _ when _row.isCommand => true,
         _ when _row.changes.isNotEmpty => _row.state == WorkState.done,
         _ => toolHasDetail(_row.step),
@@ -673,8 +627,12 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
   Future<void> _open({bool byKey = false}) async {
     if (!_opens) return;
     final row = _row;
-    if (row.files.isNotEmpty) {
-      _openFile!(row.files[_file.clamp(0, row.files.length - 1)]);
+    if (row.file != null) {
+      _openFile!(row.file!);
+      return;
+    }
+    if (_inset() != null) {
+      setState(() => _peek = !_peek);
       return;
     }
     final diff = row.changes.isNotEmpty;
@@ -700,8 +658,8 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     final keys = HardwareKeyboard.instance;
     final key = e.logicalKey;
     if (keys.isMetaPressed || keys.isControlPressed) {
-      final text = _row.files.isNotEmpty
-          ? _row.files[_file.clamp(0, _row.files.length - 1)]
+      final text = _row.file != null
+          ? _row.file!
           : _row.changes.isNotEmpty
               ? '${_row.changes.first['path']}'
               : _row.object;
@@ -712,17 +670,11 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
       return KeyEventResult.handled;
     }
     if (keys.isAltPressed || keys.isShiftPressed) return KeyEventResult.ignored;
-    void file(int by) => setState(
-        () => _file = (_file + by).clamp(0, _row.files.length - 1));
     switch (key) {
       case LogicalKeyboardKey.arrowUp:
         widget.onMove(-1);
       case LogicalKeyboardKey.arrowDown:
         widget.onMove(1);
-      case LogicalKeyboardKey.arrowLeft when _row.files.length > 1:
-        file(-1);
-      case LogicalKeyboardKey.arrowRight when _row.files.length > 1:
-        file(1);
       case LogicalKeyboardKey.enter ||
             LogicalKeyboardKey.numpadEnter ||
             LogicalKeyboardKey.space:
@@ -743,33 +695,22 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
           decoration: link ? TextDecoration.underline : null,
           decorationColor: Desk.linkUnderline);
 
-  Widget _files() {
+  Widget _fileName() {
     final open = _openFile;
-    final files = _row.files;
-    final picked = keyFocus && files.length > 1 ? _file : -1;
-    return Wrap(spacing: MediaQuery.textScalerOf(context).scale(7), children: [
-      for (final (i, path) in files.indexed)
-        Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Flexible(
-                child: Container(
-                  foregroundDecoration:
-                      deskFocusRing(picked == i, 4, outside: true),
-                  child: open == null
-                      ? Text(fileNameOf(path), style: _code())
-                      : _Link(
-                          label: 'Open ${fileNameOf(path)}',
-                          onTap: () => open(path),
-                          builder: (hover) => Text(fileNameOf(path),
-                              style: _code(link: hover)),
-                        ),
-                ),
-              ),
-              if (i < files.length - 1) Text(',', style: _code()),
-            ]),
-    ]);
+    final path = _row.file!;
+    Widget name(bool hover) => Text(fileNameOf(path),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: _code(link: hover));
+    return open == null
+        ? name(false)
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: _Link(
+                label: 'Open ${fileNameOf(path)}',
+                onTap: () => open(path),
+                builder: name),
+          );
   }
 
   @override
@@ -784,16 +725,21 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
           ? const _Dot()
           : Center(
               child: AppIcon(row.icon,
-                  size: 14, color: failed ? AppColors.fault : AppColors.fg3)),
+                  size: 14,
+                  color: failed
+                      ? AppColors.fault
+                      : row.state == WorkState.waiting
+                          ? Desk.amber
+                          : AppColors.fg3)),
       verb: row.verb,
       strong: running,
-      object: row.files.isNotEmpty
-          ? _files()
+      object: row.file != null
+          ? _fileName()
           : row.object.isEmpty
               ? null
               : Text(row.object,
-                  maxLines: row.wholeObject ? null : 3,
-                  overflow: row.wholeObject ? null : TextOverflow.ellipsis,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: _code(link: _hover && _opens)),
       facts: [
         for (final (i, f) in row.facts.indexed)
@@ -805,20 +751,27 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
           _RunningClock(from: row.step.startMs!, style: fact),
       ],
     );
-    final reads = row.files.isNotEmpty;
-    final ring = keyFocus && row.files.length < 2;
+    final reads = row.file != null;
+    final opens = _opens;
+    final inset = reads ? null : _inset();
+    final what = row.changes.isNotEmpty
+        ? 'the diff'
+        : row.isCommand
+            ? 'output'
+            : 'details';
     final header = Semantics(
       container: true,
       explicitChildNodes: reads,
       excludeSemantics: !reads,
-      button: _opens && !reads,
-      label: _opens && !reads
-          ? '${_sentence(row)}. Opens ${row.changes.isNotEmpty ? 'the diff' : row.isCommand ? 'output' : 'details'}.'
+      button: opens && !reads,
+      expanded: inset == null ? null : _peek,
+      label: opens && !reads
+          ? '${_sentence(row)}. ${inset != null ? 'Shows' : 'Opens'} $what.'
           : _sentence(row),
-      onTap: _opens && !reads ? _open : null,
+      onTap: opens && !reads ? _open : null,
       child: Container(
-        foregroundDecoration: deskFocusRing(ring, 8),
-        child: _opens && !reads
+        foregroundDecoration: deskFocusRing(keyFocus, 8),
+        child: opens && !reads
             ? MouseRegion(
                 cursor: SystemMouseCursors.click,
                 onEnter: (_) => setState(() => _hover = true),
@@ -831,7 +784,6 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
             : line,
       ),
     );
-    final evidence = _evidence();
     return Focus(
       focusNode: widget.node,
       onKeyEvent: _onKey,
@@ -843,87 +795,63 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
-          if (evidence != null)
-            Padding(
-                padding: const EdgeInsets.fromLTRB(36, 2, 12, 8),
-                child: evidence),
+          if (_peek && inset != null)
+            Container(
+                margin: const EdgeInsets.fromLTRB(36, 2, 12, 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                    color: AppColors.surface2,
+                    borderRadius: BorderRadius.circular(6)),
+                child: inset),
         ],
       ),
     );
   }
 
-  Widget? _evidence() {
+  /// What opens in place: only three short lines that are all there is.
+  /// Anything longer goes to the panel, so no excerpt reads as the whole.
+  Widget? _inset() {
     final row = _row;
+    final step = row.step;
     final failed = row.state == WorkState.failed;
+    bool short(Iterable<String> lines) =>
+        lines.isNotEmpty &&
+        lines.length <= 3 &&
+        lines.every((l) => l.length <= 120);
+    var lines = const <String>[];
     switch (row.state) {
       case WorkState.skipped:
-        final why = row.step.skippedMessage?.trim() ?? '';
-        return why.isEmpty ? null : _plain([why]);
-      case WorkState.done || WorkState.failed || WorkState.stopped:
-        break;
+        lines = shownLines(step.skippedMessage);
+      case WorkState.done when row.changes.isNotEmpty:
+        final diff = diffPreview(row.changes);
+        return diff.more == 0 && short(diff.lines.map((l) => l.text))
+            ? _DiffPreview(diff.lines)
+            : null;
+      case WorkState.done || WorkState.failed:
+        if (row.isCommand) {
+          // A clipped command is only readable in the panel.
+          if (!short([row.object]) || row.object.contains('\n')) return null;
+          final total = step.data?['total_lines'];
+          lines = stepOutput(step);
+          if (total is num && total > lines.length) return null;
+        } else if (failed) {
+          lines = stepOutput(step);
+        } else if (row.icon == 'activity') {
+          final text = step.data?['text'] ?? step.data?['output'];
+          if (text is String) lines = shownLines(text);
+        }
       default:
         return null;
     }
-    if (row.changes.isNotEmpty && row.state == WorkState.done) {
-      final diff = diffPreview(row.changes);
-      return diff.lines.isEmpty
-          ? null
-          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _DiffPreview(diff.lines),
-              if (diff.more > 0)
-                _more('${diff.more} more ${diff.more == 1 ? 'line' : 'lines'}'),
-            ]);
-    }
-    if (row.isCommand) {
-      final out = outputPreview(row.step, failed: failed);
-      // The interrupted call's own message only repeats that it was stopped.
-      if (out.lines.isEmpty ||
-          row.state == WorkState.stopped && row.step.stdout.isEmpty) {
-        return null;
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (out.earlier > 0)
-            _more('${out.earlier} earlier '
-                '${out.earlier == 1 ? 'line' : 'lines'}'),
-          for (final l in out.lines)
-            _OutputLine(l, strong: failed && isFailureLine(l)),
-        ],
-      );
-    }
-    if (failed) {
-      final said = stepOutput(row.step);
-      return said.isEmpty ? null : _plain(said);
-    }
-    if (row.icon != 'activity') return null;
-    final text = row.step.data?['text'] ?? row.step.data?['output'];
-    final said = text is String ? shownLines(text) : const <String>[];
-    return said.isEmpty ? null : _plain(said);
+    if (!short(lines)) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final l in lines)
+          _OutputLine(l, strong: failed && isFailureLine(l)),
+      ],
+    );
   }
-
-  Widget _plain(List<String> lines) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final l in lines.take(3)) _OutputLine(l),
-        if (lines.length > 3)
-          _more('${lines.length - 3} more '
-              '${lines.length == 4 ? 'line' : 'lines'}'),
-      ]);
-
-  Widget _more(String text) => Align(
-        alignment: Alignment.centerLeft,
-        child: _Link(
-          label: text,
-          onTap: _open,
-          builder: (hover) => Text(text,
-              style: sans(12,
-                      height: 18 / 12,
-                      color: hover ? AppColors.fg1 : AppColors.fg2)
-                  .copyWith(
-                      decoration: TextDecoration.underline,
-                      decorationColor: Desk.linkUnderline)),
-        ),
-      );
 }
 
 class _OutputLine extends StatelessWidget {
