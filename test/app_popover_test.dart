@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/app_popover.dart';
-import 'package:snippet/menu_widgets.dart';
 import 'package:snippet/widgets.dart';
 
 void main() {
