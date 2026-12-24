@@ -11,6 +11,7 @@ import 'desk/reader/reader_header.dart' show ReaderPressable;
 import 'desk_tokens.dart';
 import 'desktop_layout.dart' show SettingsChromeScope, SettingsFit;
 import 'plain_error.dart';
+import 'settings_landing.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -526,7 +527,11 @@ class SettingsRow extends StatelessWidget {
   final Widget? labelWidget;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SettingsLanding.of(context) == null
+      ? _row(context)
+      : SettingsLandingRow(label: label, child: Builder(builder: _row));
+
+  Widget _row(BuildContext context) {
     final failure =
         danger && RegExp(r"^(Couldn|Unable|Failed)").hasMatch(label);
     final tint = failure
@@ -536,8 +541,10 @@ class SettingsRow extends StatelessWidget {
             : accent
                 ? AppColors.accent
                 : null;
+    // Desktop pages name their rows in words only.
     final lead = leading ??
-        (icon != null || iconData != null
+        ((icon != null || iconData != null) &&
+                !SettingsChromeScope.flat(context)
             ? SettingsIcon(icon, iconData: iconData, color: iconColor ?? tint)
             : null);
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
