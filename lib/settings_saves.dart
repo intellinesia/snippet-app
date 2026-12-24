@@ -52,6 +52,18 @@ mixin SettingsSaves<T extends StatefulWidget> on State<T> {
     }
   }
 
+  /// What to show elsewhere when [row] itself is not on the page.
+  Widget? rowFailure(Object row, String failed) {
+    final error = _rowSaves[row]?.error;
+    return error == null
+        ? null
+        : Semantics(
+            liveRegion: true,
+            child: SettingsFailed(failed,
+                error: error, onRetry: () => _retry(row)),
+          );
+  }
+
   void _retry(Object row) {
     final save = _rowSaves[row];
     if (save == null) return;
@@ -65,7 +77,6 @@ mixin SettingsSaves<T extends StatefulWidget> on State<T> {
 
   Widget savedRow(Object row, Widget child,
       {String failed = "Couldn't save"}) {
-    final save = _rowSaves[row];
     return Focus(
       focusNode: _rowNodes[row] ??=
           FocusNode(skipTraversal: true, canRequestFocus: false),
@@ -75,12 +86,7 @@ mixin SettingsSaves<T extends StatefulWidget> on State<T> {
         children: [
           SettingsRowSaving(
               saving: savingRow(row), child: child),
-          if (save?.error case final error?)
-            Semantics(
-              liveRegion: true,
-              child: SettingsFailed(failed,
-                  error: error, onRetry: () => _retry(row)),
-            ),
+          if (rowFailure(row, failed) case final note?) note,
         ],
       ),
     );

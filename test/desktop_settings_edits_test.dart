@@ -56,6 +56,12 @@ class _Machine extends DaemonClient {
       (profiles..add(Completer())).last.future.then((_) => 'opus');
 
   @override
+  Future<void> deleteProfile(String name) async {
+    deletes.add(name);
+    if (deleteFails) throw StateError('offline');
+  }
+
+  @override
   Future<VaultRuleDocument?> vaultRules(String name) async =>
       VaultRuleDocument(name, 'r1', const ['Allow the status check.'],
           policySupported: true, liveProviders: const ['jev']);
@@ -68,6 +74,23 @@ class _Machine extends DaemonClient {
     deletes.add(name);
     if (deleteFails) throw StateError('offline');
   }
+}
+
+class _VoiceMachine extends _Machine {
+  _VoiceMachine() : super('http://127.0.0.1:2');
+  bool down = true;
+
+  @override
+  Future<AmbientSettings> getAmbientSettings() async =>
+      AmbientSettings.fromJson({'watcher_key_set': true});
+
+  @override
+  Future<AmbientTuning> ambientTuning() async =>
+      throw 'Failed to load attention profile (HTTP 404)';
+
+  @override
+  Future<RecordingPolicy?> getRecording() async =>
+      down ? throw 'Failed to load recording policy (HTTP 500)' : null;
 }
 
 class _Bench {
@@ -275,5 +298,35 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('NEW_KEY'), findsNothing);
     expect(b.model.breadcrumb.guard.dirty, isFalse);
+  });
+
+  _bench('a profile that could not be deleted says so and retries',
+      SettingsPage.models, (t, b) async {
+    await t.tap(find.text('opus'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete profile'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete').last);
+    await t.pumpAndSettle();
+    expect(find.text("Couldn't delete opus"), findsOneWidget);
+    b.client.value.deleteFails = false;
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(b.client.value.deletes, ['opus', 'opus']);
+    expect(find.text('Delete profile'), findsNothing);
+  });
+
+  _bench('Voice names a part that did not load, not one the service lacks',
+      SettingsPage.voice, (t, b) async {
+    final voice = _VoiceMachine();
+    b.client.value = voice;
+    await t.pumpAndSettle();
+    expect(find.text("Couldn't load attention settings"), findsNothing);
+    final failed = find.text("Couldn't load recording settings");
+    await t.ensureVisible(failed);
+    voice.down = false;
+    await t.tap(find.text('Retry'));
+    await t.pumpAndSettle();
+    expect(failed, findsNothing);
   });
 }
