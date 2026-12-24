@@ -69,15 +69,27 @@ class NewTaskController extends ChangeNotifier {
   static const priorities = ['Low', 'Medium', 'High'];
   String get priorityLabel => priorities[priority];
 
-  Future<void> _load() async {
+  bool agentsLoading = true;
+  bool agentsFailed = false;
+
+  Future<void> loadAgents() async {
+    agentsLoading = true;
+    agentsFailed = false;
     try {
       final all = await client.coordinationAgents();
       agents = [
         for (final a in all)
           if (!a.isLead) a
       ];
-      if (!_disposed) notifyListeners();
-    } catch (_) {}
+    } catch (_) {
+      agentsFailed = true;
+    }
+    agentsLoading = false;
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> _load() async {
+    await loadAgents();
     try {
       sessions = await client.sessions();
     } catch (_) {}
@@ -161,6 +173,8 @@ class NewTaskController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+const _retryAgents = ':retry';
 
 class NewTaskBody extends StatelessWidget {
   const NewTaskBody({super.key, required this.ctrl});
@@ -248,8 +262,21 @@ class NewTaskBody extends StatelessWidget {
                               label: ctrl.agentName(g),
                               leading: AgentMochi(g.id, size: 28),
                               selected: ctrl.agentId == g.id),
+                        if (ctrl.agentsLoading)
+                          appMenuItem(
+                              value: _retryAgents,
+                              label: 'Loading agents',
+                              enabled: false),
+                        if (ctrl.agentsFailed)
+                          appMenuItem(
+                              value: _retryAgents,
+                              icon: 'rotate',
+                              label: "Couldn't load agents",
+                              detail: 'Retry'),
                       ]);
-                  if (picked != null) {
+                  if (picked == _retryAgents) {
+                    await ctrl.loadAgents();
+                  } else if (picked != null) {
                     ctrl.setOwner(picked.isEmpty ? null : picked);
                   }
                 },

@@ -115,9 +115,9 @@ void main() {
       await _pump(tester, _panel(c));
       await tester.tap(find.text('Set schedule'));
       await tester.pumpAndSettle();
-      // Fields run schedule, quiet from, quiet until, brief, plan file.
+      // Fields run schedule, brief, plan file.
       await tester.enterText(find.byType(TextField).first, 'weekdays 09:00');
-      await tester.enterText(find.byType(TextField).at(3), 'Check pipeline');
+      await tester.enterText(find.byType(TextField).at(1), 'Check pipeline');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(c.puts, hasLength(1));
@@ -168,6 +168,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Remove'));
       await tester.pumpAndSettle();
+      expect(find.text('Remove Wake Scout?'), findsOneWidget);
+      expect(c.clearedNames, isEmpty);
+      await tester.tap(find.text('Remove').last);
+      await tester.pumpAndSettle();
       expect(c.clearedNames, ['linkedin-sync']);
       expect(find.text('Weekdays at 09:00'), findsOneWidget);
     });
@@ -209,7 +213,7 @@ void main() {
       expect(find.text('Save'), findsOneWidget);
       expect(find.text('Plan file'), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'daily 09:00');
-      await tester.enterText(find.byType(TextField).at(4), 'notes/plan.md');
+      await tester.enterText(find.byType(TextField).at(2), 'notes/plan.md');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(c.puts.single['plan_path'], 'notes/plan.md');

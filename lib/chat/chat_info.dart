@@ -109,6 +109,7 @@ Future<T?> dockedPick<T>(BuildContext context,
     {required String title,
     required List<(T value, String label, String? icon)> options,
     T? selected,
+    String? Function(T value)? subtitle,
     required Future<T?> Function() fallback}) async {
   final nav = DockedInfoNav.maybeOf(context);
   if (nav == null) return fallback();
@@ -122,6 +123,8 @@ Future<T?> dockedPick<T>(BuildContext context,
                     for (final (value, label, icon) in options)
                       AgentPageRow(
                         label: label,
+                        subtitle: subtitle?.call(value),
+                        subtitleMaxLines: 2,
                         icon: icon,
                         checked: value == selected,
                         chevron: false,

@@ -1355,7 +1355,9 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
                       onReact(r.name);
                     }
                   : null,
-              child: Padding(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                alignment: Alignment.centerLeft,
                 padding:
                     EdgeInsets.symmetric(horizontal: kMobile ? 0 : S.s16, vertical: S.s8),
                 child: Row(

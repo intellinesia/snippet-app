@@ -134,6 +134,8 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
               body: _scope == TaskScope.agents
                   ? 'No tasks created by agents.'
                   : 'No tasks created by you.',
+              actionLabel: 'Show all tasks',
+              onAction: () => setState(() => _scope = TaskScope.all),
             );
     } else {
       for (final (label, items) in groups) {

@@ -186,10 +186,13 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
         else if (_agents.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              _error ?? 'No other agents to hand off to.',
-              style: TS.meta(),
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                _error ?? 'No other agents to hand off to.',
+                style: TS.meta(),
+              ),
+              if (kMobile && _error != null) _retry(),
+            ]),
           )
         else ...[
           if (widget.list)
@@ -245,8 +248,11 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
     if (_agents.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
-        child: ErrorText(_error ?? 'No other agents to hand off to.',
-            style: sans(13, color: AppColors.fg3)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ErrorText(_error ?? 'No other agents to hand off to.',
+              style: sans(13, color: AppColors.fg3)),
+          if (_error != null) _retry(),
+        ]),
       );
     }
     final enabled = _selected != null && !_busy;
@@ -316,6 +322,13 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       const SizedBox(height: 24),
     ]);
   }
+
+  Widget _retry() => TextButton(
+        style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48), foregroundColor: AppColors.fg1),
+        onPressed: _load,
+        child: const Text('Retry'),
+      );
 
   String? get _pickedName =>
       _agents.where((a) => a.id == _selected).firstOrNull?.displayName;
