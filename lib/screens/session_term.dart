@@ -380,12 +380,16 @@ class TerminalHost {
     required void Function(String id) onFocus,
     required void Function() onRequestNew,
     required void Function(String id) onRequestClose,
+    this.attached = true,
   })  : _focus = onFocus,
         _new = onRequestNew,
         _close = onRequestClose;
 
   final List<TerminalInfo> terms;
   final int focus;
+
+  /// Whether typing reaches the session's shells.
+  final bool attached;
   final Widget Function(String id, {required bool mobileKeys}) buildView;
 
   final void Function(String id) _focus;

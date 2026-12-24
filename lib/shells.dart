@@ -101,6 +101,10 @@ class ShellsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether typing reaches [id]: the machine has listed its shells on this
+  /// connection. Phones hold what is typed until it has.
+  bool attached(String id) => kMobile || (_ready && byId(id) != null);
+
   GlobalShell? byId(String id) {
     for (final s in _shells) {
       if (s.id == id) return s;
@@ -230,6 +234,12 @@ class ShellsController extends ChangeNotifier {
         _sort();
         if (focusId != null && byId(focusId!) == null) _focusId = null;
         for (final frame in queued) {
+          // Reaching an exited shell in any way but `close` starts a new one.
+          if (!kMobile &&
+              const {'open', 'resize'}.contains(frame['op']) &&
+              (byId('${frame['id']}')?.ended ?? true)) {
+            continue;
+          }
           _send(frame);
         }
         if (first || changed || queued.isNotEmpty) notifyListeners();
@@ -296,7 +306,7 @@ class ShellsController extends ChangeNotifier {
     } catch (_) {
       // Socket already gone; retain the request for the reconnect rather than
       // leaving an optimistic terminal tab forever blank.
-      _pendingFrames.add(m);
+      if (kMobile || m['op'] != 'in') _pendingFrames.add(m);
     }
   }
 
@@ -370,7 +380,7 @@ class ShellsController extends ChangeNotifier {
 
   void write(String id, Uint8List bytes) {
     final s = byId(id);
-    if (s == null || _leaveStopped(s)) return;
+    if (s == null || _leaveStopped(s) || !attached(id)) return;
     s.activeAt = DateTime.now();
     _send({
       'wire': 'term',

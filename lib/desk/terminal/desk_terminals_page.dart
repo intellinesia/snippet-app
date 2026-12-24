@@ -215,7 +215,8 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
       });
     } else if (!(_sessionOf(t)?.mounted ?? true)) {
       _link = SessionShellLink(widget.client, t.sessionId!,
-          onOut: (id, bytes, alive) => _onOut(t.sessionId!, id, bytes, alive));
+          onOut: (id, bytes, alive) => _onOut(t.sessionId!, id, bytes, alive),
+          onChange: () => _set(() {}));
     }
   }
 
@@ -515,6 +516,8 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
         terminal: s.terminal,
         onInput: (bytes) => widget.shells.write(s.id, bytes),
         onResize: (cols, rows) => widget.shells.resize(s.id, cols, rows),
+        attached: widget.shells.attached(s.id),
+        onReconnect: widget.shells.retry,
         onClose: () => unawaited(_close(t)),
       );
     }
@@ -531,6 +534,8 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
         terminal: v.terminal,
         onInput: v.onInput,
         onResize: v.onResize,
+        attached: v.attached,
+        onReconnect: v.onReconnect,
         onClose: () => unawaited(_close(t)),
       );
     }
@@ -544,6 +549,8 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
       ended: !t.running,
       title: t.title,
       terminal: t.terminal,
+      attached: _link?.attached ?? false,
+      onReconnect: () => _link?.retry(),
       onInput: (bytes) {
         note.typed = true;
         note.activeAt = DateTime.now();

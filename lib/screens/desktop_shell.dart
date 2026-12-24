@@ -771,6 +771,7 @@ class _DesktopShellState extends State<DesktopShell>
     final changed = prev == null ||
         prevTerms.length != hostTerms.length ||
         host.focus != prev.focus ||
+        host.attached != prev.attached ||
         [_termPaneOpen[key] != open].any((x) => x) ||
         [
           for (var i = 0; i < hostTerms.length; i++)
