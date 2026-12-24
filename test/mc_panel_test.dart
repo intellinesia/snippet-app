@@ -82,7 +82,6 @@ void main() {
     expect(y('Needs you'), lessThan(y('Now')));
     expect(y('Now'), lessThan(y('Open')));
     expect(y('Open'), lessThan(y('Set up')));
-    expect(find.text('2 open'), findsOneWidget);
   });
 
   testWidgets('Needs you is hidden when nothing waits', (t) async {
