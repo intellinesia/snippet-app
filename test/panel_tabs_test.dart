@@ -19,8 +19,9 @@ void main() {
           return SizedBox(
             width: width,
             child: Material(
-              child: DeskPanelHeader(
-                onAdd: (_) {},
+              child: PanelTitleBar(
+                title: 'Session',
+                onMore: (_) {},
                 onClose: () {},
                 tabs: [
                   for (final n in _names)

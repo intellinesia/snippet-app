@@ -385,10 +385,11 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
 
   Widget _deskHeader() {
     final reading = _readout;
-    return DeskPanelHeader(
+    return PanelTitleBar(
+      title: 'Task board',
       tabs: [
         DeskPanelTab(
-            label: 'Task board',
+            label: 'Board',
             selected: reading == null,
             onTap: widget.onClearReadout),
         for (final r in widget.readouts)

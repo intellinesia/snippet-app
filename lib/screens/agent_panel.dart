@@ -378,10 +378,12 @@ class AgentSidePanel extends StatefulWidget {
 class _AgentSidePanelState extends State<AgentSidePanel> {
   final _menu = AgentPanelMenu();
   final _keys = FocusNode(debugLabel: 'agent panel');
+  final _stack = PanelStack();
 
   @override
   void dispose() {
     _keys.dispose();
+    _stack.dispose();
     super.dispose();
   }
 
@@ -428,18 +430,26 @@ class _AgentSidePanelState extends State<AgentSidePanel> {
   }
 
   /// What the panel shows, with Back while it is a page under About.
-  Widget _head(RightTab? reading) => PanelTitleBar(
-        key: const ValueKey('agent-panel-head'),
-        title: reading?.label ?? 'About',
-        onBack: reading == null ? null : _back,
-        onMore: _more,
-        onClose: widget.onHide,
+  Widget _head(RightTab? reading) => ListenableBuilder(
+        listenable: _stack,
+        builder: (context, _) => PanelTitleBar(
+          key: const ValueKey('agent-panel-head'),
+          title: reading?.label ?? _stack.title ?? 'About',
+          actions: reading == null ? _stack.actions : const [],
+          onBack: reading == null && _stack.isEmpty ? null : _back,
+          onMore: _more,
+          onClose: widget.onHide,
+        ),
       );
 
   void _back() {
     final open = _reading;
-    if (open != null) widget.onCloseReadout?.call(open);
-    widget.onClearReadout?.call();
+    if (open == null) {
+      _stack.pop?.call();
+    } else {
+      widget.onCloseReadout?.call(open);
+      widget.onClearReadout?.call();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _keys.requestFocus();
     });
@@ -449,7 +459,7 @@ class _AgentSidePanelState extends State<AgentSidePanel> {
     if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
     }
-    if (_reading == null) return KeyEventResult.ignored;
+    if (_reading == null && _stack.isEmpty) return KeyEventResult.ignored;
     _back();
     return KeyEventResult.handled;
   }
@@ -538,6 +548,7 @@ class _AgentSidePanelState extends State<AgentSidePanel> {
                   onOpenSession: widget.onOpenSession,
                   onPage: kMobile ? null : widget.onAction,
                   menu: _menu,
+                  stack: kMobile ? null : _stack,
                 ),
         ),
       ],

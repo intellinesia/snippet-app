@@ -12,7 +12,7 @@ import '../reader/reader_header.dart' show ReaderHeader, ReaderIconButton;
 import '../reader/reader_markdown.dart' show readerStrong;
 
 /// Text starts this far inside the panel.
-const double kPanelSide = 20;
+const double kPanelSide = 16;
 
 /// A row's hover fill reaches this far past its text, so rows sit in a column
 /// padded by [kPanelRowSide] and everything else by [kPanelSide].
@@ -31,7 +31,7 @@ TextStyle panelInk(double size, double line,
         .copyWith(fontFeatures: const []);
 
 TextStyle panelText({Color? color, FontWeight? weight}) =>
-    panelInk(14.5, 20, color: color, weight: weight);
+    panelInk(13, 20, color: color, weight: weight);
 
 TextStyle panelNote({double size = 13, Color? color, FontWeight? weight}) =>
     panelInk(size, 18, color: color ?? AppColors.fg3, weight: weight);
@@ -53,98 +53,96 @@ class DeskPanelTab {
   final VoidCallback? onClose;
 }
 
-/// The band over a side panel: its open pages, a plus for another one, and
-/// close at the right end.
-class DeskPanelHeader extends StatelessWidget {
-  const DeskPanelHeader({
-    super.key,
-    required this.tabs,
-    this.onAdd,
-    this.onClose,
-    this.actions = const [],
-  });
-
-  final List<DeskPanelTab> tabs;
-
-  /// Opens the menu of further pages, anchored to the plus.
-  final void Function(BuildContext anchor)? onAdd;
-  final VoidCallback? onClose;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: ReaderHeader.height),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Row(children: [
-            Expanded(
-              child: Row(children: [
-                Flexible(
-                  child: _TabRow(tabs),
-                ),
-                if (onAdd != null) ...[
-                  const SizedBox(width: 2),
-                  Builder(
-                    builder: (anchor) => ReaderIconButton('plus',
-                        tooltip: 'Open a page', onTap: () => onAdd!(anchor)),
-                  ),
-                ],
-              ]),
-            ),
-            ...actions,
-            if (onClose != null)
-              ReaderIconButton('x', tooltip: 'Hide side panel', onTap: onClose),
-          ]),
-        ),
-      );
-}
-
-/// The band over a side panel that shows one page at a time.
+/// The one header of a side panel: what it shows, with Back below the first
+/// page, More and Hide. Its views get a strip of tabs only when there are two.
 class PanelTitleBar extends StatelessWidget {
   const PanelTitleBar({
     super.key,
     required this.title,
+    this.tabs = const [],
+    this.actions = const [],
     this.onBack,
     this.onMore,
     this.onClose,
   });
 
   final String title;
+  final List<DeskPanelTab> tabs;
+  final List<Widget> actions;
   final VoidCallback? onBack;
   final void Function(BuildContext anchor)? onMore;
   final VoidCallback? onClose;
 
   @override
-  Widget build(BuildContext context) => Container(
-        constraints: const BoxConstraints(minHeight: ReaderHeader.height),
-        padding: const EdgeInsets.symmetric(horizontal: 7),
-        decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.border))),
-        child: Row(children: [
-          if (onBack != null)
-            ReaderIconButton('back',
-                iconSize: 17, tooltip: 'Back', onTap: onBack)
-          else
-            const SizedBox(width: 9),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: panelInk(15, 20, weight: W.label)),
-            ),
+  Widget build(BuildContext context) {
+    final head = Container(
+      constraints: const BoxConstraints(minHeight: ReaderHeader.height),
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      child: Row(children: [
+        if (onBack != null)
+          ReaderIconButton('back', iconSize: 16, tooltip: 'Back', onTap: onBack)
+        else
+          const SizedBox(width: kPanelSide - 7),
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: panelInk(15, 20, weight: W.label)),
           ),
-          if (onMore != null)
-            Builder(
-              builder: (anchor) => ReaderIconButton('more-horizontal',
-                  tooltip: 'More', onTap: () => onMore!(anchor)),
-            ),
-          if (onClose != null)
-            ReaderIconButton('x',
-                iconSize: 16, tooltip: 'Hide side panel', onTap: onClose),
-        ]),
-      );
+        ),
+        ...actions,
+        if (onMore != null)
+          Builder(
+            builder: (anchor) => ReaderIconButton('more-horizontal',
+                iconSize: 16, tooltip: 'More', onTap: () => onMore!(anchor)),
+          ),
+        if (onClose != null)
+          ReaderIconButton('x',
+              iconSize: 16, tooltip: 'Hide side panel', onTap: onClose),
+      ]),
+    );
+    if (tabs.length < 2) return head;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        head,
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: kPanelSide),
+          decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.border))),
+          child: _TabRow(tabs),
+        ),
+      ],
+    );
+  }
+}
+
+/// The pages open under a panel's first one, so the panel's own header can name
+/// the top one and go back.
+class PanelStack extends ChangeNotifier {
+  final _pages = <({String title, List<Widget> actions})>[];
+
+  /// Closes the top page.
+  VoidCallback? pop;
+
+  String? get title => _pages.lastOrNull?.title;
+  List<Widget> get actions => _pages.lastOrNull?.actions ?? const [];
+  bool get isEmpty => _pages.isEmpty;
+
+  void open(String title, List<Widget> actions, Future<void> closed) {
+    final page = (title: title, actions: actions);
+    _pages.add(page);
+    notifyListeners();
+    closed.whenComplete(() {
+      if (_pages.remove(page)) notifyListeners();
+    });
+  }
+
+  /// The pages went away with the panel that held them.
+  void forget() => _pages.clear();
 }
 
 /// The open pages in a row. The selected one is always whole, and an edge with
@@ -255,7 +253,7 @@ class _TabRowState extends State<_TabRow> {
               scrollDirection: Axis.horizontal,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 for (final (i, t) in widget.tabs.indexed) ...[
-                  if (i > 0) const SizedBox(width: 2),
+                  if (i > 0) const SizedBox(width: 20),
                   Builder(
                     key: t.key,
                     builder: (context) {
@@ -291,14 +289,14 @@ class _TabState extends State<_Tab> with KeyFocusMark {
       selected: on,
       onTap: tab.onTap ?? () {},
       onMiddle: tab.onClose,
-      builder: (context, state) => AnimatedContainer(
-        duration: deskFade(context),
+      builder: (context, state) => Container(
         constraints: const BoxConstraints(minHeight: 30),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-            color: _fill(on, state.hover),
-            borderRadius: BorderRadius.circular(9)),
-        foregroundDecoration: deskFocusRing(state.focus, 9),
+            border: Border(
+                bottom: BorderSide(
+                    width: 2,
+                    color: on ? AppColors.fg1 : Colors.transparent))),
+        foregroundDecoration: deskFocusRing(state.focus, 2),
         child: Center(
           widthFactor: 1,
           heightFactor: 1,
@@ -307,10 +305,9 @@ class _TabState extends State<_Tab> with KeyFocusMark {
             child: Text(tab.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: panelNote(
-                    size: 13.5,
-                    weight: W.label,
-                    color: on ? Desk.onSelected : null)),
+                style: panelInk(13, 20,
+                    weight: on ? W.label : null,
+                    color: on || state.hover ? AppColors.fg1 : AppColors.fg2)),
           ),
         ),
       ),
@@ -334,8 +331,8 @@ class _TabState extends State<_Tab> with KeyFocusMark {
               alwaysIncludeSemantics: true,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                    color: _fill(on, true),
-                    borderRadius: BorderRadius.circular(9)),
+                    color: AppColors.surface1,
+                    borderRadius: BorderRadius.circular(6)),
                 child: ReaderIconButton('x',
                     size: 28,
                     iconSize: 12,
@@ -348,17 +345,11 @@ class _TabState extends State<_Tab> with KeyFocusMark {
       ),
     );
   }
-
-  static Color _fill(bool on, bool hover) => on
-      ? Desk.tabSelected
-      : hover
-          ? Desk.yourFill
-          : AppColors.surface1;
 }
 
-/// A section's label: 18 above, 2 below.
+/// A section's label over its rows.
 class DeskPanelLabel extends StatelessWidget {
-  const DeskPanelLabel(this.text, {super.key, this.top = 14, this.trailing});
+  const DeskPanelLabel(this.text, {super.key, this.top = 12, this.trailing});
 
   final String text;
   final double top;
@@ -367,9 +358,9 @@ class DeskPanelLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = Semantics(
-        header: true, child: Text(text, style: panelNote(weight: W.label)));
+        header: true, child: Text(text, style: panelNote(size: 12)));
     return Padding(
-      padding: EdgeInsets.fromLTRB(kPanelBleed, top, kPanelBleed, 2),
+      padding: EdgeInsets.fromLTRB(kPanelBleed, top + 6, kPanelBleed, 4),
       child: trailing == null
           ? label
           : Row(children: [Expanded(child: label), trailing!]),
@@ -384,7 +375,7 @@ class DeskPanelRow extends StatelessWidget {
     required this.label,
     this.icon,
     this.leading,
-    this.gap = 12,
+    this.gap = 10,
     this.sub,
     this.value,
     this.trailing,
@@ -433,7 +424,7 @@ class DeskPanelRow extends StatelessWidget {
         : Text(this.value!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: panelNote(size: 13.5));
+            style: panelNote(size: 12));
     final body = ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
@@ -441,7 +432,7 @@ class DeskPanelRow extends StatelessWidget {
             horizontal: kPanelBleed, vertical: 4),
         child: Row(children: [
           if (leading != null || icon != null) ...[
-            leading ?? AppIcon(icon!, size: 18, color: ink ?? Desk.readerIcon),
+            leading ?? AppIcon(icon!, size: 16, color: ink ?? AppColors.fg2),
             SizedBox(width: gap),
           ],
           Expanded(
@@ -465,8 +456,8 @@ class DeskPanelRow extends StatelessWidget {
           ],
           if (trailing != null) ...[const SizedBox(width: 10), trailing!],
           if (chevron) ...[
-            const SizedBox(width: 7),
-            AppIcon('chevron-right', size: 14, color: Desk.readerIcon),
+            const SizedBox(width: 10),
+            AppIcon('chevron-right', size: 13, color: AppColors.fg2),
           ],
         ]),
       ),
@@ -484,7 +475,7 @@ class DeskPanelRow extends StatelessWidget {
   }
 }
 
-/// The hover fill and focus ring behind a row.
+/// The hover fill and focus mark behind a row.
 class DeskPanelFill extends StatelessWidget {
   const DeskPanelFill(
       {super.key,
@@ -497,14 +488,26 @@ class DeskPanelFill extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedContainer(
-        duration: deskFade(context),
-        decoration: BoxDecoration(
-            color: hover ? Desk.yourFill : AppColors.surface1,
-            borderRadius: BorderRadius.circular(10)),
-        foregroundDecoration: deskFocusRing(focus, 10),
-        child: child,
-      );
+  Widget build(BuildContext context) => Stack(children: [
+        AnimatedContainer(
+          duration: deskFade(context),
+          decoration: BoxDecoration(
+              color: hover || focus ? Desk.hoverFill : AppColors.surface1,
+              borderRadius: BorderRadius.circular(6)),
+          child: child,
+        ),
+        if (focus)
+          Positioned(
+            left: 0,
+            top: 5,
+            bottom: 5,
+            width: 2,
+            child: DecoratedBox(
+                decoration: BoxDecoration(
+                    color: Desk.focusRing,
+                    borderRadius: BorderRadius.circular(1))),
+          ),
+      ]);
 }
 
 /// Who or what the panel is about: a face, a name, one line under it, More.

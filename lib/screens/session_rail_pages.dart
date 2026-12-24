@@ -81,33 +81,11 @@ extension _RailPages on _SessionRailState {
 
   Widget _head() {
     final title = _file?.name ?? (_page == null ? null : _tabLabel(_page!));
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: ReaderHeader.height),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 7),
-        child: Row(children: [
-          if (_deeper || widget.floating)
-            ReaderIconButton('back',
-                iconSize: 17, tooltip: 'Back', onTap: _back)
-          else
-            const SizedBox(width: 9),
-          Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(title ?? 'Overview',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: panelInk(15, 20, weight: W.label)),
-            ),
-          ),
-          Builder(
-            builder: (anchor) => ReaderIconButton('more-horizontal',
-                tooltip: 'More', onTap: () => _railMenu(anchor)),
-          ),
-          ReaderIconButton('x',
-              iconSize: 16, tooltip: 'Hide side panel', onTap: _close),
-        ]),
-      ),
+    return PanelTitleBar(
+      title: title ?? 'Overview',
+      onBack: _deeper || widget.floating ? _back : null,
+      onMore: _railMenu,
+      onClose: _close,
     );
   }
 
@@ -254,42 +232,26 @@ extension _RailPages on _SessionRailState {
       child: child);
 
   Widget _empty(String text) =>
-      _padded(Text(text, style: panelNote()), top: 16);
+      _padded(Text(text, style: panelText(color: AppColors.fg2)), top: 8);
 
   Widget _failure(String text, String retry, VoidCallback onTap) =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Semantics(
-            liveRegion: true, child: Text(text, style: panelNote())),
-        const SizedBox(height: 8),
-        Btn(retry, small: true, variant: BtnVariant.outline, onTap: onTap),
-      ]);
+      Semantics(
+          liveRegion: true,
+          child: DeskLineNote(text,
+              side: 0, action: DeskAct(retry, onTap: onTap)));
 
   List<Widget> _overview() {
     final s = widget.state;
     final w = widget;
     if (s == null && _loading) {
       return const [
-        Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
-          child: Center(child: Spinner(size: 16)),
-        ),
+        DeskLate(child: DeskLineLoading('Loading details', side: kPanelBleed)),
       ];
     }
     if (s == null && _loadFailed) {
       return [
-        _padded(
-            top: 16,
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Details did not load', style: panelText()),
-                const SizedBox(height: 4),
-                Text('The session still runs.', style: panelNote()),
-                const SizedBox(height: 12),
-                Btn('Try again',
-                    small: true, variant: BtnVariant.outline, onTap: _load),
-              ],
-            )),
+        _padded(_failure("Couldn't load details. The session still runs.",
+            'Retry', _load)),
       ];
     }
     final t = _tasks.where((t) => t.sessionId == w.sessionId).firstOrNull;
@@ -351,7 +313,7 @@ extension _RailPages on _SessionRailState {
             _failure("Couldn't check Git for current changes.", 'Retry status',
                 _retryLive)),
       if (gitFiles.isNotEmpty)
-        DeskPanelLabel(_gitFailed ? 'Changes when last checked' : 'Changes')
+        DeskPanelLabel(_gitFailed ? 'Changed when last checked' : 'Changed')
       else if (fallback.isNotEmpty)
         const DeskPanelLabel('Earlier activity'),
       for (final f in gitFiles.take(6))
@@ -367,7 +329,6 @@ extension _RailPages on _SessionRailState {
       for (final step in steps)
         DeskPanelRow(
             label: toolSentence(step, running: false),
-            labelStyle: panelInk(14, 20),
             value: step.startMs == null
                 ? null
                 : relativeTime(step.startMs! ~/ 1000)),
@@ -392,6 +353,18 @@ extension _RailPages on _SessionRailState {
             chevron: w.onOpenTask != null,
             onTap: w.onOpenTask == null ? null : () => w.onOpenTask!(t.id)),
       ],
+      const DeskPanelLabel('Set up'),
+      DeskPanelRow(
+          icon: 'machine',
+          label: 'Model and effort',
+          value: w.profileLabel.trim(),
+          chevron: true,
+          onTap: w.onModel),
+      DeskPanelRow(
+          icon: 'repeat',
+          label: 'Cold resume',
+          value: _resumeLabel,
+          onTap: w.onCycleResume),
     ];
   }
 
@@ -422,14 +395,13 @@ extension _RailPages on _SessionRailState {
         : ago.isEmpty || ago == 'now'
             ? ago
             : '$ago ago';
-    final model = widget.profileLabel.trim();
     final others = _others(agentId, s);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(kPanelBleed, 15, kPanelBleed, 0),
+      padding: const EdgeInsets.fromLTRB(kPanelBleed, 6, kPanelBleed, 0),
       child: Row(children: [
         AgentMochi(agentId.isEmpty ? 'snippet' : agentId,
-            size: 36, tile: false),
-        const SizedBox(width: 12),
+            size: 24, tile: false),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -437,17 +409,10 @@ extension _RailPages on _SessionRailState {
             children: [
               Text(word,
                   style: panelText(
-                      weight: FontWeight.w600,
+                      weight: W.label,
                       color: waiting ? AppColors.run : null)),
               const SizedBox(height: 1),
-              Text(
-                  [
-                    if (when.isNotEmpty) when,
-                    if (model.isNotEmpty) model,
-                  ].join(', '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: panelNote()),
+              if (when.isNotEmpty) Text(when, style: panelNote(size: 12)),
             ],
           ),
         ),
@@ -476,7 +441,7 @@ extension _RailPages on _SessionRailState {
     final (added, removed) = counts ?? (0, 0);
     return DeskPanelRow(
       label: lastPathSegment(path, ifEmpty: path),
-      labelStyle: mono(12.5, color: AppColors.fg1),
+      labelStyle: mono(12, height: 20 / 12, color: AppColors.fg1),
       spoken: counts == null ? path : '$path, $added added, $removed removed',
       trailing: added == 0 && removed == 0
           ? null
@@ -485,7 +450,7 @@ extension _RailPages on _SessionRailState {
                 if (added > 0) '+$added',
                 if (removed > 0) '\u2212$removed',
               ].join(' '),
-              style: mono(12.5, color: Desk.linesAdded)),
+              style: mono(12, color: Desk.linesAdded)),
       onTap: onTap,
     );
   }

@@ -318,7 +318,11 @@ class AgentInfoPanel extends StatefulWidget {
     this.onOpenSession,
     this.onPage,
     this.menu,
+    this.stack,
   });
+
+  /// The pages opened inside, when the panel around this one names them.
+  final PanelStack? stack;
 
   /// Opens one of the agent's pages in this panel, by its action name.
   final void Function(String action)? onPage;
@@ -353,6 +357,7 @@ class AgentInfoPanel extends StatefulWidget {
 
 class _AgentInfoPanelState extends State<AgentInfoPanel> {
   final _navKey = GlobalKey<NavigatorState>();
+  PanelStack? get _stack => widget.stack;
   InferenceProfile? _profileInfo;
 
   /// Loaded here when the opener had no agent record, so name, models and
@@ -367,8 +372,15 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   @override
   void initState() {
     super.initState();
+    _stack?.pop = _popNested;
     if (widget.agent == null) _loadAgent();
     if (!kMobile) _loadProfile();
+  }
+
+  @override
+  void dispose() {
+    _stack?.forget();
+    super.dispose();
   }
 
   @override
@@ -433,8 +445,14 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
 
   void _pushNested(String title, WidgetBuilder body,
       {List<Widget> actions = const [], bool scroll = true}) {
-    _navKey.currentState?.push(_NestedPageRoute(
-        title: title, builder: body, actions: actions, scroll: scroll));
+    final stack = _stack;
+    final closed = _navKey.currentState?.push(_NestedPageRoute(
+        title: title,
+        builder: body,
+        actions: actions,
+        scroll: scroll,
+        headed: stack != null));
+    if (closed != null) stack?.open(title, actions, closed);
   }
 
   void _popNested() => _navKey.currentState?.maybePop();
@@ -1349,11 +1367,20 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
   ({String text, bool member, VoidCallback retry})? _unsaved;
   int? _openTasks;
   final _navKey = GlobalKey<NavigatorState>();
+  final _keys = FocusNode(debugLabel: 'group panel');
+  late final PanelStack? _stack =
+      !kMobile && widget.docked ? PanelStack() : null;
 
   void _pushNested(String title, WidgetBuilder body,
       {List<Widget> actions = const [], bool scroll = true}) {
-    _navKey.currentState?.push(_NestedPageRoute(
-        title: title, builder: body, actions: actions, scroll: scroll));
+    final stack = _stack;
+    final closed = _navKey.currentState?.push(_NestedPageRoute(
+        title: title,
+        builder: body,
+        actions: actions,
+        scroll: scroll,
+        headed: stack != null));
+    if (closed != null) stack?.open(title, actions, closed);
   }
 
   void _popNested() => _navKey.currentState?.maybePop();
@@ -1363,6 +1390,13 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     super.initState();
     _loadAgents();
     loadMutedGroups();
+  }
+
+  @override
+  void dispose() {
+    _keys.dispose();
+    _stack?.dispose();
+    super.dispose();
   }
 
   /// Desktop: a nested page in the panel. Phone: a sheet.
@@ -1587,7 +1621,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
             gap: 12,
             name: title,
             sub: Text(_memberLine(), style: panelNote(size: 13.5)),
-            onMore: _busy ? null : _more,
+            onMore: _busy || widget.docked ? null : _more,
           ),
           if (_unsaved case final u? when !u.member) _unsavedLine(u),
           const DeskPanelLabel('Open'),
@@ -1662,14 +1696,32 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     pick?.call();
   }
 
-  void _addMenu(BuildContext anchor) =>
+  void _panelMenu(BuildContext anchor) =>
       showPaneAddMenu(anchor, title: _group.title, views: [
+        PaneAddEntry(icon: 'plus', label: 'Add member', onTap: _pickAdd),
+        PaneAddEntry(icon: 'edit', label: 'Rename', onTap: _rename),
+        PaneAddEntry(icon: 'trash', label: 'Delete group', onTap: _deleteGroup),
+      ], pages: [
         if (widget.onOpenTasks != null)
           PaneAddEntry(icon: 'tasks', label: 'Tasks', onTap: _openGroupTasks),
         PaneAddEntry(
             icon: 'message-text', label: 'Open threads', onTap: _openThreads),
-        PaneAddEntry(icon: 'plus', label: 'Add member', onTap: _pickAdd),
       ]);
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent ||
+        e.logicalKey != LogicalKeyboardKey.escape ||
+        (_stack?.isEmpty ?? true)) {
+      return KeyEventResult.ignored;
+    }
+    _back();
+    return KeyEventResult.handled;
+  }
+
+  void _back() {
+    _popNested();
+    _keys.requestFocus();
+  }
 
   Widget _memberRow(GroupMember m) => GroupPanelMemberRow(
         key: ValueKey('member-${m.id}'),
@@ -1883,26 +1935,31 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     }
     final shell = _DesktopPanelShell(flat: widget.docked, child: nav);
     if (!widget.docked) return shell;
-    return Container(
-      decoration: BoxDecoration(
-          color: AppColors.surface1,
-          border: Border(left: BorderSide(color: AppColors.border))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DeskPanelHeader(
-            tabs: [
-              DeskPanelTab(
-                  label: 'About',
-                  selected: true,
-                  onTap: () =>
-                      _navKey.currentState?.popUntil((route) => route.isFirst)),
-            ],
-            onAdd: _addMenu,
-            onClose: ShellRequestScope.maybeOf(context)?.toggleSide,
-          ),
-          Expanded(child: shell),
-        ],
+    final stack = _stack!;
+    return Focus(
+      focusNode: _keys,
+      skipTraversal: true,
+      onKeyEvent: _onKey,
+      child: Container(
+        decoration: BoxDecoration(
+            color: AppColors.surface1,
+            border: Border(left: BorderSide(color: AppColors.border))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListenableBuilder(
+              listenable: stack,
+              builder: (context, _) => PanelTitleBar(
+                title: stack.title ?? 'About',
+                actions: stack.actions,
+                onBack: stack.isEmpty ? null : _back,
+                onMore: _busy ? null : _panelMenu,
+                onClose: ShellRequestScope.maybeOf(context)?.toggleSide,
+              ),
+            ),
+            Expanded(child: shell),
+          ],
+        ),
       ),
     );
   }
@@ -1999,12 +2056,14 @@ class _NestedPage extends StatelessWidget {
     required this.builder,
     this.actions = const [],
     this.scroll = true,
+    this.headed = false,
   });
 
   final String title;
   final WidgetBuilder builder;
   final List<Widget> actions;
   final bool scroll;
+  final bool headed;
 
   @override
   Widget build(BuildContext context) {
@@ -2018,6 +2077,7 @@ class _NestedPage extends StatelessWidget {
         onBack: nav?.pop ?? () => Navigator.of(context).maybePop(),
         actions: actions,
         scroll: scroll,
+        bare: headed,
         children: [Builder(builder: builder)],
       ),
     );
@@ -2066,12 +2126,16 @@ class _NestedPageRoute extends PageRoute<void> {
       {this.title,
       required this.builder,
       this.actions = const [],
-      this.scroll = true});
+      this.scroll = true,
+      this.headed = false});
 
   final String? title;
   final WidgetBuilder builder;
   final List<Widget> actions;
   final bool scroll;
+
+  /// The panel's own header names this page.
+  final bool headed;
 
   // The desktop card sizes to its page, which the overlay only allows from an
   // opaque route.
@@ -2099,7 +2163,11 @@ class _NestedPageRoute extends PageRoute<void> {
     final page = title == null
         ? builder(context)
         : _NestedPage(
-            title: title!, builder: builder, actions: actions, scroll: scroll);
+            title: title!,
+            builder: builder,
+            actions: actions,
+            scroll: scroll,
+            headed: headed);
     if (!kMobile && (DockedInfoNav.maybeOf(context)?.shellTab ?? false)) {
       return page;
     }
