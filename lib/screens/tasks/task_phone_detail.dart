@@ -243,6 +243,12 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       case 'cancel':
         await _cancel();
       case 'reopen':
+        // It can be reopened elsewhere while the menu is up.
+        final now = task?.status;
+        if (now != TaskStatus.done && now != TaskStatus.cancelled) {
+          toast(context, 'This task is already open.');
+          return;
+        }
         await _setStatus(TaskStatus.todo);
     }
   }

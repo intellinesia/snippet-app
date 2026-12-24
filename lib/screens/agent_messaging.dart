@@ -122,8 +122,9 @@ Future<CoordinationAgent?> pickAgentId(
     verticalAnchor: verticalAnchor,
     minWidth: 260,
     maxWidth: 360,
+    title: title,
     items: [
-      appMenuHeading<String>(title),
+      if (!kMobile) appMenuHeading<String>(title),
       for (final a in candidates)
         appMenuRow<String>(
           value: a.id,
@@ -522,6 +523,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       below: true,
       alignEnd: true,
       minWidth: 180,
+      title: 'View',
       items: [
         for (final (v, icon, label) in const [
           (AgentView.thread, 'message', 'Thread'),

@@ -472,6 +472,14 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       toast(context, 'Enter a schedule, for example daily 09:00', danger: true);
       return;
     }
+    if (kMobile && _reportTo == 'task_room' && _taskId.text.trim().isEmpty) {
+      toast(context, 'Pick a task for the report', danger: true);
+      return;
+    }
+    if (kMobile && _reportTo == 'group' && _group == null) {
+      toast(context, 'Pick a group for the report', danger: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final wake = await widget.client.setWake(widget.owner, {
@@ -514,13 +522,22 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   Future<void> _remove() async {
+    final name = _name;
+    final wake = _wake;
+    if (kMobile && wake != null) {
+      final ok = await confirmAction(context,
+          title: 'Remove ${_tabName(wake)}?',
+          body: '${widget.name} stops waking on this schedule.',
+          confirmLabel: 'Remove');
+      if (!ok || !mounted || _name != name) return;
+    }
     try {
-      await widget.client.clearWake(widget.owner, name: _name);
+      await widget.client.clearWake(widget.owner, name: name);
       if (!mounted) return;
       setState(() {
         _wakes = [
           for (final w in _wakes)
-            if (w.name != _name) w
+            if (w.name != name) w
         ];
         _wake = _pick(_wakes, null);
         _name = _wake?.name;
@@ -560,11 +577,13 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         for (final (v, label, _) in reports) (v, label, 'check-circle')
       ],
       selected: _reportTo,
+      subtitle: _reportDetail,
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
         minWidth: 240,
         maxWidth: 320,
+        title: 'Report to',
         items: [
           for (final (v, label, sub) in reports)
             appMenuRow<String>(
@@ -600,6 +619,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   String _selectedGroupLabel() {
+    if (kMobile && _groups.isEmpty && _failed.contains('groups')) {
+      return "Couldn't load groups";
+    }
     final id = _group;
     if (id == null) {
       return _groups.isEmpty ? 'Not in any group' : 'Select group…';
@@ -611,7 +633,10 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   Future<void> _pickGroup(BuildContext anchor) async {
-    if (_groups.isEmpty) return;
+    if (_groups.isEmpty) {
+      if (kMobile && _failed.contains('groups')) await _load();
+      return;
+    }
     final picked = await dockedPick<String>(
       context,
       title: 'Group',
@@ -625,6 +650,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         anchor: anchor,
         minWidth: 240,
         maxWidth: 320,
+        title: 'Group',
         items: [
           for (final g in _groups)
             appMenuRow<String>(
@@ -681,6 +707,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         anchor: anchor,
         minWidth: 260,
         maxWidth: 340,
+        title: 'Task',
         items: [
           if (open.isNotEmpty) appMenuHeading<String>('Open tasks'),
           for (final t in open)
@@ -731,7 +758,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
 
   @override
   Widget build(BuildContext context) {
-    widget.edit?._set(!_loading && !_editing, _wake != null, _startEdit);
+    widget.edit?._set(!_loading && !_editing && (_loaded || !kMobile),
+        _wake != null, _startEdit);
     if (_loading) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s24),
@@ -753,17 +781,20 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               maxLines: null,
               trailing: DeskRetry(onTap: _load))
         else if (_error != null)
-          Padding(
-            padding: EdgeInsets.only(bottom: S.s8),
-            child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
-          ),
+          _retryRow(
+              _loaded
+                  ? "Couldn't refresh. These wakes may have changed."
+                  : "Couldn't load wakes",
+              _error),
+        if (kMobile)
+          for (final what in _failed) _retryRow("Couldn't load $what", null),
         if (!kMobile)
           for (final what in _failed)
             DeskPanelRow(
                 label: "Couldn't load $what",
                 maxLines: null,
                 trailing: DeskRetry(onTap: _load)),
-        if (_loaded || _editing || kMobile) _wakeSection(),
+        if (_loaded || _editing) _wakeSection(),
         if (!_editing && _wakeAttentionEntries.isNotEmpty) ...[
           _panelDivider(),
           _wakeAttentionSection(),
@@ -775,6 +806,18 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       ],
     ));
   }
+
+  Widget _retryRow(String label, String? why) => SettingsGroup(children: [
+        SettingsRow(
+          label: label,
+          sub: why,
+          subMaxLines: 3,
+          trailing:
+              Text('Retry', style: sans(14, color: AppColors.fg1)),
+          chevron: false,
+          onTap: _load,
+        ),
+      ]);
 
   // Watches have their own section with status and error; listing failed
   // ones here too rendered every failing watch twice.
@@ -967,6 +1010,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         for (final (v, label, _) in _reports) (v, label, 'check-circle')
       ],
       selected: w.report.to,
+      subtitle: _reportDetail,
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
@@ -994,6 +1038,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     ('group', 'Group', 'Posted in a group'),
     ('none', 'Nobody', 'Runs silently'),
   ];
+
+  static String? _reportDetail(String to) =>
+      _reports.where((r) => r.$1 == to).firstOrNull?.$3;
 
   static String _tabName(WakeSchedule w) =>
       w.givenName.isEmpty ? 'Default wake' : w.givenName;
@@ -1177,6 +1224,48 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         ),
       );
 
+  Widget _quietPickers() => ListenableBuilder(
+        listenable: Listenable.merge([_quietStart, _quietEnd]),
+        builder: (context, _) => SettingsGroup(children: [
+          _timeRow('Quiet from', _quietStart, const TimeOfDay(hour: 22, minute: 0)),
+          _timeRow('Quiet until', _quietEnd, const TimeOfDay(hour: 7, minute: 0)),
+          if (_quietStart.text.isNotEmpty || _quietEnd.text.isNotEmpty)
+            SettingsRow(
+              label: 'Clear quiet hours',
+              chevron: false,
+              onTap: () {
+                _quietStart.clear();
+                _quietEnd.clear();
+              },
+            ),
+        ]),
+      );
+
+  Widget _timeRow(
+          String label, TextEditingController field, TimeOfDay fallback) =>
+      SettingsRow(
+        label: label,
+        trailing: Text(field.text.isEmpty ? 'Not set' : field.text,
+            style: sans(14, color: AppColors.fg2)),
+        chevron: false,
+        onTap: () => _pickTime(field, fallback),
+      );
+
+  Future<void> _pickTime(
+      TextEditingController field, TimeOfDay fallback) async {
+    final parts = field.text.split(':');
+    final hour = int.tryParse(parts.first);
+    final minute = parts.length == 2 ? int.tryParse(parts.last) : null;
+    final picked = await showTimePicker(
+        context: context,
+        initialTime: hour == null || minute == null
+            ? fallback
+            : TimeOfDay(hour: hour, minute: minute));
+    if (picked == null || !mounted) return;
+    String two(int n) => n.toString().padLeft(2, '0');
+    field.text = '${two(picked.hour)}:${two(picked.minute)}';
+  }
+
   /// The editor, in the order people think about a wake: when it runs,
   /// what it does, who hears about it, and how often it may run. Fields
   /// carry their own labels; captions name only the grouped rows.
@@ -1198,21 +1287,24 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         ]),
       ),
       SizedBox(height: S.s12),
-      Row(children: [
-        Expanded(
-            child: AppField(
-                label: 'Quiet from',
-                controller: _quietStart,
-                mono: true,
-                hint: '22:00')),
-        SizedBox(width: S.s8),
-        Expanded(
-            child: AppField(
-                label: 'Quiet until',
-                controller: _quietEnd,
-                mono: true,
-                hint: '07:00')),
-      ]),
+      if (kMobile)
+        _quietPickers()
+      else
+        Row(children: [
+          Expanded(
+              child: AppField(
+                  label: 'Quiet from',
+                  controller: _quietStart,
+                  mono: true,
+                  hint: '22:00')),
+          SizedBox(width: S.s8),
+          Expanded(
+              child: AppField(
+                  label: 'Quiet until',
+                  controller: _quietEnd,
+                  mono: true,
+                  hint: '07:00')),
+        ]),
       SizedBox(height: kMobile ? 20 : 16),
       AppField(
           label: 'Brief',
