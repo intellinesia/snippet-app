@@ -495,6 +495,7 @@ class SettingsRow extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.chevron = false,
+    this.pick = false,
     this.danger = false,
     this.accent = false,
     this.labelWidget,
@@ -521,6 +522,9 @@ class SettingsRow extends StatelessWidget {
   final VoidCallback? onLongPress;
   final bool chevron;
 
+  /// Phone: the row opens a choice sheet, so it ends in a down indicator.
+  final bool pick;
+
   /// Danger and accent tint the title and icon; one accent row per screen.
   final bool danger;
   final bool accent;
@@ -531,7 +535,47 @@ class SettingsRow extends StatelessWidget {
       ? _row(context)
       : SettingsLandingRow(label: label, child: Builder(builder: _row));
 
+  /// Phone: a menu row is one target, with its choice under the name.
+  Widget _picker(SettingsPopup popup) => Builder(builder: (anchor) {
+        final s = sub;
+        final choice = Row(key: popup.key, children: [
+          if (popup.leading != null) ...[
+            popup.leading!,
+            const SizedBox(width: 7),
+          ],
+          Flexible(
+              child: Text(popup.label, style: Grouped.subStyle(popup.color))),
+        ]);
+        return SettingsRow(
+          label: label,
+          labelWidget: labelWidget,
+          icon: icon,
+          iconData: iconData,
+          iconColor: iconColor,
+          leading: leading,
+          danger: danger,
+          accent: accent,
+          pick: popup.enabled,
+          onTap: popup.enabled
+              ? () => popup._open(anchor, anchor, title: label)
+              : null,
+          subWidget: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (subWidget != null)
+                subWidget!
+              else if (s != null && s.isNotEmpty)
+                Text(s, style: Grouped.subStyle()),
+              choice,
+            ],
+          ),
+        )._row(anchor);
+      });
+
   Widget _row(BuildContext context) {
+    final menu = trailing;
+    if (kMobile && menu is SettingsPopup) return _picker(menu);
     final failure =
         danger && RegExp(r"^(Couldn|Unable|Failed)").hasMatch(label);
     final tint = failure
@@ -645,7 +689,9 @@ class SettingsRow extends StatelessWidget {
                     ),
                   ]),
             ),
-            if (chevron && !(kMobile && kAndroidLook))
+            if (pick)
+              _down()
+            else if (chevron && !(kMobile && kAndroidLook))
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: AppIcon('chevron-right',
@@ -687,7 +733,9 @@ class SettingsRow extends StatelessWidget {
             ),
           ],
           if (trailing != null) ...[SizedBox(width: gap), trailing!],
-          if (chevron && !(kMobile && kAndroidLook))
+          if (pick)
+            _down()
+          else if (chevron && !(kMobile && kAndroidLook))
             Transform.translate(
               offset: const Offset(4, 0),
               child: Padding(
@@ -725,6 +773,12 @@ class SettingsRow extends StatelessWidget {
       ),
     );
   }
+
+  Widget _down() => Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: AppIcon('chevron-down',
+            size: Grouped.chevron, color: Grouped.faint),
+      );
 
   /// The switch or menu takes the focus and is spoken with the row's name.
   Widget _controlRow(Widget row) => MergeSemantics(
@@ -822,6 +876,7 @@ class SettingsPickerRow<T> extends StatelessWidget {
                       minWidth: 160,
                       maxWidth: 300,
                       sheetHeightFactor: sheetHeightFactor,
+                      title: label,
                       items: [
                         for (final (v, l) in list)
                           appMenuItem(
@@ -842,7 +897,8 @@ class SettingsPickerRow<T> extends StatelessWidget {
             subWidget: valueColor == null
                 ? null
                 : Text(line, style: Grouped.subStyle(valueColor)),
-            chevron: true,
+            chevron: items == null,
+            pick: items != null && tap != null,
             onTap: tap,
           );
         }
@@ -1223,7 +1279,11 @@ class SettingsPopup<T> extends StatelessWidget {
   final ValueChanged<T>? onSelected;
   final Widget? leading;
 
-  Future<void> _open(BuildContext context, BuildContext anchor) async {
+  // Read here: a caller holding an untyped popup cannot touch [onSelected].
+  bool get enabled => onSelected != null;
+
+  Future<void> _open(BuildContext context, BuildContext anchor,
+      {String? title}) async {
     final width = SettingsChromeScope.flat(context) ? anchor.size?.width : null;
     final picked = await showAppMenu<T>(context,
         anchor: anchor,
@@ -1232,6 +1292,7 @@ class SettingsPopup<T> extends StatelessWidget {
         minWidth: width ?? 160,
         maxWidth: math.max(width ?? 0, 300),
         sheetHeightFactor: sheetHeightFactor,
+        title: title,
         items: [
           for (final (v, l) in items)
             appMenuItem(value: v, label: l, selected: v == selected),
@@ -1285,33 +1346,22 @@ class SettingsPopup<T> extends StatelessWidget {
     }
     return Builder(
       builder: (anchor) => Material(
-        color: kMobile ? Colors.transparent : AppColors.surface2,
-        borderRadius: BorderRadius.circular(R.of(7)),
+        type: MaterialType.transparency,
         child: InkWell(
           borderRadius: BorderRadius.circular(R.of(7)),
-          onTap: () async {
-            final picked = await showAppMenu<T>(context,
-                anchor: anchor,
-                sheetHeightFactor: sheetHeightFactor,
-                items: [
-                  for (final (v, l) in items)
-                    appMenuItem(value: v, label: l, selected: v == selected),
-                ]);
-            if (picked != null) onSelected?.call(picked);
-          },
-          child: Container(
-            height: kMobile ? 32 : 26,
-            padding: EdgeInsets.fromLTRB(
-                kMobile ? S.s4 : S.of(10), 0, kMobile ? 0 : S.s8, 0),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (leading != null) ...[leading!, SizedBox(width: S.of(7))],
-              Text(label,
-                  style: sans(kMobile ? 15 : 13,
-                      color: kMobile ? AppColors.fg3 : AppColors.fg1)),
-              SizedBox(width: S.s6),
-              AppIcon(kMobile ? 'chevron-right' : 'chevrons-up-down',
-                  size: 14, color: AppColors.fg3),
-            ]),
+          onTap: enabled ? () => _open(context, anchor) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Padding(
+              padding: EdgeInsets.only(left: S.s4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (leading != null) ...[leading!, SizedBox(width: S.of(7))],
+                Flexible(
+                    child: Text(label, style: sans(15, color: AppColors.fg3))),
+                SizedBox(width: S.s6),
+                AppIcon('chevron-down', size: 14, color: AppColors.fg3),
+              ]),
+            ),
           ),
         ),
       ),

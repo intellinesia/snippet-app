@@ -1606,7 +1606,9 @@ class _PrMergeBoxState extends State<PrMergeBox> {
       context,
       anchor: anchor,
       minWidth: 300,
+      title: 'Merge method',
       items: [
+        if (kMobile) appMenuHeading('${_s.head} → ${_s.base}'),
         for (final m in _order)
           if (widget.status.mergeMethods.contains(m))
             appMenuRow<String>(
@@ -1684,7 +1686,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     );
     if (how == null || !mounted) return;
     if (kMobile) {
-      // The phone menu shows no descriptions, so name the branches before running.
+      // A rebase rewrites commits, so name the branches before running.
       final rebase = how == 'update_rebase';
       final head = widget.pr.headOid;
       final ok = await confirmAction(context,
@@ -1707,7 +1709,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     final enabled = onTap != null && !_busy;
     if (widget.status.mergeMethods.length > 1) {
       final r = Radius.circular(kMobile ? R.of(12) : R.md);
-      final h = kMobile ? 40.0 : 32.0;
+      final h = kMobile ? 48.0 : 32.0;
       return Builder(
         builder: (anchor) => Row(children: [
           Expanded(
@@ -1732,7 +1734,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
             child: InkWell(
               onTap: _busy ? null : () => _pickMethod(anchor),
               child: SizedBox(
-                width: kMobile ? 44 : 32,
+                width: kMobile ? 48 : 32,
                 height: h,
                 child: Center(
                     child: AppIcon('chevron-down',
@@ -1759,7 +1761,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
                   },
             borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md),
             child: Container(
-              height: kMobile ? 44 : 32,
+              height: kMobile ? 48 : 32,
               alignment: Alignment.center,
               padding: EdgeInsets.symmetric(horizontal: S.of(14)),
               child: Text(label,
