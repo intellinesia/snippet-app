@@ -937,6 +937,12 @@ class _SessionScreenState extends State<SessionScreen>
   // (1) a fresh connection resends anything still unacked against the authoritative
   // snapshot; (2) a watchdog forces a resync if _pending doesn't clear in time.
   bool _freshConn = false;
+
+  /// This connection has carried a frame, so typing in a terminal reaches it.
+  bool _termAttached = false;
+
+  /// A terminal changed size while nothing could be told.
+  bool _termResized = false;
   bool _serverSupportsHeartbeat = false;
 
   /// Hidden / backgrounded: no attach socket. Background watching is the

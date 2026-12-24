@@ -552,11 +552,13 @@ extension _RailPages on _SessionRailState {
     Widget row(Map<String, dynamic> p) {
       final running = p['running'] == true;
       final st = '${p['status'] ?? ''}';
+      final stopping =
+          running && JobStops.instance.has(widget.sessionId, p['id']);
       return DeskPanelRow(
           icon: 'terminal',
           label: _jobTitle(p),
           value: running
-              ? null
+              ? (stopping ? 'Stopping' : null)
               : st.isEmpty
                   ? 'Done'
                   : switch (int.tryParse(st)) {
@@ -564,14 +566,12 @@ extension _RailPages on _SessionRailState {
                       0 => 'Done',
                       _ => 'Failed',
                     },
-          trailing: running
-              ? _stop(() async {
-                  final asked = await confirmStopJob(context, widget.client,
-                      session: widget.sessionId,
-                      id: '${p['id'] ?? ''}',
-                      name: _jobTitle(p));
-                  if (asked && mounted) _loadLive();
-                })
+          trailing: running && !stopping
+              ? _stop(() => JobStops.instance.stop(context, widget.client,
+                  session: widget.sessionId,
+                  id: '${p['id'] ?? ''}',
+                  name: _jobTitle(p),
+                  refresh: _loadLive))
               : null,
           onTap: widget.onProcesses);
     }

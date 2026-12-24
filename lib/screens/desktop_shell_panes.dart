@@ -87,6 +87,8 @@ extension _DesktopShellPanesExt on _DesktopShellState {
           onInput: (bytes) => _shells.write(s.id, bytes),
           onResize: (cols, rows) => _shells.resize(s.id, cols, rows),
           onClose: () => _closePaneTab(t),
+          attached: _shells.attached(s.id),
+          onReconnect: _shells.retry,
           mobileKeys: kMobile,
           showChrome: false,
         );

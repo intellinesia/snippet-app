@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 
+import 'desk/desk_button.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -88,6 +90,8 @@ class SessionTermView extends StatefulWidget {
     this.onRestart,
     this.cwd,
     this.branch,
+    this.attached = true,
+    this.onReconnect,
   });
 
   final bool alive;
@@ -114,6 +118,11 @@ class SessionTermView extends StatefulWidget {
   /// Desktop footer context; both optional.
   final String? cwd;
   final String? branch;
+
+  /// Desktop: false while the connection to the shell is down. Typing then
+  /// goes nowhere, so nothing is replayed into the shell later.
+  final bool attached;
+  final VoidCallback? onReconnect;
 
   @override
   State<SessionTermView> createState() => _SessionTermViewState();
@@ -204,7 +213,7 @@ class _SessionTermViewState extends State<SessionTermView> {
   bool _shownStarting = false;
 
   void _onOutput(String data) {
-    if (data.isEmpty) return;
+    if (data.isEmpty || (!kMobile && !widget.attached)) return;
     var out = data;
     if (widget.mobileKeys && (_ctrl || _alt) && _isPrintableInsert(data)) {
       out = _applyStickyMods(data);
@@ -522,6 +531,13 @@ class _SessionTermViewState extends State<SessionTermView> {
             top: top,
             child: _deadCard(),
           ),
+        if (!kMobile && !widget.attached)
+          Positioned(
+            left: padding.left,
+            right: padding.right,
+            bottom: 12,
+            child: _Unattached(onRetry: widget.onReconnect),
+          ),
       ]);
     });
   }
@@ -601,6 +617,58 @@ class _SessionTermViewState extends State<SessionTermView> {
         if (widget.showChrome) _chrome(),
         Expanded(child: _body(const EdgeInsets.fromLTRB(12, 4, 12, 12))),
       ]),
+    );
+  }
+}
+
+/// Says that typing is not reaching the shell, unless that is over at once.
+class _Unattached extends StatefulWidget {
+  const _Unattached({this.onRetry});
+  final VoidCallback? onRetry;
+
+  @override
+  State<_Unattached> createState() => _UnattachedState();
+}
+
+class _UnattachedState extends State<_Unattached> {
+  bool _shown = false;
+  Timer? _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait = Timer(const Duration(milliseconds: 400),
+        () => setState(() => _shown = true));
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_shown) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: Container(
+        key: const ValueKey('term-unattached'),
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+        decoration: BoxDecoration(
+            color: AppColors.surface2, borderRadius: BorderRadius.circular(10)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+            child: Semantics(
+              liveRegion: true,
+              child: Text('Reconnecting. What you type is not sent.',
+                  style: sans(13, height: 18 / 13, color: AppColors.fg1)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (widget.onRetry != null) DeskButton('Retry', onTap: widget.onRetry),
+        ]),
+      ),
     );
   }
 }

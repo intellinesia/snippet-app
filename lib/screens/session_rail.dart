@@ -19,7 +19,7 @@ import 'lanes.dart' show openLaneView;
 import '../mochi.dart' show AgentMochi;
 import '../theme.dart';
 import '../widgets.dart';
-import 'processes.dart' show confirmStopJob, confirmStopLane;
+import 'processes.dart' show JobStops, confirmStopLane;
 import 'pane_add_menu.dart' show showPaneAddMenu, PaneAddEntry;
 import 'agent_wake_panel.dart' show AgentWakePanel;
 
@@ -302,6 +302,7 @@ class _SessionRailState extends State<SessionRail> {
     loadSessionRailPref();
     _load();
     _keys.addListener(_onFocus);
+    JobStops.instance.addListener(_onStops);
     sessionRailPageRequest.addListener(_onPageRequest);
     _onPageRequest();
   }
@@ -309,9 +310,12 @@ class _SessionRailState extends State<SessionRail> {
   @override
   void dispose() {
     sessionRailPageRequest.removeListener(_onPageRequest);
+    JobStops.instance.removeListener(_onStops);
     _keys.dispose();
     super.dispose();
   }
+
+  void _onStops() => _set(() {});
 
   void _onFocus() {
     final on = _keys.hasPrimaryFocus;

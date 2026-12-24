@@ -16,6 +16,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     // Keep any reconnect status until a frame arrives; clearing it per attempt
     // made the indicator flicker through every backoff step.
     _freshConn = true;
+    _termAttached = false;
     // A history request belonging to the dead socket must not block retries forever.
     _loadingOlderTranscript = false;
     _serverSupportsHeartbeat = false;
@@ -45,6 +46,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
           _reconnectAttempt = 0;
           if (mounted) _setState(() => _connError = null);
         }
+        if (!_termAttached) _termsBack();
         // Flush sends queued while the socket was down, in order.
         if (_outbox.isNotEmpty) {
           for (final p in _outbox) {
@@ -526,6 +528,13 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     _connectionWatchdog?.cancel();
     _connectionWatchdog = null;
     _channel = null;
+    if (!kMobile && _termAttached) {
+      _termAttached = false;
+      if (_terms.isNotEmpty && mounted) {
+        _setState(() {});
+        _publishTerminals();
+      }
+    }
     const stepsMs = [200, 800, 2000, 4000, 8000, 12000];
     final delayMs = stepsMs[_reconnectAttempt.clamp(0, stepsMs.length - 1)];
     _reconnectAttempt++;
@@ -544,6 +553,19 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     _reconnectTimer = Timer(Duration(milliseconds: delayMs), () {
       if (!_closed) _connect();
     });
+  }
+
+  void _termsBack() {
+    _termAttached = true;
+    if (kMobile || _terms.isEmpty || !mounted) return;
+    _setState(() {});
+    if (_termResized) {
+      _termResized = false;
+      for (final t in _terms) {
+        if (t.alive) _termResizeFor(t.id, t.cols, t.rows);
+      }
+    }
+    _publishTerminals();
   }
 
   // Stream frames may be a full buffer or a tailed snippet (`…\\n\\n` + last
