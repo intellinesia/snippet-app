@@ -144,6 +144,29 @@ void main() {
     });
   }
 
+  testWidgets('a phone says what failed, not what was thrown', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const raw = 'Failed to rename (HTTP 500): {"trace":1}';
+    late BuildContext page;
+    await t.pumpWidget(MaterialApp(
+      home: Material(
+        child: Builder(builder: (context) {
+          page = context;
+          return const ErrorText(raw);
+        }),
+      ),
+    ));
+    toast(page, "Couldn't delete a session: ${thrownText(_Mystery())}");
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text("Couldn't rename. Try again."), findsOneWidget);
+    expect(find.text("Couldn't delete a session. Try again."), findsOneWidget);
+    expect(find.textContaining('mystery'), findsNothing);
+    await t.pump(const Duration(seconds: 9));
+    resetToastsForTest();
+    await t.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('a form error can be copied, without the token', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     String? copied;

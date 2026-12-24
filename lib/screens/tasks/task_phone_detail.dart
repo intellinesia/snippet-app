@@ -8,6 +8,7 @@ import '../../chat/open_cards.dart';
 import '../../models.dart';
 import '../../motion_routes.dart';
 import '../../panel.dart' show presentScreen;
+import '../../plain_error.dart';
 import '../../tap_detector.dart';
 import '../../task_reason.dart';
 import '../../theme.dart';
@@ -167,7 +168,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       if (done != null) toast(context, done);
     } catch (e) {
       if (mounted) {
-        toast(context, '$e'.replaceFirst('Exception: ', ''));
+        toast(context, thrownText(e), danger: true);
       }
     } finally {
       if (mounted) setState(() => busy = false);

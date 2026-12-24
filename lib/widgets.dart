@@ -2787,7 +2787,7 @@ class EmptyState extends StatelessWidget {
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 290),
                 child: Text(
-                  redactToken(body!),
+                  plainError(body!)?.next ?? redactToken(body!),
                   textAlign: TextAlign.center,
                   style: sans(15, height: 1.4, color: AppColors.fg3),
                 ),
