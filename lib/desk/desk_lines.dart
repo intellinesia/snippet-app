@@ -418,14 +418,16 @@ class _DeskLateState extends State<DeskLate> {
 
 /// A sentence in place of lines, with what can be done about it.
 class DeskLineNote extends StatelessWidget {
-  const DeskLineNote(this.text, {super.key, this.leading, this.action});
+  const DeskLineNote(this.text,
+      {super.key, this.leading, this.action, this.side = 16});
   final String text;
   final Widget? leading;
   final Widget? action;
+  final double side;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: side, vertical: 8),
         child: Row(children: [
           if (leading != null) ...[leading!, const SizedBox(width: 10)],
           Expanded(
@@ -437,11 +439,13 @@ class DeskLineNote extends StatelessWidget {
 
 /// "Loading files", once the wait is long enough to notice.
 class DeskLineLoading extends StatelessWidget {
-  const DeskLineLoading(this.text, {super.key});
+  const DeskLineLoading(this.text, {super.key, this.side = 16});
   final String text;
+  final double side;
 
   @override
   Widget build(BuildContext context) => DeskLineNote(text,
+      side: side,
       leading: SizedBox.square(
         dimension: scaledChrome(context, 15),
         child: CircularProgressIndicator(

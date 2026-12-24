@@ -3,9 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
+import '../desk/desk_lines.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/resize_band.dart';
-import '../desk/reader/reader_header.dart' show ReaderHeader, ReaderIconButton;
 import '../desk_tokens.dart';
 import '../keyboard_moves.dart';
 import '../models.dart';

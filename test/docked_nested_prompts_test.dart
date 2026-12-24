@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/chat/chat_info.dart';
+import 'package:snippet/desk/panels/panel_parts.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/screens/agent_panel.dart' show PanelBar;
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 
@@ -153,5 +156,43 @@ void main() {
     final r = await dockedPick<int>(ctx,
         title: 't', options: const [(1, 'one', null)], fallback: () async => 7);
     expect(r, 7);
+  });
+
+  testWidgets('a page under a docked panel takes over its one header',
+      (tester) async {
+    desktop(tester);
+    await tester.pumpWidget(_app(Align(
+      alignment: Alignment.centerRight,
+      child: SizedBox(
+        width: 340,
+        height: 800,
+        child: GroupInfoPanel(client: _Client(), group: _group(), docked: true),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('About'), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+
+    Future<void> openRename() async {
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rename'));
+      await tester.pumpAndSettle();
+    }
+
+    await openRename();
+    expect(find.byType(PanelTitleBar), findsOneWidget);
+    expect(find.byType(PanelBar), findsNothing);
+    expect(find.text('About'), findsNothing);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('About'), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+
+    await openRename();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('About'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

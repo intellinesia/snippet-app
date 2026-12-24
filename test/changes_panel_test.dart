@@ -268,6 +268,8 @@ void main() {
     sessionRailCollapsed.value = false;
     sessionRailPageRequest.value = 'overview';
     await t.pump(const Duration(milliseconds: 300));
+    // The panel slides in, so its right side takes a moment to arrive.
+    await t.pump(const Duration(milliseconds: 300));
     expect(find.text('Not checked'), findsOneWidget);
     expect(find.text('No changes'), findsNothing);
     expect(find.text('Earlier activity'), findsOneWidget);
