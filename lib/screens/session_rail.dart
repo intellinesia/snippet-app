@@ -287,7 +287,11 @@ class _SessionRailState extends State<SessionRail> {
   bool _keysOn = false;
   final _changes = GlobalKey<ChangesPanelState>();
   int _laneFilter = 0;
-  List<Map<String, dynamic>> _procs = const [];
+
+  /// The last list of jobs the service gave, or null before the first one.
+  List<Map<String, dynamic>>? _procs;
+  bool _procsFailed = false;
+  bool _gitFailed = false;
 
   void _set(VoidCallback f) {
     if (mounted) setState(f);
@@ -336,7 +340,10 @@ class _SessionRailState extends State<SessionRail> {
     if (old.sessionId != widget.sessionId) {
       _lineCounts.clear();
       _git = null;
-      _procs = const [];
+      _gitFailed = false;
+      _procs = null;
+      _procsFailed = false;
+      _tasks = const [];
       _artifacts = const [];
       _file = null;
       _load();
@@ -366,9 +373,16 @@ class _SessionRailState extends State<SessionRail> {
       // Counts derive from patch contents, not just the porcelain row identity.
       if (git != null && !identical(git, _git)) _lineCounts.clear();
       _git = git ?? _git;
+      _gitFailed = git == null;
       _procs = procs ?? _procs;
+      _procsFailed = procs == null;
     });
     _countLines();
+  }
+
+  void _retryLive() {
+    setState(() => _gitFailed = _procsFailed = false);
+    _loadLive();
   }
 
   Future<void> _load() async {
@@ -395,10 +409,12 @@ class _SessionRailState extends State<SessionRail> {
           widget.state == null && r[0] == null && r[1] == null && r[2] == null;
       final nextGit = r[0] as GitStatus?;
       if (nextGit != null && !identical(nextGit, _git)) _lineCounts.clear();
-      _git = nextGit;
+      _git = nextGit ?? _git;
+      _gitFailed = nextGit == null;
       _countLines();
-      _tasks = r[1] as List<TaskItem>? ?? const [];
+      _tasks = r[1] as List<TaskItem>? ?? _tasks;
       _procs = r[2] as List<Map<String, dynamic>>? ?? _procs;
+      _procsFailed = r[2] == null;
       _artifacts = r[3] as List<ArtifactInfo>? ?? _artifacts;
     });
   }

@@ -1258,6 +1258,10 @@ class GitStatus {
             .map((e) => GitFile.fromJson(e as Map<String, dynamic>))
             .toList();
 
+  /// The folder has no Git, as opposed to Git not answering.
+  bool get notRepo =>
+      !ok && (error ?? '').toLowerCase().contains('not a git repo');
+
   List<GitFile> get staged => files.where((f) => f.staged).toList();
   List<GitFile> get changed =>
       files.where((f) => f.unstaged && !f.untracked).toList();

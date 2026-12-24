@@ -164,6 +164,11 @@ extension _DesktopShellPanesExt on _DesktopShellState {
                     _mobileHome.isSessionsHome),
             onTitle: (title) => _onSessionTitle(t.sessionId!, title),
             onDeleted: primary ? () => _onSessionDeleted(t.sessionId!) : null,
+            onBack: kMobile || !primary
+                ? null
+                : () => _canNavigateBack
+                    ? _navigateBack()
+                    : _closeTabByKey(t.key),
             onMenu: kMobile ? _showMobileChats : null,
             mobileTopBar: kMobile && t.isLead
                 ? (openActions) => _mobileMissionBar(onActions: openActions)

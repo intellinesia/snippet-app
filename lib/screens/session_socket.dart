@@ -551,6 +551,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       if (mounted && !_closed && _channel == null && _connError == null) {
         _setState(() => _connError = _SessionScreenState._reconnecting);
       }
+      if (mounted && !_closed && _channel == null) _firstLoadFailed();
     });
     if (_reconnectAttempt >= 6 &&
         _connError == _SessionScreenState._reconnecting &&

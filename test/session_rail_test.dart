@@ -70,6 +70,17 @@ class _Stops extends DaemonClient {
   }
 }
 
+class _Jobs extends DaemonClient {
+  _Jobs() : super('http://127.0.0.1:9090', 'tok');
+  bool up = false;
+  List<Map<String, dynamic>> jobs = const [
+    {'id': 'j1', 'command': 'npm run dev', 'running': true}
+  ];
+  @override
+  Future<List<Map<String, dynamic>>> bgList(String session) async =>
+      up ? jobs : throw Exception('offline');
+}
+
 void main() {
   for (final (label, id, kind) in [
     ('Jobs', 'j1', 'job'),
@@ -112,6 +123,48 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+
+  testWidgets('jobs that did not load are never shown as none',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    SharedPreferences.setMockInitialValues({});
+    final client = _Jobs();
+    Future<void> frames() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await tester.pumpWidget(_rail(client, 'idle'));
+    sessionRailCollapsed.value = false;
+    sessionRailPageRequest.value = 'jobs';
+    await frames();
+    expect(find.text("Couldn't load background jobs."), findsOneWidget);
+    expect(find.text('No background jobs.'), findsNothing);
+
+    client.up = true;
+    await tester.tap(find.text('Retry jobs'));
+    await frames();
+    expect(find.text('npm run dev'), findsOneWidget);
+    expect(find.text('Retry jobs'), findsNothing);
+
+    client.up = false;
+    await tester.pumpWidget(_rail(client, 'running'));
+    await frames();
+    expect(find.text('npm run dev'), findsOneWidget);
+    expect(find.textContaining("Couldn't refresh"), findsOneWidget);
+
+    client
+      ..up = true
+      ..jobs = const [];
+    await tester.tap(find.text('Retry jobs'));
+    await frames();
+    expect(find.text('No background jobs.'), findsOneWidget);
+    sessionRailCollapsed.value = true;
+    await tester.pumpWidget(const SizedBox());
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('a turn refreshes only the worktree and jobs', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;

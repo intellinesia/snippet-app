@@ -642,6 +642,9 @@ class RightTabBody extends StatelessWidget {
                 sessionId: 'inbox-${agent.id}',
                 title: agent.displayName,
                 embedded: true,
+                onBack: kMobile
+                    ? null
+                    : () => setAgentWorkView(agent.id, false),
               )
             : chat,
       );

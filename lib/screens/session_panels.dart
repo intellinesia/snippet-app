@@ -95,6 +95,7 @@ class SessionCheckpointsPanel extends StatefulWidget {
 class _SessionCheckpointsPanelState extends State<SessionCheckpointsPanel> {
   Map<String, ({int files, int add, int del})> _stats = const {};
   String _statsFor = '';
+  bool _statsFailed = false;
 
   @override
   void initState() {
@@ -118,8 +119,15 @@ class _SessionCheckpointsPanelState extends State<SessionCheckpointsPanel> {
     _statsFor = sig;
     try {
       final s = await c.checkpointStats(sid, ids);
-      if (mounted) setState(() => _stats = s);
-    } catch (_) {}
+      if (mounted) {
+        setState(() {
+          _stats = s;
+          _statsFailed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && _statsFor == sig) setState(() => _statsFailed = true);
+    }
   }
 
   String _stat(String id) {
@@ -274,6 +282,21 @@ class _SessionCheckpointsPanelState extends State<SessionCheckpointsPanel> {
             Text('Files roll back too', style: sans(12, color: AppColors.fg3)),
           ]),
         ),
+        if (!kMobile && _statsFailed)
+          Padding(
+            padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s8),
+            child: Row(children: [
+              Expanded(
+                child: Text("Couldn't count the files in each checkpoint.",
+                    style: sans(12, color: AppColors.fg3)),
+              ),
+              Btn('Retry', small: true, variant: BtnVariant.ghost, onTap: () {
+                setState(() => _statsFailed = false);
+                _statsFor = '';
+                _loadStats();
+              }),
+            ]),
+          ),
         if (kMobile)
           for (var i = 0; i < cps.length; i++) _row(cps[i], i == 0)
         else
