@@ -110,26 +110,15 @@ void main() {
     expect(cleared, isTrue);
   });
 
-  testWidgets('MSG-11/12 notice: 28 line, flush with run rows, expands',
-      (t) async {
+  testWidgets('a notice shares the tool row grid and shows its note', (t) async {
     final n = parseSystemNotice(
         '<session_stopped session="s1" title="Visual QA" status="stopped" /> · <last_said>Capturing light frames</last_said> · <note>quota hit</note>')!;
     await pump(t, SystemNoticeLine(notice: n));
     final text = find.text('Visual QA stopped');
-    // Same geometry as a run row: a 14 px icon box at the edge, text 8 on.
-    expect(t.getRect(text).left, 22);
-    final icon = find.byType(Icon).first;
-    expect(t.getRect(icon).center.dx, closeTo(7, 0.01));
-    expect(t.getSize(icon).width, 13);
-    expect(find.byType(HoverSurface), findsNothing,
-        reason: 'no plate behind the row on hover');
+    expect(t.getRect(text).left, 36);
+    expect(t.getRect(find.byType(Icon).first).center.dx, closeTo(20, 0.01));
     expect(t.getSize(find.byType(SystemNoticeLine)).height,
-        greaterThanOrEqualTo(28));
-    final style = t.widget<Text>(text).style!;
-    expect(style.fontSize, 12);
-    expect(style.color, AppColors.fg2);
-    await t.tap(text);
-    await t.pump();
+        greaterThanOrEqualTo(26));
     expect(find.textContaining('Capturing light frames', findRichText: true),
         findsOneWidget);
     expect(

@@ -73,7 +73,7 @@ class _WokeRowState extends State<WokeRow> {
     if (!kMobile) return _event(parts);
     const size = 13.0;
     final line = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: kMobile ? 48 : 30),
+      constraints: const BoxConstraints(minHeight: 48),
       child: Row(children: [
         SizedBox.square(
             dimension: _glyph,
@@ -125,9 +125,6 @@ class _WokeRowState extends State<WokeRow> {
                     bottom: 0,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                          color: state.hover && !kMobile
-                              ? Desk.yourFill
-                              : null,
                           borderRadius: BorderRadius.circular(8)),
                       child: DecoratedBox(
                           decoration: deskFocusRing(state.focus, 8) ??
