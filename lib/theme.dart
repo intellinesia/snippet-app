@@ -1503,6 +1503,11 @@ class SheetMotion {
   static const Duration settle = Duration(milliseconds: 300);
 }
 
+/// True inside a sheet or dialog that already dims the screen, so a sheet
+/// opened from it adds no second scrim.
+bool alreadyDimmed(BuildContext context) =>
+    (ModalRoute.of(context)?.barrierColor?.a ?? 0) > 0;
+
 AnimationStyle get sheetMotion => AnimationStyle(
       duration: SheetMotion.enter,
       reverseDuration: SheetMotion.exit,
