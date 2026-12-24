@@ -168,7 +168,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       if (done != null) toast(context, done);
     } catch (e) {
       if (mounted) {
-        toast(context, thrownText(e), danger: true);
+        toast(context, thrownText(e));
       }
     } finally {
       if (mounted) setState(() => busy = false);

@@ -211,7 +211,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mark-done')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining('cannot be moved'), findsOneWidget);
+    expect(find.text('Cannot be moved to done by hand.'), findsOneWidget);
     expect(find.byKey(const ValueKey('mark-done')), findsOneWidget);
     await tester.pump(const Duration(seconds: 10));
   });
