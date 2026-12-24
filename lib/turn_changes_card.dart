@@ -46,13 +46,12 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
         decoration: BoxDecoration(
           color: AppColors.surface2,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AppColors.border2),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           AppIcon('file-diff', size: 12.5, color: AppColors.fg1),
           const SizedBox(width: 6),
           Text('Review changes',
-              style: sans(11.5, weight: W.label, color: AppColors.fg1)),
+              style: sans(12, weight: W.label, color: AppColors.fg1)),
         ]),
       ),
     );
@@ -74,65 +73,54 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
         : reverted
             ? 'Reverted $total ${total == 1 ? 'file' : 'files'}'
             : '$total ${total == 1 ? 'file' : 'files'} changed';
+    // Flat, like the work rows above it: the icon and words on their edges,
+    // and the files open in under the words.
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: S.s4),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(kCardRadius),
-          border: Border.all(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          CardRowPress(
-            expanded: _open,
-            onTap: () => setState(() => _open = !_open),
-            child: SizedBox(
-              height: 30,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
-                child: Row(children: [
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: Center(
-                      child: reverting
-                          ? Spinner(size: 13, color: AppColors.fg2)
-                          : AppIcon(reverted ? 'undo' : 'file-diff',
-                              size: 13,
-                              color: reverted ? AppColors.fg3 : AppColors.fg2),
-                    ),
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        CardRowPress(
+          expanded: _open,
+          onTap: () => setState(() => _open = !_open),
+          child: SizedBox(
+            height: 28,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+              child: Row(children: [
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: Center(
+                    child: reverting
+                        ? Spinner(size: 13, color: AppColors.fg2)
+                        : AppIcon(reverted ? 'undo' : 'file-diff',
+                            size: 14, color: AppColors.fg3),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12,
-                            color: reverting ? AppColors.fg1 : AppColors.fg2)),
-                  ),
-                  const SizedBox(width: 10),
-                  _Delta(_n(e['add']), _n(e['del']), size: 11),
-                  const SizedBox(width: 4),
-                  SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: Center(
-                      child: DisclosureChevron(
-                          open: _open, down: true, size: 14, color: AppColors.fg3),
-                    ),
-                  ),
-                ]),
-              ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(13,
+                          height: 20 / 13,
+                          color: reverting ? AppColors.fg1 : AppColors.fg2)),
+                ),
+                const SizedBox(width: 12),
+                _Delta(_n(e['add']), _n(e['del']), size: 12, tint: !reverted),
+                const SizedBox(width: 6),
+                DisclosureChevron(
+                    open: _open, down: true, size: 14, color: AppColors.fg3),
+              ]),
             ),
           ),
-          Reveal(
-            show: _open,
+        ),
+        Reveal(
+          show: _open,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(36, 2, 8, 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(height: 1, color: AppColors.line),
                 SizeEase(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -144,57 +132,45 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                               ? null
                               : () => widget.onOpenFile!(f.path),
                           child: SizedBox(
-                            height: 28,
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
-                              child: Row(children: [
-                                FileGlyph(f.path.split('/').last, size: 14),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(f.path,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: mono(12,
-                                          weight: W.label,
-                                          color: AppColors.fg1)),
-                                ),
-                                const SizedBox(width: 10),
-                                _Delta(f.add, f.del,
-                                    size: 11, color: AppColors.fg3),
-                              ]),
-                            ),
+                            height: 26,
+                            child: Row(children: [
+                              FileGlyph(f.path.split('/').last, size: 14),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(f.path,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: sans(13,
+                                        height: 20 / 13,
+                                        color: AppColors.fg1)),
+                              ),
+                              const SizedBox(width: 12),
+                              _Delta(f.add, f.del, size: 12, tint: !reverted),
+                              // Under the arrow's column, so the counts line up.
+                              const SizedBox(width: 20),
+                            ]),
                           ),
                         ),
                     ],
                   ),
                 ),
                 if (hidden > 0 || files.length > shown.length)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(32, 0, 10, 0),
-                    child: SizedBox(
-                      height: 24,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                            '${total - shown.length} more ${total - shown.length == 1 ? 'file' : 'files'}',
-                            style: sans(11, color: AppColors.fg3)),
-                      ),
+                  SizedBox(
+                    height: 24,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                          '${total - shown.length} more ${total - shown.length == 1 ? 'file' : 'files'}',
+                          style: sans(12, color: AppColors.fg3)),
                     ),
                   ),
-                Container(
-                  height: 36,
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-                  decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: AppColors.line))),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
                   child: Row(children: [
                     if (reverted)
-                      Text('Reverted', style: sans(11.5, color: AppColors.fg3))
+                      Text('Reverted', style: sans(12, color: AppColors.fg3))
                     else if (reverting)
-                      Text('Reverting',
-                          style: sans(11.5, color: AppColors.fg2))
-                    else
-                      const SizedBox.shrink(),
+                      Text('Reverting', style: sans(12, color: AppColors.fg2)),
                     const Spacer(),
                     _deskAction(context),
                   ]),
@@ -202,8 +178,8 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
               ],
             ),
           ),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 
@@ -438,12 +414,10 @@ class _PhoneFileRow extends StatelessWidget {
 
 class _Delta extends StatelessWidget {
   const _Delta(this.add, this.del,
-      {required this.size, this.color, this.tint = false});
+      {required this.size, this.tint = false});
 
-  /// Phone: the theme's diff colours.
+  /// The theme's diff colours.
   final bool tint;
-
-  final Color? color;
 
   final int add;
   final int del;
@@ -456,17 +430,21 @@ class _Delta extends StatelessWidget {
         Text('+$add',
             style: kMobile
                 ? sans(size,
-                    color: tint ? AppColors.diffAddFg : color ?? AppColors.fg1,
+                    color: tint ? AppColors.diffAddFg : AppColors.fg1,
                     tabular: true)
-                : mono(size, color: color ?? AppColors.fg2)),
+                : tint
+                    ? sans(size, color: AppColors.diffAddFg, tabular: true)
+                    : mono(size, color: AppColors.fg2)),
       if (add > 0 && del > 0) SizedBox(width: S.s6),
       if (del > 0)
         Text('−$del',
             style: kMobile
                 ? sans(size,
-                    color: tint ? AppColors.diffDelFg : color ?? AppColors.fg2,
+                    color: tint ? AppColors.diffDelFg : AppColors.fg2,
                     tabular: true)
-                : mono(size, color: color ?? AppColors.fg3)),
+                : tint
+                    ? sans(size, color: AppColors.diffDelFg, tabular: true)
+                    : mono(size, color: AppColors.fg3)),
     ]);
   }
 }

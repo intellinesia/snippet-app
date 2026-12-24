@@ -1148,8 +1148,8 @@ class _LaneControlButtonState extends State<LaneControlButton> {
     }
     final fg = !kMobile && _busy ? AppColors.fg2 : AppColors.fg1;
     final bg = !kMobile && _busy ? AppColors.surface3 : AppColors.surface2;
-    final border =
-        kMobile || _busy ? AppColors.line : Desk.switchOutline;
+    // Desktop: the fill alone, like the other quiet controls in a chat.
+    final border = kMobile ? AppColors.line : Colors.transparent;
     final height = kMobile ? 36.0 : 28.0;
     final radius = BorderRadius.circular(kMobile ? 6 : R.sm);
     return Opacity(

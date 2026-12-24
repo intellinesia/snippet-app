@@ -31,6 +31,7 @@ Future<T?> presentScreen<T>(
   String? title,
   Widget Function(BuildContext context, VoidCallback closeTab)? sidePanel,
   List<String>? iconAgentIds,
+  String? icon,
 }) {
   final host = ShellPanelScope.maybeOf(context);
   // Desktop opens every screen that names a purpose as a tab, never a dialog.
@@ -44,6 +45,7 @@ Future<T?> presentScreen<T>(
           title: title,
           sidePanel: sidePanel,
           iconAgentIds: iconAgentIds,
+          icon: icon,
           builder: builder,
         ))
         .then((value) => value as T?);

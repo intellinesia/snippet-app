@@ -589,6 +589,9 @@ class _Line extends StatelessWidget {
   }
 }
 
+final _added = RegExp(r'^\+\d+$');
+final _removed = RegExp(r'^[-\u2212]\d+$');
+
 class _RowView extends StatefulWidget {
   const _RowView({
     super.key,
@@ -677,6 +680,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
         maxHeight: 640,
         purpose: diff ? ShellPanelPurpose.changes : ShellPanelPurpose.generic,
         panelId: 'step-${row.id}',
+        icon: diff ? null : toolIcon(row.step.tool),
         title: diff
             ? fileNameOf(row.object)
             : row.isCommand
@@ -782,7 +786,12 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
           Text(f,
               style: failed && i == 0
                   ? fact.copyWith(color: AppColors.fault)
-                  : fact),
+                  // An edit's counts take the diff colours, as in its panel.
+                  : row.changes.isNotEmpty && _added.hasMatch(f)
+                      ? fact.copyWith(color: AppColors.diffAddFg)
+                      : row.changes.isNotEmpty && _removed.hasMatch(f)
+                          ? fact.copyWith(color: AppColors.diffDelFg)
+                          : fact),
         if (running && row.step.startMs != null)
           RunningClock(from: row.step.startMs!, style: fact),
       ],

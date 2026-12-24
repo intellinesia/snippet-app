@@ -46,6 +46,7 @@ class ShellPanelRequest {
       this.title,
       this.sidePanel,
       this.iconAgentIds,
+      this.icon,
       required this.builder});
 
   final ShellPanelPurpose purpose;
@@ -61,6 +62,9 @@ class ShellPanelRequest {
 
   /// Agents whose characters stand in for the tab icon (a group's members).
   final List<String>? iconAgentIds;
+
+  /// The tab's icon, where the purpose alone says too little: a tool's own.
+  final String? icon;
 
   /// Set by the shell: reveal or toggle [sidePanel].
   VoidCallback? showSide;

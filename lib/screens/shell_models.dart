@@ -403,7 +403,7 @@ class RightTab {
   }
 
   String get icon => request != null
-      ? switch (request!.purpose) {
+      ? request!.icon ?? switch (request!.purpose) {
           ShellPanelPurpose.deliverables => 'image',
           ShellPanelPurpose.canvas => 'grid',
           ShellPanelPurpose.artifacts => 'artifacts',

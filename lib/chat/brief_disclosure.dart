@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../platform.dart';
-import '../desk_tokens.dart';
 import '../theme.dart';
 import '../transcript_card.dart';
 import '../widgets.dart';
@@ -74,9 +73,10 @@ class QuietPillButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surface2,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-              color: kMobile ? AppColors.border : Desk.switchOutline,
-              width: kMobile ? 0.8 : 1),
+          // Desktop: the fill alone, like the other quiet controls in a chat.
+          border: kMobile
+              ? Border.all(color: AppColors.border, width: 0.8)
+              : null,
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[
