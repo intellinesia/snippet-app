@@ -363,12 +363,40 @@ extension _RailPages on _SessionRailState {
       DeskPanelRow(
           icon: 'repeat',
           label: 'Cold resume',
+          sub: 'How a cold session picks up its history',
           value: _resumeLabel,
           onTap: w.onCycleResume),
+      if (w.autoSettle case final on? when w.onAutoSettle != null) ...[
+        DeskPanelRow(
+            icon: 'archive',
+            label: 'Auto-settle',
+            sub: 'Saves memory and parks this chat after 12 hours idle',
+            spoken: 'Auto-settle, saves memory and parks this chat after '
+                '12 hours idle',
+            toggled: on,
+            trailing: DeskPanelSwitch(value: on),
+            onTap: () => _settle(!on)),
+        if (_settleFailed case final wanted?)
+          _padded(_failure("Couldn't change Auto-settle.", 'Retry',
+              () => _settle(wanted))),
+      ],
+      if (w.onAutonomy != null)
+        DeskPanelRow(
+            icon: 'activity',
+            label: 'Automated wakes',
+            sub: 'Keeps the work moving while you are away',
+            chevron: true,
+            onTap: w.onAutonomy),
     ];
   }
 
-  /// Whose session it is, how it stands, since when and on which model.
+  Future<void> _settle(bool on) async {
+    _set(() => _settleFailed = null);
+    final saved = await widget.onAutoSettle!(on);
+    if (mounted && !saved) _set(() => _settleFailed = on);
+  }
+
+  /// Whose session it is, how it stands and since when.
   Widget _hero(HarnessState? s) {
     final agentId = (widget.agentId ?? widget.ownAgent ?? 'snippet').trim();
     final waiting = s?.pendingQuestion != null ||

@@ -1153,16 +1153,23 @@ class _SessionScreenState extends State<SessionScreen>
 
   bool _keepAwake = false;
 
-  Future<void> _setAutoSettle(bool on) async {
+  /// The service has said which it is.
+  bool _keepAwakeKnown = false;
+
+  /// False when it did not save. Desktop says so on the row itself.
+  Future<bool> _setAutoSettle(bool on) async {
     final before = _keepAwake;
-    _keepAwake = !on;
+    setState(() => _keepAwake = !on);
     try {
       await widget.client.setKeepAwake(widget.sessionId, !on);
+      return true;
     } catch (e) {
-      _keepAwake = before;
-      if (mounted) {
+      if (!mounted) return false;
+      setState(() => _keepAwake = before);
+      if (kMobile) {
         toast(context, "Couldn't change auto-settle: ${thrownText(e)}", danger: true);
       }
+      return false;
     }
   }
 
@@ -1174,7 +1181,13 @@ class _SessionScreenState extends State<SessionScreen>
     widget.client.sessions().then((list) {
       if (!mounted) return;
       final me = list.where((x) => x.id == widget.sessionId).firstOrNull;
-      _keepAwake = me?.keepAwake ?? false;
+      final awake = me?.keepAwake ?? false;
+      if (me != null && (!_keepAwakeKnown || awake != _keepAwake)) {
+        setState(() {
+          _keepAwake = awake;
+          _keepAwakeKnown = true;
+        });
+      }
       final now = me?.settled ?? false;
       final mode = me?.resumeMode;
       _loadHeaderAgent(me);

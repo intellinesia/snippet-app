@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../error_text.dart';
 import '../api.dart';
+import '../desk/desk_lines.dart';
 import '../models.dart';
 import '../mochi.dart';
 import '../morph_sheet.dart';
@@ -104,6 +105,12 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   }
 
   Future<void> _load() async {
+    if (_error != null) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final results = await Future.wait([
         widget.client.coordinationAgents(),
@@ -166,11 +173,16 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_loading)
+        if (_loading && !kMobile)
+          const DeskLate(child: DeskLineLoading('Loading agents', side: 0))
+        else if (_loading)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
             child: Center(child: Spinner(size: 18)),
           )
+        else if (_agents.isEmpty && _error != null && !kMobile)
+          DeskLineNote("Couldn't load agents",
+              side: 0, action: DeskAct('Retry', onTap: _load))
         else if (_agents.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -416,7 +428,9 @@ Future<void> showHandOffSheet(
   return showMorphSheet<void>(
     context,
     title: 'Hand off to',
-    subtitle: 'They take this session after the current turn.',
+    subtitle: (sessionTitle ?? '').trim().isEmpty
+        ? 'They take this session after the current turn.'
+        : 'They take "${sessionTitle!.trim()}" after the current turn.',
     origin: origin,
     builder: (_) => SessionHandOffSheet(
       client: client,
