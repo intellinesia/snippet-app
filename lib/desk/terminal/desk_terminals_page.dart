@@ -216,8 +216,16 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
     } else if (!(_sessionOf(t)?.mounted ?? true)) {
       _link = SessionShellLink(widget.client, t.sessionId!,
           onOut: (id, bytes, alive) => _onOut(t.sessionId!, id, bytes, alive),
+          onList: (alive) => _onList(t.sessionId!, alive),
           onChange: () => _set(() {}));
     }
+  }
+
+  void _onList(String session, Map<String, bool> alive) {
+    for (final t in _terms.where((t) => t.sessionId == session)) {
+      _noteOf(t.terminal).ended = !(alive[_id(t)] ?? false);
+    }
+    _sync();
   }
 
   void _onOut(String session, String id, Uint8List bytes, bool alive) {
@@ -552,6 +560,8 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
       attached: _link?.attached ?? false,
       onReconnect: () => _link?.retry(),
       onInput: (bytes) {
+        // Anything sent to an exited shell starts a new one.
+        if (note.ended ?? false) return;
         note.typed = true;
         note.activeAt = DateTime.now();
         _link?.send('in', _id(t), {'data': base64Encode(bytes), ...size()});
