@@ -28,6 +28,10 @@ class AppField extends StatefulWidget {
   final bool autofocus;
   final TextInputType? keyboardType;
   final ValueChanged<String>? onSubmitted;
+  final FocusNode? focusNode;
+
+  /// Why the field can't be saved, under it.
+  final String? error;
   const AppField({
     super.key,
     this.label,
@@ -44,22 +48,27 @@ class AppField extends StatefulWidget {
     this.autofocus = false,
     this.keyboardType,
     this.onSubmitted,
+    this.focusNode,
+    this.error,
   });
   @override
   State<AppField> createState() => _AppFieldState();
 }
 
 class _AppFieldState extends State<AppField> {
-  final _focus = FocusNode();
+  late final _focus = widget.focusNode ?? FocusNode();
+  void _refocus() => setState(() {});
+
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() => setState(() {}));
+    _focus.addListener(_refocus);
   }
 
   @override
   void dispose() {
-    _focus.dispose();
+    _focus.removeListener(_refocus);
+    if (widget.focusNode == null) _focus.dispose();
     super.dispose();
   }
 
@@ -141,6 +150,14 @@ class _AppFieldState extends State<AppField> {
             ],
           ),
         ),
+        if (widget.error case final error?) ...[
+          SizedBox(height: S.of(7)),
+          Semantics(
+            liveRegion: true,
+            child: Text(error,
+                style: sans(12.5, height: 1.4, color: AppColors.fault)),
+          ),
+        ],
         if (widget.helper != null) ...[
           SizedBox(height: S.of(7)),
           Text(
@@ -164,7 +181,10 @@ class _DialogActions extends StatelessWidget {
     required this.onCancel,
     this.danger = false,
     this.confirmEnabled = true,
+    this.cancelLabel = 'Cancel',
   });
+
+  final String cancelLabel;
 
   final String confirmLabel;
   final VoidCallback onConfirm;
@@ -202,7 +222,8 @@ class _DialogActions extends StatelessWidget {
     return Row(
       children: [
         const Spacer(),
-        Btn('Cancel', variant: BtnVariant.ghost, small: true, onTap: onCancel),
+        Btn(cancelLabel,
+            variant: BtnVariant.ghost, small: true, onTap: onCancel),
         SizedBox(width: S.s8),
         Btn(confirmLabel,
             variant: variant,
@@ -221,6 +242,7 @@ Future<bool> confirmAction(
   required String title,
   required String body,
   String confirmLabel = 'Delete',
+  String cancelLabel = 'Cancel',
   bool danger = true,
   String? typedName,
 }) async {
@@ -243,6 +265,7 @@ Future<bool> confirmAction(
       title: title,
       body: body,
       confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
       danger: danger,
       typedName: typedName,
     ),
@@ -255,6 +278,7 @@ class _ConfirmPopover extends StatefulWidget {
     required this.title,
     required this.body,
     required this.confirmLabel,
+    required this.cancelLabel,
     required this.danger,
     this.typedName,
   });
@@ -262,6 +286,7 @@ class _ConfirmPopover extends StatefulWidget {
   final String title;
   final String body;
   final String confirmLabel;
+  final String cancelLabel;
   final bool danger;
   final String? typedName;
 
@@ -323,6 +348,7 @@ class _ConfirmPopoverState extends State<_ConfirmPopover> {
           SizedBox(height: typed == null ? 18 : 14),
           _DialogActions(
             confirmLabel: widget.confirmLabel,
+            cancelLabel: widget.cancelLabel,
             danger: widget.danger,
             confirmEnabled: _ok,
             onCancel: () => Navigator.pop(context, false),

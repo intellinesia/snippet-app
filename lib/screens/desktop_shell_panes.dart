@@ -692,6 +692,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   void _newGlobalShell() {
     final root = _activeTab;
     if (root == null) return;
+    if (_settingsHold(_newGlobalShell)) return;
     _leaveSettings();
     final s = _shells.create();
     // Creating it may already have mirrored it into a hidden tab.
@@ -716,6 +717,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
   }
 
   void _focusGlobalShell(String id) {
+    if (_settingsHold(() => _focusGlobalShell(id))) return;
     _leaveSettings();
     _shells.focus(id);
     for (final t in _tabs) {
@@ -865,7 +867,10 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       open.open(page!);
       return;
     }
-    if (open != null) _leaveSettings();
+    if (_settingsHold(() => _openDeskSettings(page, backLabel, targetId))) {
+      return;
+    }
+    _leaveSettings();
     final next = DeskSettings(
       page: page,
       backLabel: backLabel,
@@ -873,8 +878,12 @@ extension _DesktopShellPanesExt on _DesktopShellState {
       onClose: _leaveSettings,
       onWakes: _openWakesTile,
       onSearchAll: (q) {
-        _leaveSettings();
-        _openCommandPalette(query: q);
+        void go() {
+          _leaveSettings();
+          _openCommandPalette(query: q);
+        }
+
+        if (!_settingsHold(go)) go();
       },
     );
     _setState(() {

@@ -720,13 +720,18 @@ class SpinnerDotsPainter extends CustomPainter {
   bool shouldRepaint(SpinnerDotsPainter old) => old.color != color;
 }
 
-/// A [Spinner] that waits 300 ms. For a page or list, desktop says "Loading".
+/// A [Spinner] that waits [delay]. For a page or list, desktop says "Loading".
 class DelayedSpinner extends StatefulWidget {
   const DelayedSpinner(
-      {super.key, this.size = 20, this.color, this.inline = false});
+      {super.key,
+      this.size = 20,
+      this.color,
+      this.inline = false,
+      this.delay = const Duration(milliseconds: 300)});
 
   final double size;
   final Color? color;
+  final Duration delay;
 
   /// Inside a row, field or thumbnail, where there is no room for the word.
   final bool inline;
@@ -742,7 +747,7 @@ class _DelayedSpinnerState extends State<DelayedSpinner> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 300), () {
+    _timer = Timer(widget.delay, () {
       if (mounted) setState(() => _visible = true);
     });
   }

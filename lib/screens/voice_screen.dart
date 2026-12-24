@@ -12,6 +12,8 @@ import '../plain_error.dart';
 import '../platform.dart';
 import '../inline_key_row.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../theme.dart';
 import '../voice_picker.dart';
 import '../voiceprint_enrol.dart';
@@ -39,7 +41,8 @@ class VoiceScreen extends StatefulWidget {
   State<VoiceScreen> createState() => _VoiceScreenState();
 }
 
-class _VoiceScreenState extends State<VoiceScreen> {
+class _VoiceScreenState extends State<VoiceScreen>
+    with SettingsDraft, SettingsSaves {
   VoiceSettings? _voice;
   Object? _error;
   bool _busy = false;
@@ -249,23 +252,38 @@ class _VoiceScreenState extends State<VoiceScreen> {
     }
   }
 
-  Future<void> _save({bool? enabled, int? maxSeconds, String? done}) async {
+  /// Saves one row. Desktop shows [value] on it meanwhile and any failure
+  /// under it; phones hold the page and say so in a toast.
+  Future<void> _change(
+      String row, Object? value, Future<void> Function() send,
+      {String failed = "Couldn't save: "}) async {
+    if (!kMobile) {
+      await saveRow(row, value, send);
+      return;
+    }
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final next = await widget.client.setVoice(
-        enabled: enabled,
-        maxSeconds: maxSeconds,
-      );
-      if (!mounted) return;
-      setState(() => _voice = next);
-      if (done != null) toast(context, done);
+      await send();
     } catch (e) {
-      if (mounted) toast(context, "Couldn't save: ${thrownText(e)}", danger: true);
+      if (mounted) toast(context, '$failed${thrownText(e)}', danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Widget _saves(String row, Widget child) =>
+      kMobile ? child : savedRow(row, child);
+
+  Future<void> _save({bool? enabled, int? maxSeconds}) =>
+      _change(enabled != null ? 'notes' : 'longest', enabled ?? maxSeconds,
+          () async {
+        final next = await widget.client.setVoice(
+          enabled: enabled,
+          maxSeconds: maxSeconds,
+        );
+        if (mounted) setState(() => _voice = next);
+      });
 
   RecordingPolicy? _rec;
 
@@ -277,22 +295,17 @@ class _VoiceScreenState extends State<VoiceScreen> {
   }
 
   Future<void> _recAct(
+    String row,
+    Object? value,
     Future<RecordingPolicy?> Function() call, {
     String? done,
-  }) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final next = await call();
-      if (!mounted) return;
-      if (next != null) setState(() => _rec = next);
-      if (done != null) toast(context, done);
-    } catch (e) {
-      if (mounted) toast(context, "Couldn't save: ${thrownText(e)}", danger: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  }) =>
+      _change(row, value, () async {
+        final next = await call();
+        if (!mounted) return;
+        if (next != null) setState(() => _rec = next);
+        if (done != null) toast(context, done);
+      });
 
   ({
     String key,
@@ -317,7 +330,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
   Widget _armable(String key, Widget row) {
     final armed = _armed;
-    if (armed == null || armed.key != key) return row;
+    if (armed == null || armed.key != key) return _saves(key, row);
     return InlineConfirmStrip(
       title: armed.title,
       body: armed.body,
@@ -337,7 +350,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
         'Remove rule?',
         'Lead will stop applying "$label".',
         'Remove',
-        () => _recAct(() => widget.client.setRecording(removeRule: id),
+        () => _recAct(
+            'rule:$id', null, () => widget.client.setRecording(removeRule: id),
             done: 'Rule removed'),
       );
 
@@ -346,7 +360,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
         'Remove window?',
         'Lead will stop applying "$label".',
         'Remove',
-        () => _recAct(() => widget.client.setRecording(removeWindow: id),
+        () => _recAct('window:$id', null,
+            () => widget.client.setRecording(removeWindow: id),
             done: 'Window removed'),
       );
 
@@ -357,7 +372,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
             ? 'The transcript is kept but its text is removed.'
             : 'This recording is deleted for good.',
         redact ? 'Redact' : 'Delete',
-        () => _recAct(() async {
+        () => _recAct('rec:${e.id}', null, () async {
           await widget.client
               .deleteRecording(e.id, redact ? 'redact' : 'delete');
           return widget.client.getRecording();
@@ -409,6 +424,13 @@ class _VoiceScreenState extends State<VoiceScreen> {
     if (r == null) return const [];
     final days = <int>{7, 30, 60, 90, r.retentionDays}.toList()..sort();
     final snoozing = _snoozeLabel(r) != 'Off';
+    final keep = shownValue('retention', r.retentionDays);
+    const snoozes = [
+      (0, 'Off'),
+      (60, '1 hour'),
+      (240, '4 hours'),
+      (-2, 'Until tomorrow'),
+    ];
     final ruleRows = <Widget>[
       for (final x in r.rules.where((x) => x.mode != 'ask'))
         _armable(
@@ -452,35 +474,38 @@ class _VoiceScreenState extends State<VoiceScreen> {
         header: 'Recording',
         footer: 'Snoozing stops automatic recording for a while.',
         children: [
-          SettingsPickerRow<int>(
+          _saves('snooze', SettingsPickerRow<int>(
             label: 'Snooze',
             icon: 'clock',
-            value: _snoozeLabel(r),
+            value: snoozes
+                    .where((s) =>
+                        savingRow('snooze') &&
+                        s.$1 == shownValue<int>('snooze', 0))
+                    .firstOrNull
+                    ?.$2 ??
+                _snoozeLabel(r),
             selected: snoozing ? -1 : 0,
-            items: const [
-              (0, 'Off'),
-              (60, '1 hour'),
-              (240, '4 hours'),
-              (-2, 'Until tomorrow'),
-            ],
+            items: snoozes,
             onSelected: (m) => _recAct(
+              'snooze',
+              m,
               () => widget.client.setRecording(
                 snoozeMinutes: m == -2 ? _untilTomorrowMinutes() : m,
               ),
             ),
-          ),
-          SettingsPickerRow<int>(
+          )),
+          _saves('retention', SettingsPickerRow<int>(
             label: 'Keep recordings',
             icon: 'archive',
-            value: _retentionLabel(r.retentionDays),
-            selected: r.retentionDays,
+            value: _retentionLabel(keep),
+            selected: keep,
             items: [
               for (final d in days.where((d) => d > 0)) (d, _retentionLabel(d)),
               (0, 'Forever'),
             ],
-            onSelected: (d) =>
-                _recAct(() => widget.client.setRecording(retentionDays: d)),
-          ),
+            onSelected: (d) => _recAct('retention', d,
+                () => widget.client.setRecording(retentionDays: d)),
+          )),
         ],
       ),
       SettingsGroup(
@@ -538,18 +563,13 @@ class _VoiceScreenState extends State<VoiceScreen> {
     } catch (_) {}
   }
 
-  Future<void> _setTuning(String profile, {int? minutes}) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final t = await widget.client.setAmbientTuning(profile, minutes: minutes);
-      if (mounted) setState(() => _tuning = t);
-    } catch (e) {
-      if (mounted) toast(context, thrownText(e), danger: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  Future<void> _setTuning(
+          String row, Object value, String profile, {int? minutes}) =>
+      _change(row, value, () async {
+        final t =
+            await widget.client.setAmbientTuning(profile, minutes: minutes);
+        if (mounted) setState(() => _tuning = t);
+      }, failed: '');
 
   Widget _attentionGroup(AmbientTuning t) {
     final until = t.expiresAt == null
@@ -580,26 +600,30 @@ class _VoiceScreenState extends State<VoiceScreen> {
       footer:
           'How the microphone treats speech. Lead also changes it when you say who is around.',
       children: [
-        SettingsPickerRow<String>(
+        _saves('profile', SettingsPickerRow<String>(
           label: 'Profile',
-          detail: sub.isEmpty ? null : sub,
+          detail: sub.isEmpty || savingRow('profile') ? null : sub,
           icon: 'user',
-          value: ambientProfileLabel(t.profile),
-          selected: t.profile,
+          value: ambientProfileLabel(shownValue('profile', t.profile)),
+          selected: shownValue('profile', t.profile),
           items: [for (final p in profiles) (p, ambientProfileLabel(p))],
-          onSelected: (p) => _setTuning(p),
-        ),
+          onSelected: (p) => _setTuning('profile', p, p),
+        )),
         if (t.profile != 'alone')
-          SettingsPickerRow<int>(
+          _saves('lasts', SettingsPickerRow<int>(
             label: 'Lasts',
             detail: hm == null ? null : 'Back to Alone at $hm',
             icon: 'timer',
-            value: hm == null ? 'Until changed' : 'Until $hm',
+            value: savingRow('lasts')
+                ? lengthLabel(shownValue('lasts', 0))
+                : hm == null
+                    ? 'Until changed'
+                    : 'Until $hm',
             selected: hm == null ? 0 : -1,
             items: [for (final m in lengths) (m, lengthLabel(m))],
-            onSelected: (m) =>
-                _setTuning(t.profile, minutes: m == 0 ? null : m),
-          ),
+            onSelected: (m) => _setTuning('lasts', m, t.profile,
+                minutes: m == 0 ? null : m),
+          )),
       ],
     );
   }
@@ -618,7 +642,59 @@ class _VoiceScreenState extends State<VoiceScreen> {
     }
   }
 
-  Future<void> _saveAmbient({
+  /// A key's row reports its own failure on desktop.
+  Future<void> _saveKey(
+          {String? assemblyai, String? deepgram, String? rime, String? done}) =>
+      kMobile
+          ? _saveAmbient('key', null,
+              assemblyaiKey: assemblyai,
+              deepgramKey: deepgram,
+              rimeKey: rime,
+              done: done)
+          : _sendAmbient(
+              assemblyaiKey: assemblyai,
+              deepgramKey: deepgram,
+              rimeKey: rime,
+              done: done);
+
+  Future<void> _saveAmbient(
+    String row,
+    Object? value, {
+    bool? watcherJevEnabled,
+    int? timeout,
+    List<String>? phrases,
+    String? assemblyaiKey,
+    String? deepgramKey,
+    String? rimeKey,
+    String? ttsProvider,
+    String? rimeModel,
+    String? rimeVoice,
+    String? deepgramHost,
+    String? ttsVoice,
+    int? ttsSpeed,
+    String? stt,
+    String? done,
+  }) =>
+      _change(
+          row,
+          value,
+          () => _sendAmbient(
+              watcherJevEnabled: watcherJevEnabled,
+              timeout: timeout,
+              phrases: phrases,
+              assemblyaiKey: assemblyaiKey,
+              deepgramKey: deepgramKey,
+              rimeKey: rimeKey,
+              ttsProvider: ttsProvider,
+              rimeModel: rimeModel,
+              rimeVoice: rimeVoice,
+              deepgramHost: deepgramHost,
+              ttsVoice: ttsVoice,
+              ttsSpeed: ttsSpeed,
+              stt: stt,
+              done: done));
+
+  Future<void> _sendAmbient({
     bool? watcherJevEnabled,
     int? timeout,
     List<String>? phrases,
@@ -634,41 +710,50 @@ class _VoiceScreenState extends State<VoiceScreen> {
     String? stt,
     String? done,
   }) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final next = await widget.client.setAmbientSettings(
-        watcherJevEnabled: watcherJevEnabled,
-        conversationTimeoutSecs: timeout,
-        wakePhrases: phrases,
-        assemblyaiKey: assemblyaiKey,
-        deepgramKey: deepgramKey,
-        rimeKey: rimeKey,
-        ttsProvider: ttsProvider,
-        rimeModel: rimeModel,
-        rimeVoice: rimeVoice,
-        deepgramHost: deepgramHost,
-        ttsVoice: ttsVoice,
-        ttsSpeed: ttsSpeed,
-        stt: stt,
-      );
-      if (!mounted) return;
-      setState(() => _ambient = next);
-      if (done != null) toast(context, done);
-    } catch (e) {
-      if (mounted) toast(context, "Couldn't save: ${thrownText(e)}", danger: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    final next = await widget.client.setAmbientSettings(
+      watcherJevEnabled: watcherJevEnabled,
+      conversationTimeoutSecs: timeout,
+      wakePhrases: phrases,
+      assemblyaiKey: assemblyaiKey,
+      deepgramKey: deepgramKey,
+      rimeKey: rimeKey,
+      ttsProvider: ttsProvider,
+      rimeModel: rimeModel,
+      rimeVoice: rimeVoice,
+      deepgramHost: deepgramHost,
+      ttsVoice: ttsVoice,
+      ttsSpeed: ttsSpeed,
+      stt: stt,
+    );
+    if (!mounted) return;
+    setState(() => _ambient = next);
+    if (done != null) toast(context, done);
   }
 
   bool _editingPhrases = false;
   final TextEditingController _phrases = TextEditingController();
+  String _phrasesWere = '';
+
+  @override
+  bool get draftDirty => _editingPhrases && _phrases.text != _phrasesWere;
+
+  @override
+  void discardDraft() => _closePhrases();
+
+  void _closePhrases() {
+    clearSave('phrases');
+    setState(() => _editingPhrases = false);
+  }
+
+  static List<String> _phraseList(String text) => [
+        for (final t in text.split(RegExp(r'[\n,]')))
+          if (t.trim().isNotEmpty) t.trim(),
+      ];
 
   Widget _phrasesEditor() => CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.escape): () =>
-              setState(() => _editingPhrases = false),
+              leaveDraft(_closePhrases),
         },
         child: Padding(
           padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, S.s12),
@@ -676,6 +761,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             TextField(
               controller: _phrases,
+              onChanged: (_) => clearSave('phrases'),
               autofocus: true,
               minLines: 3,
               maxLines: 6,
@@ -696,15 +782,14 @@ class _VoiceScreenState extends State<VoiceScreen> {
               Btn('Cancel',
                   small: true,
                   variant: BtnVariant.secondary,
-                  onTap: () => setState(() => _editingPhrases = false)),
+                  onTap: _closePhrases),
               SizedBox(width: S.s8),
-              Btn('Save', small: true, onTap: () {
-                final text = _phrases.text;
-                setState(() => _editingPhrases = false);
-                _saveAmbient(phrases: [
-                  for (final t in text.split(RegExp(r'[\n,]')))
-                    if (t.trim().isNotEmpty) t.trim(),
-                ]);
+              Btn('Save', small: true, busy: savingRow('phrases'), onTap: () {
+                final phrases = _phraseList(_phrases.text);
+                saveRow('phrases', null, () async {
+                  await _sendAmbient(phrases: phrases);
+                  if (mounted) setState(() => _editingPhrases = false);
+                });
               }),
             ]),
           ]),
@@ -724,12 +809,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
       maxLines: 6,
     );
     if (text == null || !mounted) return;
-    await _saveAmbient(
-      phrases: [
-        for (final t in text.split(RegExp(r'[\n,]')))
-          if (t.trim().isNotEmpty) t.trim(),
-      ],
-    );
+    await _saveAmbient('phrases', null, phrases: _phraseList(text));
   }
 
   String _speedLabel(int pct) =>
@@ -750,13 +830,13 @@ class _VoiceScreenState extends State<VoiceScreen> {
     final hosts = a.deepgramHosts.isEmpty
         ? [(a.deepgramHost, a.deepgramHost)]
         : a.deepgramHosts;
+    final host = shownValue('region', a.deepgramHost);
     final hostLabel = hosts
-        .firstWhere(
-          (h) => h.$1 == a.deepgramHost,
-          orElse: () => (a.deepgramHost, a.deepgramHost),
-        )
+        .firstWhere((h) => h.$1 == host, orElse: () => (host, host))
         .$2;
-    final voice = a.ttsVoices.where((v) => v.model == a.ttsVoice).firstOrNull;
+    final rimeVoice = shownValue('voice', a.rimeVoice);
+    final ttsVoice = shownValue('voice', a.ttsVoice);
+    final voice = a.ttsVoices.where((v) => v.model == ttsVoice).firstOrNull;
     final flux = a.stt == 'flux';
     final rime = a.ttsProvider == 'rime';
     Widget key(
@@ -779,16 +859,17 @@ class _VoiceScreenState extends State<VoiceScreen> {
       'API key',
       a.deepgramKeySet,
       'Paste the key from console.deepgram.com',
-      (k) => _saveAmbient(deepgramKey: k, done: 'Deepgram key saved'),
+      (k) => _saveKey(deepgram: k, done: 'Deepgram key saved'),
     );
-    final regionRow = SettingsPickerRow<String>(
+    final regionRow = _saves('region', SettingsPickerRow<String>(
       label: 'Region',
       icon: 'map-pin',
       value: hostLabel,
-      selected: a.deepgramHost,
+      selected: host,
       items: [for (final h in hosts) (h.$1, h.$2)],
-      onSelected: (h) => _saveAmbient(deepgramHost: h, done: 'Region saved'),
-    );
+      onSelected: (h) =>
+          _saveAmbient('region', h, deepgramHost: h, done: 'Region saved'),
+    ));
     // The Deepgram key and region sit in the first group that uses Deepgram.
     final deepgramRows = [deepgramKey, regionRow];
 
@@ -797,18 +878,20 @@ class _VoiceScreenState extends State<VoiceScreen> {
         header: kMobile ? 'Listening' : null,
         footer: 'Keys stay on the server. Replies need a Deepgram or Rime key.',
         children: [
-          SettingsPickerRow<String>(
+          _saves('stt', SettingsPickerRow<String>(
             label: 'Speech recognition',
             icon: 'ear',
-            value: flux ? 'Deepgram Flux' : 'AssemblyAI',
-            selected: a.stt,
+            value: shownValue('stt', a.stt) == 'flux'
+                ? 'Deepgram Flux'
+                : 'AssemblyAI',
+            selected: shownValue('stt', a.stt),
             items: const [
               ('assemblyai', 'AssemblyAI'),
               ('flux', 'Deepgram Flux'),
             ],
-            onSelected: (v) =>
-                _saveAmbient(stt: v, done: 'Speech recognition saved'),
-          ),
+            onSelected: (v) => _saveAmbient('stt', v,
+                stt: v, done: 'Speech recognition saved'),
+          )),
           if (flux)
             ...deepgramRows
           else
@@ -816,49 +899,56 @@ class _VoiceScreenState extends State<VoiceScreen> {
               'API key',
               a.assemblyaiKeySet,
               'Paste the key from assemblyai.com/dashboard',
-              (k) =>
-                  _saveAmbient(assemblyaiKey: k, done: 'AssemblyAI key saved'),
+              (k) => _saveKey(assemblyai: k, done: 'AssemblyAI key saved'),
             ),
         ],
       ),
       SettingsGroup(
         header: 'Replies',
         children: [
-          SettingsPickerRow<String>(
+          _saves('replies', SettingsPickerRow<String>(
             label: 'Reply voice',
             icon: 'audio-lines',
-            value: rime ? 'Rime' : 'Deepgram',
-            selected: a.ttsProvider,
+            value: shownValue('replies', a.ttsProvider) == 'rime'
+                ? 'Rime'
+                : 'Deepgram',
+            selected: shownValue('replies', a.ttsProvider),
             items: const [('deepgram', 'Deepgram'), ('rime', 'Rime')],
             onSelected: (v) => _saveAmbient(
+              'replies',
+              v,
               ttsProvider: v,
               done: v == 'rime'
                   ? 'Replies now use Rime'
                   : 'Replies now use Deepgram',
             ),
-          ),
+          )),
           if (rime) ...[
-            SettingsPickerRow<String>(
+            _saves('model', SettingsPickerRow<String>(
               label: 'Rime model',
               icon: 'cpu',
-              value: a.rimeModel == 'coda' ? 'Coda' : 'Mist v3 (fastest)',
-              selected: a.rimeModel,
+              value: shownValue('model', a.rimeModel) == 'coda'
+                  ? 'Coda'
+                  : 'Mist v3 (fastest)',
+              selected: shownValue('model', a.rimeModel),
               items: const [
                 ('mistv3', 'Mist v3 (fastest)'),
                 ('coda', 'Coda'),
               ],
               onSelected: (m) => _saveAmbient(
+                'model',
+                m,
                 rimeModel: m,
                 rimeVoice: m == 'coda' ? 'lyra' : 'cove',
                 done: 'Rime model saved',
               ),
-            ),
-            SettingsPickerRow<void>(
+            )),
+            _saves('voice', SettingsPickerRow<void>(
               label: 'Voice',
               icon: 'mic',
-              value: a.rimeVoice.isEmpty
+              value: rimeVoice.isEmpty
                   ? 'Choose'
-                  : a.rimeVoice[0].toUpperCase() + a.rimeVoice.substring(1),
+                  : rimeVoice[0].toUpperCase() + rimeVoice.substring(1),
               onTap: _busy
                   ? null
                   : () async {
@@ -886,10 +976,11 @@ class _VoiceScreenState extends State<VoiceScreen> {
                         selected: a.rimeVoice,
                       );
                       if (v != null && mounted) {
-                        await _saveAmbient(rimeVoice: v, done: 'Voice saved');
+                        await _saveAmbient('voice', v,
+                            rimeVoice: v, done: 'Voice saved');
                       }
                     },
-            ),
+            )),
             if (_pickerOpen == 'rime')
               InlineVoicePicker(
                 voices: _pickerVoices,
@@ -897,14 +988,14 @@ class _VoiceScreenState extends State<VoiceScreen> {
                 onClose: () => setState(() => _pickerOpen = null),
                 onPick: (v) {
                   setState(() => _pickerOpen = null);
-                  _saveAmbient(rimeVoice: v, done: 'Voice saved');
+                  _saveAmbient('voice', v, rimeVoice: v, done: 'Voice saved');
                 },
               ),
           ] else if (a.ttsVoices.isNotEmpty)
-            SettingsPickerRow<void>(
+            _saves('voice', SettingsPickerRow<void>(
               label: 'Voice',
               icon: 'mic',
-              value: voice?.name ?? a.ttsVoice,
+              value: voice?.name ?? ttsVoice,
               onTap: _busy
                   ? null
                   : () async {
@@ -931,10 +1022,11 @@ class _VoiceScreenState extends State<VoiceScreen> {
                         selected: a.ttsVoice,
                       );
                       if (v != null && mounted) {
-                        await _saveAmbient(ttsVoice: v, done: 'Voice saved');
+                        await _saveAmbient('voice', v,
+                            ttsVoice: v, done: 'Voice saved');
                       }
                     },
-            ),
+            )),
           if (_pickerOpen == 'deepgram')
             InlineVoicePicker(
               voices: _pickerVoices,
@@ -942,24 +1034,24 @@ class _VoiceScreenState extends State<VoiceScreen> {
               onClose: () => setState(() => _pickerOpen = null),
               onPick: (v) {
                 setState(() => _pickerOpen = null);
-                _saveAmbient(ttsVoice: v, done: 'Voice saved');
+                _saveAmbient('voice', v, ttsVoice: v, done: 'Voice saved');
               },
             ),
-          SettingsPickerRow<int>(
+          _saves('speed', SettingsPickerRow<int>(
             label: 'Speech speed',
             icon: 'gauge',
-            value: _speedLabel(a.ttsSpeed),
-            selected: a.ttsSpeed,
+            value: _speedLabel(shownValue('speed', a.ttsSpeed)),
+            selected: shownValue('speed', a.ttsSpeed),
             items: [for (final s in speeds) (s, _speedLabel(s))],
-            onSelected: (s) =>
-                _saveAmbient(ttsSpeed: s, done: 'Speech speed saved'),
-          ),
+            onSelected: (s) => _saveAmbient('speed', s,
+                ttsSpeed: s, done: 'Speech speed saved'),
+          )),
           if (rime)
             key(
               'API key',
               a.rimeKeySet,
               'Paste the key from rime.ai',
-              (k) => _saveAmbient(rimeKey: k, done: 'Rime key saved'),
+              (k) => _saveKey(rime: k, done: 'Rime key saved'),
             )
           else if (!flux)
             ...deepgramRows,
@@ -974,20 +1066,24 @@ class _VoiceScreenState extends State<VoiceScreen> {
             value: a.wakePhrases.isEmpty ? 'None' : a.wakePhrases.join(', '),
             onTap: () => kMobile
                 ? _editPhrases(a)
-                : setState(() {
-                    _phrases.text = a.wakePhrases.join('\n');
-                    _editingPhrases = !_editingPhrases;
-                  }),
+                : _editingPhrases
+                    ? leaveDraft(_closePhrases)
+                    : setState(() {
+                        _phrasesWere =
+                            _phrases.text = a.wakePhrases.join('\n');
+                        _editingPhrases = true;
+                      }),
           ),
-          if (_editingPhrases) _phrasesEditor(),
-          SettingsPickerRow<int>(
+          if (_editingPhrases) _saves('phrases', _phrasesEditor()),
+          _saves('silence', SettingsPickerRow<int>(
             label: 'Ends after silence',
             icon: 'timer',
-            value: _lengthLabel(a.conversationTimeoutSecs),
-            selected: a.conversationTimeoutSecs,
+            value: _lengthLabel(
+                shownValue('silence', a.conversationTimeoutSecs)),
+            selected: shownValue('silence', a.conversationTimeoutSecs),
             items: [for (final s in timeouts) (s, _lengthLabel(s))],
-            onSelected: (s) => _saveAmbient(timeout: s),
-          ),
+            onSelected: (s) => _saveAmbient('silence', s, timeout: s),
+          )),
         ],
       ),
       ..._recordingGroups(),
@@ -1010,7 +1106,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
         header: a.watcherJevEnabled != null ? 'Voice classifier' : null,
         children: [
           if (a.watcherJevEnabled case final bool jevEnabled)
-            SettingsRow(
+            _saves('jev', SettingsRow(
               key: const ValueKey('voice-jev-consent'),
               label: 'Use Jev for Voice',
               sub: [
@@ -1020,12 +1116,13 @@ class _VoiceScreenState extends State<VoiceScreen> {
                 if (!a.watcherKeySet && !jevEnabled) 'Add a Jev key first.',
               ].join(' '),
               trailing: SettingsSwitch(
-                value: jevEnabled,
+                value: shownValue('jev', jevEnabled),
                 onChanged: _busy || (!a.watcherKeySet && !jevEnabled)
                     ? null
-                    : (value) => _saveAmbient(watcherJevEnabled: value),
+                    : (value) =>
+                        _saveAmbient('jev', value, watcherJevEnabled: value),
               ),
-            ),
+            )),
           SettingsRow(
             label: 'API keys',
             sub: 'Manage the Jev key in Accounts.',
@@ -1052,22 +1149,22 @@ class _VoiceScreenState extends State<VoiceScreen> {
       SettingsGroup(
         header: 'Voice notes',
         children: [
-          SettingsRow(
+          _saves('notes', SettingsRow(
             label: 'Voice notes',
             icon: 'mic',
             trailing: SettingsSwitch(
-              value: v.enabled,
+              value: shownValue('notes', v.enabled),
               onChanged: _busy ? null : (on) => _save(enabled: on),
             ),
-          ),
-          SettingsPickerRow<int>(
+          )),
+          _saves('longest', SettingsPickerRow<int>(
             label: 'Longest note',
             icon: 'clock',
-            value: _lengthLabel(v.maxSeconds),
-            selected: v.maxSeconds,
+            value: _lengthLabel(shownValue('longest', v.maxSeconds)),
+            selected: shownValue('longest', v.maxSeconds),
             items: [for (final s in lengths) (s, _lengthLabel(s))],
             onSelected: (s) => _save(maxSeconds: s),
-          ),
+          )),
         ],
       ),
     ];

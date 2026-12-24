@@ -6,6 +6,7 @@ import '../models.dart';
 import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart';
+import '../settings_saves.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../clock.dart';
@@ -57,7 +58,7 @@ class RoutingScreen extends StatefulWidget {
   State<RoutingScreen> createState() => _RoutingScreenState();
 }
 
-class _RoutingScreenState extends State<RoutingScreen> {
+class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
   ServerConfig? _config;
   Object? _error;
   final Map<String, List<String>> _routes = {};
@@ -87,6 +88,13 @@ class _RoutingScreenState extends State<RoutingScreen> {
   }
 
   Future<void> _save(String route, List<String> next) async {
+    if (!kMobile) {
+      await saveRow(route, next, () async {
+        await widget.client.setRouting(route, next);
+        if (mounted) setState(() => _routes[route] = next);
+      });
+      return;
+    }
     final before = [...?_routes[route]];
     setState(() => _routes[route] = next);
     try {
@@ -400,8 +408,8 @@ class _RoutingScreenState extends State<RoutingScreen> {
   /// Desktop: a row per kind of work; the name on the left and its
   /// model chain on the right.
   Widget _deskRow(String key, String title, String about, {Widget? chain}) {
-    final chosen = _routes[key] ?? const [];
-    return Padding(
+    final chosen = shownValue<List<String>>(key, _routes[key] ?? const []);
+    return savedRow(key, Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
@@ -434,12 +442,18 @@ class _RoutingScreenState extends State<RoutingScreen> {
           ),
         ),
         const SizedBox(width: 16),
+        if (savingRow(key)) ...[
+          Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: SettingsRowSaving.mark()),
+          const SizedBox(width: 12),
+        ],
         Expanded(
             child: Align(
                 alignment: Alignment.centerLeft,
                 child: chain ?? _chainWrap(key, chosen))),
       ]),
-    );
+    ));
   }
 
   Widget _deskRoutes() {

@@ -235,8 +235,15 @@ void main() {
       await _enter(t, 'vault-rule-0', words);
       await _tap(t, find.byKey(apply));
       await _enter(t, 'vault-rule-url', 'https://api.example.com/old');
-      expect(t.widget<Btn>(find.widgetWithText(Btn, 'Save and apply')).disabled,
-          isTrue);
+      if (mobile) {
+        expect(
+            t.widget<Btn>(find.widgetWithText(Btn, 'Save and apply')).disabled,
+            isTrue);
+      } else {
+        await _textTap(t, 'Save and apply');
+        expect(find.text('Turn this on to apply these rules.'), findsOneWidget);
+      }
+      expect(client.writes, isEmpty);
       await _tap(t, find.byKey(share));
       expect(t.widget<SettingsSwitch>(find.byKey(share)).value, isTrue);
 
@@ -335,7 +342,66 @@ void main() {
     expect(client.writes, isEmpty);
     client.saved.add('The newer rule.');
     await _textTap(t, 'Reload');
+    await _textTap(t, 'Discard');
     expect(find.text('The newer rule.'), findsOneWidget);
+  });
+
+  _testWithPlatform('desktop: a rule shows what it allows, on a page of its own',
+      (t) async {
+    final client = _Daemon()
+      ..evaluation = const VaultRuleEvaluation('google', url)
+      ..saved.add(words);
+    await _pump(t, client, mobile: false);
+    await _textTap(t, 'STAGING_TOKEN');
+    expect(find.text('PRODUCTION_TOKEN'), findsNothing);
+    expect(find.text('GET $url'), findsOneWidget);
+    expect(find.text('Classifier: Gemini'), findsOneWidget);
+    expect(find.textContaining('runs without asking'), findsOneWidget);
+    await _textTap(t, 'Vault');
+    expect(find.text('PRODUCTION_TOKEN'), findsOneWidget);
+  });
+
+  _testWithPlatform(
+      'desktop: without its classifier a check can only be turned off',
+      (t) async {
+    final client = _Daemon()
+      ..providers = []
+      ..evaluation = const VaultRuleEvaluation('google', url)
+      ..saved.add(words);
+    await _pump(t, client, mobile: false);
+    await _textTap(t, 'STAGING_TOKEN');
+    expect(find.text('Classifier: Gemini, key unavailable'), findsOneWidget);
+    expect(find.text('Outcome: every request asks you.'), findsOneWidget);
+    await _textTap(t, 'Edit rules');
+    Btn save(String label) => t.widget<Btn>(find.widgetWithText(Btn, label));
+    expect(save('Save and apply').disabled, isTrue);
+    expect(find.textContaining('The classifier key is unavailable'),
+        findsOneWidget);
+
+    await _tap(t, find.byKey(apply));
+    expect(t.widget<SettingsSwitch>(find.byKey(apply)).onChanged, isNull);
+    expect(find.textContaining('Needs a classifier key'), findsOneWidget);
+    await _textTap(t, 'Save rules');
+    expect(client.writes.single.$3, isNull);
+    expect(client.saved, [words]);
+  });
+
+  _testWithPlatform('desktop: a bad URL is refused beside the field',
+      (t) async {
+    final client = _Daemon();
+    await _pump(t, client, mobile: false);
+    await _textTap(t, 'STAGING_TOKEN');
+    await _textTap(t, 'Edit rules');
+    await _enter(t, 'vault-rule-0', words);
+    await _tap(t, find.byKey(apply));
+    await _enter(t, 'vault-rule-url', 'http://api.example.com/status');
+    await _textTap(t, 'Save and apply');
+    expect(find.textContaining('exact public HTTPS URL.'), findsOneWidget);
+    expect(client.writes, isEmpty);
+    final field = t.widget<EditableText>(find.descendant(
+        of: find.byKey(const ValueKey('vault-rule-url')),
+        matching: find.byType(EditableText)));
+    expect(field.focusNode.hasFocus, isTrue);
   });
 
   _testWithPlatform('an unsupported daemon retains its original Vault', (t) async {

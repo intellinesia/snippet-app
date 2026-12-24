@@ -17,6 +17,8 @@ import '../mobile_kit/controls.dart' show MkToggle;
 import '../mobile_kit/lists.dart' show MkGroup, MkGroupRow;
 import '../platform.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../settings_target.dart';
 import '../inline_flow.dart';
 import '../store.dart';
@@ -1483,7 +1485,8 @@ class SettingsSectionView extends StatefulWidget {
   State<SettingsSectionView> createState() => SettingsSectionViewState();
 }
 
-class SettingsSectionViewState extends State<SettingsSectionView> {
+class SettingsSectionViewState extends State<SettingsSectionView>
+    with SettingsDraft, SettingsSaves {
   late final List<Instance> _instances = [...widget.instances];
   final GlobalKey<AccountsScreenState> _accountsKey =
       GlobalKey<AccountsScreenState>();
@@ -1500,8 +1503,16 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   bool _vaultAdding = false;
 
   String? _renamingUrl;
+  String _renamedFrom = '';
   String? _removingUrl;
   bool _connecting = false;
+
+  @override
+  bool get draftDirty =>
+      _renamingUrl != null && _renameController.text.trim() != _renamedFrom;
+
+  @override
+  void discardDraft() => setState(() => _renamingUrl = null);
 
   final TextEditingController _renameController = TextEditingController();
 
@@ -1652,6 +1663,14 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   }
 
   Future<void> _toggleNotif(bool v) async {
+    if (!kMobile) {
+      await saveRow('notifications', v, () async {
+        final err = await setNotificationsEnabled(v);
+        if (err != null) throw err;
+        if (mounted) setState(() => _notif = v);
+      });
+      return;
+    }
     setState(() => _notifBusy = true);
     final err = await setNotificationsEnabled(v);
     if (!mounted) return;
@@ -1720,10 +1739,10 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
     }
   }
 
-  void _startRename(Instance i) => setState(() {
+  void _startRename(Instance i) => leaveDraft(() => setState(() {
         _renamingUrl = i.url;
-        _renameController.text = i.label;
-      });
+        _renamedFrom = _renameController.text = i.label;
+      }));
 
   Future<void> _commitRename(Instance inst) async {
     final newName = _renameController.text.trim();
@@ -2193,16 +2212,18 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsGroup(
           header: 'Notifications',
           children: [
-            SettingsRow(
-              icon: 'bell',
-              label: 'Notifications',
-              sub: 'When a chat needs you or finishes',
-              onTap: _notifBusy ? null : () => _toggleNotif(!_notif),
-              trailing: _notifBusy
-                  ? const DelayedSpinner(size: 18, inline: true)
-                  : SettingsSwitch(
-                      value: _notif,
-                      onChanged: _notifBusy ? null : _toggleNotif),
+            savedRow(
+              'notifications',
+              SettingsRow(
+                icon: 'bell',
+                label: 'Notifications',
+                sub: 'When a chat needs you or finishes',
+                onTap: () =>
+                    _toggleNotif(!shownValue('notifications', _notif)),
+                trailing: SettingsSwitch(
+                    value: shownValue('notifications', _notif),
+                    onChanged: _toggleNotif),
+              ),
             ),
           ],
         ),
@@ -3738,15 +3759,24 @@ class _ConnectMachinePanel extends StatefulWidget {
   State<_ConnectMachinePanel> createState() => _ConnectMachinePanelState();
 }
 
-class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
+class _ConnectMachinePanelState extends State<_ConnectMachinePanel>
+    with SettingsDraft {
   static const _command = 'snippet serve --enable';
   final TextEditingController _link = TextEditingController();
+  final _linkFocus = FocusNode();
   bool _busy = false;
+
+  @override
+  bool get draftDirty => _link.text.trim().isNotEmpty;
+
+  @override
+  void discardDraft() => _link.clear();
   String? _error;
 
   @override
   void dispose() {
     _link.dispose();
+    _linkFocus.dispose();
     super.dispose();
   }
 
@@ -3759,13 +3789,16 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
     });
     try {
       final inst = await _connectMachineFromLink(raw);
-      if (mounted) widget.onConnected(inst);
+      if (!mounted) return;
+      _link.clear();
+      widget.onConnected(inst);
     } catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
           _error = 'Connection failed: ${thrownText(e)}';
         });
+        _linkFocus.requestFocus();
       }
     }
   }
@@ -3810,7 +3843,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
     final canConnect = !_busy && _link.text.trim().isNotEmpty;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            leaveDraft(widget.onCancel),
       },
       child: Focus(
         autofocus: true,
@@ -3848,7 +3882,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                       size: 26,
                       iconSize: 13,
                       tooltip: 'Close',
-                      onTap: widget.onCancel),
+                      onTap: () => leaveDraft(widget.onCancel)),
                 ]),
                 const SizedBox(height: 18),
                 Padding(
@@ -3885,6 +3919,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                         decoration: _plate,
                         child: TextField(
                           controller: _link,
+                          focusNode: _linkFocus,
                           style: mono(12.5, color: AppColors.fg1),
                           cursorColor: AppColors.fg1,
                           textAlignVertical: TextAlignVertical.center,

@@ -82,6 +82,19 @@ class DeskSettings extends ChangeNotifier {
   void open(SettingsPage to) {
     // Wakes are a screen of their own.
     if (to == SettingsPage.wakes) return onWakes();
+    if (to == page && breadcrumb.current != null) {
+      search('');
+      return back();
+    }
+    if (to == page) return _show(to);
+    breadcrumb.guard.leave(() => _show(to));
+  }
+
+  /// Leaves the sub-page that is open, or Settings.
+  void back() => breadcrumb.guard
+      .leave(() => (breadcrumb.current?.onBack ?? onClose).call());
+
+  void _show(SettingsPage to) {
     final inList = _rows.values.any((n) => n.hasFocus);
     breadcrumb.clear();
     page = _last = to;
@@ -119,14 +132,7 @@ class DeskSettings extends ChangeNotifier {
   }
 
   void escape() {
-    final crumb = breadcrumb.current;
-    if (query.isNotEmpty) {
-      search('');
-    } else if (crumb != null) {
-      crumb.onBack();
-    } else {
-      onClose();
-    }
+    query.isNotEmpty ? search('') : back();
   }
 
   @override
@@ -293,12 +299,12 @@ class DeskSettingsPage extends StatelessWidget {
           ReaderIconButton('back',
               key: const Key('settings-crumb-back'),
               tooltip: 'Back to ${crumb.parent}',
-              onTap: crumb.onBack)
+              onTap: model.back)
         else if (from != null)
           ReaderIconButton('back',
               key: const Key('settings-back-line'),
               tooltip: 'Back to $from',
-              onTap: model.onClose),
+              onTap: model.back),
       ],
       title: crumb?.title ?? settingsPageLabel(model.page),
       actions: [
@@ -325,8 +331,12 @@ class DeskSettingsPage extends StatelessWidget {
             child: Swap(
               stateKey: model.page,
               fill: true,
-              child: host.body(model.page,
-                  onOpenPage: model.open, breadcrumb: model.breadcrumb),
+              // Another machine's page starts over, with nothing left in it.
+              child: KeyedSubtree(
+                key: ValueKey(host.client.baseUrl),
+                child: host.body(model.page,
+                    onOpenPage: model.open, breadcrumb: model.breadcrumb),
+              ),
             ),
           ),
         ],

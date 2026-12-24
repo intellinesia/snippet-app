@@ -5,6 +5,7 @@ import 'mobile_kit.dart' show MkCompactHeader, MkIconButton, kAndroidLook;
 import 'platform.dart';
 import 'settings_form.dart';
 import 'tap_detector.dart';
+import 'settings_guard.dart';
 import 'theme.dart';
 import 'widgets.dart' show EmptyState, EmptyMood;
 
@@ -137,6 +138,9 @@ class SettingsBreadcrumbController extends ChangeNotifier {
   Object? _owner;
   List<Widget> _actions = const [];
   Object? _actionsOwner;
+
+  /// Asks before Settings drops an edit on any of its pages.
+  final guard = SettingsGuard();
   // Pages clear a frame after they unmount, which can land after the dialog
   // that owns this controller has closed.
   bool _disposed = false;
