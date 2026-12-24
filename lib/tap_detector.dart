@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -80,12 +81,15 @@ class TapDetector extends GestureDetector {
     final inner = super.build(context);
     if (onTap == null && onTapUp == null && onDoubleTap == null) return inner;
     final tap = MouseRegion(cursor: SystemMouseCursors.click, child: inner);
-    if (kMobile || onTap == null) return tap;
+    // Android takes hardware keyboards; the ring only shows once one is used.
+    if (onTap == null || defaultTargetPlatform == TargetPlatform.iOS) {
+      return tap;
+    }
     return _KeyFocus(onActivate: onTap!, child: tap);
   }
 }
 
-/// Desktop keyboard focus: Tab reaches the target, Enter or Space taps it, and
+/// Keyboard focus: Tab reaches the target, Enter or Space taps it, and
 /// a 2 pt ring sits 2 pt outside it, only while navigating by keyboard.
 class _KeyFocus extends StatefulWidget {
   const _KeyFocus({required this.onActivate, required this.child});
