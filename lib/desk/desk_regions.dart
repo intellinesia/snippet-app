@@ -103,5 +103,7 @@ class _DeskRegionState extends State<DeskRegion> {
       focusNode: _node,
       canRequestFocus: false,
       skipTraversal: true,
+      // Its own label would join the names of everything inside.
+      includeSemantics: false,
       child: widget.child);
 }
