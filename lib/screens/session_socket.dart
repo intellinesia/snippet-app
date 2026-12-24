@@ -28,6 +28,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     final ch = widget.client.attach(
       widget.sessionId,
       packed: true,
+      inventory: !kMobile,
       resumeFrom: resume?.$1,
       resumeAt: resume?.$2,
     );
