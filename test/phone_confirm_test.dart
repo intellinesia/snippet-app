@@ -112,7 +112,7 @@ void main() {
       ));
       final main = find
           .ancestor(
-              of: find.textContaining(RegExp('^Squash')),
+              of: find.textContaining(RegExp('^(Squash and|Create a)')),
               matching: find.byType(InkWell))
           .first;
       expect(t.getSize(main).height, greaterThanOrEqualTo(48));

@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:snippet/menu_widgets.dart';
 import 'package:snippet/settings_form.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
