@@ -586,27 +586,36 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   }
 
   Future<void> _switchModel([BuildContext? anchor]) async {
+    if (kMobile && _switchingModel) {
+      _toast('Still switching the model');
+      return;
+    }
     ServerConfig cfg;
     try {
       cfg = await widget.client.getConfig();
     } catch (e) {
-      _toast(thrownText(e));
+      if (!kMobile) {
+        _toast(thrownText(e));
+      } else if (mounted && await _retryProfiles(thrownText(e)) && mounted) {
+        await _switchModel();
+      }
       return;
     }
     if (!mounted) return;
-    if (cfg.profiles.isEmpty) {
+    if (cfg.profiles.isEmpty && !kMobile) {
       _toast('No inference profiles');
       return;
     }
     final current = _modelLabel;
     final picked = await showAppMenu<String>(
       context,
-      anchor: anchor ?? context,
+      title: 'Inference profile',
+      anchor: anchor?.mounted == true ? anchor : context,
       verticalAnchor: _composerCardKey.currentContext,
       minWidth: 260,
       maxWidth: 360,
       items: [
-        appMenuHeading<String>('Inference profile'),
+        if (!kMobile) appMenuHeading<String>('Inference profile'),
         appMenuRow<String>(
           value: '',
           icon: 'info',
@@ -623,13 +632,62 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             value: p.name,
             icon: 'provider:${p.provider}',
             label: p.name,
-            description: '${p.provider} · ${p.model}',
+            description: kMobile && !p.usable
+                ? '${p.provider} · ${p.model} · No API key saved'
+                : '${p.provider} · ${p.model}',
             selected: p.name == current,
           ),
+        if (cfg.profiles.isEmpty)
+          appMenuRow<String>(
+              value: _addProfile,
+              icon: 'plus',
+              label: 'Add profile',
+              description: 'No inference profiles yet'),
       ],
     );
-    if (picked == null || picked.isEmpty || picked == current) return;
+    if (picked == null || picked.isEmpty || !mounted) return;
+    if (picked == _addProfile) {
+      final saved = await Navigator.of(context).push<bool>(AppPageRoute<bool>(
+        builder: (ctx) => InferenceProfileEditor(
+          client: widget.client,
+          onClose: () => Navigator.pop(ctx),
+          onSaved: () => Navigator.pop(ctx, true),
+        ),
+      ));
+      if (saved != true || !mounted) return;
+      widget.client.invalidateConfig();
+      await _switchModel();
+      return;
+    }
+    // On a phone, picking the followed profile is how it gets pinned.
+    if (picked == (kMobile ? _modelPin : current)) return;
+    await _pinModel(picked);
+  }
+
+  static const _addProfile = '\u0000add';
+
+  Future<bool> _retryProfiles(String error) async =>
+      await showAppMenu<bool>(
+        context,
+        title: 'Inference profile',
+        items: [
+          appMenuRow<bool>(
+              value: false,
+              icon: 'info',
+              label: "Couldn't load profiles",
+              description: error,
+              enabled: false),
+          appMenuItem<bool>(value: true, icon: 'refresh', label: 'Retry'),
+        ],
+      ) ==
+      true;
+
+  Future<void> _pinModel(String picked) async {
+    if (kMobile && _switchingModel) return;
     final before = _currentProfile;
+    final pinBefore = _modelPin;
+    final followingBefore = _modelFollowing;
+    _switchingModel = true;
     _setState(() {
       _currentProfile = picked;
       _modelPin = picked;
@@ -641,8 +699,25 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       modelsRevision.value++;
       if (mounted) _connect();
     } catch (e) {
-      if (mounted) _setState(() => _currentProfile = before);
-      _toast(thrownText(e));
+      if (!mounted) return;
+      _setState(() {
+        _currentProfile = before;
+        if (kMobile) {
+          _modelPin = pinBefore;
+          _modelFollowing = followingBefore;
+        }
+      });
+      if (!kMobile) {
+        _toast(thrownText(e));
+        return;
+      }
+      _loadModel();
+      toast(context, "Couldn't switch model: ${thrownText(e)}",
+          danger: true, actionLabel: 'Retry', onAction: () {
+        if (mounted) _pinModel(picked);
+      });
+    } finally {
+      _switchingModel = false;
     }
   }
 

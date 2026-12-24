@@ -4,15 +4,13 @@ import '../../error_text.dart';
 import '../../agent_character.dart';
 import '../../agent_directory.dart';
 import '../../api.dart';
-import '../../chat/signal_row.dart' show prettyModel, prettyProfile;
 import '../../mobile_kit.dart';
-import '../../models.dart';
 import '../../plain_error.dart';
 import '../../tap_detector.dart';
 import '../../theme.dart';
 
-/// Create agent (HM-11). Name and Role are sent as the build prompt; the
-/// daemon's build call takes no profile or channel fields.
+/// Create agent (HM-11). Only what the build call sends is offered: it takes
+/// no profile, wake or reach fields.
 class PhoneCreateAgentPage extends StatefulWidget {
   const PhoneCreateAgentPage({super.key, required this.client});
   final DaemonClient client;
@@ -27,9 +25,7 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
   static const _initialAvatars = 12;
   List<String> _characters = const [];
   bool _showAllAvatars = false;
-  Map<String, InferenceProfile> _profiles = const {};
-  String? _profile;
-  bool _wake = false, _reach = true, _busy = false;
+  bool _busy = false;
   String? _error;
 
   @override
@@ -38,11 +34,6 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
     CharacterRoster.load().then((r) {
       if (mounted) {
         setState(() => _characters = r.characters.keys.toList());
-      }
-    }).catchError((_) {});
-    widget.client.getConfig().then((c) {
-      if (mounted) {
-        setState(() => _profiles = {for (final p in c.profiles) p.name: p});
       }
     }).catchError((_) {});
   }
@@ -55,11 +46,6 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
   }
 
   bool get _valid => _name.text.trim().isNotEmpty;
-
-  String _profileLabel(String k) {
-    final m = (_profiles[k]?.model ?? '').trim();
-    return m.isNotEmpty ? prettyModel(m) : prettyProfile(k);
-  }
 
   Future<void> _create() async {
     if (!_valid || _busy) return;
@@ -84,23 +70,6 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
         });
       }
     }
-  }
-
-  Future<void> _pickProfile() async {
-    final pick = await showMkSheet<String>(
-      context,
-      title: 'Inference profile',
-      builder: (ctx) => MkGroup(flush: true, children: [
-        for (final k in _profiles.keys)
-          MkGroupRow(
-            icon: 'sliders',
-            label: _profileLabel(k),
-            chevron: false,
-            onTap: () => Navigator.of(ctx).pop(k),
-          ),
-      ]),
-    );
-    if (pick != null && mounted) setState(() => _profile = pick);
   }
 
   Widget _box({required Widget child}) => Padding(
@@ -129,7 +98,6 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pk = _profile;
     return Material(
       color: AppColors.bg,
       child: MkPage(
@@ -143,17 +111,6 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
               _text(_name, 'Name'),
               const MkSection('Role'),
               _text(_role, 'What it is for'),
-              MkGroup(header: 'Model', children: [
-                MkGroupRow(
-                  icon: 'sliders',
-                  label: 'Inference profile',
-                  subtitle: _profiles.isEmpty
-                      ? 'No inference profiles yet — add one in Settings'
-                      : null,
-                  value: pk == null ? 'Default' : _profileLabel(pk),
-                  onTap: _profiles.isEmpty ? null : _pickProfile,
-                ),
-              ]),
               const MkSection('Appearance'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -203,26 +160,6 @@ class _PhoneCreateAgentPageState extends State<PhoneCreateAgentPage> {
                     onTap: () => setState(() => _showAllAvatars = true),
                   ),
                 ]),
-              MkGroup(header: 'Contact', children: [
-                MkGroupRow(
-                  icon: 'clock',
-                  label: 'Wake on schedule',
-                  chevron: false,
-                  trailing: MkToggle(
-                      value: _wake,
-                      label: 'Wake on schedule',
-                      onChanged: (v) => setState(() => _wake = v)),
-                ),
-                MkGroupRow(
-                  icon: 'phone',
-                  label: 'Reach me on phone',
-                  chevron: false,
-                  trailing: MkToggle(
-                      value: _reach,
-                      label: 'Reach me on phone',
-                      onChanged: (v) => setState(() => _reach = v)),
-                ),
-              ]),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(28, 16, 28, 0),

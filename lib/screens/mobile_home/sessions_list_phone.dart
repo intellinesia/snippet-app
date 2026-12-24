@@ -135,15 +135,30 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
                     ),
                   );
               return Column(mainAxisSize: MainAxisSize.min, children: [
-                MkGroup(flush: true, header: 'Sort', children: [
-                  opt('Recent activity', !_byName, () => _byName = false),
-                  opt('Name', _byName, () => _byName = true),
-                ]),
-                MkGroup(flush: true, header: 'Show', children: [
-                  for (final f in SessionsFilter.values)
-                    opt(_filterLabel(f), _filter == f,
-                        () => _filter = f),
-                ]),
+                // Scrolls so large text and landscape keep Done in reach.
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      MkGroup(flush: true, header: 'Sort', children: [
+                        opt('Recent activity', !_byName,
+                            () => _byName = false),
+                        opt('Name', _byName, () => _byName = true),
+                      ]),
+                      MkGroup(flush: true, header: 'Show', children: [
+                        for (final f in SessionsFilter.values)
+                          opt(_filterLabel(f), _filter == f,
+                              () => _filter = f),
+                      ]),
+                    ]),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48)),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text('Done',
+                      style: sans(15, weight: W.label, color: AppColors.fg1)),
+                ),
               ]);
             }));
   }

@@ -305,7 +305,6 @@ class _VoiceScreenState extends State<VoiceScreen>
     }
   }
 
-  // Desktop says which part did not load. Phones leave it out, as before.
   final _missing = <String, Object>{};
 
   void _loaded(String part, VoidCallback keep) {
@@ -325,7 +324,7 @@ class _VoiceScreenState extends State<VoiceScreen>
   List<Widget> _failedPart(
           String part, String header, String label, VoidCallback retry) =>
       [
-        if (_missing[part] case final error? when !kMobile)
+        if (_missing[part] case final error?)
           SettingsGroup(header: header, children: [
             SettingsFailed(label, error: error, onRetry: retry),
           ]),
@@ -589,6 +588,8 @@ class _VoiceScreenState extends State<VoiceScreen>
   }
 
   AmbientSettings? _ambient;
+
+  bool _voicesLoading = false, _voicesFailed = false;
 
   AmbientTuning? _tuning;
 
@@ -990,6 +991,11 @@ class _VoiceScreenState extends State<VoiceScreen>
             _saves('voices', failed: "Couldn't load the voices",
                 _saves('voice', SettingsPickerRow<void>(
               label: 'Voice',
+              detail: _voicesLoading
+                  ? 'Loading voices…'
+                  : _voicesFailed
+                      ? "Couldn't load the voices. Tap to retry"
+                      : null,
               icon: 'mic',
               value: rimeVoice.isEmpty
                   ? 'Choose'
@@ -1011,14 +1017,19 @@ class _VoiceScreenState extends State<VoiceScreen>
                         });
                         return;
                       }
+                      if (_voicesLoading) return;
+                      setState(() {
+                        _voicesLoading = true;
+                        _voicesFailed = false;
+                      });
                       final list = await rimeVoices(a.rimeModel);
                       if (!mounted) return;
-                      if (list.isEmpty) {
-                        toast(
-                          context,
-                          "Couldn't load the Rime voice list",
-                          danger: true,
-                        );
+                      setState(() {
+                        _voicesLoading = false;
+                        _voicesFailed = list.isEmpty;
+                      });
+                      // The model changed while its voices were loading.
+                      if (list.isEmpty || _ambient?.rimeModel != a.rimeModel) {
                         return;
                       }
                       final v = await showVoicePicker(

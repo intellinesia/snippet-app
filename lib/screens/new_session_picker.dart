@@ -791,6 +791,10 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
   int _run = 0;
   final ScrollController _crumbScroll = ScrollController();
 
+  /// Folders Back returns through before it closes the sheet.
+  final List<String> _history = [];
+  String? _wanted;
+
   @override
   void initState() {
     super.initState();
@@ -803,8 +807,24 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     super.dispose();
   }
 
+  Future<void> _open(String path) {
+    if (_here.isNotEmpty && path != _here && _history.lastOrNull != _here) {
+      _history.add(_here);
+    }
+    return _go(path);
+  }
+
+  void _back() {
+    if (_error != null) {
+      setState(() => _error = null);
+      return;
+    }
+    _go(_history.removeLast());
+  }
+
   Future<void> _go(String? path) async {
     final id = ++_run;
+    _wanted = path;
     setState(() {
       _loading = true;
       _error = null;
@@ -1085,6 +1105,17 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     );
   }
 
+  // Two folders with one name show their parent too.
+  String _recentName(String path) {
+    String leaf(String p) => lastPathSegment(p, ifEmpty: p);
+    final name = leaf(path);
+    if (widget.recentFolders.where((f) => leaf(f) == name).length < 2) {
+      return name;
+    }
+    final cut = path.lastIndexOf('/');
+    return cut > 0 ? '${leaf(path.substring(0, cut))}/$name' : path;
+  }
+
   // Spec DL-05: large sheet, header, path line, folder rows, pinned Select.
   String get _pathLine {
     final parts = _here.split('/').where((p) => p.isNotEmpty).toList();
@@ -1150,10 +1181,10 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
         color: AppColors.line);
     final items = <Widget>[
       if (parent != null)
-        row('arrow-up', '..', _busy == null ? () => _go(parent) : null),
+        row('arrow-up', '..', _busy == null ? () => _open(parent) : null),
       for (final d in dirs) ...[
         if (parent != null || d != dirs.first) rule(),
-        row('folder', d.name, _busy == null ? () => _go(d.path) : null),
+        row('folder', d.name, _busy == null ? () => _open(d.path) : null),
       ],
     ];
     Widget list;
@@ -1166,7 +1197,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                   style: sans(13, color: AppColors.fg2))),
           TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: () => _go(widget.startPath),
+              onPressed: () => _go(_wanted),
               child: Text('Retry',
                   style:
                       sans(14, weight: FontWeight.w500, color: AppColors.fg1))),
@@ -1187,7 +1218,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
       list = PullToRefresh(
           onRefresh: () async => _go(_here), child: ListView(children: items));
     }
-    return Material(
+    final sheet = Material(
       type: MaterialType.transparency,
       child: SizedBox(
         height: height,
@@ -1245,7 +1276,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                           borderRadius: BorderRadius.circular(kMobile ? 22 : R.of(7)),
                           splashFactory: NoSplash.splashFactory,
                           onTap: _busy == null
-                              ? () => _go(widget.recentFolders[i])
+                              ? () => _open(widget.recentFolders[i])
                               : null,
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 44),
@@ -1259,8 +1290,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                                         size: 16, color: AppColors.fg2),
                                     const SizedBox(width: 6),
                                     Text(
-                                      lastPathSegment(widget.recentFolders[i],
-                                          ifEmpty: widget.recentFolders[i]),
+                                      _recentName(widget.recentFolders[i]),
                                       maxLines: 1,
                                       style: sans(13, color: AppColors.fg2),
                                     ),
@@ -1299,6 +1329,22 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
           ]),
         ),
       ),
+    );
+    return PopScope(
+      canPop: _history.isEmpty && (_error == null || _listing == null),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        // A tap above the sheet closes it; only Back walks the folders.
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: () => Navigator.of(context).pop(),
+          child: SizedBox(width: double.infinity, height: topInset + 16),
+        ),
+        sheet,
+      ]),
     );
   }
 

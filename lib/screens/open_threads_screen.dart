@@ -784,7 +784,6 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     }
 
     final canScope = _agents.length > 1 || _groups.isNotEmpty;
-    final scoped = _owner != null || _thread != null;
     final chips = MkFilterGroup<String>(
       padding: MK.filterPad,
       options: [
@@ -797,6 +796,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       onSelect: pick,
     );
     final sections = _loaded || _error != null ? _sections() : <Widget>[];
+    final scoped = _owner != null || _thread != null;
     Widget? empty;
     if (!_loaded && _error == null) {
       empty = const Center(child: DelayedSpinner(size: 20));
@@ -820,6 +820,10 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           body: view == 'closed'
               ? 'Completed, dropped and dormant follow-ups show here.'
               : openThreadsEmptyBody,
+          actionLabel: scoped ? 'Clear filter' : null,
+          onAction: scoped
+              ? () => _clearScope(owner: true, thread: true)
+              : null,
         ),
       );
     }
@@ -838,11 +842,14 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                 label: 'Filter by agent',
                 bare: !a,
                 onTap: () async {
-                  final picked =
-                      await showAppMenu<String>(ctx, anchor: ctx, items: [
+                  final picked = await showAppMenu<String>(ctx,
+                      anchor: ctx,
+                      title: 'Filter by',
+                      items: [
                     appMenuHeading<String>('Agent'),
                     for (final ag in _agents)
                       appMenuItem(
+                          selected: ag.id == _owner,
                           value: 'a:${ag.id}',
                           label: ag.humanShortName,
                           icon: 'agent',
@@ -851,6 +858,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                       appMenuHeading<String>('Group'),
                       for (final g in _groups)
                         appMenuItem(
+                            selected: g.id == _thread,
                             value: 'g:${g.id}',
                             label: g.title.trim().isEmpty ? 'Group' : g.title,
                             icon: 'users',

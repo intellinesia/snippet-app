@@ -264,7 +264,7 @@ void main() {
         await pick(t, action);
         expect(acted(), isEmpty);
         expect(_text(t), '');
-        expect(find.text('That message is no longer waiting.'), findsOneWidget);
+        expect(find.text('Already sent'), findsOneWidget);
       }, on: TargetPlatform.android);
     }
   });

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../error_text.dart';
 import '../api.dart';
 import '../chat/chat_info.dart'
     show AgentPageCaption, DockedInfoNav, dockedPick;
@@ -124,7 +123,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
     ];
     final picked = await dockedPick<int>(
       context,
-      title: kind,
+      title: kMobile ? reachKindLabel(kind) : kind,
       options: [
         for (var i = 0; i < options.length; i++)
           (i, _routeLabel(options[i]), null),
@@ -133,7 +132,10 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
         for (var i = 0; i < options.length; i++)
           if (_sameRoute(options[i], current)) i,
       ].firstOrNull,
-      fallback: () => showAppMenu<int>(anchor, anchor: anchor, items: [
+      fallback: () => showAppMenu<int>(anchor,
+          anchor: anchor,
+          title: reachKindLabel(kind),
+          items: [
         for (var i = 0; i < options.length; i++)
           appMenuItem(
               value: i,
@@ -157,12 +159,13 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
           action: DeskAct('Retry', onTap: _load));
     }
     if (reach == null) {
+      if (_error != null) {
+        return _retryRow("Couldn't load how this agent reaches you", _load);
+      }
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s24),
-        child: Center(
-          child: _error != null
-              ? ErrorText(_error!, style: sans(12, color: AppColors.danger))
-              : const SizedBox(width: 18, height: 18, child: Spinner(size: 18)),
+        child: const Center(
+          child: SizedBox(width: 18, height: 18, child: Spinner(size: 18)),
         ),
       );
     }
@@ -172,11 +175,7 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_error != null)
-          Padding(
-            padding: EdgeInsets.only(bottom: S.s8),
-            child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
-          ),
+        if (_error != null) _retryRow("Couldn't save that", () => _again?.call()),
         SettingsGroup(children: [
           SettingsRow(
             label: 'Notifications',
@@ -225,6 +224,18 @@ class _AgentReachPanelState extends State<AgentReachPanel> {
       ],
     );
   }
+
+  Widget _retryRow(String label, VoidCallback onTap) =>
+      SettingsGroup(children: [
+        SettingsRow(
+          label: label,
+          sub: _error,
+          subMaxLines: 3,
+          trailing: Text('Retry', style: sans(14, color: AppColors.fg1)),
+          chevron: false,
+          onTap: onTap,
+        ),
+      ]);
 
   Widget _desktopChannelIcon(String ch) => switch (ch) {
         'push' => Icon(SolarIcons.bell, size: 12, color: AppColors.fg2),
