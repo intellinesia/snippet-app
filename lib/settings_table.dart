@@ -26,6 +26,7 @@ class SettingsTableRowData {
     this.action,
     this.key,
     this.monoFirst = false,
+    this.focusNode,
   });
   final List<String> cells;
   final Widget? leading;
@@ -39,6 +40,7 @@ class SettingsTableRowData {
   final Widget? action;
   final Key? key;
   final bool monoFirst;
+  final FocusNode? focusNode;
 }
 
 /// Desktop settings table (spec_settings D3): 28-high header in 11/500 fg3,
@@ -192,7 +194,11 @@ class SettingsTable extends StatelessWidget {
     );
     if (r.onTap == null) return KeyedSubtree(key: r.key, child: content);
     if (flat) {
-      return SettingsFlatTap(key: r.key, onTap: r.onTap!, child: content);
+      return SettingsFlatTap(
+          key: r.key,
+          focusNode: r.focusNode,
+          onTap: r.onTap!,
+          child: content);
     }
     return _HoverRow(key: r.key, onTap: r.onTap!, child: content);
   }

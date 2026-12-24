@@ -448,6 +448,26 @@ class SettingsFailed extends StatelessWidget {
   }
 }
 
+/// Marks the row inside it as being saved.
+class SettingsRowSaving extends InheritedWidget {
+  const SettingsRowSaving(
+      {super.key, required this.saving, required super.child});
+  final bool saving;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsRowSaving>()?.saving ??
+      false;
+
+  static Widget mark() => Semantics(
+        label: 'Saving',
+        child: const DelayedSpinner(
+            size: 14, inline: true, delay: Duration(milliseconds: 200)),
+      );
+
+  @override
+  bool updateShouldNotify(SettingsRowSaving old) => old.saving != saving;
+}
+
 /// A grouped row: bare icon or [leading], 17px title over an optional muted
 /// line, an optional value on the right, then [trailing] or a chevron.
 /// Min height 64 single-line and 76 two-line on phones (52/60 on desktop).
@@ -516,6 +536,7 @@ class SettingsRow extends StatelessWidget {
             : null);
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
     final flat = SettingsChromeScope.flat(context);
+    final saving = SettingsRowSaving.of(context);
     final s = sub;
     final hasSub = subWidget != null || (s != null && s.isNotEmpty);
     final text = Column(
@@ -584,6 +605,7 @@ class SettingsRow extends StatelessWidget {
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
+                            if (saving) SettingsRowSaving.mark(),
                             if (hasValue) Text(v, style: valueStyle()),
                             if (trailing != null) trailing!,
                           ]),
@@ -618,6 +640,7 @@ class SettingsRow extends StatelessWidget {
     Widget row(double? valueMax) => Row(children: [
           if (lead != null) ...[lead, SizedBox(width: Grouped.iconGap)],
           Expanded(child: text),
+          if (saving) ...[SizedBox(width: gap), SettingsRowSaving.mark()],
           if (v != null && v.isNotEmpty) ...[
             SizedBox(width: gap),
             ConstrainedBox(
@@ -671,13 +694,16 @@ class SettingsRow extends StatelessWidget {
 
 /// A pressable row on the reader: its hover fill reaches 10 past the text.
 class SettingsFlatTap extends StatelessWidget {
-  const SettingsFlatTap({super.key, required this.onTap, required this.child});
+  const SettingsFlatTap(
+      {super.key, required this.onTap, required this.child, this.focusNode});
   final VoidCallback onTap;
+  final FocusNode? focusNode;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => DeskPress(
         onTap: onTap,
+        focusNode: focusNode,
         builder: (context, state) => Stack(clipBehavior: Clip.none, children: [
           Positioned(
             left: -10,

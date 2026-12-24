@@ -481,6 +481,8 @@ extension _DesktopShellTabsExt on _DesktopShellState {
 
   void _activateTab(int i) {
     if (i < 0 || i >= _tabs.length) return;
+    final held = _tabs[i];
+    if (_settingsHold(() => _activateTab(_tabs.indexOf(held)))) return;
     _leaveSettings();
     FocusManager.instance.primaryFocus?.unfocus();
     _setState(() {
@@ -691,6 +693,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   }
 
   void _openMainTab(_ShellTab? tab, int existing) {
+    if (_settingsHold(() => _openMainTab(tab, existing))) return;
     _leaveSettings();
     if (tab != null && existing < 0) {
       final slot = _placeSlot(tab);
@@ -769,6 +772,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
       !kMobile && !_rightCollapsed ? _Pane.right : _focusedPane;
 
   void _openInnerTab(_ShellTab probe, int existing) {
+    if (_settingsHold(() => _openInnerTab(probe, existing))) return;
     _leaveSettings();
     final pane = _canvasPane;
     final group = _activeGroupKeyFor(pane) ?? _activeTab?.key;
@@ -787,6 +791,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
   }
 
   void _openFileTab(DaemonClient client, String url, String path, String name) {
+    if (_settingsHold(() => _openFileTab(client, url, path, name))) return;
     _leaveSettings();
     // Desktop: files open in the main pane beside the chat, so the panel they
     // were picked from stays where it is.

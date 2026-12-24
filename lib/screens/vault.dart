@@ -10,6 +10,8 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../inline_flow.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../settings_table.dart';
 import '../settings_target.dart';
 import 'shell_nav.dart';
@@ -52,7 +54,8 @@ class VaultScreen extends StatefulWidget {
   State<VaultScreen> createState() => VaultScreenState();
 }
 
-class VaultScreenState extends State<VaultScreen> {
+class VaultScreenState extends State<VaultScreen>
+    with SettingsDraft, SettingsSaves {
   List<String>? _names;
   bool _loading = true;
   String? _error;
@@ -62,14 +65,29 @@ class VaultScreenState extends State<VaultScreen> {
   String? _gateError;
   int _gateGeneration = 0;
   bool? _changedGate;
+  bool _gateWanted = false;
 
   /// Desktop only: the inline add form is open in the list.
   bool _adding = false;
 
   bool get isAdding => _adding;
 
+  @override
+  bool get draftDirty =>
+      !kMobile &&
+      _adding &&
+      (_name.text.trim() != (_prefill ?? '') || _value.text.isNotEmpty);
+
+  @override
+  void discardDraft() {
+    _name.clear();
+    _value.clear();
+    _cancel();
+  }
+
   final GlobalKey _targetKey = GlobalKey();
   final FocusNode _valueFocus = FocusNode();
+  final FocusNode _nameFocus = FocusNode();
   bool _targetHandled = false;
   String? _prefill;
 
@@ -150,7 +168,10 @@ class VaultScreenState extends State<VaultScreen> {
     final gate = _gate;
     if (_gateBusy || gate == null) return;
     final generation = ++_gateGeneration;
-    setState(() => _gateBusy = true);
+    setState(() {
+      _gateBusy = true;
+      _gateWanted = enabled;
+    });
     try {
       final next =
           await widget.client.setVaultLiveControl(gate.revision, enabled);
@@ -179,6 +200,16 @@ class VaultScreenState extends State<VaultScreen> {
     final secure = widget.client.canWriteClassifierKeys &&
         widget.client.token.trim().isNotEmpty;
     const label = 'Vault live approvals';
+    if (!kMobile && _gateBusy && state != null) {
+      return SettingsRowSaving(
+        saving: true,
+        child: SettingsRow(
+          label: label,
+          sub: 'Saving…',
+          trailing: SettingsSwitch(value: _gateWanted, onChanged: (_) {}),
+        ),
+      );
+    }
     if (_gateBusy || state == null) {
       return SettingsRow(
         label: label,
@@ -250,6 +281,8 @@ class VaultScreenState extends State<VaultScreen> {
     _name.dispose();
     _value.dispose();
     _valueFocus.dispose();
+    _nameFocus.dispose();
+    _backFocus.dispose();
     super.dispose();
   }
 
@@ -289,6 +322,7 @@ class VaultScreenState extends State<VaultScreen> {
     if (n.isEmpty || v.trim().isEmpty) {
       setState(() => _formError =
           n.isEmpty ? 'Give the secret a name.' : 'Give the secret a value.');
+      (n.isEmpty ? _nameFocus : _valueFocus).requestFocus();
       return;
     }
     setState(() {
@@ -318,9 +352,20 @@ class VaultScreenState extends State<VaultScreen> {
 
   String? _selectedSecret;
 
+  /// The secret whose rules were last open, so going back lands on its row.
+  String? _lastSecret;
+  final FocusNode _backFocus = FocusNode();
+
+  void _closeRules() {
+    setState(() => _selectedSecret = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _backFocus.requestFocus();
+    });
+  }
+
   void _rules(String name) {
     if (!kMobile && widget.embedded) {
-      setState(() => _selectedSecret = name);
+      setState(() => _selectedSecret = _lastSecret = name);
       return;
     }
     final client = widget.client;
@@ -361,6 +406,15 @@ class VaultScreenState extends State<VaultScreen> {
   }
 
   Future<void> _doRemove(String name) async {
+    if (!kMobile) {
+      await saveRow('remove:$name', null, () async {
+        await widget.client.vaultDelete(name);
+        if (!mounted) return;
+        setState(() => _names?.remove(name));
+        toast(context, 'Removed $name');
+      });
+      return;
+    }
     final prev = [...?_names];
     setState(() => _names?.remove(name));
     try {
@@ -484,6 +538,26 @@ class VaultScreenState extends State<VaultScreen> {
 
   Widget _desktopPage() {
     final names = _names ?? const <String>[];
+    final open = _selectedSecret;
+    if (open != null && names.contains(open)) {
+      final editor = VaultRuleEditor(
+          key: ValueKey(open),
+          client: widget.client,
+          globalLiveEnabled: _changedGate,
+          name: open);
+      if (SettingsChromeScope.of(context)) {
+        return SettingsNestedPage(
+            parent: 'Vault',
+            title: open,
+            onBack: _closeRules,
+            children: [editor]);
+      }
+      return SettingsColumn(children: [
+        SettingsHeader(
+            title: open, back: SettingsBack('Vault', onTap: _closeRules)),
+        editor,
+      ]);
+    }
     final Widget content;
     if (_loading && _names == null) {
       content = const SettingsGroup(
@@ -510,8 +584,12 @@ class VaultScreenState extends State<VaultScreen> {
                   leading: AppIcon('lock', size: 13.5, color: AppColors.fg3),
                   cells: [n],
                   onTap: () => _rules(n),
+                  focusNode: n == _lastSecret ? _backFocus : null,
                   monoFirst: true,
-                  trailing: Semantics(
+                  trailing: savingRow('remove:$n')
+                      ? Text('Removing…',
+                          style: sans(12, color: AppColors.fg2))
+                      : Semantics(
                     button: true,
                     label: 'Remove $n',
                     child: TapDetector(
@@ -529,14 +607,6 @@ class VaultScreenState extends State<VaultScreen> {
             ],
             wrap: (i, row) => _deskSecretWrap(names[i], row),
           ),
-          if (_selectedSecret != null && names.contains(_selectedSecret)) ...[
-            SizedBox(height: S.s16),
-            VaultRuleEditor(
-                key: ValueKey(_selectedSecret),
-                client: widget.client,
-                globalLiveEnabled: _changedGate,
-                name: _selectedSecret!),
-          ],
         ],
       );
     }
@@ -567,7 +637,11 @@ class VaultScreenState extends State<VaultScreen> {
           label: 'Name',
           sub: 'Use it as \$NAME in shell commands.',
           trailing: SettingsField(
-              controller: _name, hint: 'STRIPE_KEY', mono: true, width: 260),
+              controller: _name,
+              focusNode: _nameFocus,
+              hint: 'STRIPE_KEY',
+              mono: true,
+              width: 260),
         ),
         SettingsRow(
           label: 'Value',
@@ -634,10 +708,13 @@ class VaultScreenState extends State<VaultScreen> {
         },
       );
     }
-    if (name != _target) return row;
+    final saved =
+        savedRow('remove:$name', row, failed: "Couldn't remove $name");
+    if (name != _target) return saved;
     return KeyedSubtree(
       key: _targetKey,
-      child: SettingsTargetPlate(key: Key('settings-target-$name'), child: row),
+      child:
+          SettingsTargetPlate(key: Key('settings-target-$name'), child: saved),
     );
   }
 

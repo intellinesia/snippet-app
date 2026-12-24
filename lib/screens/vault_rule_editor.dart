@@ -4,6 +4,7 @@ import '../api.dart';
 import '../desktop_layout.dart';
 import '../platform.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
 import '../theme.dart';
 import '../vault_rules.dart';
 import '../widgets.dart';
@@ -30,7 +31,8 @@ class VaultRuleEditor extends StatefulWidget {
   State<VaultRuleEditor> createState() => _VaultRuleEditorState();
 }
 
-class _VaultRuleEditorState extends State<VaultRuleEditor> {
+class _VaultRuleEditorState extends State<VaultRuleEditor>
+    with SettingsDraft {
   final _rules = <TextEditingController>[];
   final _url = TextEditingController();
   VaultRuleDocument? _doc;
@@ -40,6 +42,32 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
   bool? _newerLocalGate;
   ({String url, String? provider, List<String> rules})? _consent;
   int _generation = 0;
+
+  final _ruleFocus = <TextEditingController, FocusNode>{};
+  final _urlFocus = FocusNode();
+  final _providerRow = FocusNode(skipTraversal: true, canRequestFocus: false);
+  final _shareRow = FocusNode(skipTraversal: true, canRequestFocus: false);
+  String _started = '';
+
+  /// Desktop: why Save was refused, by the field it belongs to.
+  Map<Object, String> _issues = const {};
+  String _refused = '';
+
+  String _draft() =>
+      [..._texts, _automatic, _url.text.trim(), _provider].join('\u0001');
+
+  @override
+  bool get draftDirty => _editing && _draft() != _started;
+
+  @override
+  void discardDraft() => _stopEditing();
+
+  void _stopEditing() => setState(() {
+        _editing = false;
+        _consent = null;
+        _issues = const {};
+        if (!_stale) _error = null;
+      });
 
   @override
   void initState() {
@@ -65,7 +93,13 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     for (final controller in _rules) {
       controller.dispose();
     }
+    for (final node in _ruleFocus.values) {
+      node.dispose();
+    }
     _url.dispose();
+    _urlFocus.dispose();
+    _providerRow.dispose();
+    _shareRow.dispose();
     super.dispose();
   }
 
@@ -127,8 +161,13 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
 
   void _draftChanged() {
     if (!_editing) return;
-    if ((_consent != null && !_sharing) || (_error != null && !_stale)) {
+    // Moving the caret also lands here, and changes nothing.
+    final fixed = _issues.isNotEmpty && _draft() != _refused;
+    if ((_consent != null && !_sharing) ||
+        (_error != null && !_stale) ||
+        fixed) {
       setState(() {
+        if (fixed) _issues = const {};
         if (!_sharing) _consent = null;
         if (!_stale) _error = null;
       });
@@ -160,24 +199,23 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
       _consent = null;
       _automatic = doc.evaluation != null;
       _provider = _configuredProvider(doc, doc.evaluation?.provider);
+      _issues = const {};
+      _started = _draft();
     });
   }
 
   String? _configuredProvider(VaultRuleDocument doc, String? current) =>
       doc.liveProviders.contains(current)
           ? current
-          : doc.liveProviders.length == 1
+          // Desktop never swaps a classifier the user chose for another one.
+          : doc.liveProviders.length == 1 && (kMobile || current == null)
               ? doc.liveProviders.single
               : null;
 
   void _back() {
     if (_busy) return;
     if (_editing) {
-      setState(() {
-        _editing = false;
-        _consent = null;
-        if (!_stale) _error = null;
-      });
+      _stopEditing();
     } else {
       widget.onBack?.call();
     }
@@ -187,8 +225,115 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     setState(() {
       _rules.remove(controller);
       _consent = null;
+      _issues = const {};
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
+    final node = _ruleFocus.remove(controller);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.dispose();
+      node?.dispose();
+    });
+  }
+
+  /// Desktop: names every problem beside its field and goes to the first.
+  bool _checked(VaultRuleDocument d) {
+    final texts = _texts;
+    final issues = <Object, String>{};
+    void Function()? first;
+    void flag(Object key, String why, void Function() focus) {
+      issues[key] = why;
+      first ??= focus;
+    }
+
+    void inside(FocusNode row) =>
+        row.traversalDescendants.firstOrNull?.requestFocus();
+    for (final (i, c) in _rules.indexed) {
+      final text = texts[i];
+      final why = text.isEmpty
+          ? 'Write this rule or remove it.'
+          : text.runes.length > 320
+              ? 'Keep this rule to 320 characters.'
+              : texts
+                      .take(i)
+                      .any((t) => t.toLowerCase() == text.toLowerCase())
+                  ? 'This repeats another rule.'
+                  : null;
+      if (why != null) flag(c, why, _ruleNode(c).requestFocus);
+    }
+    if (_automatic) {
+      if (texts.isEmpty) issues[_rules] = 'Add a rule first.';
+      if (!validVaultHttpsUrl(_url.text.trim())) {
+        flag(
+            _url,
+            _url.text.trim().isEmpty
+                ? 'Add the exact HTTPS URL.'
+                : 'This isn’t an exact public HTTPS URL.',
+            _urlFocus.requestFocus);
+      }
+      if (!d.liveProviders.contains(_provider)) {
+        flag(_providerRow, 'Choose a classifier.', () => inside(_providerRow));
+      } else if (!_sharing) {
+        flag(_shareRow, 'Turn this on to apply these rules.',
+            () => inside(_shareRow));
+      }
+    }
+    if (issues.isEmpty) return true;
+    setState(() {
+      _issues = issues;
+      _refused = _draft();
+    });
+    first?.call();
+    return false;
+  }
+
+  FocusNode _ruleNode(TextEditingController c) =>
+      _ruleFocus[c] ??= FocusNode();
+
+  Widget _issue(Object key, {String? also}) {
+    final why = _issues[key] ?? also;
+    return why == null
+        ? const SizedBox.shrink()
+        : Semantics(
+            liveRegion: true,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 8),
+              child: Text(why,
+                  style: sans(12.5, height: 1.4, color: AppColors.fault)),
+            ),
+          );
+  }
+
+  /// Desktop: what one saved rule does, in full.
+  Widget _ruleRow(VaultRuleDocument doc, String rule) {
+    final scope = doc.evaluation;
+    final style = sans(13.5, height: 19 / 13.5, color: AppColors.fg3);
+    final ready = scope != null && doc.liveProviders.contains(scope.provider);
+    return SettingsRow(
+      label: rule,
+      labelWidget: Text(rule,
+          style: sans(14.5,
+              height: 22 / 14.5, weight: W.label, color: AppColors.fg1)),
+      subWidget: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: scope == null
+            ? [
+                Text(
+                    'No destination or classifier. This rule allows nothing by itself.',
+                    style: style)
+              ]
+            : [
+                Text('GET ${scope.url}', style: style),
+                Text(
+                    'Classifier: ${liveVaultProviders[scope.provider]}'
+                    '${ready ? '' : ', key unavailable'}',
+                    style: style),
+                Text(
+                    !ready || _paused
+                        ? 'Outcome: every request asks you.'
+                        : 'Outcome: a matching request runs without asking. Others ask you.',
+                    style: style),
+              ],
+      ),
+    );
   }
 
   Future<void> _openKeys() async {
@@ -238,6 +383,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
     final rules = revoke ? d.rules : _texts;
     VaultRuleEvaluation? scope;
     if (!revoke) {
+      if (!kMobile && !_checked(d)) return;
       if (rules.any((r) => r.isEmpty || r.runes.length > 320) ||
           rules.map((r) => r.toLowerCase()).toSet().length != rules.length) {
         setState(() =>
@@ -312,7 +458,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           SettingsHeader(
             title: _editing ? 'Edit approval rules' : 'Approval rules',
             compact: true,
-            onBack: _back,
+            onBack: () => leaveDraft(_back),
           ),
           Expanded(child: PageBody(children: [content])),
         ],
@@ -338,14 +484,15 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!kMobile)
+        if (!kMobile && !SettingsChromeScope.of(context))
           SettingsSectionLabel(doc.name,
               key: const ValueKey('vault-rule-inset')),
         if (!_editing) ...[
           SettingsGroup(
             header: kMobile ? doc.name : 'Approval rules',
             children: [
-              for (final rule in doc.rules) SettingsRow(label: rule),
+              for (final rule in doc.rules)
+                kMobile ? SettingsRow(label: rule) : _ruleRow(doc, rule),
               if (doc.rules.isEmpty) const SettingsRow(label: 'No rules yet'),
               if (doc.policySupported && legacy == null)
                 SettingsRow(
@@ -356,7 +503,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                 ),
             ],
           ),
-          if (scope != null)
+          if (scope != null && kMobile)
             SettingsRow(
               label: 'Exact HTTPS GET',
               sub: scope.url,
@@ -391,11 +538,23 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
         if (_error != null)
           SettingsRow(
             label: _error!,
-            trailing: _stale ? Btn('Reload', small: true, onTap: _load) : null,
+            labelWidget: kMobile
+                ? null
+                : Semantics(
+                    liveRegion: true,
+                    child: Text(_error!,
+                        style: sans(13.5,
+                            height: 19 / 13.5, color: AppColors.fault))),
+            trailing: _stale
+                ? Btn('Reload', small: true, onTap: () => leaveDraft(_load))
+                : null,
           ),
       ],
     );
   }
+
+  /// Desktop: automatic checks can't be set up without a classifier key.
+  bool _blocked(VaultRuleDocument doc) => !kMobile && doc.liveProviders.isEmpty;
 
   Widget _editor(VaultRuleDocument doc) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -413,6 +572,8 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                     key: ValueKey('vault-rule-$index'),
                     label: 'Rule ${index + 1}',
                     controller: controller,
+                    focusNode: _ruleNode(controller),
+                    error: _issues[controller],
                     hint: 'Allow checking the service status.',
                     enabled: _editable,
                     minLines: 2,
@@ -443,25 +604,35 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
           SettingsGroup(children: [
             SettingsRow(
               label: 'Apply to matching HTTPS requests',
-              sub: 'Other requests still need your approval.',
+              sub: _blocked(doc) && !_automatic
+                  ? 'Needs a classifier key on this machine. Until then every request asks you.'
+                  : 'Other requests still need your approval.',
               trailing: SettingsSwitch(
                 key: const ValueKey('vault-apply-rules'),
                 value: _automatic,
-                onChanged: _editable
+                onChanged: _editable && (_automatic || !_blocked(doc))
                     ? (v) => setState(() {
                           _automatic = v;
                           _consent = null;
+                          _issues = const {};
                         })
                     : null,
               ),
             ),
+            if (_blocked(doc) && !_automatic) _keysRow(doc),
           ]),
+          _issue(_rules,
+              also: _blocked(doc) && _automatic
+                  ? 'The classifier key is unavailable, so these rules can’t be changed. Add a key, or turn this off to save.'
+                  : null),
           if (_automatic) ...[
             SizedBox(height: S.s12),
             AppField(
               key: const ValueKey('vault-rule-url'),
               label: 'Exact public HTTPS URL',
               controller: _url,
+              focusNode: _urlFocus,
+              error: _issues[_url],
               hint: 'https://api.example.com/status',
               helper:
                   'Use a full path, or end the domain with /. No query, port, credentials or fragment.',
@@ -470,7 +641,7 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
             ),
             SettingsGroup(children: [
               if (doc.liveProviders.isNotEmpty)
-                SettingsPickerRow<String>(
+                _flagged(_providerRow, SettingsPickerRow<String>(
                   label: 'Classifier',
                   value: liveVaultProviders[_provider] ?? 'Choose a classifier',
                   selected: _provider,
@@ -484,18 +655,12 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                     setState(() {
                       _provider = provider;
                       _consent = null;
+                      _issues = const {};
                     });
                   },
-                ),
-              SettingsRow(
-                label: doc.liveProviders.isEmpty
-                    ? 'Add a classifier key'
-                    : 'Manage API keys',
-                sub: 'Accounts → API keys',
-                chevron: true,
-                onTap: _editable ? _openKeys : null,
-              ),
-              SettingsRow(
+                )),
+              _keysRow(doc),
+              _flagged(_shareRow, SettingsRow(
                 label:
                     'Share rules with ${liveVaultProviders[_provider] ?? 'the classifier'}',
                 sub:
@@ -504,16 +669,19 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                   key: const ValueKey('vault-rule-share'),
                   value: _sharing,
                   onChanged: _editable && _provider != null
-                      ? (v) => setState(() => _consent = v
-                          ? (
-                              url: _url.text.trim(),
-                              provider: _provider,
-                              rules: _texts
-                            )
-                          : null)
+                      ? (v) => setState(() {
+                            _issues = const {};
+                            _consent = v
+                                ? (
+                                    url: _url.text.trim(),
+                                    provider: _provider,
+                                    rules: _texts
+                                  )
+                                : null;
+                          })
                       : null,
                 ),
-              ),
+              )),
             ]),
             const SettingsNote(
                 'Choose a URL you trust to be read-only. When the rules match, Snippet sends the secret as a bearer credential only to that URL, makes the GET itself, and returns only the success status.'),
@@ -533,11 +701,31 @@ class _VaultRuleEditorState extends State<VaultRuleEditor> {
                 _automatic ? 'Save and apply' : 'Save rules',
                 small: true,
                 busy: _busy,
-                disabled: !_editable || (_automatic && !_sharing),
+                disabled: !_editable ||
+                    (_automatic && (kMobile ? !_sharing : _blocked(doc))),
                 onTap: _save,
               ),
             ],
           ),
         ],
       );
+
+  Widget _keysRow(VaultRuleDocument doc) => SettingsRow(
+        label: doc.liveProviders.isEmpty
+            ? 'Add a classifier key'
+            : 'Manage API keys',
+        sub: 'Accounts → API keys',
+        chevron: true,
+        onTap: _editable ? _openKeys : null,
+      );
+
+  Widget _flagged(FocusNode node, Widget row) => kMobile
+      ? row
+      : Focus(
+          focusNode: node,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [row, _issue(node)],
+          ),
+        );
 }

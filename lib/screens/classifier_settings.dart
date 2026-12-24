@@ -5,6 +5,7 @@ import '../platform.dart';
 import '../desktop_layout.dart';
 import '../motion_routes.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -35,13 +36,26 @@ class ClassifierSettings extends StatefulWidget {
   State<ClassifierSettings> createState() => _ClassifierSettingsState();
 }
 
-class _ClassifierSettingsState extends State<ClassifierSettings> {
+class _ClassifierSettingsState extends State<ClassifierSettings>
+    with SettingsDraft {
   final _key = TextEditingController();
   bool _jev = false, _gemini = false, _legacy = false;
   bool _loading = true, _busy = false, _available = false;
   String? _error;
   bool? _editGemini;
   int _generation = 0;
+
+  @override
+  bool get draftDirty => _editGemini != null && _key.text.isNotEmpty;
+
+  @override
+  void discardDraft() {
+    _key.clear();
+    setState(() {
+      _editGemini = null;
+      _error = null;
+    });
+  }
 
   @override
   void initState() {
@@ -304,7 +318,7 @@ class _ClassifierSettingsState extends State<ClassifierSettings> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsHeader(title: 'API keys', compact: true, onBack: back),
+        SettingsHeader(title: 'API keys', compact: true, onBack: () => leaveDraft(back)),
         Expanded(child: PageBody(children: [content])),
       ],
     );
