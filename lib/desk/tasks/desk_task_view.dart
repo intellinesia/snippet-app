@@ -755,7 +755,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
         hint: to.isEmpty ? 'Add a note' : 'Add a note to $to',
         voice: _voice,
         listen: _attachments,
-        recipient: to,
         highlight: dragging,
         shortcuts: _kit.shortcuts(canSend: canSend, onSend: send),
         contentInsertion: _kit.keyboardContent,

@@ -2691,7 +2691,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             .firstWhere((text) => text.isNotEmpty, orElse: () => ''),
         voice: _voice,
         listen: _attachments,
-        recipient: widget.agentName,
         attentionExclude: liveAsk?.id ?? 'inbox-${widget.agentId}',
         above: [
           if (_chatQuestions.isNotEmpty)

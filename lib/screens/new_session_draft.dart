@@ -794,7 +794,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         builder: (context, _) => _voice.isActive
             ? VoiceNoteRecorderStrip(
                 controller: _voice,
-                recipient: _agentName,
                 onSend: () => unawaited(_sendVoice()),
               )
             : _deskCard(canSend, current),

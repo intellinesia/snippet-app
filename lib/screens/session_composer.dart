@@ -367,7 +367,22 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       _input.text = cleanText;
       _input.selection = TextSelection.collapsed(offset: cleanText.length);
     } else {
+      final files = parseAttachmentMarkers(item.text);
+      if (_fileAttachmentCount + files.length > maxMessageAttachments) {
+        _toast('Remove files from the message box first. '
+            'A message carries up to $maxMessageAttachments.');
+        return;
+      }
       _putBackText(cleanText);
+      _attachments.addAll([
+        for (final f in files)
+          _Attachment.fromDraft(DraftAttachment(
+              name: f.name,
+              isImage: f.isImage,
+              isAudio: f.isAudio,
+              voiceNote: f.voiceNote,
+              remotePath: f.path)),
+      ]);
     }
     _cancelQueuedAt(visible);
     _inputFocus.requestFocus();
@@ -505,8 +520,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
               );
             }(),
         ],
-        onClear: _cancelAllQueued,
-        onSendAll: _steerAllQueued,
+        onLeave: _inputFocus.requestFocus,
       );
     }
     return ComposerQueueList(
@@ -1063,7 +1077,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       cardKey: _composerCardKey,
       hint: hint,
       voice: _voice,
-      recipient: (_meAgentName ?? '').trim(),
       attentionExclude: widget.sessionId,
       highlight: _draggingFiles,
       quietCapsule: true,

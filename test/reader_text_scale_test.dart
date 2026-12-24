@@ -72,8 +72,7 @@ Map<String, Widget Function()> _surfaces() => {
           ),
       'queue': () => DeskQueueCard(
           entries: [_queued('First message'), _queued('Second message')],
-          onClear: _noop,
-          onSendAll: _noop),
+          onLeave: _noop),
       'pinned question': () => DeskPinCard(
               icon: 'hand',
               iconColor: AppColors.run,

@@ -610,20 +610,14 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
     required this.onSend,
     this.sending = false,
     this.atLimit = false,
-    this.uploading = false,
     this.onMore,
-    this.recipient = '',
   });
 
   final VoiceNoteController controller;
   final VoidCallback onSend;
   final bool sending;
   final bool atLimit;
-  final bool uploading;
   final VoidCallback? onMore;
-
-  /// Who the note is for, named in the desktop card's label.
-  final String recipient;
 
   @override
   Widget build(BuildContext context) {
@@ -656,26 +650,23 @@ class VoiceNoteRecorderStrip extends StatelessWidget {
 
         void play() => unawaited(controller.togglePlayback());
         void stop() => unawaited(controller.stop());
+        Future<void> done() async {
+          await controller.stop();
+          if (!atLimit) await controller.confirmTake();
+        }
+
         final more = reviewing ? onMore : null;
         if (!kMobile) {
           return DeskVoiceCard(
             recording: recording,
-            sending: sending,
             playing: controller.isPlaying,
-            atLimit: atLimit,
-            uploading: uploading,
-            label: atLimit ? 'Remove a file to add this recording' : recording
-                ? (recipient.isEmpty
-                    ? 'Recording a voice note'
-                    : 'Recording a voice note for $recipient')
-                : 'Voice note ready to send',
-            time: time,
+            note: atLimit ? 'Remove a file to add this recording' : '',
+            // One number: the line has to leave room for the wave.
+            time: recording ? time : fmt(showPosition ? position : total),
             wave: wave,
             onDiscard: discard,
             onPlay: play,
-            onStop: stop,
-            onSend: onSend,
-            onMore: more,
+            onDone: atLimit && !recording ? null : () => unawaited(done()),
             onSeek: reviewing ? (f) => unawaited(controller.seek(f)) : null,
           );
         }
