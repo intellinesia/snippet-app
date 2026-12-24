@@ -345,23 +345,23 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     });
   }
 
-  void _hideQueuedAt(int visible) {
-    final held = _heldQueue;
-    if (visible >= 0 && visible < held.length) {
-      _queueHidden.add(held[visible].id);
-    }
+  /// The waiting message with this [id]. The queue moves on its own, so a place
+  /// in it can mean another message by the time a menu closes.
+  QueuedInput? _stillQueued(String id) {
+    final item = _heldQueue.where((item) => item.id == id).firstOrNull;
+    if (item == null) _toast('That message is no longer waiting.');
+    return item;
   }
 
-  void _cancelQueuedAt(int visible) {
-    if (visible < 0 || visible >= _heldQueue.length) return;
-    final item = _heldQueue[visible];
-    _setState(() => _hideQueuedAt(visible));
-    _send({'kind': 'unqueue', 'value': item.id, 'nonce': _nextNonce()});
+  void _cancelQueued(String id) {
+    if (_stillQueued(id) == null) return;
+    _setState(() => _queueHidden.add(id));
+    _send({'kind': 'unqueue', 'value': id, 'nonce': _nextNonce()});
   }
 
-  void _editQueuedAt(int visible) {
-    if (visible < 0 || visible >= _heldQueue.length) return;
-    final item = _heldQueue[visible];
+  void _editQueued(String id) {
+    final item = _stillQueued(id);
+    if (item == null) return;
     final cleanText = _queuedText(item.text);
     if (kMobile) {
       _input.text = cleanText;
@@ -369,7 +369,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     } else {
       _putBackText(cleanText);
     }
-    _cancelQueuedAt(visible);
+    _cancelQueued(id);
     _inputFocus.requestFocus();
   }
 
@@ -392,10 +392,9 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _send({'kind': 'drop_queued'});
   }
 
-  void _steerQueuedAt(int visible) {
-    final held = _heldQueue;
-    if (visible < 0 || visible >= held.length) return;
-    final item = held[visible];
+  void _steerQueued(String id) {
+    final item = _stillQueued(id);
+    if (item == null) return;
     final nonce = _nextNonce();
     _setState(() {
       _queueHidden.add(item.id);
@@ -406,11 +405,10 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _armAckWatchdog();
   }
 
-  void _interruptAndSendQueuedAt(int visible) {
-    final held = _heldQueue;
-    if (visible < 0 || visible >= held.length) return;
+  void _interruptAndSendQueued(String id) {
+    if (_stillQueued(id) == null) return;
     _interrupt();
-    _steerQueuedAt(visible);
+    _steerQueued(id);
   }
 
   /// A wake-up or limit wait that only matters while it lasts, shown above
@@ -491,17 +489,17 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (!kMobile) {
       return DeskQueueCard(
         entries: [
-          for (var i = 0; i < queue.length; i++)
+          for (final item in queue)
             () {
-              final e = _queuedEntry(i, queue[i]);
+              final e = _queuedEntry(item);
               return DeskQueueEntry(
                 label: e.label,
                 muted: e.muted,
                 lead: e.lead,
                 extra: e.extra,
-                onSendNow: () => _interruptAndSendQueuedAt(i),
-                onEdit: () => _editQueuedAt(i),
-                onRemove: () => _cancelQueuedAt(i),
+                onSendNow: () => _interruptAndSendQueued(item.id),
+                onEdit: () => _editQueued(item.id),
+                onRemove: () => _cancelQueued(item.id),
               );
             }(),
         ],
@@ -511,14 +509,14 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     }
     return ComposerQueueList(
       entries: [
-        for (var i = 0; i < queue.length; i++) _queuedEntry(i, queue[i]),
+        for (final item in queue) _queuedEntry(item),
       ],
       onClear: _cancelAllQueued,
       onSendAll: _steerAllQueued,
     );
   }
 
-  ComposerQueueEntry _queuedEntry(int qi, QueuedInput item) {
+  ComposerQueueEntry _queuedEntry(QueuedInput item) {
     final text = _queuedText(item.text);
     final counts = _queuedAttachCounts(item.text);
     final images = _queuedImagePaths(item.text);
@@ -563,12 +561,12 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       extra: others > 0
           ? AttachmentPill(audio: counts.$1, images: 0, files: counts.$3)
           : null,
-      onSend: () => _steerQueuedAt(qi),
-      onMore: (anchor) => _queuedMore(qi, anchor),
+      onSend: () => _steerQueued(item.id),
+      onMore: (anchor) => _queuedMore(item.id, anchor),
     );
   }
 
-  Future<void> _queuedMore(int qi, BuildContext anchor) async {
+  Future<void> _queuedMore(String id, BuildContext anchor) async {
     final running = _state?.status == 'running';
     final pick = await showAppMenu<String>(
       context,
@@ -585,11 +583,11 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (!mounted) return;
     switch (pick) {
       case 'edit':
-        _editQueuedAt(qi);
+        _editQueued(id);
       case 'interrupt':
-        _interruptAndSendQueuedAt(qi);
+        _interruptAndSendQueued(id);
       case 'remove':
-        _cancelQueuedAt(qi);
+        _cancelQueued(id);
     }
   }
 
