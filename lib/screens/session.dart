@@ -975,6 +975,9 @@ class _SessionScreenState extends State<SessionScreen>
   /// The approval answer that never arrived: its request and its kind.
   ({String request, String kind})? _failedApproval;
 
+  /// Desktop: the question whose answer never arrived.
+  String? _failedAnswer;
+
   /// Whether [decision] answers the approval now on show. One for an earlier
   /// request has already done its work.
   bool _answersCurrent(Map<String, dynamic> decision) {
@@ -1076,6 +1079,7 @@ class _SessionScreenState extends State<SessionScreen>
       setState(() {
         _pendingDecision = outbound;
         _failedApproval = null;
+        _failedAnswer = null;
       });
       _decisionGiveUp?.cancel();
       _decisionGiveUp = Timer(const Duration(seconds: 15), () {
@@ -1096,6 +1100,11 @@ class _SessionScreenState extends State<SessionScreen>
               ApprovalAnswers.instance.finish(shared, arrived: false);
             }
           }
+          return;
+        }
+        final question = _state!.pendingQuestion;
+        if (!kMobile && question != null && lost['kind'] == 'answer') {
+          setState(() => _failedAnswer = jsonEncode(question));
           return;
         }
         toast(context, "That didn't reach the session. Try again.",
@@ -2036,6 +2045,11 @@ class _SessionScreenState extends State<SessionScreen>
                                                         s.pendingQuestion!,
                                                     agentName: _meAgentName,
                                                     agentId: _sessionAgentId,
+                                                    failed: _failedAnswer !=
+                                                            null &&
+                                                        _failedAnswer ==
+                                                            jsonEncode(s
+                                                                .pendingQuestion),
                                                     active:
                                                         widget.acceptDrops &&
                                                             _live &&
