@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../desk/desk_list.dart' show DeskRetry;
 import '../desk/panels/panel_parts.dart';
 import '../chat/chat_info.dart'
     show
@@ -123,6 +124,10 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
   @override
   void initState() {
     super.initState();
+    _loadModels();
+  }
+
+  void _loadModels() {
     widget.client.getConfig().then((c) {
       if (mounted) setState(() => _cfg = c);
     }).catchError((_) {
@@ -430,6 +435,15 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
   @override
   Widget build(BuildContext context) {
     final cfg = _cfg;
+    if (_failed && !kMobile) {
+      return DeskPanelRow(
+          label: "Couldn't load models",
+          maxLines: null,
+          trailing: DeskRetry(onTap: () {
+            setState(() => _failed = false);
+            _loadModels();
+          }));
+    }
     if (_failed) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s24),

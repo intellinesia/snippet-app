@@ -253,6 +253,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   List<TaskItem> _tasks = const [];
   List<AgentWatch> _watches = const [];
   bool _loading = true;
+
+  /// Whether the wakes were ever read, so an empty list means none.
+  bool _loaded = false;
   String? _error;
 
   /// Parts of the page the last load could not get.
@@ -347,6 +350,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         _tasks = lists[1] as List<TaskItem>? ?? const [];
         _watches = lists[2] as List<AgentWatch>? ?? const [];
         _loading = false;
+        _loaded = true;
         _error = null;
       });
     } catch (e) {
@@ -740,7 +744,15 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_error != null)
+        if (_error != null && !kMobile)
+          DeskPanelRow(
+              label: _loaded
+                  ? "Couldn't refresh. These wakes may have changed."
+                  : "Couldn't load wakes",
+              sub: _error,
+              maxLines: null,
+              trailing: DeskRetry(onTap: _load))
+        else if (_error != null)
           Padding(
             padding: EdgeInsets.only(bottom: S.s8),
             child: ErrorText(_error!, style: sans(12, color: AppColors.danger)),
@@ -751,7 +763,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                 label: "Couldn't load $what",
                 maxLines: null,
                 trailing: DeskRetry(onTap: _load)),
-        _wakeSection(),
+        if (_loaded || _editing || kMobile) _wakeSection(),
         if (!_editing && _wakeAttentionEntries.isNotEmpty) ...[
           _panelDivider(),
           _wakeAttentionSection(),

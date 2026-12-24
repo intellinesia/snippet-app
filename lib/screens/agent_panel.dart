@@ -7,6 +7,9 @@ import '../plain_error.dart';
 import '../shell_panel.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../chat/agent_panel_body.dart' show AgentUnavailable;
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../desk_tokens.dart';
@@ -98,6 +101,7 @@ ShellPanelRequest agentPanelRequest(
                 hideBack: true,
                 initialKey: 'agent:$agentId'),
             'wakes' => _WithAgent(
+                onBack: close,
                 client: client,
                 agentId: agentId,
                 builder: (a) => SingleChildScrollView(
@@ -127,6 +131,7 @@ ShellPanelRequest agentPanelRequest(
                 onOpenTask: (t) => openTaskDetail(ctx, client, t.id),
               ),
             'model' => _WithAgent(
+                onBack: close,
                 client: client,
                 agentId: agentId,
                 builder: (a) => SingleChildScrollView(
@@ -137,6 +142,7 @@ ShellPanelRequest agentPanelRequest(
                         client: client, agent: a, name: agentName)),
               ),
             'nickname' => _WithAgent(
+                onBack: close,
                 client: client,
                 agentId: agentId,
                 builder: (a) =>
@@ -159,10 +165,14 @@ ShellPanelRequest agentPanelRequest(
 
 class _WithAgent extends StatefulWidget {
   const _WithAgent(
-      {required this.client, required this.agentId, required this.builder});
+      {required this.client,
+      required this.agentId,
+      required this.builder,
+      required this.onBack});
   final DaemonClient client;
   final String agentId;
   final Widget Function(CoordinationAgent agent) builder;
+  final VoidCallback onBack;
 
   @override
   State<_WithAgent> createState() => _WithAgentState();
@@ -171,16 +181,21 @@ class _WithAgent extends StatefulWidget {
 class _WithAgentState extends State<_WithAgent> {
   CoordinationAgent? _agent;
   bool _failed = false;
+  bool _gone = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _load() {
     widget.client.coordinationAgents().then((all) {
       if (!mounted) return;
       final a = all.where((x) => x.id == widget.agentId).firstOrNull;
       setState(() {
         _agent = a;
-        _failed = a == null;
+        _failed = _gone = a == null;
       });
     }).catchError((_) {
       if (mounted) setState(() => _failed = true);
@@ -191,7 +206,15 @@ class _WithAgentState extends State<_WithAgent> {
   Widget build(BuildContext context) {
     final a = _agent;
     if (a != null) return widget.builder(a);
+    if (_gone && !kMobile) return AgentUnavailable(onBack: widget.onBack);
     if (_failed) {
+      if (!kMobile) {
+        return DeskNote("Couldn't load this agent", null,
+            action: DeskRetry(onTap: () {
+          setState(() => _failed = false);
+          _load();
+        }));
+      }
       return Center(
           child: Text("Couldn't load this agent", style: TS.ui(AppColors.fg3)));
     }

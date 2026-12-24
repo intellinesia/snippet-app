@@ -4,6 +4,7 @@ import '../api.dart';
 import '../clock.dart';
 import '../desk/desk_faces.dart' show DeskWorkingDot;
 import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk_tokens.dart';
 import '../mochi.dart';
@@ -14,6 +15,19 @@ import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
 import 'mc_panel_sections.dart';
+
+/// In place of the panel of an agent the service no longer has.
+class AgentUnavailable extends StatelessWidget {
+  const AgentUnavailable({super.key, this.name = '', required this.onBack});
+  final String name;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => DeskNote(
+      'Agent unavailable',
+      '${name.isEmpty ? 'It' : name} was removed, or this machine no longer has it.',
+      action: DeskRetry(label: 'Back', onTap: onBack));
+}
 
 /// One row of the panel's Set up section.
 class AgentSettingRow {
@@ -51,7 +65,11 @@ class AgentPanelBody extends StatefulWidget {
     this.onOpenSession,
     this.sessionId,
     this.onModel,
+    this.onRetryAgent,
   });
+
+  /// Set when the agent's own record did not load.
+  final VoidCallback? onRetryAgent;
 
   /// Lead's session, for its model and cold-resume rows.
   final String? sessionId;
@@ -84,14 +102,12 @@ class AgentPanelBody extends StatefulWidget {
   State<AgentPanelBody> createState() => _AgentPanelBodyState();
 }
 
-/// The session [agentId] is working in now, the latest one when there are more.
-SessionInfo? agentWorkingOn(List<SessionInfo> sessions, String agentId) {
-  final busy = [
-    for (final s in sessions)
-      if (!s.settled && sessionBusy(s) && s.displayAgentId == agentId) s
-  ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
-  return busy.firstOrNull;
-}
+/// The sessions [agentId] is working in now, the latest one first.
+List<SessionInfo> agentWorkingOn(List<SessionInfo> sessions, String agentId) =>
+    [
+      for (final s in sessions)
+        if (!s.settled && sessionBusy(s) && s.displayAgentId == agentId) s
+    ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
 
 class _AgentPanelBodyState extends State<AgentPanelBody> {
   List<TaskItem> _tasks = const [];
@@ -101,6 +117,10 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
 
   /// What the last load could not get.
   Set<String> _failed = const {};
+
+  /// What has been loaded at least once, so an empty answer means none.
+  final _known = <String>{};
+  bool _allWork = false;
 
   bool get _lead => widget.agentId == 'lead' || (widget.agent?.isLead ?? false);
 
@@ -120,6 +140,14 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   @override
   void didUpdateWidget(AgentPanelBody old) {
     super.didUpdateWidget(old);
+    if (old.agentId != widget.agentId) {
+      _tasks = const [];
+      _sessions = const [];
+      _wake = null;
+      _failed = const {};
+      _known.clear();
+      _allWork = false;
+    }
     if (old.agentId != widget.agentId ||
         old.agent?.presence?.state != widget.agent?.presence?.state) {
       _load();
@@ -146,6 +174,7 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     if (!mounted || _loadedFor != id) return;
     setState(() {
       _failed = failed;
+      _known.addAll({'tasks', 'sessions', 'the next wake'}.difference(failed));
       // A failed part keeps what was last loaded.
       if (tasks != null) _tasks = tasks;
       if (sessions != null) _sessions = sessions;
@@ -195,6 +224,11 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
       rows.isEmpty ? const [] : [DeskPanelLabel(label), ...rows];
 
   List<Widget> _notLoaded() => [
+        if (widget.onRetryAgent != null)
+          DeskPanelRow(
+              label: "Couldn't load this agent's details",
+              maxLines: null,
+              trailing: DeskRetry(onTap: widget.onRetryAgent!)),
         for (final what in const ['tasks', 'sessions', 'the next wake'])
           if (_failed.contains(what))
             DeskPanelRow(
@@ -221,22 +255,32 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
   }
 
   List<Widget> _workingOn() {
-    final s = agentWorkingOn(_sessions, widget.agentId);
-    if (s == null) return const [];
+    final all = agentWorkingOn(_sessions, widget.agentId);
     final open = widget.onOpenSession;
-    final since = s.runningSince ?? s.lastActive;
-    return _section('Working on', [
-      DeskPanelRow(
-        leading: SizedBox(
-            width: 18,
-            child: Center(child: DeskWorkingDot(color: Desk.working))),
-        label: s.title.isEmpty ? 'Untitled session' : s.title,
-        maxLines: null,
-        value: since <= 0
-            ? null
-            : mcAge(DateTime.fromMillisecondsSinceEpoch(since * 1000)),
-        onTap: open == null ? null : () => open(s),
-      ),
+    final more = all.length - 3;
+    return _section(
+        _failed.contains('sessions') ? 'Last seen working on' : 'Working on', [
+      for (final s in _allWork ? all : all.take(3))
+        DeskPanelRow(
+          key: ValueKey('working-${s.id}'),
+          leading: SizedBox(
+              width: 18,
+              child: Center(child: DeskWorkingDot(color: Desk.working))),
+          label: s.title.isEmpty ? 'Untitled session' : s.title,
+          maxLines: null,
+          value: switch (s.runningSince ?? s.lastActive) {
+            <= 0 => null,
+            final at => mcAge(DateTime.fromMillisecondsSinceEpoch(at * 1000)),
+          },
+          onTap: open == null ? null : () => open(s),
+        ),
+      if (more > 0)
+        DeskPanelRow(
+          key: const ValueKey('working-more'),
+          icon: _allWork ? 'chevron-up' : 'chevron-down',
+          label: _allWork ? 'Show fewer' : '$more more',
+          onTap: () => setState(() => _allWork = !_allWork),
+        ),
     ]);
   }
 
@@ -267,12 +311,12 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     final w = _wake;
     final next = w != null && w.enabled && w.nextRunAt > 0 ? w : null;
     return _section('Now', [
-      if (_tasks.isNotEmpty || !_failed.contains('tasks'))
+      if (_known.contains('tasks'))
         DeskPanelRow(
             icon: 'check',
             label: 'Tasks today',
             value: '$flight running, $done done'),
-      if (next != null || !_failed.contains('the next wake'))
+      if (_known.contains('the next wake'))
         DeskPanelRow(
             icon: 'wakes',
             label: 'Next wake',
