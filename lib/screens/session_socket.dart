@@ -376,6 +376,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
           }
         }
       });
+      _settleShared();
       widget.onMacStatus?.call(next, next.status == 'running');
       // The turn just landed: if this screen is showing and the app is in
       // front, the finished result counts as seen for "Came back".

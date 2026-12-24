@@ -53,6 +53,7 @@ import '../api.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;
+import '../approval_answers.dart';
 import '../desk/approval_card.dart';
 import '../desk/escape_closes.dart';
 import '../desk/desk_seam.dart';
@@ -965,6 +966,38 @@ class _SessionScreenState extends State<SessionScreen>
             id == now['request_id']);
   }
 
+  /// This screen's answer, as the other copies of the request see it.
+  ApprovalAnswer? _sharedAnswer;
+  String? _sharedRequest;
+
+  /// Settles [_sharedAnswer] by what the log says, once the request is answered.
+  void _settleShared() {
+    final shared = _sharedAnswer;
+    final id = _sharedRequest;
+    if (shared == null || id == null) return;
+    final events = _state?.events ?? const [];
+    final said = events.lastWhere(
+        (e) =>
+            e['kind'] == 'decision' &&
+            e['request'] == 'approval' &&
+            e['via'] != 'rule' &&
+            e['request_id'] == id,
+        orElse: () => const {});
+    if (said.isNotEmpty) {
+      _sharedAnswer = null;
+      ApprovalAnswers.instance.finish(shared,
+          arrived: true,
+          kind: said['outcome'] == 'denied'
+              ? 'deny'
+              : shared.denied
+                  ? 'approve'
+                  : null);
+    } else if (pendingApprovalRequest(events)?['request_id'] != id) {
+      _sharedAnswer = null;
+      ApprovalAnswers.instance.drop(shared);
+    }
+  }
+
   // Force a fresh snapshot when an optimistic message hasn't been echoed in time —
   // the reconnect path then resends whatever the server truly never received.
   void _armAckWatchdog() {
@@ -1013,6 +1046,13 @@ class _SessionScreenState extends State<SessionScreen>
       // idempotency key instead of sending an untracked frame.
       outbound['nonce'] ??= _nextNonce();
       outbound['via'] ??= 'app';
+      final id = m['request_id'];
+      if (!kMobile && k != 'answer' && id is String) {
+        final shared = ApprovalAnswers.instance.start(widget.sessionId, id, k);
+        if (shared == null) return;
+        _sharedAnswer = shared;
+        _sharedRequest = id;
+      }
       setState(() {
         _pendingDecision = outbound;
         _failedApproval = null;
@@ -1031,6 +1071,10 @@ class _SessionScreenState extends State<SessionScreen>
           if (request != null && _answersCurrent(lost)) {
             setState(() => _failedApproval =
                 (request: approvalKey(request), kind: '${lost['kind']}'));
+            if (_sharedAnswer case final shared?) {
+              _sharedAnswer = null;
+              ApprovalAnswers.instance.finish(shared, arrived: false);
+            }
           }
           return;
         }
@@ -1715,6 +1759,7 @@ class _SessionScreenState extends State<SessionScreen>
     _ackTimer?.cancel();
     _decisionTimer?.cancel();
     _decisionGiveUp?.cancel();
+    if (_sharedAnswer case final shared?) ApprovalAnswers.instance.drop(shared);
     _streamFlushTimer?.cancel();
     _liveFrame.dispose();
     _sub?.cancel();
@@ -1890,7 +1935,9 @@ class _SessionScreenState extends State<SessionScreen>
                                                         _failedFor(events),
                                                     offline:
                                                         _connError != null,
-                                                    deskKey: deskKey),
+                                                    deskKey: deskKey,
+                                                    sessionId:
+                                                        widget.sessionId),
                                               ),
                                             ),
                                           ), extra: kMobile ? 0 : 2 * S.s20),

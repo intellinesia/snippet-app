@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'api.dart';
+import 'approval_answers.dart';
 import 'models.dart';
+import 'platform.dart';
 import 'store.dart';
 
 /// A decision or reply sent from outside the session screen (toast, notch,
@@ -114,10 +116,33 @@ Future<bool> _stillWaitingOn(
       (id == null && now.attention?['type'] == 'approval');
 }
 
+/// Whether [session] has moved on from [requestId]: being sent is not being
+/// answered. False too when the service cannot be asked.
+Future<bool> _movedOn(
+    DaemonClient client, String session, String requestId) async {
+  for (final wait in const [300, 700, 1500, 3000, 5000]) {
+    await Future<void>.delayed(Duration(milliseconds: wait));
+    try {
+      final list =
+          await client.sessions().timeout(const Duration(seconds: 5));
+      final now = list.where((s) => s.id == session).firstOrNull;
+      if (approvalRequestId(now?.attention) != requestId) return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
+/// The session a notification is about.
+String payloadSession(Map<String, dynamic> payload) {
+  final dest = payload['destination'];
+  return '${payload['session'] ?? (dest is Map ? dest['session'] ?? dest['id'] : '') ?? ''}';
+}
+
 /// Opens a short-lived `/attach` socket, sends one frame and closes. The
 /// daemon applies frames on receipt and dedupes by nonce, so a retry from the
 /// session screen can't double-apply. A decision made for [requestId] is not
-/// sent once the session has moved on to another request.
+/// sent once the session has moved on to another request. On desktop it is also
+/// shared with every other copy of the request, and true only once answered.
 Future<bool> quickSend({
   required DaemonClient client,
   required String session,
@@ -125,15 +150,42 @@ Future<bool> quickSend({
   String? requestId,
   Duration timeout = const Duration(seconds: 8),
 }) async {
-  if (session.isEmpty) return false;
-  final nonce =
-      'q${++_nonceCounter}-${DateTime.now().microsecondsSinceEpoch}';
   final decides = action is QuickApprove ||
       action is QuickApproveRule ||
       action is QuickDeny;
+  Future<bool> send() => _sendOnce(
+      client: client,
+      session: session,
+      action: action,
+      requestId: decides ? requestId : null,
+      timeout: timeout);
+  if (kMobile || !decides || requestId == null || session.isEmpty) {
+    return send();
+  }
+  final kind = '${action.frame('')['kind']}';
+  final answers = ApprovalAnswers.instance;
+  final answer = answers.start(session, requestId, kind);
+  if (answer == null) {
+    final other = answers.of(session, requestId);
+    return other != null && other.kind == kind && await other.arrived;
+  }
+  final ok = await send() && await _movedOn(client, session, requestId);
+  answers.finish(answer, arrived: ok);
+  return ok;
+}
+
+Future<bool> _sendOnce({
+  required DaemonClient client,
+  required String session,
+  required QuickAction action,
+  required String? requestId,
+  required Duration timeout,
+}) async {
+  if (session.isEmpty) return false;
+  final nonce =
+      'q${++_nonceCounter}-${DateTime.now().microsecondsSinceEpoch}';
   try {
-    if (decides &&
-        requestId != null &&
+    if (requestId != null &&
         !await _stillWaitingOn(client, session, requestId).timeout(timeout)) {
       return false;
     }
@@ -141,7 +193,7 @@ Future<bool> quickSend({
     await ch.ready.timeout(timeout);
     ch.sink.add(jsonEncode({
       ...action.frame(nonce),
-      if (decides && requestId != null) 'request_id': requestId,
+      if (requestId != null) 'request_id': requestId,
     }));
     // Wait for the first server frame so the send is flushed before closing.
     await ch.stream.first.timeout(timeout, onTimeout: () => null);
@@ -157,11 +209,9 @@ Future<bool> quickSendForPayload(
     Map<String, dynamic> payload, QuickAction action) async {
   final instance = await resolveInstanceForPayload(payload);
   if (instance == null) return false;
-  final dest = payload['destination'];
-  final session = '${payload['session'] ?? (dest is Map ? dest['session'] ?? dest['id'] : '') ?? ''}';
   return quickSend(
     client: DaemonClient(instance.url, instance.token),
-    session: session,
+    session: payloadSession(payload),
     action: action,
     requestId: approvalRequestId(payload['attention']),
   );

@@ -6,7 +6,9 @@ import '../desk_tokens.dart';
 import '../diff_counts.dart';
 import '../keyboard_moves.dart';
 import '../page_action.dart';
+import '../approval_answers.dart';
 import '../platform.dart';
+import '../session_quick_send.dart' show approvalRequestId;
 import '../settled_sessions.dart';
 import '../text_size.dart';
 import '../theme.dart';
@@ -481,6 +483,7 @@ class DeskNeedsCard extends StatefulWidget {
     required this.onOpen,
     required this.onOpenNew,
     required this.onDecide,
+    this.offline = false,
     this.onMenu,
     this.selected = false,
     this.renameField,
@@ -493,6 +496,7 @@ class DeskNeedsCard extends StatefulWidget {
 
   /// Sends the decision; false when it did not arrive.
   final Future<bool> Function(bool approve) onDecide;
+  final bool offline;
   final void Function(Offset point)? onMenu;
   final bool selected;
   final Widget? renameField;
@@ -507,6 +511,10 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
 
   /// The decision that failed to send, offered again.
   bool? _failed;
+
+  ApprovalAnswer? get _shared => ApprovalAnswers.instance.of(
+      widget.item.session?.id,
+      approvalRequestId(widget.item.session?.attention));
 
   Object? _askOf(DeskItem i) => '${i.session?.attention}';
 
@@ -548,18 +556,22 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
   }
 
   Widget _buttons(DeskAsk ask, {bool canApprove = true}) => switch (ask.act) {
-        DeskAct.decide => ApprovalFooter(
-            state: _sending
-                ? ApprovalSend.sending
-                : switch (_failed) {
-                    null => ApprovalSend.ready,
-                    true => ApprovalSend.failedApprove,
-                    false => ApprovalSend.failedDeny,
+        DeskAct.decide => ListenableBuilder(
+            listenable: ApprovalAnswers.instance,
+            builder: (context, _) => ApprovalFooter(
+              state: ApprovalSend.of(_shared,
+                  busy: _sending,
+                  failed: switch (_failed) {
+                    null => null,
+                    true => 'approve',
+                    false => 'deny',
                   },
-            denyFill: Desk.denyFill,
-            ink: Desk.onSelected,
-            onReview: canApprove ? null : _review,
-            onDecide: _decide,
+                  offline: widget.offline),
+              denyFill: Desk.denyFill,
+              ink: Desk.onSelected,
+              onReview: canApprove ? null : _review,
+              onDecide: _decide,
+            ),
           ),
         _ => Row(children: [
             Expanded(

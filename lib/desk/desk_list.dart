@@ -341,6 +341,7 @@ class _DeskListState extends State<DeskList> {
         onOpen: () => widget.onOpen(item),
         onOpenNew: () => widget.onOpenNew(item),
         onDecide: (ok) => widget.onDecide(item, ok),
+        offline: widget.offline,
         onMenu: (p) => widget.onMenu(item, p),
       );
 

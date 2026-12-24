@@ -199,6 +199,7 @@ class ApprovalBar extends StatefulWidget {
 
   /// This chat's key in [DeskSeam].
   final String? deskKey;
+  final String? sessionId;
   const ApprovalBar(
       {super.key,
       required this.events,
@@ -209,7 +210,8 @@ class ApprovalBar extends StatefulWidget {
       this.stepLabel,
       this.failed,
       this.offline = false,
-      this.deskKey});
+      this.deskKey,
+      this.sessionId});
   @override
   State<ApprovalBar> createState() => ApprovalBarState();
 }
@@ -231,6 +233,7 @@ class ApprovalBarState extends State<ApprovalBar> {
     super.initState();
     _asked = _request;
     if (kMobile) return;
+    ApprovalAnswers.instance.addListener(_onAnswers);
     DeskSeam.instance.approvalFocus.addListener(_takeFocus);
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
   }
@@ -269,6 +272,10 @@ class ApprovalBarState extends State<ApprovalBar> {
             e['via'] != 'rule');
   }
 
+  void _onAnswers() {
+    if (mounted) setState(() {});
+  }
+
   void _takeFocus() {
     final key = widget.deskKey;
     if (!mounted || key == null) return;
@@ -283,6 +290,7 @@ class ApprovalBarState extends State<ApprovalBar> {
 
   @override
   void dispose() {
+    ApprovalAnswers.instance.removeListener(_onAnswers);
     DeskSeam.instance.approvalFocus.removeListener(_takeFocus);
     _replacedFor?.cancel();
     _card.dispose();
@@ -405,20 +413,16 @@ class ApprovalBarState extends State<ApprovalBar> {
       final replaced = _replaced;
       if (replaced != null) return ApprovalCard(words: replaced);
       _words = words;
+      final shared =
+          ApprovalAnswers.instance.of(widget.sessionId, req?['request_id']);
+      final lost = shared?.failed ?? false ? shared!.kind : widget.failed;
       return ApprovalCard(
         words: words,
         focusNode: _card,
         footer: ApprovalFooter(
           icons: true,
-          state: _sent
-              ? ApprovalSend.sending
-              : widget.offline
-                  ? ApprovalSend.offline
-                  : switch (widget.failed) {
-                      null => ApprovalSend.ready,
-                      'deny' => ApprovalSend.failedDeny,
-                      _ => ApprovalSend.failedApprove,
-                    },
+          state: ApprovalSend.of(shared?.failed ?? false ? null : shared,
+              busy: _sent, failed: lost, offline: widget.offline),
           left: alwaysLabel == null
               ? null
               : ApprovalAlways(alwaysLabel,
@@ -429,7 +433,7 @@ class ApprovalBarState extends State<ApprovalBar> {
           onDecide: (ok) => _decide(ok
               ? {
                   // Retry sends what was first pressed.
-                  'kind': switch (widget.failed) {
+                  'kind': switch (lost) {
                     null || 'deny' => 'approve',
                     final kind => kind,
                   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'approval_answers.dart';
 import 'desk/approval_card.dart';
 import 'desk/desk_button.dart';
 import 'desk/desk_toast.dart';
@@ -114,7 +115,10 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     super.initState();
     _focus.addListener(() => widget.onHold(_focus.hasFocus));
     _text.addListener(() => setState(() {}));
-    if (!kMobile) return;
+    if (!kMobile) {
+      ApprovalAnswers.instance.addListener(_onAnswers);
+      return;
+    }
     widget.onHold(true);
     if (cardActionFor(widget.payload) != CardAction.approval) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -126,15 +130,33 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
   @override
   void didUpdateWidget(NotificationMessageCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Its buttons are going, so the keyboard steps back to the toast.
+    if (widget.answered && !oldWidget.answered) _keepFocus();
+  }
+
+  ApprovalAnswer? get _shared => ApprovalAnswers.instance.of(
+      payloadSession(widget.payload),
+      approvalRequestId(widget.payload['attention']));
+
+  /// Answered from another place, by this app or not.
+  bool get _answered =>
+      widget.answered ||
+      (_state != _Send.sending && (_shared?.sent ?? false));
+
+  void _onAnswers() {
+    if (!mounted) return;
+    if (_answered) _keepFocus();
+    setState(() {});
+  }
+
+  /// The buttons are going, so the keyboard steps back to the toast.
+  void _keepFocus() {
     final node = widget.focusNode;
-    if (widget.answered && !oldWidget.answered && (node?.hasFocus ?? false)) {
-      node!.requestFocus();
-    }
+    if (node?.hasFocus ?? false) node!.requestFocus();
   }
 
   @override
   void dispose() {
+    ApprovalAnswers.instance.removeListener(_onAnswers);
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -500,7 +522,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
         : const <(String, String)>[];
     final plain = sans(13, height: 18 / 13, color: AppColors.fg1);
     final quiet = plain.copyWith(color: AppColors.fg2);
-    final state = widget.answered
+    final state = _answered
         ? 'Already answered'
         : switch (action) {
             CardAction.approval => 'Needs your approval',
@@ -523,19 +545,19 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
                       style: plain.copyWith(fontWeight: weightFor(W.label))),
                 ),
                 const SizedBox(width: 8),
-                if (failed && !widget.answered) ...[
+                if (failed && !_answered) ...[
                   AppIcon('alert-triangle', size: 14, color: AppColors.danger),
                   const SizedBox(width: 5),
                 ],
                 // The state wins the room over a long name.
                 Flexible(
                   flex: 3,
-                  child: needs && !widget.answered
+                  child: needs && !_answered
                       ? NeedsMark(state)
                       : Text(state,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: failed || widget.answered ? plain : quiet),
+                          style: failed || _answered ? plain : quiet),
                 ),
               ]),
             ),
@@ -574,13 +596,10 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
               color: AppColors.fg1,
               gap: 12,
               footer: (canApprove) => ApprovalFooter(
-                state: busy
-                    ? ApprovalSend.sending
-                    : _state != _Send.failed
-                        ? ApprovalSend.ready
-                        : _pressed == 'deny'
-                            ? ApprovalSend.failedDeny
-                            : ApprovalSend.failedApprove,
+                state: ApprovalSend.of(_shared,
+                    busy: busy,
+                    failed: _state == _Send.failed ? _pressed : null,
+                    offline: ApprovalAnswers.instance.offline('${p['url']}')),
                 onReview: canApprove ? null : widget.onReview ?? widget.onOpen,
                 onDecide: _decide,
               ),
@@ -646,7 +665,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 header(inside),
-                if (!widget.answered)
+                if (!_answered)
                   ...content()
                 // Keeps its height, so nothing slides under the pointer.
                 else if (inside)
