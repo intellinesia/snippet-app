@@ -15,10 +15,12 @@ import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/toast.dart';
+import 'package:snippet/widgets.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-// What the desktop message box sends, and what it keeps when it cannot.
+// What the message box sends, and what it keeps when it cannot.
 
 final _sockets = <_Socket>[];
 _Socket get _attach =>
@@ -192,6 +194,78 @@ void main() {
     await t.tap(find.byTooltip('Edit queued message'));
     await t.pump(const Duration(milliseconds: 300));
     expect(_text(t), 'queued one\n\nhalf a thought');
+  });
+
+  group('a queue that moves under an open menu', () {
+    Future<void> queue(WidgetTester t, List<String> held) async {
+      _attach.controller.add(jsonEncode({
+        'wire': 'snapshot',
+        'session_id': 'm',
+        'status': 'running',
+        'events': const [],
+        'queued_inputs': [
+          for (final id in held) {'id': id, 'text': 'text $id'}
+        ],
+      }));
+      await t.pump(const Duration(milliseconds: 200));
+      await t.pump(const Duration(milliseconds: 200));
+    }
+
+    Future<void> openSecond(WidgetTester t) async {
+      resetToastsForTest();
+      addTearDown(
+          () => Drafts.instance.save(Drafts.keyFor(_url, 'm'), const Draft()));
+      await _open(t, 'm');
+      await queue(t, ['a', 'b', 'c']);
+      await t.tap(find
+          .byWidgetPredicate((w) => w is AppIcon && w.name == 'more-horizontal')
+          .at(1));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+    }
+
+    Future<void> pick(WidgetTester t, String label) async {
+      await t.tap(find.text(label));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+    }
+
+    List<Map> acted() => [
+          for (final m in _attach.sent)
+            if (const {'unqueue', 'steer_queued', 'interrupt'}
+                .contains(m['kind']))
+              m
+        ];
+
+    testWidgets('removes the message the menu was opened on', (t) async {
+      await openSecond(t);
+      await queue(t, ['b', 'c']);
+      await pick(t, 'Remove');
+      expect([for (final m in acted()) (m['kind'], m['value'])],
+          [('unqueue', 'b')]);
+    }, on: TargetPlatform.android);
+
+    testWidgets('edits the message the menu was opened on after a reorder',
+        (t) async {
+      await openSecond(t);
+      await queue(t, ['c', 'a', 'b']);
+      await pick(t, 'Edit');
+      expect(_text(t), 'text b');
+      expect([for (final m in acted()) (m['kind'], m['value'])],
+          [('unqueue', 'b')]);
+    }, on: TargetPlatform.android);
+
+    for (final action in ['Edit', 'Interrupt and send', 'Remove']) {
+      testWidgets('$action does nothing once its message has gone',
+          (t) async {
+        await openSecond(t);
+        await queue(t, ['a', 'c']);
+        await pick(t, action);
+        expect(acted(), isEmpty);
+        expect(_text(t), '');
+        expect(find.text('That message is no longer waiting.'), findsOneWidget);
+      }, on: TargetPlatform.android);
+    }
   });
 
   testWidgets('editing a queued message brings its files back', (t) async {
