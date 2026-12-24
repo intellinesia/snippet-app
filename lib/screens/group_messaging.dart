@@ -2549,7 +2549,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             : target == null
                 ? 'Original message unavailable'
                 : _quoteText(target),
-        showAuthor: true,
         author: target == null || _unsentIds.contains(id)
             ? null
             : _quoteAuthor(target, self: 'You'),
@@ -2760,7 +2759,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                   canSend: _canSend,
                   onSend: () => unawaited(_send()),
                   extra: {
-                    const SingleActivator(LogicalKeyboardKey.enter): _enter
+                    const SingleActivator(LogicalKeyboardKey.enter): _enter,
+                    if (!kMobile && _replyTo != null)
+                      const SingleActivator(LogicalKeyboardKey.escape): () =>
+                          setState(() => _replyTo = null),
                   }),
               contentInsertion: _kit.keyboardContent,
               voice: _voice,

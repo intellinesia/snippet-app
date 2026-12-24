@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_tip.dart';
 import 'fold_card.dart' show kCardRadius;
 import '../desk/reader/reader_header.dart' show ReaderPressable;
@@ -192,44 +194,48 @@ class DesktopFileChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final child = Container(
-      constraints: const BoxConstraints(minHeight: 28, maxWidth: 320),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(color: AppColors.border),
-      ),
+    final open = onTap;
+    Widget file(bool focus) => Container(
+      constraints: const BoxConstraints(minHeight: 28),
+      foregroundDecoration: deskFocusRing(focus, 5, outside: true),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppIcon(icon, size: 14, color: AppColors.fg2),
-          const SizedBox(width: 7),
+          AppIcon(icon, size: 16, color: AppColors.fg1),
+          const SizedBox(width: 9),
           Flexible(
             child: Text(name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(12.5, height: 1, color: PaneRow.labelOn)),
+                style: sans(13, height: 20 / 13, color: AppColors.fg1)),
           ),
           if (sizeLabel.isNotEmpty) ...[
             const SizedBox(width: 8),
             Text(sizeLabel,
-                maxLines: 1, style: sans(11, height: 1, color: AppColors.fg3)),
+                maxLines: 1,
+                style: sans(13,
+                    height: 20 / 13, tabular: true, color: Desk.time)),
           ],
-          if (trailing != null) ...[const SizedBox(width: 4), trailing!],
         ],
       ),
     );
-    return Semantics(
-      button: onTap != null,
-      label: name,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(7),
-          child: child,
-        ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: open == null
+                ? file(false)
+                : DeskPress(
+                    label: [name, if (sizeLabel.isNotEmpty) sizeLabel]
+                        .join(', '),
+                    onTap: open,
+                    builder: (_, state) => file(state.focus),
+                  ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 4), trailing!],
+        ],
       ),
     );
   }

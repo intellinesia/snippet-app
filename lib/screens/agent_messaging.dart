@@ -2625,8 +2625,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         hint: 'Message ${widget.agentName}',
         highlight: _kit.dragging.value,
         quietCapsule: true,
-        shortcuts:
-            _kit.shortcuts(canSend: canSend, onSend: () => unawaited(_send())),
+        shortcuts: _kit.shortcuts(
+            canSend: canSend,
+            onSend: () => unawaited(_send()),
+            extra: {
+              if (!kMobile && _replyTo != null)
+                const SingleActivator(LogicalKeyboardKey.escape): () =>
+                    setState(() => _replyTo = null),
+            }),
         contentInsertion: _kit.keyboardContent,
         // The desk answers this thread; its work sessions have their own stop.
         running: (presence.forSession('inbox-${widget.agentId}')?.state ??

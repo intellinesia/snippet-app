@@ -1027,7 +1027,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
           : CrossAxisAlignment.start,
       children: [
         media,
-        SizedBox(height: kMobile ? S.s6 : 10),
+        SizedBox(height: kMobile ? S.s6 : 4),
         textOrPieces(),
       ],
     ));
