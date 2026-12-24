@@ -499,7 +499,8 @@ Future<T?> showAppMenu<T>(
       sheetAnimationStyle: sheetMotion,
       context: context,
       backgroundColor: Colors.transparent,
-      barrierColor: AppColors.scrim,
+      barrierColor:
+          alreadyDimmed(context) ? Colors.transparent : AppColors.scrim,
       isScrollControlled: true,
       builder: (sheet) {
         final media = MediaQuery.of(sheet);
@@ -786,7 +787,18 @@ Future<T?> showAnchoredMenu<T>(
       .findRenderObject() as RenderBox?;
   final box = anchor.findRenderObject() as RenderBox?;
   final Rect control;
-  if (overlay != null && box != null && box.attached) {
+  final anchored = overlay != null && box != null && box.attached;
+  // A menu that cannot sit whole beside its control becomes a sheet.
+  if (kMobile &&
+      (!anchored ||
+          !_fitsBeside(context,
+              box.localToGlobal(Offset.zero, ancestor: overlay) & box.size,
+              sections,
+              title))) {
+    return showAppMenu<T>(context,
+        title: title, items: _sheetEntries<T>(sections));
+  }
+  if (anchored) {
     control = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
   } else {
     control = const Rect.fromLTWH(16, 80, 0, 0);
@@ -808,6 +820,45 @@ Future<T?> showAnchoredMenu<T>(
     ),
   );
 }
+
+bool _fitsBeside<T>(BuildContext context, Rect control,
+    List<AnchoredMenuSection<T>> sections, String? title) {
+  final view = MediaQueryData.fromView(View.of(context));
+  final scale = MediaQuery.textScalerOf(context).scale(1);
+  if (scale > 1.5) return false;
+  var height = 12.0 + (title == null ? 0 : 18 + 20 * scale);
+  for (final section in sections) {
+    height += 1 + (section.label == null ? 0 : 14 + 18 * scale);
+    for (final item in section.items) {
+      height += math.max(
+          48, 16 + 20 * scale + (item.detail == null ? 0 : 17 * scale));
+    }
+  }
+  final bottom = view.size.height -
+      math.max(view.padding.bottom, view.viewInsets.bottom);
+  final room = math.max(
+      control.top - view.padding.top, bottom - control.bottom);
+  return height + 14 <= room;
+}
+
+List<PopupMenuEntry<T>> _sheetEntries<T>(
+        List<AnchoredMenuSection<T>> sections) =>
+    [
+      for (var s = 0; s < sections.length; s++) ...[
+        if (s > 0) const PopupMenuDivider(),
+        if (sections[s].label != null) appMenuHeading<T>(sections[s].label!),
+        for (final item in sections[s].items)
+          appMenuItem<T>(
+            value: item.value,
+            label: item.label,
+            icon: item.icon,
+            leading: item.leading,
+            detail: item.detail,
+            danger: sections[s].danger || item.danger,
+            enabled: item.enabled,
+          ),
+      ],
+    ];
 
 class _AnchoredMenu<T> extends StatelessWidget {
   const _AnchoredMenu(
@@ -833,8 +884,6 @@ class _AnchoredMenu<T> extends StatelessWidget {
                   header: true,
                   child: Text(
                     title!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: sans(13, weight: W.label, color: AppColors.fg2),
                   ),
                 ),
@@ -894,6 +943,8 @@ class _AnchoredRow<T> extends StatelessWidget {
       button: true,
       enabled: item.enabled,
       label: item.label,
+      value: item.detail,
+      onTap: item.enabled ? () => onPick(item.value) : null,
       excludeSemantics: true,
       child: Material(
         type: MaterialType.transparency,
@@ -916,15 +967,11 @@ class _AnchoredRow<T> extends StatelessWidget {
                       children: [
                         Text(
                           item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: sans(15, weight: W.label, color: ink),
                         ),
                         if (item.detail != null)
                           Text(
                             item.detail!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: sans(12, color: AppColors.fg3),
                           ),
                       ],

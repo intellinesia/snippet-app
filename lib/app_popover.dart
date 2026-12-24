@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -345,10 +347,29 @@ Future<T?> showAnchoredPopover<T>(
     barrierLabel: 'Dismiss',
     barrierColor: Colors.transparent,
     transitionDuration: Motion.quick,
-    pageBuilder: (ctx, _, __) => CustomSingleChildLayout(
-      delegate: _PopoverLayout(anchor, minWidth, maxWidth),
-      child: IntrinsicWidth(child: child),
-    ),
+    pageBuilder: (ctx, _, __) {
+      // Phones: lay out inside the safe area and above the keyboard.
+      final media = MediaQuery.of(ctx);
+      final inset = kMobile
+          ? media.padding.copyWith(
+              bottom: math.max(media.padding.bottom, media.viewInsets.bottom))
+          : EdgeInsets.zero;
+      return Padding(
+        padding: inset,
+        child: CustomSingleChildLayout(
+          delegate: _PopoverLayout(
+              AppPopoverAnchor(
+                control: anchor.control.shift(-inset.topLeft),
+                vertical: anchor.vertical.shift(-inset.topLeft),
+                below: anchor.below,
+                alignEnd: anchor.alignEnd,
+              ),
+              minWidth,
+              maxWidth),
+          child: IntrinsicWidth(child: child),
+        ),
+      );
+    },
     transitionBuilder: (_, animation, __, child) {
       final curve = CurvedAnimation(
         parent: animation,

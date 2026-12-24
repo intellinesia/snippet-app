@@ -943,7 +943,9 @@ Future<T?> showMkSheet<T>(
     isScrollControlled: scrollable,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: a ? 0.32 : 0.45),
+    barrierColor: alreadyDimmed(context)
+        ? Colors.transparent
+        : Colors.black.withValues(alpha: a ? 0.32 : 0.45),
     elevation: 0,
     builder: (ctx) {
       final bottom = MediaQuery.paddingOf(ctx).bottom;
