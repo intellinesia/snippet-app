@@ -53,7 +53,7 @@ class ReaderHeader extends StatelessWidget {
                 shortcut: kMacOS ? '⌘ B' : 'Ctrl+B',
                 onTap: () => DeskSeam.instance.toggleList?.call(),
               ),
-            ...this.leading,
+            ...leading,
           ]));
 
   Widget _band(BuildContext context, List<Widget> leading) {
