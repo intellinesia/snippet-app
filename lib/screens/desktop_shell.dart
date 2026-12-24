@@ -268,6 +268,13 @@ class _DesktopShellState extends State<DesktopShell>
   /// The docked list, hidden with Ctrl/Cmd+B. The rail stays.
   bool _listHidden = false;
 
+  /// The user opened the list on a face with no sessions.
+  bool _openedEmpty = false;
+
+  /// An empty list starts closed, so the conversation gets the width.
+  bool get _emptyClosed =>
+      !_openedEmpty && DeskSeam.instance.scopeEmpty.value;
+
   /// Narrow window: the list is open over the reader.
   bool _listOver = false;
   bool _settingsOpen = false;
@@ -579,6 +586,7 @@ class _DesktopShellState extends State<DesktopShell>
         ..closeListOver = _closeListOver
         ..openWakes = _openWakesTile
         ..showList = _showList
+        ..toggleList = _toggleSidebar
         ..toggleSidePanel = _toggleSidePanel;
     }
     if (kMobile) ShareInbound.listen(_onInboundShare);
@@ -614,7 +622,9 @@ class _DesktopShellState extends State<DesktopShell>
           ..closeListOver = null
           ..openWakes = null
           ..showList = null
+          ..toggleList = null
           ..toggleSidePanel = null;
+        DeskSeam.instance.scopeEmpty.value = false;
       }
     }
     for (final tab in _rightTabs) {
@@ -1024,14 +1034,24 @@ class _DesktopShellState extends State<DesktopShell>
   void _toggleSidebar() {
     if (_toolFillsWindow) return;
     final narrow = _narrow;
-    setState(
-        () => narrow ? _listOver = !_listOver : _listHidden = !_listHidden);
+    final shown = _listShown;
+    setState(() {
+      if (narrow) {
+        _listOver = !_listOver;
+      } else if (DeskSeam.instance.scopeEmpty.value && !_listHidden) {
+        _openedEmpty = !shown;
+      } else {
+        _listHidden = shown;
+        if (!shown) _openedEmpty = true;
+      }
+    });
   }
 
   bool get _narrow => deskNarrow(MediaQuery.sizeOf(context).width,
       textScale: desktopTextScale(context));
 
-  bool get _listShown => _narrow ? _listOver : !_listHidden;
+  bool get _listShown =>
+      _narrow ? _listOver : !_listHidden && !_emptyClosed;
 
   void _showList() {
     if (!_listShown) _toggleSidebar();

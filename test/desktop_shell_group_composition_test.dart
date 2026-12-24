@@ -136,6 +136,8 @@ void main() {
         await settle(tester);
         expect(find.byType(GroupInfoPanel), findsOneWidget);
 
+        // The group has no sessions, so its list starts closed.
+        await _collapseSidebar(tester);
         final reader = find.byKey(const ValueKey('shell-panes'));
         final widthBeforeCollapse = tester.getRect(reader).width;
         await _collapseSidebar(tester);

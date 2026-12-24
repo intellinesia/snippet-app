@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app_activity.dart';
 import '../../desk_tokens.dart';
 import '../../keyboard_moves.dart';
+import '../../platform.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -40,7 +41,22 @@ class ReaderHeader extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+      valueListenable: DeskSeam.instance.stage,
+      builder: (context, stage, _) => _band(context, [
+            // Outside the desktop shell there is no list to hide.
+            if (stage != null && DeskSeam.instance.toggleList != null)
+              ReaderIconButton(
+                'panel-left',
+                key: const ValueKey('reader-list-toggle'),
+                tooltip: stage.listShown ? 'Hide list' : 'Show list',
+                shortcut: kMacOS ? '⌘ B' : 'Ctrl+B',
+                onTap: () => DeskSeam.instance.toggleList?.call(),
+              ),
+            ...leading,
+          ]));
+
+  Widget _band(BuildContext context, List<Widget> leading) {
     Theme.of(context);
     return Container(
       key: const ValueKey('reader-header'),
