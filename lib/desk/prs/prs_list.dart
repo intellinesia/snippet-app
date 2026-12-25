@@ -109,7 +109,7 @@ class _PrsListState extends State<PrsList> {
 
   Widget _body(BuildContext context, PrsModel m) {
     if (m.repos.isEmpty) {
-      if (m.loading) return Center(child: DelayedSpinner(size: 18));
+      if (m.loading) return const DeskListSkeleton(faces: false);
       return DeskNote.list(
         m.failed ? "Couldn't load pull requests" : 'No pull requests',
         m.failed

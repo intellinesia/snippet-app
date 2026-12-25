@@ -283,7 +283,12 @@ class _ReaderPressableState extends State<ReaderPressable>
   @override
   Widget build(BuildContext context) {
     final on = widget.onTap != null;
-    final base = widget.fill ?? Colors.transparent;
+    // A grey button with no fill of its own gets a quiet one: buttons are
+    // flat, so the fill is what sets it apart from the page.
+    final quiet = widget.outlined && widget.fill == null
+        ? AppColors.fg1.withValues(alpha: on ? 0.07 : 0.04)
+        : null;
+    final base = widget.fill ?? quiet ?? Colors.transparent;
     final shape = BorderRadius.circular(widget.radius);
     final w = FocusableActionDetector(
       enabled: on,
@@ -312,7 +317,12 @@ class _ReaderPressableState extends State<ReaderPressable>
                 ? Duration.zero
                 : const Duration(milliseconds: 100),
             decoration: BoxDecoration(
-                color: on && _hover ? widget.hoverFill ?? base : base,
+                color: on && _hover
+                    ? widget.hoverFill ??
+                        (quiet != null
+                            ? AppColors.fg1.withValues(alpha: 0.11)
+                            : base)
+                    : base,
                 borderRadius: shape),
             foregroundDecoration: deskFocusRing(keyRing, widget.radius,
                     // Too faint on the bright main fill.

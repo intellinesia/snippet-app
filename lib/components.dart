@@ -1218,3 +1218,153 @@ class InlineEditField extends StatelessWidget {
     );
   }
 }
+
+/// Shows [child] only once loading has taken a moment, so a fast load never
+/// flashes a placeholder.
+class _Late extends StatefulWidget {
+  const _Late({required this.child});
+  final Widget child;
+
+  @override
+  State<_Late> createState() => _LateState();
+}
+
+class _LateState extends State<_Late> {
+  bool _shown = false;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _shown = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+        opacity: _shown ? 1 : 0,
+        duration: Motion.quick,
+        child: Semantics(
+            label: 'Loading',
+            container: true,
+            child: ExcludeSemantics(child: widget.child)),
+      );
+}
+
+Color get _boneStrong => AppColors.fg1.withValues(alpha: 0.07);
+Color get _boneQuiet => AppColors.fg1.withValues(alpha: 0.045);
+
+Widget _bone(double w, double h, {bool quiet = false}) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: quiet ? _boneQuiet : _boneStrong,
+        borderRadius: BorderRadius.circular(h / 2),
+      ),
+    );
+
+/// Desktop: rows the shape of the list that is loading, in place of a word.
+class DeskListSkeleton extends StatelessWidget {
+  const DeskListSkeleton({super.key, this.rows = 7, this.faces = true});
+  final int rows;
+
+  /// Whether each row starts with a round face, as session rows do.
+  final bool faces;
+
+  static const _title = [0.62, 0.48, 0.70, 0.40, 0.56, 0.66, 0.44];
+  static const _sub = [0.42, 0.55, 0.36, 0.50, 0.30, 0.46, 0.38];
+
+  @override
+  Widget build(BuildContext context) => _Late(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: LayoutBuilder(builder: (context, c) {
+              final w = c.maxWidth - (faces ? 38 : 0);
+              return Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < rows; i++)
+                  SizedBox(
+                    height: 47,
+                    child: Row(children: [
+                      if (faces) ...[
+                        Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                              color: _boneStrong, shape: BoxShape.circle),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _bone(w * _title[i % _title.length], 9),
+                          const SizedBox(height: 7),
+                          _bone(w * _sub[i % _sub.length], 7, quiet: true),
+                        ],
+                      ),
+                    ]),
+                  ),
+              ]);
+            }),
+          ),
+        ),
+      );
+}
+
+/// Desktop: a title, a line of facts and a paragraph, the shape of the page
+/// that is loading, in place of a word.
+class DeskPageSkeleton extends StatelessWidget {
+  const DeskPageSkeleton({super.key});
+
+  static const _lines = [1.0, 0.94, 0.97, 0.88, 0.58];
+
+  @override
+  Widget build(BuildContext context) => _Late(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 40, 24, 0),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 704),
+              child: LayoutBuilder(builder: (context, c) {
+                final w = c.maxWidth;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _bone(w * 0.46, 20),
+                    const SizedBox(height: 24),
+                    Row(children: [
+                      _bone(72, 8, quiet: true),
+                      const SizedBox(width: 48),
+                      _bone(96, 8, quiet: true),
+                    ]),
+                    const SizedBox(height: 9),
+                    Row(children: [
+                      _bone(110, 10),
+                      const SizedBox(width: 10),
+                      _bone(58, 10),
+                    ]),
+                    const SizedBox(height: 32),
+                    for (final f in _lines) ...[
+                      _bone(w * f, 10, quiet: true),
+                      const SizedBox(height: 14),
+                    ],
+                  ],
+                );
+              }),
+            ),
+          ),
+        ),
+      );
+}

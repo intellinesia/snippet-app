@@ -414,7 +414,9 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
   Widget? _note({bool list = false}) {
     final (String title, String body, Widget? action)? note;
     if (_all == null) {
-      if (!_failed) return const Center(child: DelayedSpinner(size: 22));
+      if (!_failed) {
+        return list ? const DeskListSkeleton(faces: false) : const DeskPageSkeleton();
+      }
       note = (
         "Couldn't load artifacts",
         'Check the connection and try again.',
@@ -484,7 +486,8 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
                     count(kind) > 0)
                   _KindTab(
                     key: ValueKey('artifacts-kind-${kind ?? 'all'}'),
-                    label: _all == null ? label : '$label ${count(kind)}',
+                    label: label,
+                    count: _all == null ? null : count(kind),
                     selected: _kind == kind,
                     onTap: () => _set(() => _kind = kind),
                   ),
@@ -587,15 +590,17 @@ class _KindTab extends StatelessWidget {
   const _KindTab(
       {super.key,
       required this.label,
+      this.count,
       required this.selected,
       required this.onTap});
   final String label;
+  final int? count;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => ReaderPressable(
-        label: label,
+        label: count == null ? label : '$label, $count',
         selected: selected,
         onTap: onTap,
         radius: 9,
@@ -605,7 +610,13 @@ class _KindTab extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 30),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            child: Text(label,
+            child: Text.rich(
+                TextSpan(text: label, children: [
+                  if (count != null)
+                    TextSpan(
+                        text: ' $count',
+                        style: deskCountStyle(selected: selected)),
+                ]),
                 maxLines: 1,
                 softWrap: false,
                 style: sans(13.5,

@@ -945,13 +945,13 @@ class SettingsDropdownBox extends StatelessWidget {
           height: 28,
           constraints: const BoxConstraints(minWidth: 112, maxWidth: 240),
           padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+          // Desktop: a flat fill like the buttons beside it, no outline.
           decoration: BoxDecoration(
-            color: AppColors.fg1.withValues(alpha: 0.035),
+            color: AppColors.fg1.withValues(alpha: kMobile ? 0.035 : 0.07),
             borderRadius: BorderRadius.circular(R.of(6)),
-            border: Border.all(
-                color: kMobile
-                    ? AppColors.fg1.withValues(alpha: 0.1)
-                    : Desk.switchOutline),
+            border: kMobile
+                ? Border.all(color: AppColors.fg1.withValues(alpha: 0.1))
+                : null,
           ),
           child: Row(
               mainAxisSize: MainAxisSize.min,

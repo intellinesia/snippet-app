@@ -534,6 +534,15 @@ class DeskNew extends StatelessWidget {
 }
 
 /// One filter under the search.
+/// A count after a filter's name: smaller, lighter and muted, so the name
+/// reads first and the number reads as a number.
+TextStyle deskCountStyle({required bool selected}) => sans(12,
+    height: 20 / 12,
+    tabular: true,
+    color: selected
+        ? Desk.onSelected.withValues(alpha: 0.62)
+        : Desk.secondText.withValues(alpha: 0.8));
+
 class DeskFilterChip extends StatelessWidget {
   const DeskFilterChip({
     super.key,
@@ -574,13 +583,11 @@ class DeskFilterChip extends StatelessWidget {
         child: Center(
           widthFactor: 1,
           heightFactor: 1,
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(label, style: style),
-            if (count != null) ...[
-              const SizedBox(width: 6),
-              Text('$count', style: style),
-            ],
-          ]),
+          child: Text.rich(TextSpan(text: label, style: style, children: [
+            if (count != null)
+              TextSpan(
+                  text: ' $count', style: deskCountStyle(selected: selected)),
+          ])),
         ),
       ),
     );

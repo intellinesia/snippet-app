@@ -113,7 +113,7 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
         const ReaderHeader(title: 'Pull requests'),
         Expanded(
           child: _model.settling
-              ? const Center(child: DelayedSpinner(size: 18))
+              ? const DeskPageSkeleton()
               : _model.order.isEmpty
                   ? DeskUnlisted(
                       child: _model.failed ||
@@ -600,7 +600,7 @@ class _PrReaderState extends State<_PrReader> {
     final Widget body;
     if (pr == null) {
       body = !_failed
-          ? const Center(child: DelayedSpinner(size: 18))
+          ? const DeskPageSkeleton()
           : Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),

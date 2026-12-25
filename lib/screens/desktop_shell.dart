@@ -2298,7 +2298,7 @@ class _DesktopShellState extends State<DesktopShell>
     if (_loading) {
       return Scaffold(
         backgroundColor: Colors.transparent,
-        body: Center(child: DelayedSpinner(size: 22)),
+        body: const DeskPageSkeleton(),
       );
     }
     if (_instances.isEmpty) {

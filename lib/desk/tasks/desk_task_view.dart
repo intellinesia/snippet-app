@@ -39,7 +39,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
             child: t != null
                 ? _kit.dropTarget(_deskBody(t))
                 : loading
-                    ? const Center(child: DelayedSpinner(size: 22))
+                    ? const DeskPageSkeleton()
                     : _deskProblem(),
           ),
         ]),

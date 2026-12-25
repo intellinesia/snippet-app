@@ -158,7 +158,8 @@ class VoiceprintGroup extends StatelessWidget {
         : reenrol && n == 0
             ? 'Voice recognition was upgraded, so your old samples no longer count.'
             : 'Read three short lines aloud, about 5 seconds each.';
-    final pad = kMobile ? 16.0 : 14.0;
+    // Desktop: on the page's own edge, like the rows above and below it.
+    final pad = kMobile ? 16.0 : 0.0;
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, S.s12, pad, S.s12),
       child: Column(
