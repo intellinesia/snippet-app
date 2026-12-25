@@ -1270,6 +1270,13 @@ Widget _bone(double w, double h, {bool quiet = false}) => Container(
       ),
     );
 
+/// A bone [f] of the width it is given, from the left.
+Widget _part(double f, double h, {bool quiet = false}) => FractionallySizedBox(
+      widthFactor: f,
+      alignment: Alignment.centerLeft,
+      child: _bone(double.infinity, h, quiet: quiet),
+    );
+
 /// Desktop: rows the shape of the list that is loading, in place of a word.
 class DeskListSkeleton extends StatelessWidget {
   const DeskListSkeleton({super.key, this.rows = 7, this.faces = true});
@@ -1287,35 +1294,34 @@ class DeskListSkeleton extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: LayoutBuilder(builder: (context, c) {
-              final w = c.maxWidth - (faces ? 38 : 0);
-              return Column(mainAxisSize: MainAxisSize.min, children: [
-                for (var i = 0; i < rows; i++)
-                  SizedBox(
-                    height: 47,
-                    child: Row(children: [
-                      if (faces) ...[
-                        Container(
-                          width: 26,
-                          height: 26,
-                          decoration: BoxDecoration(
-                              color: _boneStrong, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Column(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (var i = 0; i < rows; i++)
+                SizedBox(
+                  height: 47,
+                  child: Row(children: [
+                    if (faces) ...[
+                      Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                            color: _boneStrong, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _bone(w * _title[i % _title.length], 9),
+                          _part(_title[i % _title.length], 9),
                           const SizedBox(height: 7),
-                          _bone(w * _sub[i % _sub.length], 7, quiet: true),
+                          _part(_sub[i % _sub.length], 7, quiet: true),
                         ],
                       ),
-                    ]),
-                  ),
-              ]);
-            }),
+                    ),
+                  ]),
+                ),
+            ]),
           ),
         ),
       );
@@ -1336,33 +1342,30 @@ class DeskPageSkeleton extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(24, 40, 24, 0),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 704),
-              child: LayoutBuilder(builder: (context, c) {
-                final w = c.maxWidth;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _bone(w * 0.46, 20),
-                    const SizedBox(height: 24),
-                    Row(children: [
-                      _bone(72, 8, quiet: true),
-                      const SizedBox(width: 48),
-                      _bone(96, 8, quiet: true),
-                    ]),
-                    const SizedBox(height: 9),
-                    Row(children: [
-                      _bone(110, 10),
-                      const SizedBox(width: 10),
-                      _bone(58, 10),
-                    ]),
-                    const SizedBox(height: 32),
-                    for (final f in _lines) ...[
-                      _bone(w * f, 10, quiet: true),
-                      const SizedBox(height: 14),
-                    ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _part(0.46, 20),
+                  const SizedBox(height: 24),
+                  Row(children: [
+                    _bone(72, 8, quiet: true),
+                    const SizedBox(width: 48),
+                    _bone(96, 8, quiet: true),
+                  ]),
+                  const SizedBox(height: 9),
+                  Row(children: [
+                    _bone(110, 10),
+                    const SizedBox(width: 10),
+                    _bone(58, 10),
+                  ]),
+                  const SizedBox(height: 32),
+                  for (final f in _lines) ...[
+                    _part(f, 10, quiet: true),
+                    const SizedBox(height: 14),
                   ],
-                );
-              }),
+                ],
+              ),
             ),
           ),
         ),

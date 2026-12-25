@@ -583,11 +583,17 @@ class DeskFilterChip extends StatelessWidget {
         child: Center(
           widthFactor: 1,
           heightFactor: 1,
-          child: Text.rich(TextSpan(text: label, style: style, children: [
-            if (count != null)
-              TextSpan(
-                  text: ' $count', style: deskCountStyle(selected: selected)),
-          ])),
+          child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(label, style: style),
+                if (count != null) ...[
+                  const SizedBox(width: 5),
+                  Text('$count', style: deskCountStyle(selected: selected)),
+                ],
+              ]),
         ),
       ),
     );
