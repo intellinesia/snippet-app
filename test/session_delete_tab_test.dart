@@ -64,6 +64,8 @@ void main() {
     } finally {
       await closeShell(t);
       await t.runAsync(() => daemon.server.close(force: true));
+      // A reload cut off here still holds its 30 second timeout.
+      await t.pump(const Duration(seconds: 31));
     }
   });
 }
