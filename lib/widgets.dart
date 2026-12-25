@@ -885,11 +885,9 @@ class Btn extends StatelessWidget {
     // Busy keeps the button's own colours: it is working, not unavailable.
     final (Color bg, Color fg, Color? bd) = disabled && !busy
         ? switch (variant) {
-            BtnVariant.outline => (
-              Colors.transparent,
-              AppColors.fg3,
-              AppColors.border,
-            ),
+            BtnVariant.outline => kMobile
+                ? (Colors.transparent, AppColors.fg3, AppColors.border)
+                : (AppColors.surface3, AppColors.fg3, null),
             BtnVariant.ghost => (Colors.transparent, AppColors.fg3, null),
             _ => (AppColors.surface3, AppColors.fg2, null),
           }
@@ -899,21 +897,16 @@ class Btn extends StatelessWidget {
               AppColors.accentFg,
               null,
             ),
+            // Desktop buttons are flat: the fill alone, never a grey edge.
             BtnVariant.secondary => (
               AppColors.surface2,
               AppColors.fg1,
-              kMobile ? AppColors.border : Desk.switchOutline,
+              kMobile ? AppColors.border : null,
             ),
-            BtnVariant.surface => (
-              AppColors.surface3,
-              AppColors.fg2,
-              kMobile ? null : Desk.switchOutline,
-            ),
-            BtnVariant.outline => (
-              Colors.transparent,
-              AppColors.fg1,
-              kMobile ? AppColors.border : Desk.switchOutline,
-            ),
+            BtnVariant.surface => (AppColors.surface3, AppColors.fg2, null),
+            BtnVariant.outline => kMobile
+                ? (Colors.transparent, AppColors.fg1, AppColors.border)
+                : (AppColors.surface2, AppColors.fg1, null),
             BtnVariant.ghost => (Colors.transparent, AppColors.fg2, null),
             // Fill alone, like the other quiet buttons; no red outline.
             BtnVariant.danger => (AppColors.dangerBg, AppColors.danger, null),
@@ -923,7 +916,8 @@ class Btn extends StatelessWidget {
     final hover = switch (variant) {
       BtnVariant.primary => AppColors.accentFg.withValues(alpha: 0.10),
       BtnVariant.danger => AppColors.danger.withValues(alpha: 0.10),
-      BtnVariant.ghost || BtnVariant.outline => AppColors.surface2,
+      BtnVariant.ghost => AppColors.surface2,
+      BtnVariant.outline when kMobile => AppColors.surface2,
       _ => AppColors.fg1.withValues(alpha: 0.06),
     };
     // Compact on desktop (mouse); desktop keeps 28 so a toolbar does not grow.

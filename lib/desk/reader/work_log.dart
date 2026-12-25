@@ -233,7 +233,7 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
     'web' || 'web_read' || 'web_search' => 'globe',
     _ when _searchTools.contains(name) => 'search',
     _ when _readTools.contains(name) => 'file-text',
-    _ => 'activity',
+    _ => _otherIcon(name),
   };
   final facts = <String>[];
   switch (state) {
@@ -254,6 +254,13 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
       if (name == 'bash' && took != null) facts.add(took);
     case WorkState.done:
       if (name == 'bash' && took != null) facts.add(took);
+      if (_scriptTools.contains(name)) {
+        final calls = scriptCalls(s.data);
+        if (calls != null && calls > 0) {
+          facts.add('$calls ${calls == 1 ? 'call' : 'calls'}');
+        }
+        if (took != null) facts.add(took);
+      }
       final found =
           _searchTools.contains(name) ? searchMatchCount(s) : null;
       if (found != null) facts.add('$found ${found == 1 ? 'match' : 'matches'}');
@@ -587,6 +594,25 @@ class _Line extends StatelessWidget {
       ]),
     );
   }
+}
+
+const _scriptTools = {'code_run', 'code_resume'};
+
+/// A tool with no glyph of its own gets one for what it is about. Never the
+/// working arc, which reads as a spinner on a finished row.
+String _otherIcon(String name) {
+  if (name.startsWith('code_')) return 'code';
+  if (name.contains('review')) return 'eye';
+  if (name.contains('task') || name.contains('turn')) return 'tasks';
+  if (name.contains('message') ||
+      name.contains('post') ||
+      name.contains('chat') ||
+      name.contains('group') ||
+      name.contains('lead')) {
+    return 'sessions';
+  }
+  final own = toolIcon(name);
+  return own == 'code' ? 'layers' : own;
 }
 
 final _added = RegExp(r'^\+\d+$');

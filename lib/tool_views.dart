@@ -40,6 +40,7 @@ String toolIcon(String tool) {
   final base = toolBaseName(tool);
   return switch (base) {
     'change_files' => 'edit',
+    'code_run' || 'code_resume' || 'code_describe' => 'code',
     'view_image' => 'image',
     'bash' => 'terminal',
     'read_file' || 'view_file' => 'file-text',
@@ -126,6 +127,8 @@ String toolArgSummary(String tool, dynamic args) {
         ? 'saved tool output'
         : s('AbsolutePath'),
     'ping_user' => s('title'),
+    'code_run' => scriptFirstLine(s('code')),
+    'code_describe' => s('name'),
     'schedule_wake' || 'schedule_followup' => s('note'),
     _ => '',
   };
@@ -208,6 +211,9 @@ bool toolHasDetail(ToolStep step) {
       return resultHasBody();
     case 'read_file':
       return true;
+    case 'code_run':
+    case 'code_resume':
+      return arg('code').trim().isNotEmpty || resultHasBody() || data != null;
     case 'manage_process':
       return (data?['log'] ?? '').toString().trim().isNotEmpty;
     default:
@@ -394,6 +400,9 @@ List<Widget> _toolBody(BuildContext context, String tool, Map? a, Map? d,
       return _presentView(context, a, d);
     case 'read_file':
       return _readFileView(a, d);
+    case 'code_run':
+    case 'code_resume':
+      return _codeRunView(a, d, running: running);
     case 'manage_process':
       final log = d?['log']?.toString() ?? '';
       if (log.trim().isNotEmpty) {
@@ -445,6 +454,13 @@ List<String> toolMetaParts(ToolStep step) {
     case 'search_content':
       final n = _searchMatches(d).length;
       return [if (n > 0) plural(n, 'match', 'matches')];
+    case 'code_run':
+    case 'code_resume':
+      final n = scriptCalls(d);
+      return [
+        if (d?['status'] == 'paused') 'paused',
+        if (n != null && n > 0) plural(n, 'call', 'calls'),
+      ];
     case 'web_search':
       final n = _mapItems(d?['results']).length;
       return [if (n > 0) plural(n, 'result', 'results')];
@@ -640,6 +656,72 @@ List<Widget> _bashView(Map? a, Map? d, {required bool running, String? error}) {
     if (command != null) ...[command, const SizedBox(height: 8)],
     _hscroll(Text.rich(TextSpan(style: _code(), children: spans))),
   ];
+}
+
+/// The first line of a script that says what it does: no blank lines,
+/// comments or lone brackets.
+String scriptFirstLine(String code) {
+  for (final raw in code.split('\n')) {
+    final l = raw.trim();
+    if (l.isEmpty || l.startsWith('//') || RegExp(r'^[{}()\[\];,]+$').hasMatch(l)) {
+      continue;
+    }
+    return l;
+  }
+  return '';
+}
+
+/// How many tool calls a script made, from its result.
+int? scriptCalls(Map? d) => (d?['calls'] as num?)?.toInt();
+
+Widget _section(String label) => Padding(
+      padding: EdgeInsets.only(top: S.s4, bottom: S.s4),
+      child: Text(label,
+          style: sans(kMobile ? 13 : 12,
+              weight: W.label, color: AppColors.fg2)),
+    );
+
+/// A script: its code with line numbers, then what it returned and logged.
+List<Widget> _codeRunView(Map? a, Map? d, {required bool running}) {
+  final code = _displayText((a?['code'] ?? '').toString()).trimRight();
+  final out = <Widget>[];
+  if (code.isNotEmpty) {
+    out.addAll([_section('Script'), _numberedCode(code)]);
+  }
+  final paused = d?['status'] == 'paused';
+  final question = (d?['question'] ?? '').toString().trim();
+  if (paused && question.isNotEmpty) {
+    out.addAll([
+      SizedBox(height: S.s12),
+      _section('Paused to ask'),
+      Text(question, style: sans(_bodySize, height: 1.45, color: AppColors.fg1)),
+    ]);
+  }
+  final value = d?['result'];
+  if (value != null) {
+    final text = value is String
+        ? value
+        : const JsonEncoder.withIndent('  ').convert(value);
+    out.addAll([
+      SizedBox(height: S.s12),
+      _section('Returned'),
+      _hscroll(Text(_displayText(text).trimRight(), style: _code())),
+    ]);
+  }
+  final logs = d?['logs'];
+  if (logs is List && logs.isNotEmpty) {
+    out.addAll([
+      SizedBox(height: S.s12),
+      _section('Logged'),
+      _hscroll(Text(logs.map((l) => _displayText('$l')).join('\n'),
+          style: _code(AppColors.fg2))),
+    ]);
+  }
+  if (out.isEmpty) {
+    out.add(Text(running ? 'Running' : 'No details.',
+        style: sans(_bodySize, color: AppColors.fg3)));
+  }
+  return out;
 }
 
 Widget _numberedCode(String text, {int start = 1}) {

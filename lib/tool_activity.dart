@@ -266,6 +266,9 @@ String toolVerb(String tool, {required bool running}) {
     'update_brief' => ('Updated its brief', 'Updating its brief'),
     'schedule_wake' || 'schedule_followup' => ('Set a wake', 'Setting a wake'),
     'search_content' => ('Searched', 'Searching'),
+    'code_run' => ('Ran a script', 'Running a script'),
+    'code_resume' => ('Resumed a script', 'Resuming a script'),
+    'code_describe' => ('Looked up', 'Looking up'),
     _ => (
         'Used ${toolTitle(tool).toLowerCase()}',
         'Using ${toolTitle(tool).toLowerCase()}'

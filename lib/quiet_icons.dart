@@ -14,6 +14,7 @@ const String quietIconDir = 'assets/icons/quiet/';
 /// The 30 Quiet v4 glyph names, also usable directly as [AppIcon] names.
 const Set<String> quietGlyphNames = {
   'accounts',
+  'code',
   'agents',
   'artifacts',
   'back',
