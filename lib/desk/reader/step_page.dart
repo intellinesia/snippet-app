@@ -13,9 +13,10 @@ import 'reader_header.dart' show ReaderIconButton;
 import 'work_log.dart'
     show RunningClock, WorkState, isFailureLine, stepOutput, stepTook, workState;
 
-/// A step as the transcript last saw it. [attached] drops when its row is
-/// gone, and with it any further news of a running call.
-typedef LiveStep = ({ToolStep step, bool attached});
+/// A step as the transcript last saw it. [live] is false once nothing can
+/// still finish it. [attached] drops when its row is gone, and with it any
+/// further news of a running call.
+typedef LiveStep = ({ToolStep step, bool live, bool attached});
 
 /// One step of the work log in full: its command, output and error.
 class StepPage extends StatefulWidget {
@@ -35,12 +36,14 @@ class _StepPageState extends State<StepPage> {
   static const _short = 60;
   static const _widest = 2000;
   final _scroll = ScrollController();
+  final _across = ScrollController();
   final _middle = GlobalKey();
   late ToolStep _step = widget.live.value.step;
 
   /// Output then error, each under its heading.
   late List<({String text, bool heading})> _lines = _read();
   late int _from = _opensAt();
+  late int _longest = _longestLine();
   String _find = '';
 
   List<({String text, bool heading})> _read() {
@@ -84,6 +87,7 @@ class _StepPageState extends State<StepPage> {
       _step = widget.live.value.step;
       _lines = _read();
       _from = _opensAt();
+      _longest = _longestLine();
     });
     if (follow) _toEnd();
   }
@@ -99,6 +103,7 @@ class _StepPageState extends State<StepPage> {
   void dispose() {
     widget.live.removeListener(_update);
     _scroll.dispose();
+    _across.dispose();
     super.dispose();
   }
 
@@ -112,33 +117,54 @@ class _StepPageState extends State<StepPage> {
                 height: 16 / 12, weight: W.label, color: AppColors.fg2)),
       );
 
+  /// Columns [text] takes: wide scripts and emoji fill two.
+  static int _columns(String text) {
+    var n = 0;
+    for (final r in text.runes) {
+      n += r >= 0x1100 ? 2 : 1;
+    }
+    return n;
+  }
+
+  int _longestLine() =>
+      _lines.fold(0, (n, l) => math.max(n, _columns(l.text)));
+
+  void _setFind(String find) {
+    setState(() => _find = find);
+    // Short lines would sit out of view to the left.
+    if (_across.hasClients) _across.jumpTo(0);
+  }
+
   Widget _line(({String text, bool heading}) l) => l.heading
       ? _heading(l.text)
       : Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(l.text.isEmpty ? ' ' : l.text,
+              softWrap: _columns(l.text) > _widest,
               style: _mono(AppColors.fg2)),
         );
 
   /// As wide as the longest line, so columns hold and the view scrolls across.
   double _width(BuildContext context) {
-    var longest = 0;
-    for (final l in _lines) {
-      if (l.text.length > longest) longest = l.text.length;
-    }
     final glyph = TextPainter(
-        text: TextSpan(text: '0', style: _mono(AppColors.fg2)),
+        text: TextSpan(
+            text: '0',
+            // As [Text] draws it, inherited letter spacing included.
+            style: DefaultTextStyle.of(context)
+                .style
+                .merge(_mono(AppColors.fg2))),
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(context))
       ..layout();
-    final width = glyph.width * (longest.clamp(0, _widest) + 1) + 32;
+    final width = glyph.width * (_longest.clamp(0, _widest) + 1) + 32;
     glyph.dispose();
     return width;
   }
 
   Widget _header() {
     final live = widget.live.value;
-    final state = workState(_step, live: true);
+    final state = workState(_step, live: live.live);
+    final (verb, object) = toolSentenceParts(_step);
     final code = _step.exitCode;
     final status = switch (state) {
       WorkState.waiting => 'Waiting for approval',
@@ -146,7 +172,7 @@ class _StepPageState extends State<StepPage> {
       WorkState.stopped => 'Stopped',
       WorkState.skipped => 'Skipped',
       WorkState.running => live.attached ? 'Running' : 'Updates stopped',
-      WorkState.unknown => 'No result',
+      WorkState.unknown => 'No result received',
       WorkState.failed =>
         code != null && code != 0 ? 'Failed, exit $code' : 'Failed',
       WorkState.done => 'Done',
@@ -158,7 +184,13 @@ class _StepPageState extends State<StepPage> {
       padding: const EdgeInsets.only(left: 16, right: 8),
       child: Row(children: [
         Expanded(
-          child: Text(toolSentence(_step),
+          child: Text(
+              // "Running" would contradict a call that never reported back.
+              state == WorkState.unknown && object.isNotEmpty
+                  ? object
+                  : object.isEmpty
+                      ? verb
+                      : '$verb $object',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: sans(13, weight: W.label, color: AppColors.fg1)),
@@ -214,7 +246,7 @@ class _StepPageState extends State<StepPage> {
           child: Text(
               _lines.isNotEmpty
                   ? 'No lines match'
-                  : _step.running
+                  : _step.running && widget.live.value.live
                       ? 'Output appears when the command finishes'
                       : 'No output',
               style: sans(13, color: AppColors.fg3)));
@@ -225,6 +257,7 @@ class _StepPageState extends State<StepPage> {
         controller: _scroll,
         notificationPredicate: (n) => n.depth == 1,
         child: SingleChildScrollView(
+          controller: _across,
           scrollDirection: Axis.horizontal,
           child: SizedBox(
             width: width,
@@ -311,7 +344,7 @@ class _StepPageState extends State<StepPage> {
                     child: DeskSearchField(
                         hint: 'Find in output',
                         text: _find,
-                        onChanged: (v) => setState(() => _find = v)),
+                        onChanged: _setFind),
                   ),
                 if (missing.isNotEmpty)
                   Padding(
@@ -319,6 +352,8 @@ class _StepPageState extends State<StepPage> {
                     child: SelectableText(missing,
                         style: sans(12, height: 16 / 12, color: AppColors.fg3)),
                   ),
+                if (_lines.length > 12 || missing.isNotEmpty)
+                  const SizedBox(height: 12),
                 Expanded(child: _output(context)),
               ],
             ],

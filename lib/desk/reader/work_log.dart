@@ -614,10 +614,16 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
   /// Set once the panel has been opened on this row.
   ValueNotifier<LiveStep>? _shown;
 
+  LiveStep _news({bool attached = true}) => (
+        step: _row.step,
+        live: _row.state != WorkState.unknown,
+        attached: attached
+      );
+
   void _tell({bool attached = true}) {
     final shown = _shown;
     if (shown == null) return;
-    final news = (step: _row.step, attached: attached);
+    final news = _news(attached: attached);
     // The panel is another subtree: it cannot be rebuilt mid-build.
     WidgetsBinding.instance.addPostFrameCallback((_) => shown.value = news);
   }
@@ -626,7 +632,8 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
   void didUpdateWidget(_RowView old) {
     super.didUpdateWidget(old);
     if (!identical(old.row.step.result, widget.row.step.result) ||
-        old.row.step.mark != widget.row.step.mark) {
+        old.row.step.mark != widget.row.step.mark ||
+        old.row.state != widget.row.state) {
       _tell();
     }
   }
@@ -663,8 +670,8 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     }
     final diff = row.changes.isNotEmpty;
     final openFile = _openFile;
-    final shown = _shown ??= ValueNotifier((step: row.step, attached: true));
-    shown.value = (step: row.step, attached: true);
+    final shown = _shown ??= ValueNotifier(_news());
+    shown.value = _news();
     await presentScreen<void>(context,
         maxWidth: 760,
         maxHeight: 640,

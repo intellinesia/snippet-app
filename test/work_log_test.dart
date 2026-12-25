@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/chat/model/step.dart';
+import 'package:snippet/desk/desk_search_field.dart';
 import 'package:snippet/desk/reader/step_page.dart';
 import 'package:snippet/desk/reader/work_log.dart';
 import 'package:snippet/theme.dart';
@@ -313,5 +316,90 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: page, matching: find.text('Done')),
         findsOneWidget);
+  });
+
+  desktop('the panel says what its row says about a call with no result',
+      (t) async {
+    const open = ToolStep(
+        tool: 'bash', args: {'command': 'make'}, startMs: 1000);
+    await pump(t, [open], live: true);
+    await t.tap(find.text('make'));
+    await t.pump(const Duration(seconds: 1));
+    final page = find.byType(StepPage);
+    Finder on(String text) =>
+        find.descendant(of: page, matching: find.text(text));
+    expect(on('Running'), findsOneWidget);
+
+    // The session ends while the panel is open.
+    await pump(t, [open]);
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(on('Running'), findsNothing);
+    expect(find.descendant(of: page, matching: find.byType(RunningClock)),
+        findsNothing);
+    expect(on('Output appears when the command finishes'), findsNothing);
+    expect(on('No result received'), findsOneWidget);
+  });
+
+  desktop('long output lines stay whole, and Find starts at their beginning',
+      (t) async {
+    final long = ('word ' * 60).trim();
+    final wide = ('\u6f22\u5b57 ' * 60).trim();
+    final huge = ('x ' * 1500).trim();
+    await pump(t, [
+      ToolStep(tool: 'bash', args: const {'command': 'make'}, result: {
+        'status': 'ok',
+        'data': {
+          'exit_code': 1,
+          'stdout': [
+            for (var i = 0; i < 70; i++) 'row $i',
+            'Error: stop',
+            'short',
+            long,
+            wide,
+          ].join('\n'),
+          'total_lines': 400,
+        }
+      })
+    ]);
+    await t.tap(find.text('make'));
+    await t.pumpAndSettle();
+    final page = find.byType(StepPage);
+    RenderParagraph line(String text) => t.renderObject<RenderParagraph>(
+        find.descendant(
+            of: find.descendant(of: page, matching: find.text(text)),
+            matching: find.byType(RichText)));
+    for (final text in [long, wide]) {
+      final p = line(text);
+      expect(p.size.height, line('short').size.height);
+      expect(p.getMaxIntrinsicWidth(double.infinity),
+          lessThanOrEqualTo(p.size.width));
+    }
+
+    // The first line shown keeps clear of the note above it.
+    final note = find.textContaining('Showing 74 of 400 lines');
+    expect(t.getTopLeft(find.text('Error: stop')).dy,
+        greaterThanOrEqualTo(t.getBottomLeft(note).dy + 12));
+
+    final left = t.getTopLeft(find.text('short')).dx;
+    await t.sendEventToBinding(PointerScrollEvent(
+        position: t.getTopLeft(find.text('short')) + const Offset(20, 5),
+        scrollDelta: const Offset(300, 0)));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('short')).dx, lessThan(left));
+    await t.enterText(find.byType(DeskSearchField), 'short');
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('short').last).dx, left);
+
+    // Too long for the panel to hold in one line: it wraps, nothing is cut.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    await pump(t, [bash('make', code: 1, out: 'a\nb\nc\n$huge')]);
+    await t.pumpAndSettle();
+    if (page.evaluate().isEmpty) {
+      await t.tap(find.text('make'));
+      await t.pumpAndSettle();
+    }
+    expect(line(huge).size.height, greaterThan(line('a').size.height));
   });
 }
