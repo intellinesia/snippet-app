@@ -153,19 +153,27 @@ class _DeskFrameState extends State<DeskFrame>
 
   DeskStage? _stage;
 
+  /// The frame whose stage the seam holds. Two frames can report equal stages.
+  static _DeskFrameState? _onStage;
+
   void _report(DeskStage stage) {
     if (stage == _stage) return;
     _stage = stage;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) DeskSeam.instance.stage.value = _stage;
+      if (!mounted) return;
+      _onStage = this;
+      DeskSeam.instance.stage.value = _stage;
     });
   }
 
   @override
   void dispose() {
-    if (DeskSeam.instance.stage.value == _stage) {
+    // A reader kept by its key can still listen, and the tree is locked here.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_onStage != this) return;
+      _onStage = null;
       DeskSeam.instance.stage.value = null;
-    }
+    });
     _curve.dispose();
     _slide.dispose();
     super.dispose();
