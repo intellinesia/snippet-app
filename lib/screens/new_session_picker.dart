@@ -1063,7 +1063,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
           _breadcrumbs(),
           Expanded(
             child: _loading && _listing == null
-                ? const Center(child: Spinner(size: 20))
+                ? const DeskListSkeleton(faces: false)
                 : PullToRefresh(
                     onRefresh: () async => _go(_here),
                     child: _folderList(),

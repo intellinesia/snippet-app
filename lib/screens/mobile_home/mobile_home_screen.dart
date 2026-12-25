@@ -574,7 +574,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
       );
     }
     if (widget.loading && widget.sessions.isEmpty && widget.agents.isEmpty) {
-      return const Center(child: DelayedSpinner(size: 20));
+      return const DeskListSkeleton();
     }
     final err = widget.error;
     if (err != null && widget.sessions.isEmpty && widget.agents.isEmpty) {

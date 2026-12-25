@@ -2073,7 +2073,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             ? 12.0
             : StageBar.height;
     if (_loading) {
-      return const Center(child: Spinner(size: 24));
+      return Padding(
+          padding: EdgeInsets.only(top: topPad), child: const ChatSkeleton());
     }
     if (_error != null) {
       return Center(

@@ -2124,10 +2124,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                     s == null && _loadFailed
                                                         ? _couldNotLoad()
                                                         : s == null
-                                                        ? Center(
-                                                            child:
-                                                                DelayedSpinner(
-                                                                    size: 22))
+                                                        ? const ChatSkeleton()
                                                         : report != null
                                                             ? _reportView(
                                                                 report)

@@ -1277,7 +1277,8 @@ Widget _part(double f, double h, {bool quiet = false}) => FractionallySizedBox(
       child: _bone(double.infinity, h, quiet: quiet),
     );
 
-/// Desktop: rows the shape of the list that is loading, in place of a word.
+/// Rows the shape of the list that is loading, in place of a word or a lone
+/// spinner. Phone rows are taller, to match the phone's lists.
 class DeskListSkeleton extends StatelessWidget {
   const DeskListSkeleton({super.key, this.rows = 7, this.faces = true});
   final int rows;
@@ -1293,16 +1294,18 @@ class DeskListSkeleton extends StatelessWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            padding: kMobile
+                ? const EdgeInsets.fromLTRB(24, 8, 24, 0)
+                : const EdgeInsets.fromLTRB(20, 8, 20, 0),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (var i = 0; i < rows; i++)
                 SizedBox(
-                  height: 47,
+                  height: kMobile ? 60 : 47,
                   child: Row(children: [
                     if (faces) ...[
                       Container(
-                        width: 26,
-                        height: 26,
+                        width: kMobile ? 32 : 26,
+                        height: kMobile ? 32 : 26,
                         decoration: BoxDecoration(
                             color: _boneStrong, shape: BoxShape.circle),
                       ),
@@ -1327,8 +1330,8 @@ class DeskListSkeleton extends StatelessWidget {
       );
 }
 
-/// Desktop: a title, a line of facts and a paragraph, the shape of the page
-/// that is loading, in place of a word.
+/// A title, a line of facts and a paragraph, the shape of the page that is
+/// loading, in place of a word or a lone spinner.
 class DeskPageSkeleton extends StatelessWidget {
   const DeskPageSkeleton({super.key});
 
@@ -1339,7 +1342,7 @@ class DeskPageSkeleton extends StatelessWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 40, 24, 0),
+            padding: EdgeInsets.fromLTRB(24, kMobile ? 24 : 40, 24, 0),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 704),
               child: Column(
@@ -1364,6 +1367,76 @@ class DeskPageSkeleton extends StatelessWidget {
                     _part(f, 10, quiet: true),
                     const SizedBox(height: 14),
                   ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+
+/// A conversation that is loading: messages from both sides and a few work
+/// rows, sitting at the bottom where a chat starts, in place of a spinner.
+class ChatSkeleton extends StatelessWidget {
+  const ChatSkeleton({super.key, this.bottom = 96});
+
+  /// Room left for the composer under the last message.
+  final double bottom;
+
+  Widget _bubble(double f, int lines, {required bool mine}) => FractionallySizedBox(
+        widthFactor: f,
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          decoration: BoxDecoration(
+            color: _boneQuiet,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < lines; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                _part(i == lines - 1 && lines > 1 ? 0.6 : 1, 8),
+              ],
+            ],
+          ),
+        ),
+      );
+
+  Widget _work(double f) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(children: [
+          _bone(12, 12),
+          const SizedBox(width: 10),
+          Expanded(child: _part(f, 8, quiet: true)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => _Late(
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(kMobile ? 16 : 24, 0,
+                kMobile ? 16 : 24, bottom),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 704),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _bubble(0.42, 1, mine: true),
+                  const SizedBox(height: 14),
+                  _bubble(0.78, 3, mine: false),
+                  const SizedBox(height: 10),
+                  _work(0.46),
+                  _work(0.58),
+                  _work(0.38),
+                  const SizedBox(height: 10),
+                  _bubble(0.66, 2, mine: false),
                 ],
               ),
             ),

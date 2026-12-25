@@ -860,7 +860,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Widget _body(TaskItem? t) {
     return loading
-        ? const Center(child: DelayedSpinner(size: 22))
+        ? const DeskPageSkeleton()
         : error != null
             ? Center(
                 child: Padding(

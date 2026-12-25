@@ -493,7 +493,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
     return ColoredBox(
       color: Colors.transparent,
       child: !_loaded
-          ? Center(child: DelayedSpinner(size: 16))
+          ? const DeskListSkeleton(faces: false)
           : ListView(
               padding: EdgeInsets.only(bottom: S.s24),
               children: [

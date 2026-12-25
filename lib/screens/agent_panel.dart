@@ -222,7 +222,7 @@ class _WithAgentState extends State<_WithAgent> {
       return Center(
           child: Text("Couldn't load this agent", style: TS.ui(AppColors.fg3)));
     }
-    return Center(child: DelayedSpinner(size: 16));
+    return const DeskPageSkeleton();
   }
 }
 

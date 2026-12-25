@@ -548,7 +548,7 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
           body: 'Check that your computer is on, then try again.',
           action: StateButton('Retry', onTap: _load));
     }
-    if (_all == null) return const Center(child: DelayedSpinner(size: 22));
+    if (_all == null) return const DeskListSkeleton(faces: false);
     return _phoneEmpty();
   }
 }

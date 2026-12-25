@@ -294,7 +294,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       );
 
   Widget _stub() {
-    if (loading) return const AppLoading(label: 'Loading task');
+    if (loading) return const DeskPageSkeleton();
     return EmptyState(
       icon: 'alert-circle',
       title: "Couldn't load this task",

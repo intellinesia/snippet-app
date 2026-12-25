@@ -599,7 +599,7 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
     }
     return switch (_empty(page: true)) {
       final note? => DeskUnlisted(child: note),
-      null => const Center(child: DelayedSpinner(size: 18)),
+      null => const DeskListSkeleton(faces: false),
     };
   }
 }

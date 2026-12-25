@@ -345,8 +345,8 @@ class _GitScreenState extends State<GitScreen> {
           color: AppColors.accent,
         ),
       if (_loading)
-        Expanded(
-          child: Center(child: DelayedSpinner(size: 22)),
+        const Expanded(
+          child: DeskListSkeleton(faces: false),
         )
       else if (_error != null && (st == null || !st.ok))
         Expanded(
@@ -394,7 +394,7 @@ class _GitScreenState extends State<GitScreen> {
     if (_loading) {
       slivers.add(SliverFillRemaining(
         hasScrollBody: false,
-        child: Center(child: DelayedSpinner(size: 22)),
+        child: const DeskListSkeleton(faces: false),
       ));
     } else if (_error != null && (st == null || !st.ok)) {
       slivers.add(SliverFillRemaining(
