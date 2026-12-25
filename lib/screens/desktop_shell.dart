@@ -2187,8 +2187,11 @@ class _DesktopShellState extends State<DesktopShell>
 
   void _onSessionDeleted(String id) {
     if (isDedicatedLeadSession(id)) return;
-    final i = _tabs.indexWhere((t) => t.sessionId == id);
-    if (i >= 0) _closeTab(i);
+    final url = _active?.url;
+    final i =
+        _tabs.indexWhere((t) => t.sessionId == id && t.instanceUrl == url);
+    // Phone back history holds tab positions, so a tab cannot leave there.
+    if (i >= 0) _closeTab(i, force: !kMobile);
     _loadSessions();
   }
 
