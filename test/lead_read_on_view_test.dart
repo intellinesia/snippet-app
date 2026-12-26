@@ -20,8 +20,10 @@ class _Client extends DaemonClient {
 
   int last = 3;
   int read = 0;
-  bool supported = true;
   bool fails = false;
+
+  /// Messages the service sent as Lead, with no row in its session.
+  final notices = <int>{};
   final reads = <(String, int, String)>[];
 
   @override
@@ -49,17 +51,21 @@ class _Client extends DaemonClient {
     bool latest = false,
     int limit = 100,
   }) async =>
-      DirectThreadPage(readThroughSupported: supported, events: [
-        CoordinationEvent.fromJson({
-          'event_id': 'e$last',
-          'thread_id': directThreadIdFor('lead'),
-          'sequence': last,
-          'event_type': 'direct_message.sent',
-          'actor_kind': 'agent',
-          'actor_id': 'lead',
-          'payload': {'body': 'message $last'},
-          'created_at': '2026-12-07T10:00:00Z',
-        }),
+      DirectThreadPage(readThroughSupported: true, events: [
+        for (var i = 1; i <= last; i++)
+          CoordinationEvent.fromJson({
+            'event_id': 'e$i',
+            'thread_id': directThreadIdFor('lead'),
+            'sequence': i,
+            'event_type': 'direct_message.sent',
+            'actor_kind': 'agent',
+            'actor_id': 'lead',
+            'payload': {
+              'body': 'message $i',
+              if (!notices.contains(i)) 'origin_session': 'lead',
+            },
+            'created_at': '2026-12-07T10:00:00Z',
+          }),
       ]);
 
   @override
@@ -73,6 +79,31 @@ class _Client extends DaemonClient {
     read = sequence;
   }
 }
+
+List<Map<String, Object?>> _replies(int n) => [
+      for (var i = 0; i < n; i++) {'kind': 'assistant_text', 'text': 'Reply $i'},
+    ];
+
+/// Lead's step sending message [i], with the receipt the service returns.
+List<Map<String, Object?>> _send(int i, {String to = 'lead'}) => [
+      {
+        'kind': 'tool_call',
+        'tool_name': 'message',
+        'arguments': {'action': 'send', 'to': 'human', 'body': 'message $i'},
+      },
+      {
+        'kind': 'tool_result',
+        'tool_name': 'message',
+        'result': {
+          'status': 'ok',
+          'data': {
+            'event_id': 'e$i',
+            'sequence': i,
+            'thread_id': directThreadIdFor(to),
+          },
+        },
+      },
+    ];
 
 void main() {
   late List<_Socket> sockets;
@@ -101,7 +132,19 @@ void main() {
     }
   }
 
-  Future<void> show(WidgetTester t,
+  void snapshot(List<Map<String, Object?>> events, {String id = 'lead'}) {
+    for (final s in sockets) {
+      if (s.closed || !s.uri.path.contains('attach')) continue;
+      s.add({
+        'wire': 'snapshot',
+        'session_id': id,
+        'status': 'idle',
+        'events': events,
+      });
+    }
+  }
+
+  Future<void> show(WidgetTester t, List<Map<String, Object?>> events,
       {bool live = true, String id = 'lead'}) async {
     await t.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
@@ -115,18 +158,7 @@ void main() {
       ),
     ));
     await settle(t);
-    for (final s in sockets) {
-      if (s.closed || !s.uri.path.contains('attach')) continue;
-      s.add({
-        'wire': 'snapshot',
-        'session_id': id,
-        'status': 'idle',
-        'events': [
-          for (var i = 0; i < 40; i++)
-            {'kind': 'assistant_text', 'text': 'Reply $i'},
-        ],
-      });
-    }
+    snapshot(events, id: id);
     await settle(t);
   }
 
@@ -136,31 +168,82 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   }
 
-  testWidgets('viewing Lead reads its messages, then each new one', (t) async {
-    await show(t);
+  final sent = [..._replies(40), ..._send(1), ..._send(2), ..._send(3)];
+
+  testWidgets('viewing Lead reads the messages its rows show', (t) async {
+    await show(t, sent);
     expect(client.reads, [('lead', 3, 'e3')]);
     expect(directUnread.value, {'lead': 0});
+    await close(t);
+  });
 
+  testWidgets('a message with no row yet stays unread until its row is drawn',
+      (t) async {
+    await show(t, sent);
     client.last = 4;
     unawaited(_sync(client));
+    await settle(t);
+    // In front, at the end, and still not acknowledged.
+    expect(client.reads, [('lead', 3, 'e3')]);
+    expect(directUnread.value, {'lead': 1});
+
+    snapshot([...sent, ..._send(4)]);
     await settle(t);
     expect(client.reads.last, ('lead', 4, 'e4'));
     expect(directUnread.value, {'lead': 0});
     await close(t);
   });
 
-  testWidgets('a hidden Lead tab keeps the count until it is shown', (t) async {
-    await show(t, live: false);
+  testWidgets('the read stops at the newest message drawn', (t) async {
+    await show(t, [..._replies(40), ..._send(1), ..._send(2)]);
+    expect(client.reads, [('lead', 2, 'e2')]);
+    expect(directUnread.value, {'lead': 1});
+    await close(t);
+  });
+
+  testWidgets('a row below the screen stays unread until scrolled to',
+      (t) async {
+    await show(t, [..._replies(40), ..._send(1), ..._send(2)]);
+    final list = find.byType(Scrollable).first;
+    await t.drag(list, const Offset(0, 600));
+    await settle(t);
+    snapshot([..._replies(40), ..._send(1), ..._send(2), ..._replies(20), ..._send(3)]);
+    await settle(t);
+    expect(directUnread.value, {'lead': 1});
+    await t.drag(list, const Offset(0, -4000));
+    await settle(t);
+    expect(client.reads.last, ('lead', 3, 'e3'));
+    expect(directUnread.value, {'lead': 0});
+    await close(t);
+  });
+
+  testWidgets("Lead's sends to someone else read nothing", (t) async {
+    await show(t, [..._replies(4), ..._send(3, to: 'ana')]);
     expect(client.reads, isEmpty);
     expect(directUnread.value, {'lead': 3});
-    await show(t);
+    await close(t);
+  });
+
+  testWidgets('notices with no row of their own are not counted', (t) async {
+    client.notices.addAll([2, 3]);
+    unawaited(_sync(client));
+    await settle(t);
+    expect(directUnread.value, {'lead': 1});
+    await close(t);
+  });
+
+  testWidgets('a hidden Lead tab keeps the count until it is shown', (t) async {
+    await show(t, sent, live: false);
+    expect(client.reads, isEmpty);
+    expect(directUnread.value, {'lead': 3});
+    await show(t, sent);
     expect(directUnread.value, {'lead': 0});
     await close(t);
   });
 
   testWidgets('an app in the background keeps the count', (t) async {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    await show(t);
+    await show(t, sent);
     expect(client.reads, isEmpty);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(t);
@@ -168,23 +251,8 @@ void main() {
     await close(t);
   });
 
-  testWidgets('scrolled up, a new message waits for the end', (t) async {
-    await show(t);
-    final list = find.byType(Scrollable).first;
-    await t.drag(list, const Offset(0, 400));
-    await settle(t);
-    client.last = 4;
-    unawaited(_sync(client));
-    await settle(t);
-    expect(directUnread.value, {'lead': 1});
-    await t.drag(list, const Offset(0, -2000));
-    await settle(t);
-    expect(directUnread.value, {'lead': 0});
-    await close(t);
-  });
-
   testWidgets('another session leaves Lead unread', (t) async {
-    await show(t, id: 'work');
+    await show(t, sent, id: 'work');
     expect(client.reads, isEmpty);
     expect(directUnread.value, {'lead': 3});
     await close(t);
@@ -192,7 +260,7 @@ void main() {
 
   testWidgets('a failed read keeps the count and does not spin', (t) async {
     client.fails = true;
-    await show(t);
+    await show(t, sent);
     expect(directUnread.value, {'lead': 3});
     final tries = client.reads.length;
     await settle(t);
@@ -201,14 +269,6 @@ void main() {
     unawaited(_sync(client));
     await settle(t);
     expect(directUnread.value, {'lead': 0});
-    await close(t);
-  });
-
-  testWidgets('a daemon without bounded reads is left alone', (t) async {
-    client.supported = false;
-    await show(t);
-    expect(client.reads, isEmpty);
-    expect(directUnread.value, {'lead': 3});
     await close(t);
   });
 }

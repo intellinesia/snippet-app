@@ -573,7 +573,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               rowKey: ValueKey('home-needs-${a.agent.id}'),
               meta: 'Needs you',
               state: MkState.needsYou,
-              unread: unreadOf(a.agent),
+              unread: a.agent.isLead ? 0 : unreadOf(a.agent),
               unreadKey: ValueKey('home-unread-${a.agent.id}')));
         }
       }

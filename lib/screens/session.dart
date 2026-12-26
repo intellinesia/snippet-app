@@ -71,7 +71,7 @@ import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../direct_notifications.dart'
-    show directUnread, leadUnread, readLeadMessages;
+    show directThreadIdFor, directUnread, leadUnread, syncDirectMessages;
 import '../keyboard_moves.dart' show movingByKeyboard;
 import '../drafts.dart';
 import '../macos_notch.dart';
@@ -1249,41 +1249,109 @@ class _SessionScreenState extends State<SessionScreen>
   bool _leadReadQueued = false;
   bool _leadReading = false;
 
-  /// Lead's messages show here rather than in an agent thread, so they are
-  /// read once this screen is in front with its newest message in view.
+  /// Lead's messages to the user are rows of this transcript, not of an agent
+  /// thread. Phones fold those rows away and show no Lead count.
   void _queueLeadRead() {
-    if (!_isLead || leadUnread == 0 || _leadReadQueued || _leadReading) return;
+    if (kMobile ||
+        !_isLead ||
+        leadUnread == 0 ||
+        _leadReadQueued ||
+        _leadReading) {
+      return;
+    }
     _leadReadQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _leadReadQueued = false;
-      if (!mounted || !_isLead || !_live || _parked || _state == null ||
-          !_stickToBottom || !TickerMode.valuesOf(context).enabled ||
+      if (!mounted ||
+          !_isLead ||
+          !_live ||
+          _parked ||
+          !TickerMode.valuesOf(context).enabled ||
           ModalRoute.of(context)?.isCurrent == false) {
         return;
       }
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
-      unawaited(_readLead());
+      final sent = _lastVisibleLeadSend();
+      if (sent != null) unawaited(_acknowledgeLead(sent.$1, sent.$2));
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  Future<void> _readLead() async {
+  /// The message a transcript step sent to the user, from its own receipt.
+  (int, String)? _leadSend(RunEntry entry) {
+    final data = entry is StepEntry ? entry.step.data : null;
+    if (data == null || data['thread_id'] != directThreadIdFor('lead')) {
+      return null;
+    }
+    final (sequence, id) = (data['sequence'], data['event_id']);
+    return sequence is num && id is String && sequence > _leadReadThrough
+        ? (sequence.toInt(), id)
+        : null;
+  }
+
+  /// The newest unread send at or above the last transcript row on screen.
+  (int, String)? _lastVisibleLeadSend() {
+    final items = _view.items;
+    if (!_scroll.hasClients ||
+        !items.any(
+            (i) => i is ToolRunItem && i.entries.any((e) => _leadSend(e) != null))) {
+      return null;
+    }
+    final shown = <String>{};
+    void visit(Element e) {
+      if (e.widget.key case ValueKey<String>(:final value)) {
+        final box = e.findRenderObject();
+        if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
+          if (RenderAbstractViewport.maybeOf(box) case final RenderBox view) {
+            final at = MatrixUtils.transformRect(
+                box.getTransformTo(view), Offset.zero & box.size);
+            if (!at.overlaps(Offset.zero & view.size)) return;
+            shown.add(value);
+          }
+        }
+      }
+      e.visitChildElements(visit);
+    }
+
+    _scroll.position.context.storageContext.visitChildElements(visit);
+    var reached = false;
+    for (final item in items.reversed) {
+      if (item is! ToolRunItem) {
+        reached = reached || shown.contains(item.key);
+        continue;
+      }
+      for (final entry in item.entries.reversed) {
+        reached = reached || shown.contains('tool-row-${entry.key}');
+        if (!reached) continue;
+        if (_leadSend(entry) case final sent?) return sent;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _acknowledgeLead(int sequence, String eventId) async {
     _leadReading = true;
     final client = widget.client;
-    final before = _leadReadThrough;
-    var read = before;
+    var accepted = false;
     try {
-      read = await readLeadMessages(client, after: before);
+      await client.markAgentThreadReadThrough(
+          peerId: 'lead', sequence: sequence, eventId: eventId);
+      accepted = true;
+      unawaited(syncDirectMessages(
+              Instance(name: '', url: client.baseUrl, token: client.token),
+              client: client)
+          .catchError((Object _) {}));
     } catch (_) {
-      // The next build or count change retries.
+      // The next build, scroll or count change retries.
     } finally {
       _leadReading = false;
     }
-    if (!mounted || client.baseUrl != widget.client.baseUrl) return;
-    _leadReadThrough = read;
-    // One may have landed meanwhile; only progress asks again, never a failure.
-    if (read > before) _queueLeadRead();
+    if (!accepted || !mounted || client.baseUrl != widget.client.baseUrl) {
+      return;
+    }
+    _leadReadThrough = sequence;
+    _queueLeadRead();
   }
 
   Future<void> _wake() async {
@@ -1830,6 +1898,7 @@ class _SessionScreenState extends State<SessionScreen>
     // Repaint only on the pinned/unpinned edge — it toggles the floating
     // "jump to latest" button over the transcript.
     if (_bottom.handleScroll(n, _scroll) && mounted) setState(() {});
+    _queueLeadRead();
     return false;
   }
 
