@@ -19,8 +19,8 @@ import 'markdown_preview.dart';
 /// reports each chat's unread count and last sequence. One notification per
 /// chat is replaced as messages arrive and cleared once the chat is read.
 
-/// Agent id to unread messages in your chat with it. Lead is left out: its
-/// conversation lives in the Lead session, which does not clear this cursor.
+/// Agent id to unread messages in your chat with it. Lead's clear when its
+/// session is viewed, through [readLeadMessages].
 final directUnread = ValueNotifier<Map<String, int>>(const {});
 
 /// Thread id of the agent chat on screen, so its messages never notify.
@@ -84,12 +84,14 @@ Future<void> _sync(
     Instance instance, DaemonClient client, bool background) async {
   final threads = [
     for (final t in await client.directThreads())
-      if (t.peerKind == 'agent' && t.peerId != _leadId) t
+      if (t.peerKind == 'agent') t
   ];
   if (!background) {
     directUnread.value = {for (final t in threads) t.peerId: t.unread};
   }
   if (!kMobile) return;
+  // The Lead session sends its own notifications.
+  threads.removeWhere((t) => t.peerId == _leadId);
   final prefs = await SharedPreferences.getInstance();
   await prefs.reload();
   final enabled = prefs.getBool('notif_enabled') ?? false;
@@ -196,6 +198,25 @@ Future<void> clearDirectUnread(String url, String agentId) async {
   final m = directUnread.value;
   if ((m[agentId] ?? 0) != 0) directUnread.value = {...m, agentId: 0};
   await _cancel(directNotificationId(url, directThreadIdFor(agentId)));
+}
+
+int get leadUnread => directUnread.value[_leadId] ?? 0;
+
+/// Marks Lead's messages read up to its newest and refreshes the counts.
+/// Returns that sequence, or [after] when nothing newer has arrived.
+Future<int> readLeadMessages(DaemonClient client, {int after = 0}) async {
+  final page =
+      await client.agentThreadPage(peerId: _leadId, latest: true, limit: 1);
+  final last = page.events.lastOrNull;
+  if (last == null || last.sequence <= after || !page.readThroughSupported) {
+    return after;
+  }
+  await client.markAgentThreadReadThrough(
+      peerId: _leadId, sequence: last.sequence, eventId: last.eventId);
+  await syncDirectMessages(
+      Instance(name: '', url: client.baseUrl, token: client.token),
+      client: client);
+  return last.sequence;
 }
 
 Map<String, int> _decode(String? raw) {

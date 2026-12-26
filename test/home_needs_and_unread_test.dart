@@ -305,7 +305,8 @@ void main() {
         c.last['ana'] = _event('ana', 'agent', 'Old news');
         await syncDirectMessages(inst, client: c);
         expect(posted, isEmpty);
-        expect(directUnread.value, {'ana': 2});
+        // Lead is counted but never notified: its session does that.
+        expect(directUnread.value, {'ana': 2, 'lead': 5});
         expect(await seen(), {directThreadIdFor('ana'): 10});
 
         c.threads = [_thread('ana', 3, 11)];

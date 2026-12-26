@@ -70,6 +70,8 @@ import '../desk/reader/work_log.dart' show WorkLogScope;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
+import '../direct_notifications.dart'
+    show directUnread, leadUnread, readLeadMessages;
 import '../keyboard_moves.dart' show movingByKeyboard;
 import '../drafts.dart';
 import '../macos_notch.dart';
@@ -1243,6 +1245,47 @@ class _SessionScreenState extends State<SessionScreen>
     unawaited(widget.client.sessionSeen(widget.sessionId).catchError((_) {}));
   }
 
+  int _leadReadThrough = 0;
+  bool _leadReadQueued = false;
+  bool _leadReading = false;
+
+  /// Lead's messages show here rather than in an agent thread, so they are
+  /// read once this screen is in front with its newest message in view.
+  void _queueLeadRead() {
+    if (!_isLead || leadUnread == 0 || _leadReadQueued || _leadReading) return;
+    _leadReadQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _leadReadQueued = false;
+      if (!mounted || !_isLead || !_live || _parked || _state == null ||
+          !_stickToBottom || !TickerMode.valuesOf(context).enabled ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+      unawaited(_readLead());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  Future<void> _readLead() async {
+    _leadReading = true;
+    final client = widget.client;
+    final before = _leadReadThrough;
+    var read = before;
+    try {
+      read = await readLeadMessages(client, after: before);
+    } catch (_) {
+      // The next build or count change retries.
+    } finally {
+      _leadReading = false;
+    }
+    if (!mounted || client.baseUrl != widget.client.baseUrl) return;
+    _leadReadThrough = read;
+    // One may have landed meanwhile; only progress asks again, never a failure.
+    if (read > before) _queueLeadRead();
+  }
+
   Future<void> _wake() async {
     try {
       await widget.client.unsettleSession(widget.sessionId);
@@ -1327,6 +1370,7 @@ class _SessionScreenState extends State<SessionScreen>
     _input.addListener(_interceptBigPaste);
     _restoreDraft();
     _postSeen();
+    directUnread.addListener(_queueLeadRead);
     _input.addListener(_saveDraft);
     _input.addListener(_trackMention);
     WidgetsBinding.instance.addObserver(this);
@@ -1576,6 +1620,7 @@ class _SessionScreenState extends State<SessionScreen>
       _transcriptDirty = true;
       _lastItemKey = null;
       _unseenBelow = false;
+      _leadReadThrough = 0;
       unawaited(_startSession());
     }
     if (widget.inboundShare != null &&
@@ -1608,7 +1653,10 @@ class _SessionScreenState extends State<SessionScreen>
           _reconnectAttempt = 0;
           _connect();
         }
-        if (state == AppLifecycleState.resumed) _loadModel();
+        if (state == AppLifecycleState.resumed) {
+          _loadModel();
+          _queueLeadRead();
+        }
       } else if (_pending.isNotEmpty || _optimisticQueued.isNotEmpty) {
         _unpark();
       }
@@ -1817,6 +1865,7 @@ class _SessionScreenState extends State<SessionScreen>
     _tray.dispose();
     _agentEventsSub?.cancel();
     modelsRevision.removeListener(_loadModel);
+    directUnread.removeListener(_queueLeadRead);
     _input.removeListener(_interceptBigPaste);
     _input.removeListener(_saveDraft);
     Drafts.instance.save(_draftKey, _currentDraft(), now: true);
@@ -1903,6 +1952,7 @@ class _SessionScreenState extends State<SessionScreen>
   Widget _buildScreen(BuildContext context) {
     // Depend on Theme so this rebuilds when the user switches palettes.
     Theme.of(context);
+    _queueLeadRead();
     _syncDraftAttachments();
     final s = _state;
     final reported = s?.status ?? 'connecting';
