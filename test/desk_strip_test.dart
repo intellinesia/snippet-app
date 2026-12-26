@@ -3,7 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:snippet/widgets.dart' show IconBtn;
+import 'package:snippet/widgets.dart' show AppIcon, IconBtn;
 import 'package:snippet/composer/desktop_composer.dart' show DeskSendButton;
 import 'package:snippet/desk/desk_faces.dart';
 import 'package:snippet/desk/desk_layout.dart';
@@ -224,6 +224,34 @@ void main() {
           }
         }
       }
+    }
+  });
+
+  testWidgets('a group with one agent does not look like that agent alone',
+      (t) async {
+    Future<void> show({required bool group, bool clearCorner = false}) =>
+        t.pumpWidget(MaterialApp(
+            home: Center(
+                child: DeskFaces(
+                    ids: const ['a'],
+                    group: group,
+                    clearCorner: clearCorner,
+                    size: 24,
+                    groupFace: 14,
+                    groupSize: const Size(24, 23)))));
+    final mark =
+        find.byWidgetPredicate((w) => w is AppIcon && w.name == 'users');
+
+    await show(group: false);
+    expect(mark, findsNothing);
+    for (final clearCorner in [false, true]) {
+      await show(group: true, clearCorner: clearCorner);
+      final box = t.getRect(find.byType(DeskFaces));
+      final face = t.getRect(find.byType(AgentMochi));
+      final sign = t.getRect(mark);
+      expect(sign.center.dx, greaterThan(face.center.dx));
+      expect(box.expandToInclude(sign), box);
+      expect(face.right - sign.left, lessThan(face.width / 3));
     }
   });
 
