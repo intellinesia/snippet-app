@@ -435,10 +435,18 @@ class _WorkLogState extends State<WorkLog> {
       return true;
     });
     if (!ids.contains(_at)) _at = null;
-    final stop = _at ?? _rows.lastOrNull?.id;
     for (final id in ids) {
-      (_nodes[id] ??= FocusNode(debugLabel: 'work log row')).skipTraversal =
-          id != stop;
+      _nodes[id] ??= FocusNode(debugLabel: 'work log row');
+    }
+    _syncStop();
+  }
+
+  /// Tab stops at one row: the last one focused, or the newest.
+  void _syncStop() {
+    if (!mounted) return;
+    final stop = _at ?? _rows.lastOrNull?.id;
+    for (final e in _nodes.entries) {
+      e.value.skipTraversal = e.key != stop;
     }
   }
 
@@ -494,9 +502,8 @@ class _WorkLogState extends State<WorkLog> {
                   onMove: (by) => _move(item.id, by),
                   onFocus: () {
                     _at = item.id;
-                    for (final e in _nodes.entries) {
-                      e.value.skipTraversal = e.key != _at;
-                    }
+                    // Flutter is still walking the nodes this would mark.
+                    scheduleMicrotask(_syncStop);
                   },
                 )
               else
