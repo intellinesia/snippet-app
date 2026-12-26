@@ -74,6 +74,18 @@ List<Map<String, dynamic>> everyKind() => [
           'to': 'astra',
         }
       }),
+      _call('share_artifact', {'artifact_id': 'canvas:board-1'}),
+      _result('share_artifact', {
+        'data': {
+          'canvas': {
+            'id': 'board-1',
+            'title': 'Board',
+            'link': 'canvas:board-1',
+          },
+          'link': 'canvas:board-1',
+          'to': 'astra',
+        }
+      }),
       _in(_report('stalled')),
       _in(_report('done')),
       _in('<autonomous_round>\n<body>\n## Do now\n- x\n</body>\n'
@@ -174,6 +186,7 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
       QuietWakesItem() => {'QuietWakesRow'},
       SpeakItem() => {'SpeakCard'},
       SharedArtifactItem() => {'SharedArtifactLine'},
+      SharedCanvasItem() => {'CanvasLinkCard'},
       ToolRunItem(:final steps) =>
         phone && steps.isNotEmpty ? {'ActivityPill'} : {'CollapsedActivity'},
       EnvelopeItem(:final kind) => {
@@ -248,7 +261,8 @@ void main() {
     expect(
         types,
         containsAll(<Type>[
-          QuietWakesItem, SpeakItem, SharedArtifactItem, ToolRunItem, //
+          QuietWakesItem, SpeakItem, SharedArtifactItem, SharedCanvasItem, //
+          ToolRunItem,
           EnvelopeItem, AmbientTurnItem, UserTurnItem, DayItem,
           // ErrorRunItem, LimitItem: the fixture got past them, so they hide.
           AgentReplyItem, LaneThreadItem, AgentMessageItem,

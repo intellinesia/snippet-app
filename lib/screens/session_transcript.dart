@@ -54,11 +54,26 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         key: ValueKey(key),
         child: Padding(
           padding: const EdgeInsets.only(top: kBubbleTurnGap, bottom: 5),
-          child: _deskPost(key,
-              text: e.body,
-              mine: false,
-              at: DateTime.tryParse(e.createdAt)?.toLocal(),
-              attachments: e.payload['attachments']),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _deskPost(key,
+                  text: e.body,
+                  mine: false,
+                  at: DateTime.tryParse(e.createdAt)?.toLocal(),
+                  attachments: e.payload['attachments']),
+              if (e.payload['artifact'] case final Map a)
+                SharedArtifactLine(
+                  client: widget.client,
+                  session: '${a['session'] ?? widget.sessionId}',
+                  id: '${a['id'] ?? ''}',
+                  version: (a['version'] as num?)?.toInt() ?? 1,
+                  title: '${a['title'] ?? ''}',
+                  kind: '${a['kind'] ?? ''}',
+                  url: '${a['url'] ?? ''}',
+                ),
+            ],
+          ),
         ),
       ));
     }
@@ -224,6 +239,13 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           kind: a.kind,
           url: a.url,
           to: a.to,
+        ));
+      case SharedCanvasItem(:final title, :final ref):
+        return PhoneBubbleWidth(
+            child: CanvasLinkCard(
+          title: title,
+          canvasRef: ref,
+          daemonClient: widget.client,
         ));
       case ToolRunItem run:
         return _toolRun(run);

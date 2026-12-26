@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/canvas/canvas_link_card.dart';
+import 'package:snippet/chat/shared_artifact_line.dart';
 import 'package:snippet/direct_notifications.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/session.dart';
@@ -24,6 +26,7 @@ class _Client extends DaemonClient {
 
   /// Messages the service sent as Lead, from no session.
   final notices = <int>{};
+  final payloads = <int, Map<String, Object?>>{};
   final reads = <(String, int, String)>[];
 
   @override
@@ -63,6 +66,7 @@ class _Client extends DaemonClient {
             'payload': {
               'body': 'message $i',
               if (!notices.contains(i)) 'origin_session': 'lead',
+              ...?payloads[i],
             },
             'created_at': '2026-12-07T10:00:00Z',
           }),
@@ -105,34 +109,51 @@ List<Map<String, Object?>> _send(int i) => [
       },
     ];
 
-/// Lead sharing an artifact as message [i]; its receipt has no sequence.
-List<Map<String, Object?>> _share(int i, {String kind = 'markdown'}) => [
+/// Lead's `present.share` delivering message [i]. Neither receipt the service
+/// returns has a sequence.
+List<Map<String, Object?>> _present(
+        int i, Object? target, Map<String, Object?> shared) =>
+    [
       {
         'kind': 'tool_call',
-        'tool_name': 'share_artifact',
-        'arguments': {'id': 'plan', 'to': 'human'},
+        'tool_name': 'present',
+        'arguments': {'action': 'share', 'to': 'human', 'artifact_id': target},
       },
       {
         'kind': 'tool_result',
-        'tool_name': 'share_artifact',
+        'tool_name': 'present',
         'result': {
-          'status': 'ok',
+          'status': 'success',
           'data': {
             'event_id': 'e$i',
             'thread_id': directThreadIdFor('lead'),
             'to': 'human',
-            'artifact': {
-              'session': 'lead',
-              'id': 'plan',
-              'version': 1,
-              'title': 'Release plan',
-              'kind': kind,
-              'url': '/a',
-            },
+            ...shared,
           },
         },
       },
     ];
+
+const _artifact = {
+  'session': 'lead',
+  'id': 'plan',
+  'version': 1,
+  'title': 'Release plan',
+  'kind': 'markdown',
+  'url': '/a',
+};
+
+List<Map<String, Object?>> _shareArtifact(int i) => _present(i, 'plan', {
+      'artifact': _artifact,
+      'ref': 'lead/plan@1',
+    });
+
+List<Map<String, Object?>> _shareCanvas(int i,
+        {String link = 'canvas:board-1/frame-2'}) =>
+    _present(i, link, {
+      'canvas': {'id': 'board-1', 'title': 'Checkout board', 'link': link},
+      'link': link,
+    });
 
 void main() {
   late List<_Socket> sockets;
@@ -221,7 +242,8 @@ void main() {
       await t.drag(find.byType(Scrollable).first, const Offset(0, 300));
       await settle(t);
     }
-    expect(client.reads.last, ('lead', 3, 'e3'));
+    // The whole list: nothing was acknowledged on the way up.
+    expect(client.reads, [('lead', 3, 'e3')]);
     expect(directUnread.value, {'lead': 0});
     await close(t);
   });
@@ -299,19 +321,73 @@ void main() {
     await close(t);
   });
 
-  for (final kind in ['markdown', 'canvas']) {
-    testWidgets('a shared $kind is read from its own row', (t) async {
-      await show(t, [..._replies(40), ..._share(3, kind: kind)], working: true);
+  final canvasCard = find.byWidgetPredicate((w) =>
+      w is CanvasLinkCard &&
+      w.title == 'Checkout board' &&
+      w.canvasRef.format() == 'canvas:board-1/frame-2');
+
+  for (final (name, share, card) in [
+    ('an artifact', _shareArtifact(3), find.byType(SharedArtifactLine)),
+    ('a canvas', _shareCanvas(3), canvasCard),
+  ]) {
+    testWidgets('$name share is drawn as its card, and read there', (t) async {
+      await show(t, [..._replies(40), ...share], working: true);
+      expect(card, findsOneWidget);
+      expect(find.textContaining('Shared a'), findsNothing);
       expect(client.reads, [('lead', 3, 'e3')]);
       expect(directUnread.value, {'lead': 0});
       await close(t);
     });
+
+    testWidgets('$name share above the screen stays unread until scrolled to',
+        (t) async {
+      await show(t, [...share, ..._replies(80)], working: true);
+      expect(client.reads, isEmpty);
+      expect(directUnread.value, {'lead': 3});
+      for (var i = 0; i < 40 && client.reads.isEmpty; i++) {
+        await t.drag(find.byType(Scrollable).first, const Offset(0, 300));
+        await settle(t);
+      }
+      expect(card, findsOneWidget);
+      expect(client.reads, [('lead', 3, 'e3')]);
+      await close(t);
+    });
   }
 
-  testWidgets('a share above the screen stays unread', (t) async {
-    await show(t, [..._share(3), ..._replies(80)], working: true);
+  testWidgets('a share with no card is not read from its tool row', (t) async {
+    await show(t, [..._replies(40), ..._shareCanvas(3, link: 'canvas:')],
+        working: true);
+    expect(find.byType(CanvasLinkCard), findsNothing);
     expect(client.reads, isEmpty);
     expect(directUnread.value, {'lead': 3});
+    await close(t);
+  });
+
+  testWidgets('a share made outside the present tool is drawn with its card',
+      (t) async {
+    await show(t, sent);
+    client
+      ..last = 4
+      ..payloads[4] = {
+        'body': 'Checkout board\ncanvas:board-1/frame-2',
+        'canvas': {
+          'id': 'board-1',
+          'title': 'Checkout board',
+          'link': 'canvas:board-1/frame-2',
+        },
+      };
+    unawaited(_sync(client));
+    await settle(t);
+    expect(find.byType(CanvasLinkCard), findsOneWidget);
+    expect(client.reads.last, ('lead', 4, 'e4'));
+
+    client
+      ..last = 5
+      ..payloads[5] = {'body': 'Release plan', 'artifact': _artifact};
+    unawaited(_sync(client));
+    await settle(t);
+    expect(find.byType(SharedArtifactLine), findsOneWidget);
+    expect(client.reads.last, ('lead', 5, 'e5'));
     await close(t);
   });
 

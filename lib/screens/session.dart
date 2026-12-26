@@ -68,6 +68,7 @@ import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
 import '../desk/reader/work_log.dart' show WorkLogScope;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
+import '../canvas/canvas_link_card.dart';
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../direct_notifications.dart'
@@ -1341,8 +1342,11 @@ class _SessionScreenState extends State<SessionScreen>
 
     for (final item in _view.items) {
       if (item is SharedArtifactItem) add(item.eventId, item.key);
+      if (item is SharedCanvasItem) add(item.eventId, item.key);
       if (item is! ToolRunItem) continue;
       for (final e in item.entries.whereType<StepEntry>()) {
+        // A share with no card shows nothing of what was shared.
+        if (toolBaseName(e.step.tool) == 'share_artifact') continue;
         add(e.step.data?['event_id'], 'tool-row-${e.key}');
       }
     }
