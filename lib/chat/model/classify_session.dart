@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../canvas/canvas_link.dart' show parseCanvasRef;
 import '../../clock.dart';
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../models.dart' show LaneInfo;
@@ -200,7 +201,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         final paired = resultOf[idx];
         if (paired != null) {
           final r = events[paired];
-          final shared = _sharedArtifact(key, idx, name, r['result']);
+          final shared = _sharedItem(key, idx, name, r['result']);
           if (shared != null) {
             add(shared);
             break;
@@ -227,7 +228,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         if (pending != null && pairs[pendingIdx] != idx) flushPending(key);
         final p = pending;
         final shared =
-            _sharedArtifact(key, idx, _s((p ?? e)['tool_name']), e['result']);
+            _sharedItem(key, idx, _s((p ?? e)['tool_name']), e['result']);
         if (shared != null) {
           pending = null;
           pendingKey = null;
@@ -753,7 +754,7 @@ TranscriptItem? _envelopeItem(
   return EnvelopeItem(key, idx, kind: envelope.kind, parsed: parsed);
 }
 
-SharedArtifactItem? _sharedArtifact(
+TranscriptItem? _sharedItem(
     String key, int idx, String tool, dynamic result) {
   if (toolBaseName(tool) != 'share_artifact') return null;
   dynamic decoded = result;
@@ -765,6 +766,13 @@ SharedArtifactItem? _sharedArtifact(
     }
   }
   final data = ToolStep(tool: tool, result: decoded).data;
+  final canvas = data?['canvas'];
+  if (canvas is Map) {
+    final ref = parseCanvasRef(_s(data?['link'] ?? canvas['link']));
+    if (ref == null) return null;
+    return SharedCanvasItem(key, idx,
+        title: _s(canvas['title']), ref: ref, eventId: _s(data?['event_id']));
+  }
   final artifact = data?['artifact'];
   if (artifact is! Map || _s(artifact['id']).isEmpty) return null;
   return SharedArtifactItem(key, idx,
@@ -774,7 +782,8 @@ SharedArtifactItem? _sharedArtifact(
       title: _s(artifact['title']),
       kind: _s(artifact['kind']),
       url: _s(artifact['url']),
-      to: _s(data?['to']));
+      to: _s(data?['to']),
+      eventId: _s(data?['event_id']));
 }
 
 /// The desk's periodic `now:` status steer: slots, open events, work sessions

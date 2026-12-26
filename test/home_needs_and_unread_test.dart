@@ -14,7 +14,10 @@ import 'package:snippet/screens/mobile_home/quiet_home.dart';
 import 'package:snippet/theme.dart';
 
 CoordinationAgent _agent(String id,
-        {bool lead = false, int needsYou = 0, Map? presence}) =>
+        {bool lead = false,
+        int needsYou = 0,
+        List<Map>? items,
+        Map? presence}) =>
     CoordinationAgent.fromJson({
       'id': id,
       'display_name': id,
@@ -22,6 +25,7 @@ CoordinationAgent _agent(String id,
       'status': 'active',
       if (lead) 'kind': 'lead',
       'needs_you': needsYou,
+      if (items != null) 'needs_you_items': items,
       if (presence != null) 'presence': presence,
     });
 
@@ -60,7 +64,9 @@ final _sessions = [
 ];
 
 Future<void> _pump(WidgetTester t,
-    {Map<String, int> unread = const {}, String? pinHost}) async {
+    {Map<String, int> unread = const {},
+    String? pinHost,
+    List<CoordinationAgent>? agents}) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = const Size(393, 2400);
   addTearDown(t.view.reset);
@@ -70,7 +76,7 @@ Future<void> _pump(WidgetTester t,
     home: Scaffold(
         body: QuietHomeScreen(
       sessions: _sessions,
-      agents: _agents,
+      agents: agents ?? _agents,
       unread: unread,
       pinHost: pinHost,
       onOpenSession: (_) {},
@@ -239,6 +245,17 @@ void main() {
       final tile = _rowsKeyed('home-working-');
       expect(find.descendant(of: tile, matching: find.text('99+')),
           findsOneWidget);
+      // Lead asking for something is a Needs row, still without a badge.
+      await _pump(t, agents: [
+        _agent('lead', lead: true, needsYou: 1, items: [
+          {'kind': 'loose_end', 'loose_end_id': 'le-1'}
+        ]),
+        ..._agents.skip(1),
+      ], unread: {
+        'lead': 5
+      });
+      expect(find.byKey(const ValueKey('home-needs-lead')), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-unread-lead')), findsNothing);
       // No badge for zero.
       await _pump(t, unread: {'ana': 0});
       expect(find.byType(MkUnreadBadge), findsNothing);
@@ -305,7 +322,8 @@ void main() {
         c.last['ana'] = _event('ana', 'agent', 'Old news');
         await syncDirectMessages(inst, client: c);
         expect(posted, isEmpty);
-        expect(directUnread.value, {'ana': 2});
+        // Lead is counted but never notifies here: its session does that.
+        expect(directUnread.value, {'ana': 2, 'lead': 5});
         expect(await seen(), {directThreadIdFor('ana'): 10});
 
         c.threads = [_thread('ana', 3, 11)];

@@ -68,8 +68,12 @@ import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
 import '../desk/reader/work_log.dart' show WorkLogScope;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
+import '../canvas/canvas_link_card.dart';
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
+import '../direct_notifications.dart'
+    show directUnread, leadUnread, syncDirectMessages;
+import '../chat/unsend.dart' show isUnsentEvent;
 import '../keyboard_moves.dart' show movingByKeyboard;
 import '../drafts.dart';
 import '../macos_notch.dart';
@@ -1243,6 +1247,180 @@ class _SessionScreenState extends State<SessionScreen>
     unawaited(widget.client.sessionSeen(widget.sessionId).catchError((_) {}));
   }
 
+  /// Lead's messages to the user that were unread while this screen was up.
+  final _leadInbox = <String, CoordinationEvent>{};
+  bool _leadInboxLoading = false;
+  bool _leadInboxStale = false;
+
+  void _onLeadUnread() {
+    if (kMobile || !_isLead || leadUnread == 0) return;
+    unawaited(_loadLeadInbox());
+    _queueLeadRead();
+  }
+
+  /// Waits for the live transcript: a cached one may lack a message's row.
+  Future<void> _loadLeadInbox() async {
+    if (_channel == null || _freshConn) return;
+    if (_leadInboxLoading) {
+      _leadInboxStale = true;
+      return;
+    }
+    _leadInboxLoading = true;
+    final client = widget.client;
+    try {
+      final page = await client.agentThreadPage(
+          peerId: 'lead', latest: true, limit: 100);
+      if (!mounted ||
+          !_isLead ||
+          _freshConn ||
+          client.baseUrl != widget.client.baseUrl) {
+        return;
+      }
+      setState(() {
+        for (final e in page.events) {
+          if (isUnsentEvent(e)) _leadInbox.remove(e.eventId);
+        }
+        for (final e in page.events.reversed
+            .where((e) => e.actorKind == 'agent')
+            .take(leadUnread)) {
+          if (!isUnsentEvent(e)) _leadInbox[e.eventId] = e;
+        }
+        _transcriptDirty = true;
+      });
+    } catch (_) {
+      // The next count change retries.
+    } finally {
+      _leadInboxLoading = false;
+      if (_leadInboxStale) {
+        _leadInboxStale = false;
+        if (mounted) _onLeadUnread();
+      }
+    }
+  }
+
+  int _leadReadThrough = 0;
+  bool _leadReadQueued = false;
+  bool _leadReading = false;
+
+  /// Reads Lead's messages up to the newest whose own row is on screen. Phones
+  /// fold those rows away and show no Lead count.
+  void _queueLeadRead() {
+    if (kMobile ||
+        !_isLead ||
+        leadUnread == 0 ||
+        _leadReadQueued ||
+        _leadReading) {
+      return;
+    }
+    _leadReadQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _leadReadQueued = false;
+      if (!mounted ||
+          !_isLead ||
+          !_live ||
+          _parked ||
+          !TickerMode.valuesOf(context).enabled ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+      final seen = _lastVisibleLeadMessage();
+      if (seen != null) {
+        unawaited(_acknowledgeLead(seen.sequence, seen.eventId));
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Message id to the key of the transcript row that shows it.
+  Map<String, String> _leadRows() {
+    final rows = <String, String>{};
+    void add(Object? id, String key) {
+      if (_leadInbox.containsKey(id)) rows[id! as String] = key;
+    }
+
+    for (final item in _view.items) {
+      if (item is SharedArtifactItem) add(item.eventId, item.key);
+      if (item is SharedCanvasItem) add(item.eventId, item.key);
+      if (item is! ToolRunItem) continue;
+      for (final e in item.entries.whereType<StepEntry>()) {
+        // A share with no card shows nothing of what was shared.
+        if (toolBaseName(e.step.tool) == 'share_artifact') continue;
+        add(e.step.data?['event_id'], 'tool-row-${e.key}');
+      }
+    }
+    return rows;
+  }
+
+  /// Messages no loaded row shows, such as a reminder the service sends as
+  /// Lead. While Lead works its own row may still be on the way.
+  List<CoordinationEvent> _leadUnshown() {
+    if (kMobile || !_isLead || _leadInbox.isEmpty) return const [];
+    final rows = _leadRows();
+    final working = _state?.status == 'running';
+    return [
+      for (final e in _leadInbox.values)
+        if (!rows.containsKey(e.eventId) &&
+            !(working && e.payload['origin_session'] == 'lead'))
+          e
+    ]..sort((a, b) => a.sequence.compareTo(b.sequence));
+  }
+
+  CoordinationEvent? _lastVisibleLeadMessage() {
+    final waiting = [
+      for (final e in _leadInbox.values)
+        if (e.sequence > _leadReadThrough) e
+    ]..sort((a, b) => b.sequence.compareTo(a.sequence));
+    if (waiting.isEmpty || !_scroll.hasClients) return null;
+    final rows = _leadRows();
+    final shown = <String>{};
+    void visit(Element e) {
+      if (e.widget.key case ValueKey<String>(:final value)) {
+        final box = e.findRenderObject();
+        if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
+          if (RenderAbstractViewport.maybeOf(box) case final RenderBox view) {
+            final at = MatrixUtils.transformRect(
+                box.getTransformTo(view), Offset.zero & box.size);
+            if (!at.overlaps(Offset.zero & view.size)) return;
+            shown.add(value);
+          }
+        }
+      }
+      e.visitChildElements(visit);
+    }
+
+    _scroll.position.context.storageContext.visitChildElements(visit);
+    return waiting
+        .where((e) =>
+            shown.contains(rows[e.eventId] ?? 'lead-message-${e.eventId}'))
+        .firstOrNull;
+  }
+
+  Future<void> _acknowledgeLead(int sequence, String eventId) async {
+    _leadReading = true;
+    final client = widget.client;
+    var accepted = false;
+    try {
+      await client.markAgentThreadReadThrough(
+          peerId: 'lead', sequence: sequence, eventId: eventId);
+      accepted = true;
+      unawaited(syncDirectMessages(
+              Instance(name: '', url: client.baseUrl, token: client.token),
+              client: client)
+          .catchError((Object _) {}));
+    } catch (_) {
+      // The next build, scroll or count change retries.
+    } finally {
+      _leadReading = false;
+    }
+    if (!accepted || !mounted || client.baseUrl != widget.client.baseUrl) {
+      return;
+    }
+    _leadReadThrough = sequence;
+    _queueLeadRead();
+  }
+
   Future<void> _wake() async {
     try {
       await widget.client.unsettleSession(widget.sessionId);
@@ -1327,6 +1505,8 @@ class _SessionScreenState extends State<SessionScreen>
     _input.addListener(_interceptBigPaste);
     _restoreDraft();
     _postSeen();
+    directUnread.addListener(_onLeadUnread);
+    _onLeadUnread();
     _input.addListener(_saveDraft);
     _input.addListener(_trackMention);
     WidgetsBinding.instance.addObserver(this);
@@ -1576,6 +1756,9 @@ class _SessionScreenState extends State<SessionScreen>
       _transcriptDirty = true;
       _lastItemKey = null;
       _unseenBelow = false;
+      _leadReadThrough = 0;
+      _leadInbox.clear();
+      _onLeadUnread();
       unawaited(_startSession());
     }
     if (widget.inboundShare != null &&
@@ -1608,7 +1791,10 @@ class _SessionScreenState extends State<SessionScreen>
           _reconnectAttempt = 0;
           _connect();
         }
-        if (state == AppLifecycleState.resumed) _loadModel();
+        if (state == AppLifecycleState.resumed) {
+          _loadModel();
+          _queueLeadRead();
+        }
       } else if (_pending.isNotEmpty || _optimisticQueued.isNotEmpty) {
         _unpark();
       }
@@ -1782,6 +1968,7 @@ class _SessionScreenState extends State<SessionScreen>
     // Repaint only on the pinned/unpinned edge — it toggles the floating
     // "jump to latest" button over the transcript.
     if (_bottom.handleScroll(n, _scroll) && mounted) setState(() {});
+    _queueLeadRead();
     return false;
   }
 
@@ -1817,6 +2004,7 @@ class _SessionScreenState extends State<SessionScreen>
     _tray.dispose();
     _agentEventsSub?.cancel();
     modelsRevision.removeListener(_loadModel);
+    directUnread.removeListener(_onLeadUnread);
     _input.removeListener(_interceptBigPaste);
     _input.removeListener(_saveDraft);
     Drafts.instance.save(_draftKey, _currentDraft(), now: true);
@@ -1903,6 +2091,7 @@ class _SessionScreenState extends State<SessionScreen>
   Widget _buildScreen(BuildContext context) {
     // Depend on Theme so this rebuilds when the user switches palettes.
     Theme.of(context);
+    _queueLeadRead();
     _syncDraftAttachments();
     final s = _state;
     final reported = s?.status ?? 'connecting';
