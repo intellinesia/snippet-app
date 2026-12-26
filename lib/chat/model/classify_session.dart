@@ -774,7 +774,8 @@ SharedArtifactItem? _sharedArtifact(
       title: _s(artifact['title']),
       kind: _s(artifact['kind']),
       url: _s(artifact['url']),
-      to: _s(data?['to']));
+      to: _s(data?['to']),
+      eventId: _s(data?['event_id']));
 }
 
 /// The desk's periodic `now:` status steer: slots, open events, work sessions

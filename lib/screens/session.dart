@@ -71,7 +71,8 @@ import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../direct_notifications.dart'
-    show directThreadIdFor, directUnread, leadUnread, syncDirectMessages;
+    show directUnread, leadUnread, syncDirectMessages;
+import '../chat/unsend.dart' show isUnsentEvent;
 import '../keyboard_moves.dart' show movingByKeyboard;
 import '../drafts.dart';
 import '../macos_notch.dart';
@@ -1245,12 +1246,63 @@ class _SessionScreenState extends State<SessionScreen>
     unawaited(widget.client.sessionSeen(widget.sessionId).catchError((_) {}));
   }
 
+  /// Lead's messages to the user that were unread while this screen was up.
+  final _leadInbox = <String, CoordinationEvent>{};
+  bool _leadInboxLoading = false;
+  bool _leadInboxStale = false;
+
+  void _onLeadUnread() {
+    if (kMobile || !_isLead || leadUnread == 0) return;
+    unawaited(_loadLeadInbox());
+    _queueLeadRead();
+  }
+
+  /// Waits for the live transcript: a cached one may lack a message's row.
+  Future<void> _loadLeadInbox() async {
+    if (_channel == null || _freshConn) return;
+    if (_leadInboxLoading) {
+      _leadInboxStale = true;
+      return;
+    }
+    _leadInboxLoading = true;
+    final client = widget.client;
+    try {
+      final page = await client.agentThreadPage(
+          peerId: 'lead', latest: true, limit: 100);
+      if (!mounted ||
+          !_isLead ||
+          _freshConn ||
+          client.baseUrl != widget.client.baseUrl) {
+        return;
+      }
+      setState(() {
+        for (final e in page.events) {
+          if (isUnsentEvent(e)) _leadInbox.remove(e.eventId);
+        }
+        for (final e in page.events.reversed
+            .where((e) => e.actorKind == 'agent')
+            .take(leadUnread)) {
+          if (!isUnsentEvent(e)) _leadInbox[e.eventId] = e;
+        }
+        _transcriptDirty = true;
+      });
+    } catch (_) {
+      // The next count change retries.
+    } finally {
+      _leadInboxLoading = false;
+      if (_leadInboxStale) {
+        _leadInboxStale = false;
+        if (mounted) _onLeadUnread();
+      }
+    }
+  }
+
   int _leadReadThrough = 0;
   bool _leadReadQueued = false;
   bool _leadReading = false;
 
-  /// Lead's messages to the user are rows of this transcript, not of an agent
-  /// thread. Phones fold those rows away and show no Lead count.
+  /// Reads Lead's messages up to the newest whose own row is on screen. Phones
+  /// fold those rows away and show no Lead count.
   void _queueLeadRead() {
     if (kMobile ||
         !_isLead ||
@@ -1272,32 +1324,52 @@ class _SessionScreenState extends State<SessionScreen>
       }
       final lifecycle = WidgetsBinding.instance.lifecycleState;
       if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
-      final sent = _lastVisibleLeadSend();
-      if (sent != null) unawaited(_acknowledgeLead(sent.$1, sent.$2));
+      final seen = _lastVisibleLeadMessage();
+      if (seen != null) {
+        unawaited(_acknowledgeLead(seen.sequence, seen.eventId));
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// The message a transcript step sent to the user, from its own receipt.
-  (int, String)? _leadSend(RunEntry entry) {
-    final data = entry is StepEntry ? entry.step.data : null;
-    if (data == null || data['thread_id'] != directThreadIdFor('lead')) {
-      return null;
+  /// Message id to the key of the transcript row that shows it.
+  Map<String, String> _leadRows() {
+    final rows = <String, String>{};
+    void add(Object? id, String key) {
+      if (_leadInbox.containsKey(id)) rows[id! as String] = key;
     }
-    final (sequence, id) = (data['sequence'], data['event_id']);
-    return sequence is num && id is String && sequence > _leadReadThrough
-        ? (sequence.toInt(), id)
-        : null;
+
+    for (final item in _view.items) {
+      if (item is SharedArtifactItem) add(item.eventId, item.key);
+      if (item is! ToolRunItem) continue;
+      for (final e in item.entries.whereType<StepEntry>()) {
+        add(e.step.data?['event_id'], 'tool-row-${e.key}');
+      }
+    }
+    return rows;
   }
 
-  /// The newest unread send at or above the last transcript row on screen.
-  (int, String)? _lastVisibleLeadSend() {
-    final items = _view.items;
-    if (!_scroll.hasClients ||
-        !items.any(
-            (i) => i is ToolRunItem && i.entries.any((e) => _leadSend(e) != null))) {
-      return null;
-    }
+  /// Messages no loaded row shows, such as a reminder the service sends as
+  /// Lead. While Lead works its own row may still be on the way.
+  List<CoordinationEvent> _leadUnshown() {
+    if (kMobile || !_isLead || _leadInbox.isEmpty) return const [];
+    final rows = _leadRows();
+    final working = _state?.status == 'running';
+    return [
+      for (final e in _leadInbox.values)
+        if (!rows.containsKey(e.eventId) &&
+            !(working && e.payload['origin_session'] == 'lead'))
+          e
+    ]..sort((a, b) => a.sequence.compareTo(b.sequence));
+  }
+
+  CoordinationEvent? _lastVisibleLeadMessage() {
+    final waiting = [
+      for (final e in _leadInbox.values)
+        if (e.sequence > _leadReadThrough) e
+    ]..sort((a, b) => b.sequence.compareTo(a.sequence));
+    if (waiting.isEmpty || !_scroll.hasClients) return null;
+    final rows = _leadRows();
     final shown = <String>{};
     void visit(Element e) {
       if (e.widget.key case ValueKey<String>(:final value)) {
@@ -1315,19 +1387,10 @@ class _SessionScreenState extends State<SessionScreen>
     }
 
     _scroll.position.context.storageContext.visitChildElements(visit);
-    var reached = false;
-    for (final item in items.reversed) {
-      if (item is! ToolRunItem) {
-        reached = reached || shown.contains(item.key);
-        continue;
-      }
-      for (final entry in item.entries.reversed) {
-        reached = reached || shown.contains('tool-row-${entry.key}');
-        if (!reached) continue;
-        if (_leadSend(entry) case final sent?) return sent;
-      }
-    }
-    return null;
+    return waiting
+        .where((e) =>
+            shown.contains(rows[e.eventId] ?? 'lead-message-${e.eventId}'))
+        .firstOrNull;
   }
 
   Future<void> _acknowledgeLead(int sequence, String eventId) async {
@@ -1438,7 +1501,8 @@ class _SessionScreenState extends State<SessionScreen>
     _input.addListener(_interceptBigPaste);
     _restoreDraft();
     _postSeen();
-    directUnread.addListener(_queueLeadRead);
+    directUnread.addListener(_onLeadUnread);
+    _onLeadUnread();
     _input.addListener(_saveDraft);
     _input.addListener(_trackMention);
     WidgetsBinding.instance.addObserver(this);
@@ -1689,6 +1753,8 @@ class _SessionScreenState extends State<SessionScreen>
       _lastItemKey = null;
       _unseenBelow = false;
       _leadReadThrough = 0;
+      _leadInbox.clear();
+      _onLeadUnread();
       unawaited(_startSession());
     }
     if (widget.inboundShare != null &&
@@ -1934,7 +2000,7 @@ class _SessionScreenState extends State<SessionScreen>
     _tray.dispose();
     _agentEventsSub?.cancel();
     modelsRevision.removeListener(_loadModel);
-    directUnread.removeListener(_queueLeadRead);
+    directUnread.removeListener(_onLeadUnread);
     _input.removeListener(_interceptBigPaste);
     _input.removeListener(_saveDraft);
     Drafts.instance.save(_draftKey, _currentDraft(), now: true);

@@ -269,6 +269,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       // the same nonce so the server deduplicates if it DID land.
       if (_freshConn && (wire != 'delta' || j['resumed'] == true)) {
         _freshConn = false;
+        _onLeadUnread();
         for (var i = 0; i < _pending.length; i++) {
           final m = _pending[i];
           final nonce = i < _pendingNonce.length ? _pendingNonce[i] : null;

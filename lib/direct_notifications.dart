@@ -19,8 +19,8 @@ import 'markdown_preview.dart';
 /// reports each chat's unread count and last sequence. One notification per
 /// chat is replaced as messages arrive and cleared once the chat is read.
 
-/// Agent id to unread messages in your chat with it. For Lead, only those its
-/// session shows: they are read there.
+/// Agent id to unread messages in your chat with it. Lead's are read in its
+/// session, where each has a row.
 final directUnread = ValueNotifier<Map<String, int>>(const {});
 
 /// Thread id of the agent chat on screen, so its messages never notify.
@@ -87,12 +87,7 @@ Future<void> _sync(
       if (t.peerKind == 'agent') t
   ];
   if (!background) {
-    final lead = threads.where((t) => t.peerId == _leadId).firstOrNull;
-    final leadCount = lead == null ? 0 : await _leadSent(client, lead.unread);
-    directUnread.value = {
-      for (final t in threads)
-        t.peerId: t.peerId == _leadId ? leadCount : t.unread
-    };
+    directUnread.value = {for (final t in threads) t.peerId: t.unread};
   }
   if (!kMobile) return;
   // The Lead session sends its own notifications.
@@ -206,23 +201,6 @@ Future<void> clearDirectUnread(String url, String agentId) async {
 }
 
 int get leadUnread => directUnread.value[_leadId] ?? 0;
-
-/// How many of Lead's newest [unread] messages its own session sent. Notices
-/// the service sends as Lead have no row there, so nothing could clear them.
-Future<int> _leadSent(DaemonClient client, int unread) async {
-  if (unread == 0) return 0;
-  try {
-    final page =
-        await client.agentThreadPage(peerId: _leadId, latest: true, limit: 100);
-    return page.events.reversed
-        .where((e) => e.actorKind == 'agent')
-        .take(unread)
-        .where((e) => e.payload['origin_session'] == _leadId)
-        .length;
-  } catch (_) {
-    return leadUnread;
-  }
-}
 
 Map<String, int> _decode(String? raw) {
   if (raw == null) return {};

@@ -32,7 +32,11 @@ class SharedArtifactItem extends TranscriptItem {
       required this.title,
       required this.kind,
       required this.url,
-      required this.to});
+      required this.to,
+      this.eventId = ''});
+
+  /// The message that delivered it.
+  final String eventId;
 
   /// Empty when the artifact belongs to this session.
   final String session;

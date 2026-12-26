@@ -22,7 +22,7 @@ class _Client extends DaemonClient {
   int read = 0;
   bool fails = false;
 
-  /// Messages the service sent as Lead, with no row in its session.
+  /// Messages the service sent as Lead, from no session.
   final notices = <int>{};
   final reads = <(String, int, String)>[];
 
@@ -85,7 +85,7 @@ List<Map<String, Object?>> _replies(int n) => [
     ];
 
 /// Lead's step sending message [i], with the receipt the service returns.
-List<Map<String, Object?>> _send(int i, {String to = 'lead'}) => [
+List<Map<String, Object?>> _send(int i) => [
       {
         'kind': 'tool_call',
         'tool_name': 'message',
@@ -99,7 +99,36 @@ List<Map<String, Object?>> _send(int i, {String to = 'lead'}) => [
           'data': {
             'event_id': 'e$i',
             'sequence': i,
-            'thread_id': directThreadIdFor(to),
+            'thread_id': directThreadIdFor('lead'),
+          },
+        },
+      },
+    ];
+
+/// Lead sharing an artifact as message [i]; its receipt has no sequence.
+List<Map<String, Object?>> _share(int i, {String kind = 'markdown'}) => [
+      {
+        'kind': 'tool_call',
+        'tool_name': 'share_artifact',
+        'arguments': {'id': 'plan', 'to': 'human'},
+      },
+      {
+        'kind': 'tool_result',
+        'tool_name': 'share_artifact',
+        'result': {
+          'status': 'ok',
+          'data': {
+            'event_id': 'e$i',
+            'thread_id': directThreadIdFor('lead'),
+            'to': 'human',
+            'artifact': {
+              'session': 'lead',
+              'id': 'plan',
+              'version': 1,
+              'title': 'Release plan',
+              'kind': kind,
+              'url': '/a',
+            },
           },
         },
       },
@@ -132,33 +161,36 @@ void main() {
     }
   }
 
-  void snapshot(List<Map<String, Object?>> events, {String id = 'lead'}) {
+  void snapshot(List<Map<String, Object?>> events,
+      {String id = 'lead', bool working = false}) {
     for (final s in sockets) {
       if (s.closed || !s.uri.path.contains('attach')) continue;
       s.add({
         'wire': 'snapshot',
         'session_id': id,
-        'status': 'idle',
+        'status': working ? 'running' : 'idle',
         'events': events,
       });
     }
   }
 
+  Widget screen({bool live = true, String id = 'lead'}) => MaterialApp(
+        theme: buildAppTheme(),
+        home: SessionScreen(
+          client: client,
+          sessionId: id,
+          title: 'Lead',
+          embedded: true,
+          acceptDrops: live,
+          live: live,
+        ),
+      );
+
   Future<void> show(WidgetTester t, List<Map<String, Object?>> events,
-      {bool live = true, String id = 'lead'}) async {
-    await t.pumpWidget(MaterialApp(
-      theme: buildAppTheme(),
-      home: SessionScreen(
-        client: client,
-        sessionId: id,
-        title: 'Lead',
-        embedded: true,
-        acceptDrops: live,
-        live: live,
-      ),
-    ));
+      {bool live = true, String id = 'lead', bool working = false}) async {
+    await t.pumpWidget(screen(live: live, id: id));
     await settle(t);
-    snapshot(events, id: id);
+    snapshot(events, id: id, working: working);
     await settle(t);
   }
 
@@ -177,58 +209,109 @@ void main() {
     await close(t);
   });
 
-  testWidgets('a message with no row yet stays unread until its row is drawn',
+  testWidgets('sends above the screen stay unread until scrolled to',
       (t) async {
-    await show(t, sent);
-    client.last = 4;
-    unawaited(_sync(client));
-    await settle(t);
-    // In front, at the end, and still not acknowledged.
-    expect(client.reads, [('lead', 3, 'e3')]);
-    expect(directUnread.value, {'lead': 1});
-
-    snapshot([...sent, ..._send(4)]);
-    await settle(t);
-    expect(client.reads.last, ('lead', 4, 'e4'));
-    expect(directUnread.value, {'lead': 0});
-    await close(t);
-  });
-
-  testWidgets('the read stops at the newest message drawn', (t) async {
-    await show(t, [..._replies(40), ..._send(1), ..._send(2)]);
-    expect(client.reads, [('lead', 2, 'e2')]);
-    expect(directUnread.value, {'lead': 1});
-    await close(t);
-  });
-
-  testWidgets('a row below the screen stays unread until scrolled to',
-      (t) async {
-    await show(t, [..._replies(40), ..._send(1), ..._send(2)]);
-    final list = find.byType(Scrollable).first;
-    await t.drag(list, const Offset(0, 600));
-    await settle(t);
-    snapshot([..._replies(40), ..._send(1), ..._send(2), ..._replies(20), ..._send(3)]);
-    await settle(t);
-    expect(directUnread.value, {'lead': 1});
-    await t.drag(list, const Offset(0, -4000));
-    await settle(t);
+    await show(t, [
+      ..._send(1), ..._send(2), ..._send(3), ..._replies(80), //
+    ]);
+    // In front and at the end, with every send above the viewport.
+    expect(client.reads, isEmpty);
+    expect(directUnread.value, {'lead': 3});
+    for (var i = 0; i < 40 && client.reads.isEmpty; i++) {
+      await t.drag(find.byType(Scrollable).first, const Offset(0, 300));
+      await settle(t);
+    }
     expect(client.reads.last, ('lead', 3, 'e3'));
     expect(directUnread.value, {'lead': 0});
     await close(t);
   });
 
-  testWidgets("Lead's sends to someone else read nothing", (t) async {
-    await show(t, [..._replies(4), ..._send(3, to: 'ana')]);
+  testWidgets('a stale cached transcript neither draws nor reads', (t) async {
+    await show(t, _replies(80));
+    await close(t);
+    client.reads.clear();
+    client.read = 0;
+    directUnread.value = const {'lead': 3};
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    // Reopened: the live transcript, not yet here, has rows for the sends.
+    await t.pumpWidget(screen());
+    await settle(t);
+    expect(find.textContaining('Reply 79', findRichText: true), findsWidgets);
+    expect(find.text('message 3'), findsNothing);
+    expect(client.reads, isEmpty);
+
+    snapshot([..._send(1), ..._send(2), ..._send(3), ..._replies(80)]);
+    await settle(t);
+    expect(find.text('message 3'), findsNothing);
     expect(client.reads, isEmpty);
     expect(directUnread.value, {'lead': 3});
     await close(t);
   });
 
-  testWidgets('notices with no row of their own are not counted', (t) async {
-    client.notices.addAll([2, 3]);
+  testWidgets('while Lead works, a message waits for its own row', (t) async {
+    await show(t, sent, working: true);
+    client.last = 4;
     unawaited(_sync(client));
     await settle(t);
+    expect(client.reads, [('lead', 3, 'e3')]);
     expect(directUnread.value, {'lead': 1});
+    expect(find.text('message 4'), findsNothing);
+
+    snapshot([...sent, ..._send(4)], working: true);
+    await settle(t);
+    expect(client.reads.last, ('lead', 4, 'e4'));
+    expect(directUnread.value, {'lead': 0});
+    expect(find.text('message 4'), findsNothing);
+    await close(t);
+  });
+
+  testWidgets('a reminder sent as Lead is drawn, then read', (t) async {
+    await show(t, sent);
+    client
+      ..last = 4
+      ..notices.add(4);
+    unawaited(_sync(client));
+    await settle(t);
+    expect(find.text('message 4'), findsOneWidget);
+    expect(client.reads.last, ('lead', 4, 'e4'));
+    expect(directUnread.value, {'lead': 0});
+    // Reading it does not take it away.
+    await settle(t);
+    expect(find.text('message 4'), findsOneWidget);
+    await close(t);
+  });
+
+  testWidgets('a reminder below the screen stays unread', (t) async {
+    await show(t, sent);
+    final list = find.byType(Scrollable).first;
+    await t.drag(list, const Offset(0, 900));
+    await settle(t);
+    client
+      ..last = 4
+      ..notices.add(4);
+    unawaited(_sync(client));
+    await settle(t);
+    expect(client.reads, [('lead', 3, 'e3')]);
+    expect(directUnread.value, {'lead': 1});
+    await t.drag(list, const Offset(0, -4000));
+    await settle(t);
+    expect(client.reads.last, ('lead', 4, 'e4'));
+    await close(t);
+  });
+
+  for (final kind in ['markdown', 'canvas']) {
+    testWidgets('a shared $kind is read from its own row', (t) async {
+      await show(t, [..._replies(40), ..._share(3, kind: kind)], working: true);
+      expect(client.reads, [('lead', 3, 'e3')]);
+      expect(directUnread.value, {'lead': 0});
+      await close(t);
+    });
+  }
+
+  testWidgets('a share above the screen stays unread', (t) async {
+    await show(t, [..._share(3), ..._replies(80)], working: true);
+    expect(client.reads, isEmpty);
+    expect(directUnread.value, {'lead': 3});
     await close(t);
   });
 
