@@ -289,7 +289,7 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
                 body: _error!,
               )
             : prs == null
-                ? Center(child: DelayedSpinner(size: 22))
+                ? const DeskListSkeleton(faces: false)
                 : _empty(),
       );
     } else {

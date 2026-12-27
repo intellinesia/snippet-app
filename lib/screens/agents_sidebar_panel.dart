@@ -659,9 +659,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       return Container(
         color: kMobile ? AppColors.pageBg : Colors.transparent,
         alignment: Alignment.center,
-        child: kMobile
-            ? const AppLoading(label: 'Loading agents')
-            : Spinner(size: 20, color: AppColors.fg3),
+        child: const DeskListSkeleton(),
       );
     }
     if (!widget.embedded && error != null && agents.isEmpty) {

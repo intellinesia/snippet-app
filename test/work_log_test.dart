@@ -187,6 +187,26 @@ void main() {
         [StepMark.denied, null]);
   });
 
+  desktop('focus landing on a row that was not the tab stop moves the stop',
+      (t) async {
+    await pump(t, [bash('one'), bash('two'), bash('three')]);
+    FocusNode node(String command) => Focus.of(
+        t.element(find.textContaining(command, findRichText: true).first));
+    var heard = 0;
+    void listen() => heard++;
+    FocusManager.instance.addListener(listen);
+    addTearDown(() => FocusManager.instance.removeListener(listen));
+
+    // The last row is the tab stop, so this lands on another one.
+    node('one').requestFocus();
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(heard, 1);
+    expect(node('one').hasPrimaryFocus, isTrue);
+    expect([for (final c in ['one', 'two', 'three']) node(c).skipTraversal],
+        [false, true, true]);
+  });
+
   desktop('a failure and a stop are plain while closed', (t) async {
     await pump(
         t,

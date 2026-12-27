@@ -262,7 +262,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   backgroundColor: AppColors.surface2,
                   color: AppColors.accent),
             if (_loading)
-              const Expanded(child: Center(child: DelayedSpinner(size: 22)))
+              const Expanded(child: DeskPageSkeleton())
             else if (_error != null)
               Expanded(
                   child: EmptyState(

@@ -313,7 +313,7 @@ class _TaskKanbanState extends State<TaskKanban> {
 
   Widget _board() {
     if (_feed.loading) {
-      return Center(child: Spinner(size: 20, color: AppColors.fg3));
+      return const DeskListSkeleton();
     }
     if (_feed.error != null) {
       return Center(

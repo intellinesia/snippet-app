@@ -241,7 +241,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
           child: Text(t,
               style:
                   sans(13, color: danger ? AppColors.danger : AppColors.fg3)));
-      if (_loading) return const Center(child: DelayedSpinner(size: 16));
+      if (_loading) return const DeskListSkeleton(faces: false);
       if (_error != null) return note(shownError(_error!), danger: true);
       if (procs.isEmpty) return note('No background processes');
       return _card(procs);

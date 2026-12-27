@@ -437,7 +437,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     if (all.isEmpty && w.groups.isEmpty) {
       final Widget empty;
       if (w.agentsLoading) {
-        empty = const Center(child: DelayedSpinner(size: 20));
+        empty = const DeskListSkeleton();
       } else if (w.agentsError != null) {
         empty = MkIndexEmpty(
             mood: EmptyMood.error,
@@ -573,7 +573,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               rowKey: ValueKey('home-needs-${a.agent.id}'),
               meta: 'Needs you',
               state: MkState.needsYou,
-              unread: unreadOf(a.agent),
+              unread: a.agent.isLead ? 0 : unreadOf(a.agent),
               unreadKey: ValueKey('home-unread-${a.agent.id}')));
         }
       }

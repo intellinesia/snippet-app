@@ -1744,7 +1744,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     if (_loading) {
       return Padding(
         padding: EdgeInsets.only(top: _chromeTop),
-        child: const Center(child: Spinner(size: 24)),
+        child: const ChatSkeleton(),
       );
     }
     if (_error != null) {

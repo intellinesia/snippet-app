@@ -799,7 +799,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     final scoped = _owner != null || _thread != null;
     Widget? empty;
     if (!_loaded && _error == null) {
-      empty = const Center(child: DelayedSpinner(size: 20));
+      empty = const DeskListSkeleton();
     } else if (_error != null && sections.isEmpty) {
       empty = MkIndexEmpty(
           mood: EmptyMood.error,

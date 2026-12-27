@@ -123,6 +123,7 @@ Future<void> settle(WidgetTester tester, [int rounds = 6]) async {
 /// Mounts the desktop shell against [daemon] without opening a conversation.
 Future<void> mountShell(WidgetTester tester, FakeDaemon daemon,
     {Size size = const Size(1440, 900)}) async {
+  _mounted = daemon;
   HttpOverrides.global = null;
   final onError = FlutterError.onError;
   FlutterError.onError = (d) {
@@ -188,10 +189,19 @@ class _Sink implements WebSocketSink {
 }
 
 FlutterExceptionHandler? _restoreOnError;
+FakeDaemon? _mounted;
 
+/// Unmounts the shell and stops its daemon. A request cut off here still holds
+/// its timeout, up to five minutes for the session list, so time runs past it.
 Future<void> closeShell(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 1));
+  final daemon = _mounted;
+  _mounted = null;
+  if (daemon != null) {
+    await tester.runAsync(() => daemon.server.close(force: true));
+  }
+  await tester.pump(const Duration(minutes: 5, seconds: 1));
   DaemonClient.wsConnector = null;
   debugDefaultTargetPlatformOverride = null;
   FlutterError.onError = _restoreOnError;

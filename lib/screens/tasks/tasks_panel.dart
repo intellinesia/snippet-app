@@ -491,7 +491,7 @@ class TasksPanelState extends State<TasksPanel> {
     Widget? empty;
     var rows = const <Widget>[];
     if (_feed.loading) {
-      empty = Center(child: Spinner(size: 20, color: AppColors.fg3));
+      empty = const DeskListSkeleton();
     } else if (error != null) {
       empty = Column(mainAxisSize: MainAxisSize.min, children: [
         Text('Could not load tasks', style: sans(13, color: AppColors.fg2)),
@@ -638,7 +638,7 @@ class TasksPanelState extends State<TasksPanel> {
   Widget _phoneRoot() {
     Widget? state;
     if (_feed.loading) {
-      state = const AppLoading(label: 'Loading tasks');
+      state = const DeskListSkeleton();
     } else if (_feed.error != null) {
       state = EmptyState(
         icon: 'alert-circle',
@@ -831,10 +831,8 @@ class TasksPanelState extends State<TasksPanel> {
 
   Widget _body() {
     if (_feed.loading) {
-      return Center(
-        child: kMobile
-            ? const AppLoading(label: 'Loading tasks')
-            : Spinner(size: 20, color: AppColors.fg3),
+      return const Center(
+        child: DeskListSkeleton(),
       );
     }
     final error = _feed.error;

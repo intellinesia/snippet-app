@@ -633,7 +633,7 @@ class _FileExplorerState extends State<FileExplorer> {
                         SizedBox(height: S.s2),
                       Expanded(
                         child: listing == null && _dirError == null
-                            ? Center(child: DelayedSpinner(size: 22))
+                            ? const DeskListSkeleton(faces: false)
                             : listing == null
                                 ? Center(
                                     child: Padding(
@@ -665,7 +665,7 @@ class _FileExplorerState extends State<FileExplorer> {
       slivers.add(SliverFillRemaining(
         hasScrollBody: false,
         child: _dirError == null
-            ? Center(child: DelayedSpinner(size: 22))
+            ? const DeskListSkeleton(faces: false)
             : Center(
                 child: Padding(
                     padding: EdgeInsets.all(S.s24),

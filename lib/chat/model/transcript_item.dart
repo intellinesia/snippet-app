@@ -1,3 +1,4 @@
+import '../../canvas/canvas_link.dart' show CanvasRef;
 import '../../models.dart' show LaneInfo;
 import '../../screens/lead/lead_state.dart' show QuietWakeRun, AmbientTurn;
 import '../../screens/session_coordination_cards.dart' show LaneNote;
@@ -32,7 +33,11 @@ class SharedArtifactItem extends TranscriptItem {
       required this.title,
       required this.kind,
       required this.url,
-      required this.to});
+      required this.to,
+      this.eventId = ''});
+
+  /// The message that delivered it.
+  final String eventId;
 
   /// Empty when the artifact belongs to this session.
   final String session;
@@ -42,6 +47,17 @@ class SharedArtifactItem extends TranscriptItem {
   final String kind;
   final String url;
   final String to;
+}
+
+class SharedCanvasItem extends TranscriptItem {
+  const SharedCanvasItem(super.key, super.index,
+      {required this.title, required this.ref, this.eventId = ''});
+
+  final String title;
+  final CanvasRef ref;
+
+  /// The message that delivered it.
+  final String eventId;
 }
 
 /// A step or watch line inside a tool run.

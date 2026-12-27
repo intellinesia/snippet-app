@@ -203,7 +203,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
     if (scopes == null) {
       return Center(
         child: _error == null
-            ? const Spinner(size: 20)
+            ? const DeskListSkeleton(faces: false)
             : Padding(
                 padding: EdgeInsets.all(S.s24),
                 child: ErrorText(_error!,
@@ -712,7 +712,7 @@ class _ScopeViewState extends State<_ScopeView> {
     final content = _content;
     if (content == null) {
       final error = _error;
-      if (error == null) return const Center(child: Spinner(size: 20));
+      if (error == null) return const DeskPageSkeleton();
       return Center(
         child: Padding(
           padding: EdgeInsets.all(S.s24),
