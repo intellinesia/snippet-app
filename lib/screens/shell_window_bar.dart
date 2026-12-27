@@ -1,8 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
-import '../chat/agent_cluster.dart';
-import '../desk/desk_faces.dart' show DeskWorkingDot;
+import '../desk/desk_faces.dart' show DeskFaces, DeskWorkingDot;
 import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_tip.dart';
 import '../desk_tokens.dart';
@@ -74,6 +73,9 @@ TabMark tabMark(String? status, {bool unread = false, bool asks = false}) {
   return unread ? TabMark.unread : TabMark.none;
 }
 
+/// A group tab's faces stand side by side, wider than one face.
+const _groupFaceWidth = 24.0;
+
 /// A top-level workspace tab: one mark, its name, and Close while it is in
 /// front or has the keyboard.
 class TopWorkspaceTabChip extends StatefulWidget {
@@ -140,7 +142,14 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
     if (t.isPrs || t.isBoard) {
       return AppIcon(tabIconKind(t), size: glyphSize, color: color);
     }
-    if (groupIds != null) return AgentCluster(ids: groupIds, size: 16);
+    if (groupIds != null) {
+      return DeskFaces(
+          ids: groupIds,
+          group: true,
+          size: 16,
+          groupFace: 12,
+          groupSize: const Size(_groupFaceWidth, 22));
+    }
     if (widget.agentId != null && widget.agentId!.isNotEmpty) {
       return ClipRRect(
           borderRadius: BorderRadius.circular(R.of(3)),
@@ -178,6 +187,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
         unread: widget.unread,
         asks: widget.tab.isLead && widget.attentionCount > 0);
     final lead = _lead(mark);
+    final group = tabGroupAgentIds(t);
     final closable = widget.canClose && widget.onClose != null;
     final showClose = closable && (active || keyFocus);
     final folder = widget.folder?.trim();
@@ -206,7 +216,11 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
           child: Semantics(
             button: true,
             selected: active,
-            label: [_label, if (mark.words case final said?) said].join(', '),
+            label: [
+              _label,
+              if (group != null) 'Group, ${group.length + 1} members',
+              if (mark.words case final said?) said,
+            ].join(', '),
             child: SizedBox(
             key: widget.chipKey,
             height: scaledChrome(context, 32),
@@ -228,7 +242,8 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                 child: Row(children: [
                   if (lead != null) ...[
                     SizedBox(
-                        width: scaledChrome(context, 16),
+                        width: scaledChrome(
+                            context, group == null ? 16 : _groupFaceWidth),
                         child: Center(child: lead)),
                     const SizedBox(width: 6),
                   ],
@@ -454,7 +469,8 @@ class _MainTabsStripState extends State<MainTabsStrip> {
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    return (painter.width + 62).clamp(_least, 200.0).toDouble();
+    final extra = tabGroupAgentIds(t) == null ? 0 : _groupFaceWidth - 16;
+    return (painter.width + 62 + extra).clamp(_least, 200.0).toDouble();
   }
 
   /// Brings the tab in front into view when it or the room changes.
