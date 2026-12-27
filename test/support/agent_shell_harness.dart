@@ -132,7 +132,17 @@ Future<void> mountShell(WidgetTester tester, FakeDaemon daemon,
   };
   _restoreOnError = onError;
   debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-  DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) => _Socket();
+  shellSockets.clear();
+  DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
+    final socket = _Socket();
+    shellSockets.add((
+      uri: uri,
+      push: (f) {
+        if (!socket._c.isClosed) socket._c.add(jsonEncode(f));
+      }
+    ));
+    return socket;
+  };
   addTearDown(() => DaemonClient.wsConnector = null);
   SharedPreferences.setMockInitialValues({
     'instances':
@@ -156,6 +166,10 @@ Future<void> openAgentTab(
   await tester.tap(find.byKey(ValueKey('desk-face-agent:$agentId')));
   await settle(tester);
 }
+
+/// Every socket the mounted shell opened, oldest first.
+final shellSockets =
+    <({Uri uri, void Function(Map<String, dynamic> frame) push})>[];
 
 class _Socket extends StreamChannelMixin implements WebSocketChannel {
   final _c = StreamController<dynamic>.broadcast();

@@ -252,6 +252,19 @@ String? displayAgentIdForSessionId(
   return agentIdFromInboxSessionId(sessionId);
 }
 
+/// A session stopped at a usage limit; [resetsAt] is Unix seconds, null when
+/// the service did not say.
+typedef LimitStop = ({int? resetsAt});
+
+LimitStop limitStop(Object? resetsAt) {
+  final at = resetsAt is num ? resetsAt.toInt() : 0;
+  return (resetsAt: at > 0 ? at : null);
+}
+
+/// The limit in a status reason, as the service sends it in `why`.
+LimitStop? limitWhy(Object? why) =>
+    why is Map && why['kind'] == 'limit' ? limitStop(why['resets_at']) : null;
+
 class SessionInfo {
   final String id;
   final String folder;
@@ -319,6 +332,10 @@ class SessionInfo {
   /// What the session is waiting on the user for (`type`, `text`), sent only
   /// while it is waiting. Null for an approval the daemon could not describe.
   final Map<String, dynamic>? attention;
+
+  /// The usage limit it stopped at. The session list does not carry this, so
+  /// null means unknown, not "no limit".
+  final LimitStop? limit;
 
   bool get needsInput => status == 'waiting_for_input';
 
@@ -418,9 +435,14 @@ class SessionInfo {
         nextWakeAt = (j['next_wake_at'] as num?)?.toInt(),
         pr = j['pr'] is Map
             ? SessionPr.fromJson((j['pr'] as Map).cast<String, dynamic>())
-            : null;
+            : null,
+        limit = null;
 
-  SessionInfo _copy({String? title, String? status, int? seenAt}) =>
+  SessionInfo _copy(
+          {String? title,
+          String? status,
+          int? seenAt,
+          LimitStop? Function()? limit}) =>
       SessionInfo._(
         id: id,
         folder: folder,
@@ -454,11 +476,18 @@ class SessionInfo {
         lanes: lanes,
         nextWakeAt: nextWakeAt,
         pr: pr,
+        limit: limit != null
+            ? limit()
+            : status == null || status == 'idle'
+                ? this.limit
+                : null,
       );
 
   SessionInfo withTitle(String title) => _copy(title: title);
 
   SessionInfo withStatus(String status) => _copy(status: status);
+
+  SessionInfo withLimit(LimitStop? limit) => _copy(limit: () => limit);
 
   /// The user just opened this session: it leaves "Came back" at once,
   /// before the daemon's next sessions payload confirms it.
@@ -497,6 +526,7 @@ class SessionInfo {
     this.lanes,
     this.nextWakeAt,
     this.pr,
+    this.limit,
   });
 }
 
@@ -786,6 +816,9 @@ class SessionCounts {
 
 class HarnessState {
   final String status;
+
+  /// Set while [status] is idle because of a usage limit.
+  final LimitStop? limit;
   final String workspace;
   final String? title;
   final List<Map<String, dynamic>> events;
@@ -814,6 +847,7 @@ class HarnessState {
 
   HarnessState({
     required this.status,
+    this.limit,
     required this.workspace,
     required this.title,
     required this.events,
@@ -874,6 +908,7 @@ class HarnessState {
         (rawTitle != null && rawTitle.trim().isNotEmpty) ? rawTitle : null;
     return HarnessState(
       status: asString(j['status']) ?? 'idle',
+      limit: limitWhy(j['why']),
       workspace: asString(j['workspace']) ?? '',
       title: title,
       events: lowerToolEvents(mapList(j['events'])),
@@ -923,6 +958,7 @@ class HarnessState {
     lowerToolEvents(added, prior: events);
     return HarnessState(
       status: base.status,
+      limit: base.limit,
       workspace: base.workspace,
       title: d.containsKey('title') ? base.title : title,
       events: List<Map<String, dynamic>>.of(events, growable: true)
@@ -982,6 +1018,7 @@ class HarnessState {
 
   HarnessState _withEvents(List<Map<String, dynamic>> next) => HarnessState(
         status: status,
+        limit: limit,
         workspace: workspace,
         title: title,
         events: next,
@@ -1008,6 +1045,7 @@ class HarnessState {
 
   HarnessState withApprovalMode(String mode) => HarnessState(
         status: status,
+        limit: limit,
         workspace: workspace,
         title: title,
         events: events,

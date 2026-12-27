@@ -1,0 +1,126 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/agent_shell_harness.dart';
+
+final int _now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+final int _reset = _now + 3600;
+
+Map<String, dynamic> _session(String id, String title, String report) => {
+      'id': id,
+      'title': title,
+      'folder': '/w/repo',
+      'conversation': '$id.json',
+      'status': 'idle',
+      'running': false,
+      'last_active': _now - 60,
+      'finished_at': _now - 30,
+      'result_summary': report,
+    };
+
+final _limited = find.textContaining('Limit reached, resets');
+
+void _event(Map<String, dynamic> frame) {
+  for (final s in shellSockets) {
+    if (s.uri.path == '/events') s.push(frame);
+  }
+}
+
+void _status(String status, [Map<String, dynamic>? why]) => _event({
+      'session': 's-export',
+      'title': 'Add the export button',
+      'workspace': '/w/repo',
+      'kind': status,
+      'status': status,
+      if (why != null) 'why': why,
+    });
+
+Future<FakeDaemon> _mount(WidgetTester t) async {
+  final daemon = (await t.runAsync(() => FakeDaemon.start(
+      extra: (path) => path == '/sessions'
+          ? [
+              _session('s-export', 'Add the export button', 'Export half done'),
+              _session('s-link', 'Add the settings link', 'Link added'),
+            ]
+          : null)))!;
+  await mountShell(t, daemon);
+  expect(find.text('Link added'), findsOneWidget);
+  expect(find.text('Export half done'), findsOneWidget);
+  expect(_limited, findsNothing);
+  return daemon;
+}
+
+void main() {
+  testWidgets('a session that stops at a limit says so until it runs again',
+      (t) async {
+    final daemon = await _mount(t);
+    int loads() => daemon.requests.where((r) => r == 'GET /sessions').length;
+
+    _status('running');
+    await settle(t);
+    final before = loads();
+    _status('idle', {'kind': 'limit', 'resets_at': _reset});
+    await settle(t, 10);
+    expect(loads(), greaterThan(before));
+    expect(_limited, findsOneWidget);
+    expect(find.text('Export half done'), findsNothing);
+    expect(find.text('Link added'), findsOneWidget);
+
+    _status('running');
+    await settle(t, 2);
+    expect(_limited, findsNothing);
+    _status('idle', {'kind': 'turn_end'});
+    await settle(t, 10);
+    expect(_limited, findsNothing);
+    expect(find.text('Export half done'), findsOneWidget);
+    await closeShell(t);
+  });
+
+  testWidgets('a gap in the events drops a limit nobody can vouch for',
+      (t) async {
+    await _mount(t);
+    _status('idle', {'kind': 'limit', 'resets_at': _reset});
+    await settle(t, 2);
+    expect(_limited, findsOneWidget);
+    _event({'kind': 'resync'});
+    await settle(t, 10);
+    expect(_limited, findsNothing);
+    expect(find.text('Export half done'), findsOneWidget);
+    await closeShell(t);
+  });
+
+  testWidgets('opening a session whose transcript ends at a limit marks it',
+      (t) async {
+    await _mount(t);
+    await t.tap(find.text('Add the export button').first, warnIfMissed: false);
+    await settle(t);
+    shellSockets.lastWhere((s) => s.uri.path.contains('attach')).push({
+      'wire': 'snapshot',
+      'revision': 1,
+      'status': 'idle',
+      'why': {'kind': 'turn_end'},
+      'workspace': '/w/repo',
+      'title': 'Add the export button',
+      'events': [
+        {'kind': 'user_input', 'text': 'Add the export button'},
+        {'kind': 'assistant_text', 'text': "You've hit your 5-hour limit"},
+        {
+          'kind': 'limit_reached',
+          'profile': 'opus',
+          'resets_at': _reset,
+          'options': ['sonnet'],
+        },
+      ],
+      'event_count': 3,
+      'total_events': 3,
+      'event_offset': 0,
+    });
+    await settle(t);
+    expect(_limited, findsOneWidget);
+
+    // The open transcript still vouches for it after a gap.
+    _event({'kind': 'resync'});
+    await settle(t, 10);
+    expect(_limited, findsOneWidget);
+    await closeShell(t);
+  });
+}

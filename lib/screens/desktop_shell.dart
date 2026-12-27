@@ -768,7 +768,12 @@ class _DesktopShellState extends State<DesktopShell>
         break;
       }
     }
-    if (sessionId != null) _patchSessionStatus(sessionId, status);
+    if (sessionId != null) {
+      if (state != null && !running) {
+        _liveStatus.setLimit(sessionId, sessionLimitStop(state));
+      }
+      _patchSessionStatus(sessionId, status);
+    }
     if (mounted) setState(() {});
   }
 
@@ -830,18 +835,41 @@ class _DesktopShellState extends State<DesktopShell>
     return changed;
   }
 
-  bool _patchSessionStatus(String sessionId, String status) {
+  bool _patchSessionStatus(String sessionId, String status,
+      {LimitStop? limit}) {
     if (sessionId.isEmpty || status.isEmpty) return false;
-    _liveStatus.record(sessionId, status);
+    _liveStatus.record(sessionId, status, limit: limit);
     final sessions = _sessions;
     if (sessions == null) return false;
     final i = sessions.indexWhere((s) => s.id == sessionId);
-    if (i < 0 || sessions[i].status == status) return false;
+    if (i < 0) return false;
+    final next = _liveStatus.apply(sessions[i], status);
+    if (sessions[i].status == status && sessions[i].limit == next.limit) {
+      return false;
+    }
     _sessions = [
       for (var n = 0; n < sessions.length; n++)
-        n == i ? sessions[n].withStatus(status) : sessions[n],
+        n == i ? next : sessions[n],
     ];
     return true;
+  }
+
+  /// After a gap in the events only the session on screen is still known.
+  void _forgetLimits() {
+    _liveStatus.forgetLimits();
+    final tab = _activeIndex >= 0 && _activeIndex < _tabs.length
+        ? _tabs[_activeIndex]
+        : null;
+    final state = _macSessionStatuses[tab?.key]?.state;
+    final id = tab?.sessionId;
+    if (state != null && id != null) {
+      _liveStatus.setLimit(id, sessionLimitStop(state));
+    }
+    final sessions = _sessions;
+    if (sessions == null) return;
+    setState(() => _sessions = [
+          for (final s in sessions) _liveStatus.apply(s, s.status),
+        ]);
   }
 
   void _stopEventsWatch() {
@@ -881,6 +909,7 @@ class _DesktopShellState extends State<DesktopShell>
       if (kind == DeviceEventHub.reconnected && _active != null) {
         unawaited(syncNotificationInstance(_active!).catchError((Object _) {}));
         _syncDirect(c);
+        _forgetLimits();
         return;
       }
       if (isDirectMessageFrame(frame) && _active != null) {
@@ -917,7 +946,9 @@ class _DesktopShellState extends State<DesktopShell>
       final session = event.session;
       final status = event.status;
       if (session.isEmpty || status.isEmpty) return;
-      if (_patchSessionStatus(session, status) && mounted) setState(() {});
+      if (_patchSessionStatus(session, status, limit: event.limit)) {
+        setState(() {});
+      }
     });
   }
 

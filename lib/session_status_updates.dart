@@ -4,14 +4,35 @@ import 'needs_you.dart';
 class SessionStatusUpdates {
   int _revision = 0;
   final Map<String, ({int revision, String status})> _updates = {};
+  final Map<String, LimitStop> _limits = {};
 
   int get revision => _revision;
 
-  void record(String id, String status) {
+  /// An idle update without a [limit] keeps an earlier one: leaving idle clears
+  /// it, so both describe the same stop.
+  void record(String id, String status, {LimitStop? limit}) {
     _updates[id] = (revision: ++_revision, status: status);
+    if (status != 'idle') {
+      _limits.remove(id);
+    } else if (limit != null) {
+      _limits[id] = limit;
+    }
   }
 
-  void clear() => _updates.clear();
+  /// What an open session's own transcript says, which settles it either way.
+  void setLimit(String id, LimitStop? limit) =>
+      limit == null ? _limits.remove(id) : _limits[id] = limit;
+
+  /// A run may have started while updates were not arriving.
+  void forgetLimits() => _limits.clear();
+
+  SessionInfo apply(SessionInfo s, String status) =>
+      (s.status == status ? s : s.withStatus(status)).withLimit(_limits[s.id]);
+
+  void clear() {
+    _updates.clear();
+    _limits.clear();
+  }
 
   void merge(List<SessionInfo> sessions, {required int since}) {
     for (var i = 0; i < sessions.length; i++) {
@@ -19,12 +40,44 @@ class SessionStatusUpdates {
       if (update != null && update.revision > since) {
         sessions[i] = sessions[i].withStatus(update.status);
       }
+      final s = sessions[i];
+      final limit = _limits[s.id];
+      if (limit == null) continue;
+      if (s.status == 'idle' && !s.running) {
+        sessions[i] = s.withLimit(limit);
+      } else {
+        _limits.remove(s.id);
+      }
     }
   }
 }
 
 String sessionDisplayStatus(HarnessState? state, bool running) =>
     running ? 'running' : (state?.status ?? 'idle');
+
+const _pastLimit = {
+  'user_input',
+  'steer',
+  'assistant_text',
+  'tool_call',
+  'profile_switched',
+};
+
+/// The usage limit [state] is stopped at. The transcript decides when it can:
+/// some providers' limit stops are reported as an ordinary end of turn.
+LimitStop? sessionLimitStop(HarnessState state) {
+  if (state.status != 'idle') return null;
+  for (final e in state.events.reversed) {
+    final kind = e['kind'];
+    if (kind == 'limit_reached' || kind == 'limit_wait') {
+      return limitStop(e['resets_at']);
+    }
+    if (_pastLimit.contains(kind)) {
+      return kind == 'profile_switched' ? null : state.limit;
+    }
+  }
+  return state.limit;
+}
 
 /// A tab's status: [sessionDisplayStatus], plus `failed` once the transcript
 /// stopped at a model error, which the daemon still reports as idle.
