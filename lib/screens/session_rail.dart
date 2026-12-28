@@ -447,9 +447,8 @@ class _SessionRailState extends State<SessionRail> {
         final outer = column == null ? null : sessionRailOuterWidth(column);
         final open = Container(
           width: outer,
-          decoration: BoxDecoration(
-              color: AppColors.surface1,
-              border: Border(left: BorderSide(color: AppColors.border2))),
+          // The split's seam is the one line between it and the page.
+          decoration: BoxDecoration(color: AppColors.surface1),
           child: DeskRegion(DeskPlace.panel, child: _pane()),
         );
         final body = outer == null

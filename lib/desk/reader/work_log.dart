@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../app_activity.dart';
 import '../../chat/model/step.dart';
+import '../../chat/tool_call_row.dart' show toolGroupSummary;
 import '../../desk_tokens.dart';
 import '../../keyboard_moves.dart';
 import '../../panel.dart';
@@ -1061,5 +1062,82 @@ class RunningClockState extends State<RunningClock> {
     return d.inSeconds < 3
         ? const SizedBox.shrink()
         : Text(_clock(d), style: widget.style);
+  }
+}
+
+
+/// A finished run folded to one line: what it did in a sentence, any
+/// failure, how many steps and how long, and a chevron that opens the log.
+class WorkFold extends StatefulWidget {
+  const WorkFold({
+    super.key,
+    required this.steps,
+    required this.open,
+    required this.onTap,
+    this.took,
+  });
+
+  final List<ToolStep> steps;
+  final bool open;
+  final VoidCallback onTap;
+  final Duration? took;
+
+  @override
+  State<WorkFold> createState() => _WorkFoldState();
+}
+
+class _WorkFoldState extends State<WorkFold> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = widget.steps;
+    final summary = toolGroupSummary(steps, running: false, article: true);
+    final failed = steps.where((s) => s.failed).length;
+    final took = widget.took;
+    TextStyle fact(Color c) => sans(12, height: 20 / 12, color: c);
+    final lit = _hover || widget.open;
+    return Semantics(
+      button: true,
+      expanded: widget.open,
+      label: [
+        summary,
+        if (failed > 0) '$failed failed',
+        '${steps.length} steps',
+      ].join(', '),
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+                color: _hover
+                    ? AppColors.fg1.withValues(alpha: 0.05)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(8)),
+            child: _Line(
+              icon: Center(
+                  child: AppIcon('layers', size: 14, color: AppColors.fg3)),
+              verb: summary,
+              strong: lit,
+              facts: [
+                if (failed > 0) Text('$failed failed', style: fact(AppColors.danger)),
+                Text('${steps.length} steps', style: fact(AppColors.fg3)),
+                if (took != null && took.inSeconds > 0)
+                  Text(formatWorkDuration(took), style: fact(AppColors.fg3)),
+                DisclosureChevron(
+                    open: widget.open,
+                    size: 13,
+                    color: lit ? AppColors.fg1 : AppColors.fg2),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

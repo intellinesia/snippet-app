@@ -558,9 +558,8 @@ class _AgentSidePanelState extends State<AgentSidePanel> {
       skipTraversal: true,
       onKeyEvent: _onKey,
       child: Container(
-        decoration: BoxDecoration(
-            color: AppColors.surface1,
-            border: Border(left: BorderSide(color: AppColors.border2))),
+        // The split's seam is the one line between it and the page.
+        decoration: BoxDecoration(color: AppColors.surface1),
         child: body,
       ),
     );

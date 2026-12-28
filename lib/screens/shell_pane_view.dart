@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../desk/resize_band.dart';
+import '../desk_tokens.dart';
 import '../shell_panel.dart';
 import '../media_views.dart';
 import '../models.dart';
@@ -140,7 +141,7 @@ class _PaneResizeHandleState extends State<PaneResizeHandle> {
                       ? kPaneSeamHoverColor
                       : kMobile
                           ? AppColors.line.withValues(alpha: 0.65)
-                          : AppColors.fg1.withValues(alpha: 0.07),
+                          : Desk.panelEdge,
                 ),
               ),
             ),

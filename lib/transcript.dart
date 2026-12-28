@@ -813,7 +813,17 @@ class ActivityFold extends StatelessWidget {
   Widget build(BuildContext context) {
     final steps = [for (final r in rows.whereType<DenseToolRow>()) r.step];
     if (!kMobile && steps.isNotEmpty) {
-      return WorkLog(rows: rows, live: running, stopped: stopped);
+      final log = WorkLog(rows: rows, live: running, stopped: stopped);
+      // Desktop: a finished run of two or more steps folds into one line
+      // that opens into the log; a run under way stays open to watch.
+      if (running || steps.length < 2) return log;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          WorkFold(steps: steps, open: open, onTap: onTap, took: took),
+          Reveal(show: open, child: log),
+        ],
+      );
     }
     // Phone: a run of two or more steps folds into one summary line, as on
     // desktop; while running, the latest step stays in view under it.

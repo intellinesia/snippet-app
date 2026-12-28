@@ -767,7 +767,7 @@ class CanvasPanel extends StatelessWidget {
         width: kCanvasPanelWidth,
         decoration: BoxDecoration(
           color: AppColors.surface1,
-          border: Border(left: BorderSide(color: AppColors.border2)),
+          border: Border(left: BorderSide(color: Desk.panelEdge)),
           boxShadow: over
               ? const [
                   BoxShadow(

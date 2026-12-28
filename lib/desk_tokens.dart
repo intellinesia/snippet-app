@@ -10,6 +10,10 @@ abstract final class Desk {
 
   static Color get listText => _c(0xFFF2F2F3, 0xFF1C1D1E);
 
+  /// The edge between a page and the panel beside it: just enough to tell
+  /// them apart, never a line that draws the eye.
+  static Color get panelEdge => _c(0x0DFFFFFF, 0x12000000);
+
   /// Rail, search and filter text.
   static Color get railText => _c(0xFFB8B9BB, 0xFF555658);
 

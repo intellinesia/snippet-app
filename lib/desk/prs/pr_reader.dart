@@ -1158,7 +1158,7 @@ class _PrReaderState extends State<_PrReader> {
       key: const ValueKey('pr-side-panel'),
       decoration: BoxDecoration(
           color: AppColors.surface1,
-          border: Border(left: BorderSide(color: AppColors.border))),
+          border: Border(left: BorderSide(color: Desk.panelEdge))),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child:

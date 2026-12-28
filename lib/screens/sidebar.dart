@@ -448,16 +448,21 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   /// still loading, failed or unpaged is not known to be empty.
   void _reportScope(DeskNavHost desk, [AgentsSidebarPanelState? panel]) {
     final face = _deskFace;
+    final lead = panel?.leadAgent;
+    // Lead has no list of its own: its sessions are hidden and its chat is
+    // the page beside, so the list steps aside for it, paged or not.
+    final leadFace = lead != null && face == 'agent:${lead.id}';
     final empty = face != null &&
         desk.list == null &&
         desk.place.isEmpty &&
-        _deskFilter == DeskFilter.all &&
-        widget.sessions != null &&
-        widget.sessionsError == null &&
-        !_mayHaveOlder &&
-        deskFiltered(_deskItems(panel),
-                filter: _deskFilter, only: _deskOnly, face: face)
-            .isEmpty;
+        (leadFace ||
+            _deskFilter == DeskFilter.all &&
+                widget.sessions != null &&
+                widget.sessionsError == null &&
+                !_mayHaveOlder &&
+                deskFiltered(_deskItems(panel),
+                        filter: _deskFilter, only: _deskOnly, face: face)
+                    .isEmpty);
     final seam = DeskSeam.instance;
     if (seam.scopeEmpty.value == empty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -517,12 +522,20 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   /// The rail face the list is narrowed to.
   String? _deskFace;
 
+  /// A tab filters within the picked face; only Show all, or the face
+  /// itself, lets go of it.
   void _setDeskFilter(DeskFilter filter,
           [DeskSessionsOnly only = DeskSessionsOnly.every]) =>
       setState(() {
         _deskFilter = filter;
         _deskOnly = only;
-        if (filter == DeskFilter.all) _deskFace = null;
+      });
+
+  /// Everything, with no tab and no face.
+  void _showAllDesk() => setState(() {
+        _deskFilter = DeskFilter.all;
+        _deskOnly = DeskSessionsOnly.every;
+        _deskFace = null;
       });
 
   String? get _openKey {
@@ -572,7 +585,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       onOpenNew: (i) => desk.inNewTab(() => _openDeskItem(i)),
       onMenu: _deskItemMenu,
       onRename: (i) => _beginRename(i.session!),
-      onShowAll: () => _setDeskFilter(DeskFilter.all),
+      onShowAll: _showAllDesk,
       onDecide: _decideAsk,
       onRetry: () {
         widget.onRefreshSessions();
@@ -758,10 +771,10 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
   /// A face opens its chat and narrows the list to it. Again, it lets go.
   void _pickFace(String id, VoidCallback open) {
     if (_deskFace == id && _litFace == id && _openKey == id) {
-      _setDeskFilter(DeskFilter.all);
+      _showAllDesk();
       return;
     }
-    _setDeskFilter(DeskFilter.all);
+    _showAllDesk();
     setState(() => _deskFace = id);
     open();
   }
