@@ -107,9 +107,9 @@ void main() {
   });
 
   test('M6: the rail grows with text and caps at 128 pt', () {
-    expect(deskRailWidth(0.85), 72);
-    expect(deskRailWidth(1), 72);
-    expect(deskRailWidth(1.5), 100);
+    expect(deskRailWidth(0.85), 66);
+    expect(deskRailWidth(1), 66);
+    expect(deskRailWidth(1.5), 97);
     expect(deskRailWidth(2.5), 128);
   });
 

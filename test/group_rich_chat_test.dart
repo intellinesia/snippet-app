@@ -689,7 +689,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 60));
       }
 
-      await tester.tap(find.byTooltip('Attach'));
+      await _chooseFiles(tester);
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
@@ -770,7 +770,7 @@ void main() {
           final send = find.byType(DeskSendButton);
           await frames();
           await tester.enterText(input, 'first draft');
-          await tester.tap(find.byTooltip('Attach'));
+          await _chooseFiles(tester);
           await frames();
           await tester.tap(send);
           await frames();
@@ -787,7 +787,7 @@ void main() {
           }
           if (scenario == 'new attachment') {
             await tester.enterText(input, 'next draft');
-            await tester.tap(find.byTooltip('Attach'));
+            await _chooseFiles(tester);
             await frames();
             expect(find.byType(ComposerAttachmentTile), findsNWidgets(2));
           }
@@ -934,7 +934,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 60));
       }
 
-      await tester.tap(find.byTooltip('Attach'));
+      await _chooseFiles(tester);
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
@@ -1172,4 +1172,13 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   });
+}
+
+/// The desktop + opens its menu; Choose files picks them.
+Future<void> _chooseFiles(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Add'));
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+  await tester.tap(find.text('Choose files\u2026'));
 }

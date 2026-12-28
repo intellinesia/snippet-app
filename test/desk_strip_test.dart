@@ -59,8 +59,8 @@ void main() {
         Rect box(String key) => t.getRect(find.byKey(ValueKey(key)));
         // The Mac lights end by 37; 16 stay clear under them.
         expect(box('desk-face-0').top, greaterThanOrEqualTo(mac ? 53 : 0));
-        expect(box('desk-face-0').size, const Size(64, 54));
-        expect(box('desk-face-1').size, const Size(64, 54));
+        expect(box('desk-face-0').size, const Size(64, 53));
+        expect(box('desk-face-1').size, const Size(64, 53));
         for (var i = 0; i < 6; i++) {
           final r = box('desk-tool-$i');
           expect(r.size, Size(36, height < 810 ? 32 : 36));

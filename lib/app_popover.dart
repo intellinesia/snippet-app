@@ -154,6 +154,18 @@ class AppPopoverSurface extends StatelessWidget {
   }
 }
 
+/// Whether a desktop menu has icons, so a row without one keeps the text edge.
+class _MenuIcons extends InheritedWidget {
+  const _MenuIcons({required this.on, required super.child});
+  final bool on;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_MenuIcons>()?.on ?? false;
+
+  @override
+  bool updateShouldNotify(_MenuIcons old) => on != old.on;
+}
+
 /// Row body used by the desktop builders: icon, title, optional detail,
 /// trailing meta and a check when selected.
 class AppPopoverRowBody extends StatelessWidget {
@@ -185,10 +197,13 @@ class AppPopoverRowBody extends StatelessWidget {
         : danger
         ? AppColors.danger
         : AppColors.fg1;
-    // Desktop rows show their icon, as the + menu does.
+    // Desktop rows show their icon, as the + menu does; in a menu with
+    // icons a row without one keeps the same text edge.
     final lead = leading ??
         (icon == null
-            ? null
+            ? (!kMobile && _MenuIcons.of(context)
+                ? const SizedBox(width: 15)
+                : null)
             : AppIcon(
                 icon!,
                 size: kMobile ? 16 : 15,
@@ -664,7 +679,13 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
         ),
       );
     }
-    return AppPopoverSurface(
+    final icons = _items.any((e) =>
+        e is PopupMenuItem<T> &&
+        e.child is AppPopoverRowBody &&
+        (e.child as AppPopoverRowBody).icon != null);
+    return _MenuIcons(
+      on: icons,
+      child: AppPopoverSurface(
       child: Focus(
         focusNode: _hasSearch ? null : _focus,
         autofocus: !_hasSearch,
@@ -768,6 +789,6 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
           ],
         ),
       ),
-    );
+    ));
   }
 }

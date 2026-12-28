@@ -194,7 +194,7 @@ void main() {
         .renderObject<RenderBox>(find.byType(DeskStripName).first)
         .constraints
         .maxWidth;
-    expect(nameWidth(), 60);
+    expect(nameWidth(), 54);
     final (group, agent) =
         (tall('desk-face-group:g'), tall('desk-face-agent:a'));
     await _pump(t, rail, deskRailWidth(2), 2, height: 900);
