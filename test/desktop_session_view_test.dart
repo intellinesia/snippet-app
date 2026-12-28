@@ -251,12 +251,17 @@ void main() {
     ));
     await tester.pump();
 
+    // Finished, it folds to one line; a click opens every step.
+    expect(find.byType(WorkFold), findsOneWidget);
+    await tester.tap(find.byType(WorkFold));
+    await tester.pumpAndSettle();
     expect(find.byType(WorkLog), findsOneWidget);
     expect(find.text('Edited'), findsOneWidget);
     expect(find.text('lib/a.dart'), findsOneWidget);
     expect(find.text('+ b'), findsNothing);
     expect(find.text('echo hi'), findsOneWidget);
-    expect(find.byType(DisclosureChevron), findsNothing);
+    // The fold line's chevron is the only one: no step has its own.
+    expect(find.byType(DisclosureChevron), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -387,6 +392,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       if (desktop) {
+        // The finished run folds to one line, the live one stays open.
+        expect(find.byType(WorkFold), findsOneWidget);
+        expect(find.text('flutter analyze'), findsOneWidget);
+        await tester.tap(find.byType(WorkFold));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
         expect(find.byType(WorkLog), findsNWidgets(2));
         for (final name in ['a.dart', 'b.dart', 'c.dart']) {
           expect(find.textContaining(name), findsOneWidget);

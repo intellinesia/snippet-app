@@ -789,6 +789,9 @@ class _StepDetailState extends State<_StepDetail> {
   }
 }
 
+/// A step that sends you a message or shares something with you.
+bool _toYou(ToolStep s) => s.args is Map && (s.args as Map)['to'] == 'human';
+
 /// A finished run folds into one line that opens into its steps; a run still
 /// working shows its rows directly. Shared by the transcript and [ToolRun].
 class ActivityFold extends StatelessWidget {
@@ -815,8 +818,9 @@ class ActivityFold extends StatelessWidget {
     if (!kMobile && steps.isNotEmpty) {
       final log = WorkLog(rows: rows, live: running, stopped: stopped);
       // Desktop: a finished run of two or more steps folds into one line
-      // that opens into the log; a run under way stays open to watch.
-      if (running || steps.length < 2) return log;
+      // that opens into the log. A run under way stays open to watch, and so
+      // does one that says something to you: its message is read as seen.
+      if (running || steps.length < 2 || steps.any(_toYou)) return log;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
