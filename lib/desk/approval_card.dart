@@ -107,6 +107,7 @@ class ApprovalFooter extends StatelessWidget {
     this.denyFill,
     this.icons = false,
     this.ink,
+    this.button,
   });
 
   final ApprovalSend state;
@@ -121,6 +122,10 @@ class ApprovalFooter extends StatelessWidget {
   final Color? denyFill;
   final bool icons;
   final Color? ink;
+
+  /// Draws a button in place of [DeskButton], for a smaller place.
+  final Widget Function(String label,
+      {bool primary, VoidCallback? onTap, Widget? leading})? button;
 
   Widget _said(String? icon, Color? tint, String text) => Semantics(
         liveRegion: true,
@@ -140,17 +145,24 @@ class ApprovalFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final off =
         state == ApprovalSend.sending || state == ApprovalSend.offline;
-    final deny = DeskButton('Deny',
-        fill: denyFill, onTap: off ? null : () => onDecide(false));
+    Widget btn(String label,
+            {bool primary = false, VoidCallback? onTap, Widget? leading}) =>
+        button?.call(label, primary: primary, onTap: onTap, leading: leading) ??
+        DeskButton(label,
+            primary: primary,
+            fill: primary ? null : denyFill,
+            leading: leading,
+            onTap: onTap);
+    final deny = btn('Deny', onTap: off ? null : () => onDecide(false));
     final review = onReview;
     final buttons = [
       if (review == null || denyToo) deny,
       if (review != null)
-        DeskButton('Review', primary: true, onTap: review)
+        btn('Review', primary: true, onTap: review)
       else if (state == ApprovalSend.failedApprove)
-        DeskButton('Retry', primary: true, onTap: () => onDecide(true))
+        btn('Retry', primary: true, onTap: () => onDecide(true))
       else
-        DeskButton('Approve',
+        btn('Approve',
             primary: true,
             leading: state == ApprovalSend.sending
                 ? Spinner(size: 13, color: AppColors.fg1)
@@ -197,6 +209,8 @@ class ApprovalShort extends StatelessWidget {
     required this.color,
     required this.gap,
     required this.footer,
+    this.lines = 3,
+    this.inset = false,
   });
 
   final String command;
@@ -205,18 +219,23 @@ class ApprovalShort extends StatelessWidget {
   final double gap;
   final Widget Function(bool canApprove) footer;
 
-  static const lines = 3;
+  /// The most lines of the command shown.
+  final int lines;
+
+  /// Sets the command on a faint panel of its own.
+  final bool inset;
 
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, box) {
         final style = approvalCommandStyle(color);
+        const pad = EdgeInsets.symmetric(horizontal: 9, vertical: 6);
         final painter = TextPainter(
           text: TextSpan(text: command, style: style),
           textDirection: TextDirection.ltr,
           textScaler: MediaQuery.textScalerOf(context),
           maxLines: lines,
-        )..layout(maxWidth: box.maxWidth);
+        )..layout(maxWidth: box.maxWidth - (inset ? pad.horizontal : 0));
         final cut = painter.didExceedMaxLines;
         painter.dispose();
         return Column(
@@ -224,10 +243,22 @@ class ApprovalShort extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (command.isNotEmpty)
-                Text(command,
-                    maxLines: lines,
-                    overflow: TextOverflow.ellipsis,
-                    style: style),
+                if (inset)
+                  Container(
+                    padding: pad,
+                    decoration: BoxDecoration(
+                        color: AppColors.fg1.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(7)),
+                    child: Text(command,
+                        maxLines: lines,
+                        overflow: TextOverflow.ellipsis,
+                        style: style),
+                  )
+                else
+                  Text(command,
+                      maxLines: lines,
+                      overflow: TextOverflow.ellipsis,
+                      style: style),
               SizedBox(height: gap),
               footer(whole && !cut),
             ]);

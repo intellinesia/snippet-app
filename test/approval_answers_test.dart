@@ -127,10 +127,14 @@ Widget _copies(DaemonClient client, List<(String, bool)> sent) => MaterialApp(
 Finder _in(String copy, Finder f) =>
     find.descendant(of: find.byKey(ValueKey(copy)), matching: f);
 
-VoidCallback? _press(WidgetTester t, String copy, String label) => t
-    .widget<DeskButton>(find.ancestor(
-        of: _in(copy, find.text(label)), matching: find.byType(DeskButton)))
-    .onTap;
+// The list's card has its own small buttons; the rest use DeskButton.
+VoidCallback? _press(WidgetTester t, String copy, String label) {
+  final button = t.widget(find.ancestor(
+      of: _in(copy, find.text(label)),
+      matching: find.byWidgetPredicate(
+          (w) => w is DeskButton || w is DeskNeedsButton)));
+  return button is DeskNeedsButton ? button.onTap : (button as DeskButton).onTap;
+}
 
 void _wide(WidgetTester t) {
   t.view.physicalSize = const Size(900, 1200);

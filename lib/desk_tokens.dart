@@ -104,8 +104,6 @@ abstract final class Desk {
   static Color get needsCard => _c(0xFF3A2B14, 0xFFFFF0CF);
   static Color get needsEdge => _c(0xFF574322, 0xFFFFF9EA);
 
-  /// The full outline of an amber card in the list.
-  static Color get needsRing => _c(0xFF574322, 0xFFEAD9B0);
   static Color get needsLabel => _c(0xFFFFD283, 0xFF754700);
   static Color get denyFill => _c(0xFF5E4A28, 0xFFF0DBAC);
   static Color get denyText => _c(0xFFFEFEFE, 0xFF171718);

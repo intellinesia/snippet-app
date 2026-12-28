@@ -15,7 +15,6 @@ import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'approval_card.dart';
-import 'desk_button.dart';
 import 'desk_faces.dart';
 import 'desk_list_model.dart';
 import 'desk_press.dart';
@@ -562,58 +561,81 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
     widget.onOpen();
   }
 
-  Widget _buttons(DeskAsk ask, {bool canApprove = true}) => switch (ask.act) {
-        DeskAct.decide => ListenableBuilder(
-            listenable: ApprovalAnswers.instance,
-            builder: (context, _) => ApprovalFooter(
-              state: ApprovalSend.of(_shared,
-                  busy: _sending,
-                  failed: switch (_failed) {
-                    null => null,
-                    true => 'approve',
-                    false => 'deny',
-                  },
-                  offline: widget.offline),
-              denyFill: Desk.denyFill,
-              ink: Desk.onSelected,
-              onReview: canApprove ? null : _review,
-              onDecide: _decide,
+  Widget _button(String label,
+          {bool primary = false, VoidCallback? onTap, Widget? leading}) =>
+      DeskNeedsButton(label, primary: primary, onTap: onTap, leading: leading);
+
+  Widget _buttons(DeskAsk ask, {bool canApprove = true}) {
+    final secret = ask.approval?.secret ?? false;
+    final note = secret
+        ? Row(children: [
+            AppIcon('lock', size: 12, color: Desk.secondText),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text('Uses a secret',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: deskRowSecond(Desk.secondText)),
             ),
-          ),
-        _ => Row(children: [
-            Expanded(
-              child: ask.approval?.secret ?? false
-                  ? Text('Uses a secret',
-                      style: sans(13, height: 18 / 13, color: Desk.onSelected))
-                  : const SizedBox.shrink(),
-            ),
-            DeskButton(
-                switch (ask.act) {
-                  DeskAct.answer => 'Answer',
-                  DeskAct.open => 'Open',
-                  _ => 'Review',
+          ])
+        : null;
+    return switch (ask.act) {
+      DeskAct.decide => ListenableBuilder(
+          listenable: ApprovalAnswers.instance,
+          builder: (context, _) => ApprovalFooter(
+            state: ApprovalSend.of(_shared,
+                busy: _sending,
+                failed: switch (_failed) {
+                  null => null,
+                  true => 'approve',
+                  false => 'deny',
                 },
-                primary: true,
-                onTap: _review),
-          ]),
-      };
+                offline: widget.offline),
+            left: note,
+            ink: Desk.listTitleStrong,
+            button: _button,
+            onReview: canApprove ? null : _review,
+            onDecide: _decide,
+          ),
+        ),
+      _ => Row(children: [
+          Expanded(child: note ?? const SizedBox.shrink()),
+          const SizedBox(width: 8),
+          _button(
+              switch (ask.act) {
+                DeskAct.answer => 'Answer',
+                DeskAct.open => 'Open',
+                _ => 'Review',
+              },
+              onTap: _review),
+        ]),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
     final ask = item.ask!;
     final renaming = widget.renameField != null;
-    final label = deskRowSecond(Desk.needsLabel);
+    final selected = widget.selected;
+    final age = deskRowSecond(selected ? Desk.rowSelectedSecond : Desk.secondText);
     final approval = ask.approval;
     final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widget.renameField ??
-            Text(item.title, style: deskRowTitle(Desk.onSelected)),
+            Text(item.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: deskRowTitle(
+                    selected ? Desk.onSelected : Desk.listTitleStrong,
+                    strong: true)),
         Row(children: [
-          Expanded(child: NeedsMark(ask.reason, style: label)),
+          Expanded(
+              child: NeedsMark(ask.reason,
+                  style: deskRowSecond(Desk.needsLabel))),
           const SizedBox(width: 8),
-          Text(deskItemAge(item), style: label),
+          Text(deskItemAge(item), style: age),
         ]),
       ],
     );
@@ -621,33 +643,30 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
       Positioned.fill(
         child: DeskPress(
           label: deskItemSpoken(item),
-          selected: widget.selected,
+          selected: selected,
           focusNode: widget.focusNode,
           onTap: widget.onOpen,
           onMiddle: widget.onOpenNew,
           onMenu: widget.onMenu,
-          builder: (context, state) => DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: deskFocusRing(state.focus, 12) ??
-                BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Desk.needsRing)),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                  color: Desk.needsCard,
-                  borderRadius: BorderRadius.circular(12)),
-              child: const SizedBox.expand(),
-            ),
+          builder: (context, state) => DeskRaised(
+            fill: selected
+                ? Desk.rowSelected
+                : state.hover
+                    ? Desk.hoverFill
+                    : Desk.hoverFill.withValues(alpha: 0),
+            edge: selected ? Desk.rowSelectedEdge : null,
+            shadow: selected ? Desk.rowSelectedShadow : const [],
+            focus: state.focus,
           ),
         ),
       ),
       Padding(
-        padding: EdgeInsets.fromLTRB(10, 9, 10, widget.selected ? 9 : 12),
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           IgnorePointer(
             child: Padding(
                 padding:
-                    EdgeInsets.only(top: largeDesktopText(context) ? 0 : 7),
+                    EdgeInsets.only(top: largeDesktopText(context) ? 0 : 6),
                 child: _levelWithTitle(context, _face(context, item))),
           ),
           const SizedBox(width: 11),
@@ -660,20 +679,22 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
                   child: ExcludeSemantics(excluding: !renaming, child: head),
                 ),
                 // The open chat has the real buttons on its page.
-                if (!widget.selected)
+                if (!selected)
                   if (approval != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.only(top: 7),
                       child: ApprovalShort(
                         command: approval.command,
                         whole: approval.whole,
-                        color: Desk.onSelected,
-                        gap: 10,
+                        color: Desk.secondText,
+                        gap: 8,
+                        lines: 2,
+                        inset: true,
                         footer: (ok) => _buttons(ask, canApprove: ok),
                       ),
                     )
                   else ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     _buttons(ask),
                   ],
               ],
@@ -683,6 +704,57 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
       ),
     ]);
   }
+}
+
+/// A small button on a card in the list: amber for the one answer that
+/// moves the work on, a quiet grey for the rest.
+class DeskNeedsButton extends StatelessWidget {
+  const DeskNeedsButton(this.label,
+      {super.key, this.primary = false, required this.onTap, this.leading});
+  final String label;
+  final bool primary;
+  final VoidCallback? onTap;
+  final Widget? leading;
+
+  @override
+  Widget build(BuildContext context) => PageAction(
+        child: DeskPress(
+          label: label,
+          enabled: onTap != null,
+          onTap: onTap ?? () {},
+          builder: (context, state) {
+            final on = onTap != null;
+            final fill = !on
+                ? AppColors.fg1.withValues(alpha: 0.05)
+                : primary
+                    ? Desk.amber
+                    : AppColors.fg1.withValues(alpha: state.hover ? 0.13 : 0.08);
+            return Container(
+              constraints: const BoxConstraints(minHeight: 28),
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              decoration: BoxDecoration(
+                  color: primary && on && state.hover
+                      ? fill.withValues(alpha: 0.88)
+                      : fill,
+                  borderRadius: BorderRadius.circular(8)),
+              foregroundDecoration:
+                  deskFocusRing(state.focus, 8, outside: primary),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (leading != null) ...[leading!, const SizedBox(width: 6)],
+                Text(label,
+                    style: sans(13,
+                            height: 18 / 13,
+                            color: !on
+                                ? AppColors.fg3
+                                : primary
+                                    ? Desk.amberInk
+                                    : AppColors.fg1)
+                        .copyWith(fontWeight: FontWeight.w600)),
+              ]),
+            );
+          },
+        ),
+      );
 }
 
 /// A button on an amber card.
