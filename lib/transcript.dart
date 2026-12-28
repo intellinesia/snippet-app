@@ -1224,6 +1224,13 @@ String laneAgentName(String id) => id
 // recognizable at a glance instead of identical grey notes.
 // ---------------------------------------------------------------------------
 
+/// The icon for a note the system left in a chat: a restart says so.
+String systemNoteIcon(String said) =>
+    RegExp(r'restart|resum|carry on|went silent', caseSensitive: false)
+            .hasMatch(said)
+        ? 'refresh'
+        : 'info';
+
 class SystemRow extends StatelessWidget {
   final String step;
   final String reasoning;
@@ -1314,6 +1321,15 @@ class SystemRow extends StatelessWidget {
             Text('You stopped the run', style: TS.label(AppColors.danger)),
           ]),
         );
+    }
+    // Desktop: on the grid of the tool rows, with a still icon, never the
+    // working arc, which reads as a spinner on something already over.
+    if (!kMobile) {
+      return EventLine(
+        lead: AppIcon(systemNoteIcon(reasoning), size: 14, color: Desk.time),
+        words: [TextSpan(text: reasoning.trim())],
+        time: time ?? '',
+      );
     }
     return Padding(
       padding: EdgeInsets.symmetric(vertical: S.s4),

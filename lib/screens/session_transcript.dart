@@ -469,6 +469,13 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             detail: n.text,
           ),
         );
+      // Desktop: a quiet note sits on the grid of the tool rows.
+      case NoticeItem n when !kMobile && !n.error:
+        return EventLine(
+          lead: AppIcon(n.icon ?? systemNoteIcon(n.text),
+              size: 14, color: Desk.time),
+          words: [TextSpan(text: n.text)],
+        );
       case NoticeItem n:
         return NoteLine(n.text, icon: n.icon, error: n.error, label: n.label);
       case SystemLineItem s when kMobile && s.step == 'runtime_reseeded':

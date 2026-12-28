@@ -11,7 +11,9 @@ import '../chat/chat_style.dart'
     show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
 import '../chat/unread_divider.dart' show JumpToLatest;
 import '../chat/state_card.dart';
+import '../chat/event_line.dart' show EventLine;
 import '../chat/system_notice.dart';
+import '../desk_tokens.dart' show Desk;
 import '../diagnostics.dart';
 import 'package:snippet/ambient/controller.dart';
 import 'dart:async';
