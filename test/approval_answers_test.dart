@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/approval_answers.dart';
+import 'package:snippet/desk/approval_card.dart' show DeskNeedsButton;
 import 'package:snippet/desk/desk_button.dart';
 import 'package:snippet/desk/desk_list_model.dart';
 import 'package:snippet/desk/desk_rows.dart';
@@ -283,8 +284,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 200));
     }
 
-    DeskButton button(String label) => t.widget(find.ancestor(
-        of: find.text(label), matching: find.byType(DeskButton)));
+    DeskNeedsButton button(String label) => t.widget(find.ancestor(
+        of: find.text(label), matching: find.byType(DeskNeedsButton)));
 
     await feed([request], 'waiting_for_input');
     final elsewhere = _answers.start('s', 'r1', 'approve')!;

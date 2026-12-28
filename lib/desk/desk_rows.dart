@@ -706,57 +706,6 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
   }
 }
 
-/// A small button on a card in the list: amber for the one answer that
-/// moves the work on, a quiet grey for the rest.
-class DeskNeedsButton extends StatelessWidget {
-  const DeskNeedsButton(this.label,
-      {super.key, this.primary = false, required this.onTap, this.leading});
-  final String label;
-  final bool primary;
-  final VoidCallback? onTap;
-  final Widget? leading;
-
-  @override
-  Widget build(BuildContext context) => PageAction(
-        child: DeskPress(
-          label: label,
-          enabled: onTap != null,
-          onTap: onTap ?? () {},
-          builder: (context, state) {
-            final on = onTap != null;
-            final fill = !on
-                ? AppColors.fg1.withValues(alpha: 0.05)
-                : primary
-                    ? Desk.amber
-                    : AppColors.fg1.withValues(alpha: state.hover ? 0.13 : 0.08);
-            return Container(
-              constraints: const BoxConstraints(minHeight: 28),
-              padding: const EdgeInsets.symmetric(horizontal: 11),
-              decoration: BoxDecoration(
-                  color: primary && on && state.hover
-                      ? fill.withValues(alpha: 0.88)
-                      : fill,
-                  borderRadius: BorderRadius.circular(8)),
-              foregroundDecoration:
-                  deskFocusRing(state.focus, 8, outside: primary),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (leading != null) ...[leading!, const SizedBox(width: 6)],
-                Text(label,
-                    style: sans(13,
-                            height: 18 / 13,
-                            color: !on
-                                ? AppColors.fg3
-                                : primary
-                                    ? Desk.amberInk
-                                    : AppColors.fg1)
-                        .copyWith(fontWeight: FontWeight.w600)),
-              ]),
-            );
-          },
-        ),
-      );
-}
-
 /// A button on an amber card.
 class DeskCardButton extends StatelessWidget {
   const DeskCardButton(this.label,

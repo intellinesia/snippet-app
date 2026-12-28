@@ -13,6 +13,7 @@ import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart' show AppIcon, relativeTime;
 import 'desk_button.dart';
+import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
 import 'reader/reader_header.dart' show ReaderPressable;
 
@@ -148,11 +149,8 @@ class ApprovalFooter extends StatelessWidget {
     Widget btn(String label,
             {bool primary = false, VoidCallback? onTap, Widget? leading}) =>
         button?.call(label, primary: primary, onTap: onTap, leading: leading) ??
-        DeskButton(label,
-            primary: primary,
-            fill: primary ? null : denyFill,
-            leading: leading,
-            onTap: onTap);
+        DeskNeedsButton(label,
+            primary: primary, leading: leading, onTap: onTap, tall: true);
     final deny = btn('Deny', onTap: off ? null : () => onDecide(false));
     final review = onReview;
     final buttons = [
@@ -320,14 +318,10 @@ class _ApprovalCardState extends State<ApprovalCard>
         container: true,
         label: gone ? 'Replaced by a newer request' : 'Needs your approval',
         child: Container(
+          // Flat: the fill alone sets it apart, as on the list's card.
           decoration: BoxDecoration(
-              color: Desk.light ? AppColors.surface1 : AppColors.surface2,
-              borderRadius: BorderRadius.circular(15),
-              // Outside, like the message box it lines up with.
-              boxShadow: [
-                ...Desk.composerShadow,
-                BoxShadow(color: AppColors.border2, spreadRadius: 1),
-              ]),
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(15)),
           foregroundDecoration: deskFocusRing(keyRing, 15),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           child: LayoutBuilder(builder: (context, box) {
@@ -355,9 +349,9 @@ class _ApprovalCardState extends State<ApprovalCard>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Padding(
-                              padding: const EdgeInsets.only(top: 3),
-                              child: AppIcon('key',
-                                  size: 14, color: AppColors.fg2)),
+                              padding: const EdgeInsets.only(top: 4),
+                              child: AppIcon('lock',
+                                  size: 12, color: AppColors.fg3)),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
@@ -365,7 +359,9 @@ class _ApprovalCardState extends State<ApprovalCard>
                                 '${w.secrets.join(', ')}. '
                                 '${many ? 'Their values are' : 'Its value is'} '
                                 'never shown.',
-                                style: note),
+                                style: sans(12.5,
+                                    height: 20 / 12.5,
+                                    color: AppColors.fg3)),
                           ),
                         ]),
                   ),
@@ -447,13 +443,21 @@ class _ApprovalCommandState extends State<ApprovalCommand> {
           return n;
         }
 
+        // A faint panel of its own, as on the list's card.
+        Widget panel(Widget child) => Container(
+              padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+              decoration: BoxDecoration(
+                  color: AppColors.fg1.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(9)),
+              child: child,
+            );
         final text = SelectableText(widget.text, style: style);
-        if (count(box.maxWidth) <= _visible) return text;
+        if (count(box.maxWidth - 24) <= _visible) return panel(text);
         return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              ConstrainedBox(
+              panel(ConstrainedBox(
                 constraints: BoxConstraints(
                     maxHeight: _visible *
                         1.5 *
@@ -461,9 +465,9 @@ class _ApprovalCommandState extends State<ApprovalCommand> {
                 child: RawScrollbar(
                   controller: _scroll,
                   thumbVisibility: true,
-                  thickness: 4,
+                  thickness: 3,
                   radius: const Radius.circular(2),
-                  thumbColor: Desk.switchOutline,
+                  thumbColor: AppColors.fg1.withValues(alpha: 0.16),
                   child: ScrollConfiguration(
                     behavior: ScrollConfiguration.of(context)
                         .copyWith(scrollbars: false),
@@ -473,12 +477,12 @@ class _ApprovalCommandState extends State<ApprovalCommand> {
                         child: text),
                   ),
                 ),
-              ),
+              )),
               const SizedBox(height: 6),
               Text(
-                  '${count(box.maxWidth - 16)} lines. '
+                  '${count(box.maxWidth - 40)} lines. '
                   'Scroll to read the rest.',
-                  style: sans(12, height: 16 / 12, color: AppColors.fg2)),
+                  style: sans(12, height: 16 / 12, color: AppColors.fg3)),
             ]);
       });
 }
@@ -508,6 +512,63 @@ class ApprovalAlways extends StatelessWidget {
                   style: sans(13.5, height: 20 / 13.5, color: AppColors.fg3)),
             ),
           ),
+        ),
+      );
+}
+
+/// A button on an approval or another ask: amber for the one answer that
+/// moves the work on, a quiet grey for the rest. [tall] in the chat, small
+/// on a card in the list.
+class DeskNeedsButton extends StatelessWidget {
+  const DeskNeedsButton(this.label,
+      {super.key,
+      this.primary = false,
+      required this.onTap,
+      this.leading,
+      this.tall = false});
+  final String label;
+  final bool primary;
+  final VoidCallback? onTap;
+  final Widget? leading;
+  final bool tall;
+
+  @override
+  Widget build(BuildContext context) => PageAction(
+        child: DeskPress(
+          label: label,
+          enabled: onTap != null,
+          onTap: onTap ?? () {},
+          builder: (context, state) {
+            final on = onTap != null;
+            final fill = !on
+                ? AppColors.fg1.withValues(alpha: 0.05)
+                : primary
+                    ? Desk.amber
+                    : AppColors.fg1.withValues(alpha: state.hover ? 0.13 : 0.08);
+            return Container(
+              constraints: BoxConstraints(minHeight: tall ? 32 : 28),
+              padding: EdgeInsets.symmetric(horizontal: tall ? 13 : 11),
+              decoration: BoxDecoration(
+                  color: primary && on && state.hover
+                      ? fill.withValues(alpha: 0.88)
+                      : fill,
+                  borderRadius: BorderRadius.circular(tall ? 9 : 8)),
+              foregroundDecoration:
+                  deskFocusRing(state.focus, tall ? 9 : 8, outside: primary),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (leading != null) ...[leading!, const SizedBox(width: 6)],
+                Text(label,
+                    style: sans(tall ? 13.5 : 13,
+                            height: tall ? 20 / 13.5 : 18 / 13,
+                            color: !on
+                                ? AppColors.fg3
+                                : primary
+                                    ? Desk.amberInk
+                                    : AppColors.fg1)
+                        .copyWith(fontWeight: FontWeight.w600)),
+              ]),
+            );
+          },
         ),
       );
 }

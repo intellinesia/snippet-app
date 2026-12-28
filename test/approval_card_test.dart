@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:snippet/desk/approval_card.dart';
-import 'package:snippet/desk/desk_button.dart';
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -38,8 +37,8 @@ const _answered = {
   'via': 'app',
 };
 
-Finder _button(String label) =>
-    find.ancestor(of: find.text(label), matching: find.byType(DeskButton));
+Finder _button(String label) => find.ancestor(
+    of: find.text(label), matching: find.byType(DeskNeedsButton));
 
 void main() {
   late List<Map<String, dynamic>> sent;
@@ -73,7 +72,7 @@ void main() {
     await t.tap(find.text('Approve'));
     await t.pump();
     for (final label in ['Deny', 'Approve']) {
-      expect(t.widget<DeskButton>(_button(label)).onTap, isNull);
+      expect(t.widget<DeskNeedsButton>(_button(label)).onTap, isNull);
     }
     await pump(t, events, failed: 'approve');
     expect(find.text("Couldn't send your approval"), findsOneWidget);
@@ -96,7 +95,7 @@ void main() {
     await pump(t, [_ask('a', 'make old'), _ask('b', 'make new')]);
     expect(find.text('Replaced by a newer request'), findsOneWidget);
     expect(find.text('make old'), findsOneWidget);
-    expect(find.byType(DeskButton), findsNothing);
+    expect(find.byType(DeskNeedsButton), findsNothing);
     await t.pump(const Duration(seconds: 5));
     expect(find.text('make new'), findsOneWidget);
     await t.tap(find.text('Approve'));
@@ -143,7 +142,7 @@ void main() {
     await t.pump();
     final at = FocusManager.instance.primaryFocus!.context!;
     expect(at.findAncestorWidgetOfExactType<ApprovalCard>(), isNotNull);
-    expect(at.findAncestorWidgetOfExactType<DeskButton>(), isNull);
+    expect(at.findAncestorWidgetOfExactType<DeskNeedsButton>(), isNull);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(sent, isEmpty);
   });

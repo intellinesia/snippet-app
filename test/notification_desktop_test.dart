@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
+import 'package:snippet/desk/approval_card.dart' show DeskNeedsButton;
 import 'package:snippet/desk/desk_button.dart';
 import 'package:snippet/desk/desk_rows.dart' show DeskCardButton;
 import 'package:snippet/desk/desk_seam.dart';
@@ -449,14 +450,23 @@ void main() {
       return reply.future;
     });
     expect(find.text('Needs your approval'), findsOneWidget);
-    expect(t.getSize(_btn('Deny')).height, 32);
-    expect(t.getRect(_btn('Approve')).left, t.getRect(_btn('Deny')).right + 8);
+    Finder needs(String label) => find.ancestor(
+        of: find.text(label), matching: find.byType(DeskNeedsButton));
+    expect(t.getSize(needs('Deny')).height, 32);
+    expect(
+        t.getRect(needs('Approve')).left, t.getRect(needs('Deny')).right + 8);
 
     await t.tap(find.text('Approve'));
     await t.pump();
     expect(sent.single, isA<QuickApprove>());
     for (final label in ['Deny', 'Approve']) {
-      expect(t.widget<DeskButton>(_btn(label)).onTap, isNull);
+      expect(
+          t
+              .widget<DeskNeedsButton>(find.ancestor(
+                  of: find.text(label),
+                  matching: find.byType(DeskNeedsButton)))
+              .onTap,
+          isNull);
     }
     reply.complete(false);
     await t.pump();
