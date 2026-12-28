@@ -2,58 +2,105 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../desk/reader/reader_header.dart' show ReaderIconButton;
+import '../desk/desk_seam.dart';
+import '../desk/reader/reader_header.dart' show ReaderPressable;
+import '../menu_widgets.dart';
 import '../platform.dart';
+import '../text_size.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
-/// Desktop CMP-15 plus menu. The composer owns this menu instead of the phone
-/// attachment sheet: photo, file, voice note, then a blank canvas.
+/// The round + at the left of the desktop composer.
+class DeskRoundPlus extends StatelessWidget {
+  const DeskRoundPlus({super.key, required this.onTap, this.tooltip = 'Add'});
+  final VoidCallback? onTap;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = scaledChrome(context, 36);
+    return ReaderPressable(
+      tooltip: tooltip,
+      onTap: onTap,
+      radius: size / 2,
+      fill: AppColors.fg1.withValues(alpha: 0.08),
+      hoverFill: AppColors.fg1.withValues(alpha: 0.13),
+      child: SizedBox.square(
+        dimension: size,
+        child: Center(
+            child: AppIcon('plus',
+                size: 18,
+                color: onTap == null ? AppColors.fg3 : AppColors.fg1)),
+      ),
+    );
+  }
+}
+
+/// The desktop composer's + menu: what can go with the message, then what
+/// else starts from here. Each chat offers the rows that make sense for it.
 class DeskComposerPlusButton extends StatelessWidget {
   const DeskComposerPlusButton({
     super.key,
-    required this.onPhoto,
     required this.onFile,
-    required this.onVoice,
-    required this.onCanvas,
+    this.onPhoto,
+    this.onCanvas,
+    this.onCommands,
     this.usage,
     this.onUsage,
+    this.enabled = true,
   });
 
-  final VoidCallback onPhoto;
   final VoidCallback onFile;
-  final VoidCallback onVoice;
-  final VoidCallback onCanvas;
+  final VoidCallback? onPhoto;
+  final VoidCallback? onCanvas;
+
+  /// Opens the "/" menu of commands and skills, where the chat has one.
+  final VoidCallback? onCommands;
 
   /// How full the context is, for a session of its own.
   final String? usage;
   final VoidCallback? onUsage;
+  final bool enabled;
+
+  static String get _cmd => kMacOS ? '\u2318' : 'Ctrl+';
 
   PopupMenuEntry<String> _item(String value, String icon, String label,
-          [String? detail]) =>
-      appMenuItem(value: value, icon: icon, label: label, detail: detail);
+          [String? shortcut]) =>
+      appMenuItem(value: value, icon: icon, label: label, detail: shortcut);
 
   Future<void> _open(BuildContext anchor) async {
+    final newSession = DeskSeam.instance.newSession;
     final choice = await showAppMenu<String>(
       anchor,
       anchor: anchor,
       items: [
-        _item('photo', 'image', 'Photo'),
-        _item('file', 'file', 'File'),
-        if (kCanRecord) _item('voice', 'mic', 'Voice'),
-        _item('canvas', 'canvas', 'Canvas'),
-        if (usage != null) const PopupMenuDivider(),
-        if (usage != null) _item('usage', 'gauge', 'Context', usage),
+        if (onPhoto != null) _item('photo', 'image', 'Photos\u2026'),
+        _item('file', 'filetext', 'Choose files\u2026', '${_cmd}U'),
+        if (onCanvas != null) ...[
+          const PopupMenuDivider(),
+          _item('canvas', 'board', 'New canvas'),
+        ],
+        if (newSession != null || onCommands != null) const PopupMenuDivider(),
+        if (newSession != null)
+          _item('session', 'sessions', 'New session\u2026', '${_cmd}N'),
+        if (onCommands != null) _item('commands', 'sparkles', 'Skills and commands', '/'),
+        if (usage != null && onUsage != null) ...[
+          const PopupMenuDivider(),
+          _item('usage', 'usage', 'Context used', usage),
+        ],
       ],
     );
     switch (choice) {
       case 'photo':
-        onPhoto();
+        onPhoto?.call();
       case 'file':
         onFile();
-      case 'voice':
-        onVoice();
       case 'canvas':
-        onCanvas();
+        onCanvas?.call();
+      case 'session':
+        newSession?.call();
+      case 'commands':
+        onCommands?.call();
       case 'usage':
         onUsage?.call();
     }
@@ -61,9 +108,7 @@ class DeskComposerPlusButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Builder(
-        builder: (anchor) => ReaderIconButton('plus',
-            tooltip: 'Add',
-            iconSize: 19,
-            onTap: () => unawaited(_open(anchor))),
+        builder: (anchor) => DeskRoundPlus(
+            onTap: enabled ? () => unawaited(_open(anchor)) : null),
       );
 }

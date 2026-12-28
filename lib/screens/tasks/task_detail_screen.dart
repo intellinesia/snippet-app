@@ -1,4 +1,5 @@
 import '../../error_text.dart';
+import '../../composer/desk_plus_menu.dart' show DeskRoundPlus;
 import '../../plain_error.dart';
 import '../session_list_row.dart' show diffLabel;
 import '../../task_reason.dart';

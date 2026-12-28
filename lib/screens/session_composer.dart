@@ -888,6 +888,15 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     return _handoffAgents;
   }
 
+  /// The + menu's Skills and commands: a "/" in an empty box opens the menu.
+  void _startCommand() {
+    if (_input.text.trim().isEmpty) {
+      _input.value = const TextEditingValue(
+          text: '/', selection: TextSelection.collapsed(offset: 1));
+    }
+    _inputFocus.requestFocus();
+  }
+
   /// Desktop "/" menu state lives outside the screen state, keyed by it.
   SlashController get _slash {
     final c = _slashControllers[this] ??= SlashController(_input);
@@ -1105,8 +1114,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
           : DeskComposerPlusButton(
               onPhoto: () => unawaited(_pickDesktopPhoto()),
               onFile: () => unawaited(_pickFiles()),
-              onVoice: () => unawaited(_voice.toggleRecording()),
               onCanvas: () => unawaited(_newCanvasFromComposer()),
+              onCommands: _startCommand,
               usage: _contextUse?.label,
               onUsage: _openUsage,
             ),

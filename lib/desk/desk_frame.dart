@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
@@ -72,12 +74,25 @@ class DeskNavLayout extends StatelessWidget {
         top: 0,
         bottom: 0,
         width: shape.railWidth,
-        child: DecoratedBox(
-            key: const ValueKey('desk-rail-column'),
-            decoration: BoxDecoration(
-                color: Desk.stripFill,
-                border: Border(right: BorderSide(color: Desk.stripEdge))),
-            child: _inOrder(1, DeskRegion(DeskPlace.rail, child: rail))),
+        // Glass: a list sliding in from under it shows through, blurred, and
+        // a faint light along its edge stands in for a line.
+        child: ClipRect(
+          key: const ValueKey('desk-rail-column'),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: DecoratedBox(
+                decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Desk.stripGlassTop,
+                          Desk.stripFill.withValues(alpha: 0.86),
+                        ]),
+                    border: Border(right: BorderSide(color: Desk.stripGlassEdge))),
+                child: _inOrder(1, DeskRegion(DeskPlace.rail, child: rail))),
+          ),
+        ),
       ),
     ]);
   }

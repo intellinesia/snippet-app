@@ -811,9 +811,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
                     onInsertText: _kit.putBackText)),
         onAttach: () => unawaited(_attachments.pickFiles()),
         deskAttach: Builder(
-          builder: (anchor) => ReaderIconButton('plus',
-              tooltip: 'Add',
-              iconSize: 19,
+          builder: (anchor) => DeskRoundPlus(
               onTap: _postingNote ? null : () => _plusMenu(anchor)),
         ),
         sending: _postingNote,

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-const double kDeskRailWidth = 72;
+const double kDeskRailWidth = 66;
 const double kDeskRailWidthLarge = 128;
 const double kDeskListWidth = 412;
 const double kDeskListMinWidth = 312;

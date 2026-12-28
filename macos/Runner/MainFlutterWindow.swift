@@ -402,8 +402,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// so the lights sit level with it.
   private var paintedTitleBarHeight: CGFloat = 60
 
-  /// Right edge the zoom button must stay inside: the 72pt face strip less the
-  /// same gap as `trafficLightInset`.
+  /// Right edge the zoom button must stay inside: inside the 66pt face strip,
+  /// with room to spare.
   private let trafficLightReserve: CGFloat = 63
 
   private var statusItem: NSStatusItem?

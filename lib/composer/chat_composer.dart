@@ -12,6 +12,7 @@ import '../motion.dart';
 import '../platform.dart';
 import '../theme.dart';
 import 'composer_card.dart';
+import 'desk_plus_menu.dart';
 import 'attachment_tile.dart';
 import 'composer_wait_line.dart';
 import 'voice_note.dart';
@@ -35,6 +36,7 @@ class ChatComposer extends StatelessWidget {
     required this.hasDraft,
     this.listen,
     required this.onAttach,
+    this.onAttachPhotos,
     this.onAttachFrom,
     this.attach,
     this.deskAttach,
@@ -88,6 +90,9 @@ class ChatComposer extends StatelessWidget {
 
   /// Default attach button action; [attach] replaces the phone button.
   final VoidCallback onAttach;
+
+  /// Desktop: Photos in the + menu, for a chat that can pick images alone.
+  final VoidCallback? onAttachPhotos;
 
   /// Phone attach with the tapped button as anchor, for the anchored menu.
   final void Function(BuildContext anchor)? onAttachFrom;
@@ -190,6 +195,10 @@ class ChatComposer extends StatelessWidget {
         },
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): onSend,
         const SingleActivator(LogicalKeyboardKey.enter, control: true): onSend,
+        // Choose files, as the + menu says.
+        if (!kMobile)
+          SingleActivator(LogicalKeyboardKey.keyU,
+              meta: kMacOS, control: !kMacOS): onAttach,
       };
 
   void _submit() {
@@ -297,8 +306,10 @@ class ChatComposer extends StatelessWidget {
               _recall(last),
       }, child: field),
       attach: deskAttach ??
-          ReaderIconButton('plus',
-              tooltip: 'Attach', iconSize: 19, onTap: onAttach),
+          DeskComposerPlusButton(
+              onFile: onAttach,
+              onPhoto: onAttachPhotos,
+              enabled: !offline),
       model: deskModel,
       notes: deskNotes,
       mic: kCanRecord

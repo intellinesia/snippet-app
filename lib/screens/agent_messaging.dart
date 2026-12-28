@@ -2732,6 +2732,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 onInsertText: _kit.putBackText)
             : null,
         onAttach: () => unawaited(_attachments.pickFromSheet(context)),
+        onAttachPhotos: () =>
+            unawaited(_attachments.pickFiles(imagesOnly: true)),
         onAttachFrom: (a) =>
             unawaited(_attachments.pickFromSheet(context, anchor: a)),
         sending: _sending,

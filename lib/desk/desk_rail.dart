@@ -174,38 +174,43 @@ class _RailItem extends StatelessWidget {
               ? DeskBadge.unread
               : face.badge;
           final small = mark == DeskBadge.working || mark == DeskBadge.unread;
+          // Clear at rest, so the rail's glass shows through.
           final fill = face.selected
               ? Desk.stripSelected
               : state.hover
                   ? Desk.stripHover
-                  : Desk.stripFill;
+                  : Colors.transparent;
           final ink = face.selected
               ? Desk.onSelected
               : mark == DeskBadge.none && !state.lit
                   ? Desk.stripName
                   : Desk.stripNameWorking;
-          final name = sans(12,
-              weight: W.label, height: 13 / 12, spacing: -0.12, color: ink);
+          final name = sans(11,
+              weight: W.label, height: 13 / 11, spacing: -0.1, color: ink);
           final cell = AnimatedContainer(
             duration: deskFade(context),
-            constraints: const BoxConstraints(minHeight: 54),
+            constraints: const BoxConstraints(minHeight: 50),
             padding: const EdgeInsets.symmetric(vertical: 4),
             decoration: BoxDecoration(
-                color: fill, borderRadius: BorderRadius.circular(11)),
-            foregroundDecoration: deskFocusRing(state.focus, 11),
+                color: fill, borderRadius: BorderRadius.circular(10)),
+            foregroundDecoration: deskFocusRing(state.focus, 10),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Stack(clipBehavior: Clip.none, children: [
                 DeskFaces(
                     ids: face.faces,
-                    size: 30,
+                    size: 28,
                     group: face.group,
                     clearCorner: true,
-                    groupFace: 18,
-                    groupSize: const Size(38, 30)),
+                    groupFace: 17,
+                    groupSize: const Size(35, 28)),
                 Positioned(
                     right: small ? -2 : -6,
                     top: small ? -1 : -3,
-                    child: DeskFaceBadge(badge: mark, ground: fill)),
+                    child: DeskFaceBadge(
+                        badge: mark,
+                        ground: fill == Colors.transparent
+                            ? Desk.stripFill
+                            : fill)),
               ]),
               const SizedBox(height: 2),
               Padding(
@@ -274,7 +279,7 @@ class DeskToolButton extends StatelessWidget {
                       ? Desk.stripSelected
                       : state.hover
                           ? Desk.stripHover
-                          : Desk.stripFill,
+                          : Colors.transparent,
                   borderRadius: BorderRadius.circular(9),
                 ),
                 foregroundDecoration: deskFocusRing(state.focus, 9),

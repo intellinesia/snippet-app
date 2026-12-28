@@ -2809,6 +2809,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                       onInsertText: _kit.putBackText)
                   : null,
               onAttach: () => unawaited(_attachments.pickFromSheet(context)),
+        onAttachPhotos: () =>
+            unawaited(_attachments.pickFiles(imagesOnly: true)),
               onAttachFrom: (a) =>
                   unawaited(_attachments.pickFromSheet(context, anchor: a)),
               onRecordMore: () =>

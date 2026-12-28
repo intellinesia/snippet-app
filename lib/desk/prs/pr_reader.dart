@@ -1102,9 +1102,8 @@ class _PrReaderState extends State<_PrReader> {
                     ),
                   DeskComposerCard(
                     attach: Builder(
-                        builder: (anchor) => ReaderIconButton('plus',
+                        builder: (anchor) => DeskRoundPlus(
                             tooltip: 'Formatting',
-                            iconSize: 19,
                             onTap: () => _format(anchor))),
                     field: CallbackShortcuts(
                       bindings: {
