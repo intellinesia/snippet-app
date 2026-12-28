@@ -75,30 +75,18 @@ void main() {
     });
   }
 
-  test('a saved Inter moves to Geist once and a later Inter is kept', () async {
-    final inter = ResolvedTheme.fromPreset(allPresets.first, uiFont: 'Inter');
-    await launch({
-      ...chose('quiet'),
-      'accent_name': 'violet',
-      ThemeManager.activeJsonPrefsKey: jsonEncode(inter.toJson()),
-    }, Brightness.dark);
-    expect(tm.currentFont.family, 'Geist');
-    expect((await SharedPreferences.getInstance()).containsKey('accent_name'),
-        isFalse);
-    await tm.setFontFamily('Inter');
-    tm.resetForTest();
-    await tm.init();
-    expect(tm.currentFont.family, 'Inter');
-  });
-
-  test('another saved font is left alone', () async {
-    final manrope =
-        ResolvedTheme.fromPreset(allPresets.first, uiFont: 'Manrope');
-    await launch({
-      ...chose('quiet'),
-      ThemeManager.activeJsonPrefsKey: jsonEncode(manrope.toJson()),
-    }, Brightness.dark);
-    expect(tm.currentFont.family, 'Manrope');
+  test('a font saved before Snippet Text moves to it', () async {
+    for (final old in ['Inter', 'Geist', 'Manrope']) {
+      final saved = ResolvedTheme.fromPreset(allPresets.first,
+          uiFont: old, codeFont: 'JetBrainsMono');
+      await launch({
+        ...chose('quiet'),
+        ThemeManager.activeJsonPrefsKey: jsonEncode(saved.toJson()),
+      }, Brightness.dark);
+      expect(tm.currentFont.family, 'SnippetText');
+      expect(tm.currentMonoFont.family, 'SnippetCode');
+      expect(sans(13).fontFamily, 'SnippetText');
+    }
   });
 
   test('desktop palettes are graphite and the phone pair is untouched',

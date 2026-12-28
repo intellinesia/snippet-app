@@ -1,32 +1,10 @@
 The fonts in this directory are distributed under the SIL Open Font License, Version 1.1.
 Copyright notices, as recorded in each font file:
 
-Alder: Copyright 2026 The Alder Project Authors (https://github.com/Luffixos/fontzz)
-Beacon: Copyright 2026 The Beacon Project Authors (https://github.com/Luffixos/fontzz)
-Cove: Copyright 2026 The Cove Project Authors (https://github.com/Luffixos/fontzz)
-DM Sans: Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
-Fathom: Copyright 2026 The Fathom Project Authors (https://github.com/Luffixos/fontzz)
-Fira Code: Copyright 2014-2020 The Fira Code Project Authors (https://github.com/tonsky/FiraCode)
-Geist: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
-Geist Mono: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
-Halden: Copyright 2026 The Halden Project Authors (https://github.com/Luffixos/fontzz)
-IBM Plex Mono: Copyright 2017 IBM Corp. All rights reserved.
-IBM Plex Sans: Copyright 2019 IBM Corp. All rights reserved.
-Inconsolata: Copyright 2006 The Inconsolata Project Authors (https://github.com/cyrealtype/Inconsolata)
-Inter: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
-JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 Literata 24pt: Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata)
-Mallow: Copyright 2026 The Mallow Project Authors (https://github.com/Luffixos/fontzz)
-Manrope: Copyright 2019 The Manrope Project Authors (https://github.com/googlefonts/manrope)
-Outfit: Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
-Pebble: Copyright 2026 The Pebble Project Authors (https://github.com/Luffixos/fontzz)
-Plus Jakarta Sans: Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
-Rondel: Copyright 2026 The Rondel Project Authors (https://github.com/Luffixos/fontzz)
-Signal: Copyright 2026 The Signal Project Authors (https://github.com/Luffixos/fontzz)
-Source Code Pro: © 2023 Adobe (http://www.adobe.com/), with Reserved Font Name ‘Source’
-Space Grotesk: Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk)
-Tally: Copyright 2026 The Tally Project Authors (https://github.com/Luffixos/fontzz)
-Tessera: Copyright 2026 The Tessera Project Authors (https://github.com/Luffixos/fontzz)
+
+Snippet Text and Snippet Code carry their own notices and this same license in
+SnippetText-LICENSE.txt and SnippetCode-LICENSE.txt.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
