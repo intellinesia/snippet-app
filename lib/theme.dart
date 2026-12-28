@@ -1540,7 +1540,9 @@ class S {
 }
 
 /// Overlays lift with a surface step plus this shadow; nothing else casts one.
-List<BoxShadow> get overlayShadow => [
+/// Desktop floats with no shadow at all: menus, popovers, the palette and
+/// hover cards are set apart by their fill and a faint edge.
+List<BoxShadow> get overlayShadow => !kMobile ? const [] : [
       BoxShadow(
           color: Colors.black.withValues(
               alpha: currentTheme.bg.computeLuminance() > 0.18 ? 0.18 : 0.45),

@@ -44,18 +44,16 @@ class AppMenuHeading extends StatelessWidget {
 }
 
 /// Desktop frosted glass: what is behind shows through blurred, under a tint
-/// of the surface, with a soft shadow and no outline. Every desktop menu,
+/// of the surface, with a faint edge and no shadow. Every desktop menu,
 /// dropdown and popover sits on it, and so does the rail.
 class DeskGlass extends StatelessWidget {
   const DeskGlass(
       {super.key,
       required this.child,
       this.radius = 13,
-      this.shadow = true,
       this.tint});
   final Widget child;
   final double radius;
-  final bool shadow;
 
   /// Replaces the surface tint, for glass over the window's own ground.
   final Color? tint;
@@ -67,17 +65,9 @@ class DeskGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(radius);
+    // No shadow, in light or dark: the glass and a faint edge set it apart.
     return DecoratedBox(
-      decoration: BoxDecoration(
-          borderRadius: r,
-          boxShadow: shadow
-              ? const [
-                  BoxShadow(
-                      color: Color(0x33000000),
-                      offset: Offset(0, 10),
-                      blurRadius: 30)
-                ]
-              : null),
+      decoration: const BoxDecoration(),
       child: ClipRRect(
         borderRadius: r,
         child: BackdropFilter(
@@ -88,7 +78,7 @@ class DeskGlass extends StatelessWidget {
             shape: RoundedRectangleBorder(
               borderRadius: r,
               side: BorderSide(
-                  color: AppColors.fg1.withValues(alpha: Desk.light ? 0.04 : 0.07)),
+                  color: AppColors.fg1.withValues(alpha: Desk.light ? 0.09 : 0.08)),
             ),
             child: child,
           ),

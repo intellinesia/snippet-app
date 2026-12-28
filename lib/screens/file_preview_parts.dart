@@ -117,7 +117,7 @@ class PreviewTopBar extends StatelessWidget {
                       if (onEdit != null)
                         appMenuItem(value: 'edit', icon: 'edit', label: 'Edit'),
                       appMenuItem(
-                          value: 'open', icon: 'external-link', label: 'Open in…'),
+                          value: 'open', icon: 'external-link', label: 'Open in'),
                       if (onSave != null)
                         appMenuItem(
                             value: 'save', icon: 'download', label: 'Save to device'),

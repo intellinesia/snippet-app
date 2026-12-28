@@ -106,11 +106,11 @@ void main() {
     tester.platformDispatcher.clearPlatformBrightnessTestValue();
   });
 
-  test('M6: the rail grows with text and caps at 128 pt', () {
-    expect(deskRailWidth(0.85), 66);
-    expect(deskRailWidth(1), 66);
-    expect(deskRailWidth(1.5), 97);
-    expect(deskRailWidth(2.5), 128);
+  test('M6: the rail grows with text and caps at 80 pt', () {
+    expect(deskRailWidth(0.85), 52);
+    expect(deskRailWidth(1), 52);
+    expect(deskRailWidth(1.5), 66);
+    expect(deskRailWidth(2.5), 80);
   });
 
   testWidgets('M6: desktop icons scale while phone icons keep native metrics',

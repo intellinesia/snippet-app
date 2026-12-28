@@ -993,14 +993,14 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   Widget _mentionList() {
     final matches = _mentionMatches;
     final loading = _mentionAgents == null && _mentionLoading;
-    return Container(
-      margin: EdgeInsets.only(bottom: S.s6),
+    final list = Container(
+      margin: kMobile ? EdgeInsets.only(bottom: S.s6) : null,
       padding: EdgeInsets.all(S.s4),
-      decoration: BoxDecoration(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(kMobile ? 10 : R.lg),
-        border: kMobile ? null : Border.all(color: AppColors.border),
-      ),
+      decoration: kMobile
+          ? BoxDecoration(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(10))
+          : null,
       child: matches.isEmpty
           ? Padding(
               padding:
@@ -1064,6 +1064,11 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                   ),
                 ),
             ]),
+    );
+    if (kMobile) return list;
+    return Padding(
+      padding: EdgeInsets.only(bottom: S.s6),
+      child: DeskGlass(radius: R.lg, child: list),
     );
   }
 

@@ -48,7 +48,11 @@ class DeskComposerPlusButton extends StatelessWidget {
     this.usage,
     this.onUsage,
     this.enabled = true,
+    this.newSession = true,
   });
+
+  /// Offers New session; off where the page already starts one.
+  final bool newSession;
 
   final VoidCallback onFile;
   final VoidCallback? onPhoto;
@@ -69,20 +73,20 @@ class DeskComposerPlusButton extends StatelessWidget {
       appMenuItem(value: value, icon: icon, label: label, detail: shortcut);
 
   Future<void> _open(BuildContext anchor) async {
-    final newSession = DeskSeam.instance.newSession;
+    final newSession = this.newSession ? DeskSeam.instance.newSession : null;
     final choice = await showAppMenu<String>(
       anchor,
       anchor: anchor,
       items: [
-        if (onPhoto != null) _item('photo', 'image', 'Photos\u2026'),
-        _item('file', 'filetext', 'Choose files\u2026', '${_cmd}U'),
+        if (onPhoto != null) _item('photo', 'image', 'Photos'),
+        _item('file', 'filetext', 'Choose files', '${_cmd}U'),
         if (onCanvas != null) ...[
           const PopupMenuDivider(),
           _item('canvas', 'board', 'New canvas'),
         ],
         if (newSession != null || onCommands != null) const PopupMenuDivider(),
         if (newSession != null)
-          _item('session', 'sessions', 'New session\u2026', '${_cmd}N'),
+          _item('session', 'sessions', 'New session', '${_cmd}N'),
         if (onCommands != null) _item('commands', 'sparkles', 'Skills and commands', '/'),
         if (usage != null && onUsage != null) ...[
           const PopupMenuDivider(),

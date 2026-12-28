@@ -1,4 +1,5 @@
 import '../error_text.dart';
+import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
 import '../plain_error.dart';
 import '../quiet.dart' show QuietHand;
@@ -1428,6 +1429,50 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       {WidgetBuilder? bubble, String words = ''}) {
     _touchComposer();
     _replyWords = words;
+    if (!kMobile) {
+      final anchor = DeskReplyAnchor.take();
+      if (anchor != null) {
+        final quote = words.isNotEmpty ? words : quotePreviewText(target.body, field: target.payload['attachments']);
+        void inBox(String text) {
+          setState(() {
+            _replyTo = target;
+            _replyWords = words;
+          });
+          if (_input.text.trim().isEmpty) _input.text = text;
+        }
+        openDeskReplyBox(
+          context,
+          anchor: anchor,
+          quote: quote,
+          onSend: (text) {
+            if (!mounted) return;
+            final draft = _input.text;
+            setState(() {
+              _replyTo = target;
+              _replyWords = words;
+            });
+            _input.text = text;
+            unawaited(_send().whenComplete(() {
+              if (mounted && draft.trim().isNotEmpty && _input.text.isEmpty) {
+                _input.text = draft;
+              }
+            }));
+          },
+          onClose: (text) {
+            if (!mounted || text.trim().isEmpty) return;
+            inBox(text);
+          },
+          onVoice: !kCanRecord
+              ? null
+              : (text) {
+                  if (!mounted) return;
+                  inBox(text);
+                  unawaited(_voice.toggleRecording());
+                },
+        );
+        return;
+      }
+    }
     if (!kMobile || bubble == null) {
       setState(() => _replyTo = target);
       _inputFocus.requestFocus();

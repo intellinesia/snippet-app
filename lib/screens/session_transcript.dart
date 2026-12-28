@@ -160,6 +160,33 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         mine: mine,
         at: at,
         onQuote: (words) {
+          final anchor = kMobile ? null : DeskReplyAnchor.take();
+          if (anchor != null) {
+            openDeskReplyBox(context,
+                anchor: anchor,
+                quote: words,
+                onSend: (text) {
+                  if (!mounted) return;
+                  final draft = _input.text;
+                  _input.text = '${quoteWords(words)}\n\n$text';
+                  unawaited(_sendMessage().whenComplete(() {
+                    if (mounted &&
+                        draft.trim().isNotEmpty &&
+                        _input.text.isEmpty) {
+                      _input.text = draft;
+                    }
+                  }));
+                },
+                onClose: (text) {
+                  if (!mounted || text.trim().isEmpty) return;
+                  final all = '${quoteWords(words)}\n\n$text';
+                  _input.value = TextEditingValue(
+                      text: all,
+                      selection: TextSelection.collapsed(offset: all.length));
+                  _inputFocus.requestFocus();
+                });
+            return;
+          }
           final own = _input.text;
           final all = '${quoteWords(words)}\n\n$own';
           _input.value = TextEditingValue(

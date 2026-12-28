@@ -1,4 +1,5 @@
 import '../error_text.dart';
+import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
 import '../plain_error.dart';
 import 'agent_profile_popover.dart';
@@ -1470,6 +1471,50 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   void _startReply(CoordinationEvent target,
       {WidgetBuilder? bubble, String words = ''}) {
     _replyWords = words;
+    if (!kMobile) {
+      final anchor = DeskReplyAnchor.take();
+      if (anchor != null) {
+        final quote = words.isNotEmpty ? words : _quoteText(target);
+        void inBox(String text) {
+          setState(() {
+            _replyTo = target;
+            _replyWords = words;
+          });
+          if (_input.text.trim().isEmpty) _input.text = text;
+        }
+        openDeskReplyBox(
+          context,
+          anchor: anchor,
+          quote: quote,
+          onSend: (text) {
+            if (!mounted) return;
+            final draft = _input.text;
+            setState(() {
+              _replyTo = target;
+              _replyWords = words;
+            });
+            _input.text = text;
+            unawaited(_send().whenComplete(() {
+              if (mounted && draft.trim().isNotEmpty && _input.text.isEmpty) {
+                _input.text = draft;
+              }
+            }));
+          },
+          onClose: (text) {
+            if (!mounted || text.trim().isEmpty) return;
+            inBox(text);
+          },
+          onVoice: !kCanRecord
+              ? null
+              : (text) {
+                  if (!mounted) return;
+                  inBox(text);
+                  unawaited(_voice.toggleRecording());
+                },
+        );
+        return;
+      }
+    }
     if (!kMobile || bubble == null) {
       setState(() => _replyTo = target);
       _inputFocus.requestFocus();
@@ -2005,6 +2050,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   Widget _seenLine(CoordinationEvent e, {bool lift = true}) {
     if (e.eventId != _seenEventId || _deliveries[e.eventId]?.readAt == null) {
       return const SizedBox.shrink();
+    }
+    // Desktop: a plain "Seen" under the bubble's corner.
+    if (!kMobile) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6, right: 4),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Semantics(
+            label: 'Seen by ${widget.agentName}',
+            excludeSemantics: true,
+            child: Text('Seen',
+                key: const ValueKey('seen-faces'),
+                style: sans(12, color: AppColors.fg3)),
+          ),
+        ),
+      );
     }
     // The agent's small face tucked under the bubble's corner.
     return Transform.translate(

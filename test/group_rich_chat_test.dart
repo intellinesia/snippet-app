@@ -1180,5 +1180,5 @@ Future<void> _chooseFiles(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 60));
   }
-  await tester.tap(find.text('Choose files\u2026'));
+  await tester.tap(find.text('Choose files'));
 }

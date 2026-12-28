@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../app_popover.dart' show DeskGlass;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -573,7 +574,6 @@ class DeskPaletteFrame extends StatelessWidget {
     final window = MediaQuery.sizeOf(context);
     final narrow = window.width < 640 + 2 * 24;
     final top = narrow ? 64.0 : 96.0;
-    final radius = BorderRadius.circular(12);
     return Align(
       alignment: Alignment.topCenter,
       child: Padding(
@@ -582,19 +582,9 @@ class DeskPaletteFrame extends StatelessWidget {
           constraints: BoxConstraints(
               maxWidth: 640,
               maxHeight: math.min(650, math.max(200, window.height - top - 16))),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.surface1,
-              borderRadius: radius,
-              border: Border.all(
-                  color: AppColors.border2,
-                  strokeAlign: BorderSide.strokeAlignOutside),
-              boxShadow: Desk.paletteShadow,
-            ),
-            child: ClipRRect(
-              borderRadius: radius,
-              child: Material(type: MaterialType.transparency, child: child),
-            ),
+          child: DeskGlass(
+            radius: 12,
+            child: Material(type: MaterialType.transparency, child: child),
           ),
         ),
       ),

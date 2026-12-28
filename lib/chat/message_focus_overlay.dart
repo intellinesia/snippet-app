@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
 import '../platform.dart';
 import 'package:flutter/services.dart';
@@ -845,10 +846,11 @@ class _ReactionBar extends StatelessWidget {
   final List<String> reactions;
   final ValueChanged<String> onReact;
 
-  Widget _desk() => Container(
+  Widget _desk() => DeskGlass(
+      radius: 10,
+      child: Container(
         height: 36,
         padding: const EdgeInsets.all(4),
-        decoration: _deskSurface(),
         child: Material(
           type: MaterialType.transparency,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -871,7 +873,7 @@ class _ReactionBar extends StatelessWidget {
               ),
           ]),
         ),
-      );
+      ));
 
   @override
   Widget build(BuildContext context) {
@@ -879,12 +881,6 @@ class _ReactionBar extends StatelessWidget {
   }
 }
 
-/// Desktop floating layer: flat s2, radius 8, the single overlay shadow.
-BoxDecoration _deskSurface() => BoxDecoration(
-      color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(8),
-      boxShadow: overlayShadow,
-    );
 
 class _ActionsCard extends StatelessWidget {
   const _ActionsCard({
@@ -915,9 +911,10 @@ class _ActionsCard extends StatelessWidget {
   final bool showMore;
   final VoidCallback? onMore;
 
-  Widget _desk() => Container(
+  Widget _desk() => DeskGlass(
+      radius: 10,
+      child: Container(
         padding: const EdgeInsets.all(4),
-        decoration: _deskSurface(),
         child: Material(
           type: MaterialType.transparency,
           child: Column(
@@ -953,7 +950,7 @@ class _ActionsCard extends StatelessWidget {
             ],
           ),
         ),
-      );
+      ));
 
   @override
   Widget build(BuildContext context) {

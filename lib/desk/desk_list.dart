@@ -10,6 +10,7 @@ import '../keyboard_moves.dart' show movingByKeyboard;
 import '../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../widgets.dart' show AppIcon;
 import 'desk_layout.dart' show kDeskTopInset;
+import 'desk_lights.dart' show deskTopClear;
 import 'desk_lines.dart' show DeskLate, DeskLineLoading, DeskLineNote;
 import 'desk_list_model.dart';
 import 'desk_press.dart';
@@ -236,7 +237,7 @@ class _DeskListState extends State<DeskList> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, kDeskTopInset, 10, 0),
+            padding: EdgeInsets.fromLTRB(16 + deskTopClear(context), kDeskTopInset, 10, 0),
             child: Row(children: [
               Expanded(child: DeskSearch(onTap: widget.onSearch)),
               const SizedBox(width: 4),

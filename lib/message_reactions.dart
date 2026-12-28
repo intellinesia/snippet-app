@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'desk/desk_press.dart';
+import 'app_popover.dart' show DeskGlass;
 import 'desk/desk_rail.dart' show deskFocusRing;
 import 'desk/desk_tip.dart';
 import 'desk/reader/reader_bubble.dart' show ReaderQuote;
@@ -13,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'solar_icons.dart';
 
 import 'chat/attachment_model.dart';
+import 'chat/desk_reply_box.dart' show DeskReplyAnchor;
 import 'chat/chat_style.dart' show ChatBubbleFill, fullMoment;
 import 'chat/message_focus_overlay.dart';
 import 'chat/message_moves.dart';
@@ -608,9 +611,9 @@ Future<void> showMessageContextMenu(
         time: at == null ? '' : fullMoment(at),
         actions: [
           if (onReply != null) ('reply', 'reply', 'Reply'),
-          if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy'),
           if (onQuote != null && selection.trim().isNotEmpty)
-            ('quote', 'message', 'Quote selection'),
+            ('quote', 'message', 'Reply to selection'),
+          if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy'),
           if (onInfo != null) ('info', 'info', 'Message info'),
           if (onTrack != null) ('track', 'list-checks', 'Track'),
           if (onUnsend != null) ('unsend', 'trash', 'Unsend'),
@@ -713,12 +716,6 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
 
   void _pick(String v) => Navigator.of(context).pop(v);
 
-  // DL-02 desktop menu: flat s2 with the single overlay shadow.
-  BoxDecoration _surface(double radius) => BoxDecoration(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: overlayShadow,
-      );
 
   Widget _tile(String label, String value, Widget child) => DeskPress(
         label: label,
@@ -746,12 +743,14 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
   @override
   Widget build(BuildContext context) {
     if (widget.grid) {
-      return Container(
-        padding: const EdgeInsets.all(4),
-        decoration: _surface(8),
-        child: Wrap(children: [
-          for (final (e, label) in kMoreReactions) _emoji(e, tip: label),
-        ]),
+      return DeskGlass(
+        radius: 10,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Wrap(children: [
+            for (final (e, label) in kMoreReactions) _emoji(e, tip: label),
+          ]),
+        ),
       );
     }
     return Column(
@@ -759,22 +758,26 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.react)
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: _surface(8),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              for (final e in kMessageReactions) _emoji(e),
-              _tile('More reactions', 'more',
-                  AppIcon('plus', size: 14, color: AppColors.fg3)),
-            ]),
+          DeskGlass(
+            radius: 10,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final e in kMessageReactions) _emoji(e),
+                _tile('More reactions', 'more',
+                    AppIcon('plus', size: 14, color: AppColors.fg3)),
+              ]),
+            ),
           ),
         if (widget.react && widget.actions.isNotEmpty)
           const SizedBox(height: 6),
         if (widget.actions.isNotEmpty)
-          Container(
+          SizedBox(
             width: 236,
+            child: DeskGlass(
+            radius: 10,
+            child: Padding(
             padding: const EdgeInsets.all(4),
-            decoration: _surface(8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (widget.time.isNotEmpty)
                 Container(
@@ -815,7 +818,7 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
                   ),
                 ),
             ]),
-          ),
+          ))),
       ],
     );
   }
@@ -1060,6 +1063,10 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
   @override
   void initState() {
     super.initState();
+    _selection.addListener(() {
+      if (_chip == null || _selection.value.trim().isNotEmpty) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _hideChip());
+    });
     _spring = AnimationController(
       vsync: this,
       duration: Motion.base,
@@ -1073,6 +1080,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
 
   @override
   void dispose() {
+    _hideChip();
     _selection.dispose();
     _spring.dispose();
     super.dispose();
@@ -1110,8 +1118,72 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
     _spring.forward(from: 0);
   }
 
-  void _openMenuAt(Offset point) {
-    showMessageContextMenu(
+  /// Tells a reply box where this message sits, so it opens under it.
+  void _markAnchor() {
+    final box = (_bubbleKey.currentContext ?? _contentKey.currentContext)
+        ?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return;
+    DeskReplyAnchor.rect = box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  OverlayEntry? _chip;
+  int _downButtons = 0;
+
+  void _hideChip() {
+    _chip?.remove();
+    _chip = null;
+  }
+
+  /// Desktop: words picked in a message offer a small Reply beside them.
+  void _offerReply(Offset at) {
+    _hideChip();
+    final words = _selection.value.trim();
+    if (words.isEmpty || widget.onQuote == null || !mounted) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _chip = OverlayEntry(
+      builder: (_) => Positioned(
+        left: at.dx - 32,
+        top: at.dy + 10,
+        child: DeskGlass(
+          radius: 10,
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: DeskPress(
+              label: 'Reply',
+              onTap: () {
+                final picked = _selection.value.trim();
+                _hideChip();
+                _markAnchor();
+                widget.onQuote?.call(picked.isEmpty ? words : picked);
+                DeskReplyAnchor.rect = null;
+              },
+              builder: (_, state) => Container(
+                key: const ValueKey('selection-reply'),
+                height: 26,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                    color: state.lit ? AppColors.surface3 : null,
+                    borderRadius: BorderRadius.circular(7)),
+                foregroundDecoration: deskFocusRing(state.focus, 7),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  AppIcon('reply', size: 13, color: AppColors.fg2),
+                  const SizedBox(width: 6),
+                  Text('Reply', style: sans(12.5, color: AppColors.fg1)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_chip!);
+  }
+
+  Future<void> _openMenuAt(Offset point) async {
+    _hideChip();
+    _markAnchor();
+    await showMessageContextMenu(
       context,
       point: point,
       text: widget.text,
@@ -1124,16 +1196,24 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       at: widget.at,
       onQuote: widget.onQuote,
     );
+    // Only a reply picked from this menu opens beside the message.
+    DeskReplyAnchor.rect = null;
   }
 
   void _open([Offset? point]) {
-    if (!kMobile && point != null) return _openMenuAt(point);
+    if (!kMobile && point != null) {
+      unawaited(_openMenuAt(point));
+      return;
+    }
     final targetCtx = _bubbleKey.currentContext ?? _contentKey.currentContext;
     final box = targetCtx?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
     // Child controls can also request the menu without a pointer position.
-    if (!kMobile) return _openMenuAt(rect.center);
+    if (!kMobile) {
+      unawaited(_openMenuAt(rect.center));
+      return;
+    }
     final react = widget.onReact;
     showMessageFocusOverlay(
       context,
@@ -1246,7 +1326,17 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
     return _MessageMenuScope(
       selection: _selection,
       child: Listener(
+        onPointerUp: (e) {
+          if (widget.onQuote == null || _downButtons != kPrimaryMouseButton) {
+            return;
+          }
+          final at = e.position;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _offerReply(at);
+          });
+        },
         onPointerDown: (e) {
+          _downButtons = e.buttons;
           if (e.buttons != kSecondaryMouseButton) return;
           // Let a right-click's own word selection land first.
           WidgetsBinding.instance.addPostFrameCallback((_) {

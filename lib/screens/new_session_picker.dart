@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -1075,14 +1076,8 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
       ],
     );
     if (!kMobile) {
-      return Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(R.card),
-          border: Border.all(color: AppColors.glassBorder),
-          boxShadow: overlayShadow,
-        ),
-        clipBehavior: Clip.antiAlias,
+      return DeskGlass(
+        radius: R.card,
         child: Material(type: MaterialType.transparency, child: content),
       );
     }

@@ -1,7 +1,21 @@
 import 'dart:math' as math;
 
-const double kDeskRailWidth = 66;
-const double kDeskRailWidthLarge = 128;
+const double kDeskRailWidth = 52;
+const double kDeskRailWidthLarge = 80;
+
+/// Right edge of the Mac window buttons. The strip is narrower than they are,
+/// so whatever sits beside them at the top keeps clear of this.
+const double kMacLightsRight = 63;
+
+/// Room kept between the window buttons and whatever sits beside them.
+const double kMacLightsGap = 10;
+
+/// Extra left inset the list's top row needs to clear the window buttons.
+double deskListLightsClear(double rail, {double left = 16}) =>
+    math.max(0, kMacLightsRight + kMacLightsGap - rail - left).toDouble();
+
+/// The reader's top when no list stands between it and the window buttons.
+const double kDeskReaderUnderLights = 46;
 const double kDeskListWidth = 412;
 const double kDeskListMinWidth = 312;
 const double kDeskListMaxWidth = 492;

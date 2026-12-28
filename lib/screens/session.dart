@@ -1,4 +1,6 @@
 import '../plain_error.dart';
+import '../chat/desk_reply_box.dart';
+import '../app_popover.dart' show DeskGlass;
 import '../solar_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart'
