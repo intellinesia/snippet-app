@@ -189,8 +189,12 @@ extension _DeskTaskView on _TaskDetailScreenState {
                 padding: EdgeInsets.fromLTRB(left, 0, right, 22),
                 sliver: SliverList.separated(
                   itemCount: updates.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (_, i) => _deskUpdate(updates[i]),
+                  separatorBuilder: (_, i) => SizedBox(
+                      height: _startsRun(updates, i + 1)
+                          ? kBubbleTurnGap
+                          : kBubbleRunGap),
+                  itemBuilder: (_, i) => _deskUpdate(updates[i],
+                      first: _startsRun(updates, i)),
                 ),
               ),
             ],
@@ -610,32 +614,60 @@ extension _DeskTaskView on _TaskDetailScreenState {
 
   // Updates ----------------------------------------------------------------
 
-  Widget _deskUpdate(TaskUpdate u) => switch (u) {
+  /// The agent an update is shown under, null when it names nobody.
+  String? _updateAuthor(TaskUpdate u) {
+    final id = switch (u) {
+      TaskAutomatic() => '',
+      TaskPost(entry: final e?) => e.agentId,
+      TaskPost(:final event) =>
+        event!.actorKind == 'human' || _verdictLine(event) != null
+            ? ''
+            : _speakerId(event),
+    };
+    return id.isEmpty ? null : id;
+  }
+
+  bool _asks(CoordinationEvent e) =>
+      const {'question', 'blocker'}.contains(e.payload['kind']);
+
+  /// Whether update [i] names its author: a new speaker, or a question, which
+  /// always says who asks.
+  bool _startsRun(List<TaskUpdate> updates, int i) {
+    final u = updates[i];
+    if (u case TaskPost(:final event?) when _asks(event)) return true;
+    final by = _updateAuthor(u);
+    return i == 0 || by == null || by != _updateAuthor(updates[i - 1]);
+  }
+
+  Widget _deskUpdate(TaskUpdate u, {required bool first}) => switch (u) {
         TaskAutomatic(:final entries) => _deskAutomatic(entries),
         TaskPost(entry: final e?) => _deskFold(
             id: e.id,
             agentId: e.agentId,
             at: e.createdAt,
+            first: first,
             body: taskUpdateText(e)),
-        TaskPost(:final event) => _deskMessage(event!),
+        TaskPost(:final event) => _deskMessage(event!, first: first),
       };
 
   Widget _deskFold({
     required Object id,
     required String agentId,
     required String at,
+    required bool first,
     required String body,
     String kind = '',
     Object? attachments,
   }) {
     final files = parseSentAttachments(body, field: attachments).length;
     final words = hideAttachmentMarkers(body);
-    return FoldCard(
+    final name = _agentName(agentId);
+    final card = FoldCard(
       folds: true,
       tonal: true,
       id: id,
-      agentId: agentId,
-      name: _agentName(agentId),
+      icon: agentId.isEmpty ? 'message' : null,
+      name: agentId.isEmpty ? name : '',
       kind: kind,
       text: firstWords(words),
       files: files,
@@ -647,9 +679,22 @@ extension _DeskTaskView on _TaskDetailScreenState {
           attachments: attachments,
           mine: false),
     );
+    if (agentId.isEmpty) return card;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: name,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (first) ReaderSpeaker(id: agentId, name: name),
+          card,
+        ],
+      ),
+    );
   }
 
-  Widget _deskMessage(CoordinationEvent e) {
+  Widget _deskMessage(CoordinationEvent e, {required bool first}) {
     if (_verdictLine(e) case final line?) {
       return Text(line, style: sans(13, height: 18 / 13, color: Desk.time));
     }
@@ -657,13 +702,14 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final by = _speakerId(e);
     final kind = e.payload['kind']?.toString();
     final to = e.addressedTo.map(_agentName).join(', ');
-    final asks = kind == 'question' || kind == 'blocker';
+    final asks = _asks(e);
     // The user's own words, and a question someone may answer, stay open.
     if (!mine && !asks) {
       return _deskFold(
           id: e.eventId,
           agentId: by,
           at: e.createdAt,
+          first: first,
           kind: e.eventType == 'task.lease_transferred'
               ? 'passed the turn to ${_agentName('${e.payload['to_agent_id'] ?? ''}')}'
               : (to.isEmpty ? '' : 'to $to'),

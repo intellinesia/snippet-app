@@ -17,6 +17,8 @@ import '../../composer/thread_composer_kit.dart';
 import '../../composer/voice_note.dart';
 import '../../desk/desk_list.dart' show DeskRetry;
 import '../../desk/desk_rows.dart' show DeskCardButton, DeskRaised;
+import '../../desk/reader/reader_bubble.dart'
+    show ReaderSpeaker, kBubbleRunGap, kBubbleTurnGap;
 import '../../desk/reader/reader_header.dart';
 import '../../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
 import '../../desk/reader/reader_post.dart';

@@ -21,6 +21,39 @@ const double kBubbleWorkGap = 8;
 /// An agent's bubble never gets wider, so its lines stay readable.
 const double kAgentBubbleWidth = 640;
 
+/// Who wrote what follows, shown where the speaker changes.
+class ReaderSpeaker extends StatelessWidget {
+  const ReaderSpeaker(
+      {super.key, required this.id, required this.name, this.notes = const []});
+  final String id;
+  final String name;
+
+  /// Quiet facts after the name, such as when or where from.
+  final List<String> notes;
+
+  static const double _face = 20;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(children: [
+          AgentMochi(id, size: _face, tile: false),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: readerStrong(13, height: 20 / 13)),
+          ),
+          for (final note in notes)
+            if (note.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Text(note, style: sans(12, height: 16 / 12, color: Desk.time)),
+            ],
+        ]),
+      );
+}
+
 /// One chat message on desktop. Yours sits right on a stronger fill and an
 /// agent's left. That says who wrote it, so only a group names its agents,
 /// where the speaker changes.
@@ -69,8 +102,6 @@ class ReaderBubble extends StatelessWidget {
   /// Wraps the bubble with its note, so what hangs under it leaves the note
   /// level with the bubble.
   final Widget Function(Widget line)? decorate;
-
-  static const double _face = 20;
 
   @override
   Widget build(BuildContext context) {
@@ -139,23 +170,7 @@ class ReaderBubble extends StatelessWidget {
             // Keeps the column as wide as the row, so each side has an edge.
             SizedBox(width: box.maxWidth),
             if (speaker != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(children: [
-                  AgentMochi(speaker, size: _face, tile: false),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: readerStrong(13, height: 20 / 13)),
-                  ),
-                  if (about.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    Text(about, style: quiet),
-                  ],
-                ]),
-              ),
+              ReaderSpeaker(id: speaker, name: name, notes: [about]),
             decorate?.call(line(box)) ?? line(box),
             if (footer != null)
               Padding(padding: const EdgeInsets.only(top: 8), child: footer),

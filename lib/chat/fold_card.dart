@@ -164,6 +164,9 @@ class _FoldCardState extends State<FoldCard> {
 
   bool get _folds => kMobile || widget.folds;
 
+  bool get _hasLead =>
+      widget.lead != null || widget.agentId != null || widget.icon != null;
+
   bool get _foldable =>
       _folds && widget.body != null && widget.onGo == null && !widget.pinned;
 
@@ -357,7 +360,8 @@ class _FoldCardState extends State<FoldCard> {
     final padding = widget.edgeToEdge
         ? EdgeInsets.zero
         : desk
-            ? EdgeInsets.fromLTRB(voice ? 12 : 41, 2, voice ? 12 : 40, 16)
+            ? EdgeInsets.fromLTRB(
+                voice || !_hasLead ? 12 : 41, 2, voice ? 12 : 40, 16)
             : const EdgeInsets.fromLTRB(14, 0, 14, 14);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -482,7 +486,7 @@ class _FoldCardState extends State<FoldCard> {
     final filesW =
         w.files > 0 ? _width(context, '${w.files}', quiet) + 14 + 4 : 0.0;
     final timeW = _width(context, w.time, quiet);
-    final hasLead = w.lead != null || w.agentId != null || w.icon != null;
+    final hasLead = _hasLead;
     final actions = [if (open) ...w.openActions, ...w.actions];
     double wide(FoldAction a) => !desk
         ? 48
