@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'models.dart';
+
 /// Compact, typed representation of a daemon `/events` message.
 /// Unknown kinds are preserved and ignored safely by consumers.
 class DeviceEvent {
@@ -12,6 +14,9 @@ class DeviceEvent {
   final String state;
   final String detail;
   final int since;
+
+  /// Set when the session went idle at a usage limit.
+  final LimitStop? limit;
   final Map<String, dynamic>? notification;
 
   const DeviceEvent({
@@ -24,6 +29,7 @@ class DeviceEvent {
     this.state = '',
     this.detail = '',
     this.since = 0,
+    this.limit,
     this.notification,
   });
 
@@ -39,6 +45,7 @@ class DeviceEvent {
       state: raw['state']?.toString() ?? '',
       detail: raw['detail']?.toString() ?? '',
       since: raw['since'] is num ? (raw['since'] as num).toInt() : 0,
+      limit: limitWhy(raw['why']),
       notification: raw['notification'] is Map<String, dynamic>
           ? raw['notification'] as Map<String, dynamic>
           : null,

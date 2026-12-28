@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import '../desk_tokens.dart';
 import '../diff_counts.dart';
 import '../keyboard_moves.dart';
+import '../models.dart' show LimitStop;
 import '../page_action.dart';
 import '../approval_answers.dart';
+import '../screens/routing_screen.dart' show limitLabel;
 import '../session_quick_send.dart' show approvalRequestId;
 import '../settled_sessions.dart';
 import '../text_size.dart';
@@ -41,6 +43,14 @@ String deskItemAge(DeskItem i) {
   return relativeTime(i.at);
 }
 
+/// Why a session is idle at a usage limit, with the reset while it is ahead.
+String deskLimitText(LimitStop limit) {
+  final at = limit.resetsAt ?? 0;
+  return at * 1000 > DateTime.now().millisecondsSinceEpoch
+      ? 'Limit reached, resets ${limitLabel(at)}'
+      : 'Stopped at a usage limit';
+}
+
 /// Title, state, preview, age.
 String deskItemSpoken(DeskItem i, {bool draft = false}) => [
       i.title,
@@ -48,10 +58,11 @@ String deskItemSpoken(DeskItem i, {bool draft = false}) => [
       if (i.ask?.detail != null) i.ask!.detail!,
       if (i.working) 'Working',
       if (i.settled) 'Settled',
+      if (i.limit case final limit?) deskLimitText(limit),
       i.unreadWords,
       if (i.pinnedAt != null) 'Pinned',
       if (draft) 'Draft',
-      if (i.ask == null)
+      if (i.ask == null && i.limit == null)
         i.working
             ? deskRepo(i)
             : i.preview.isEmpty && i.isSession
@@ -385,6 +396,10 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
           'Working',
           if (deskRepo(item).isNotEmpty) deskRepo(item),
         ].join(', '))),
+      ] else if (item.limit case final limit?) ...[
+        AppIcon('timer', size: 13, color: color),
+        const SizedBox(width: 6),
+        Expanded(child: line(deskLimitText(limit))),
       ] else
         Expanded(
             child: line(item.preview.isEmpty && item.isSession

@@ -75,6 +75,8 @@ class DeskItem {
   bool get isSession => session != null;
   bool get working => ask == null && (session?.isWorking ?? false) && !settled;
   bool get settled => session?.settled ?? false;
+  LimitStop? get limit =>
+      ask != null || working || settled ? null : session?.limit;
 
   String get unreadWords => !unread
       ? ''
