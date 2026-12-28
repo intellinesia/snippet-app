@@ -226,7 +226,7 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
       SignalItem(:final kind) =>
         kind == SignalKind.handoff ? {'HandoffNotice'} : {'SignalRow'},
       LimitItem() => {'LimitCard'},
-      NoticeItem() => {'NoteLine', 'TranscriptStateCard'},
+      NoticeItem() => {'NoteLine', 'EventLine', 'TranscriptStateCard'},
       SystemLineItem() => {'SystemRow', 'TranscriptStateCard'},
       TurnChangesItem() => {'TurnChangesCard'},
       PresentedFilesItem() => {'PresentedFiles'},
