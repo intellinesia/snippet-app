@@ -2,10 +2,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desk/desk_faces.dart';
 import 'package:snippet/desk/desk_regions.dart';
+import 'package:snippet/models.dart';
+import 'package:snippet/mochi.dart';
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
+import 'package:snippet/shell_panel.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/widgets.dart' show AppIcon;
 
 void main() {
   test('a tab says only the most pressing thing about its session', () {
@@ -73,6 +78,94 @@ void main() {
     await t.pumpAndSettle();
     expect(front, tabs[9]);
     inView(front);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a group tab shows its members as the chat list does, and says so',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final spoken = t.ensureSemantics();
+    final client = DaemonClient('https://daemon.invalid', 't');
+    ShellTab groupTab(String title, List<String> agents) {
+      final group = GroupSummary.fromJson({
+        'thread_id': 'group:$title',
+        'title': title,
+        'members': [
+          {'kind': 'human', 'id': 'local'},
+          for (final a in agents) {'kind': 'agent', 'id': a},
+        ],
+      });
+      return ShellTab.readoutTab(
+          client: client,
+          instanceUrl: '',
+          tab: RightTab.request(ShellPanelRequest(
+              purpose: ShellPanelPurpose.conversation,
+              id: 'group:$title',
+              client: client,
+              title: title,
+              iconAgentIds: group.agentIds,
+              builder: (_, __) => const SizedBox())));
+    }
+
+    final solo = ShellTab.session(
+        client: client, instanceUrl: '', sessionId: 'inbox-ana', title: 'Ana');
+    final one = groupTab('Solo room', ['ana']);
+    final three = groupTab('Trio', ['ana', 'ben', 'cy']);
+    String? status;
+    Future<void> show() => t.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              height: 36,
+              child: MainTabsStrip(
+                tabs: [solo, one, three],
+                activeTab: solo,
+                statusForTab: (t) => t == one ? status : null,
+                agentFor: (t) => t == solo ? 'ana' : null,
+                canCloseTab: (_) => true,
+                onActivateTab: (_) {},
+                onCloseTab: (_) {},
+                onNewSession: () {},
+                chipKeyFor: (_) => GlobalKey(),
+              ),
+            ),
+          ),
+        ));
+    await show();
+    await t.pumpAndSettle();
+    Finder tab(ShellTab x) => find.byWidgetPredicate(
+        (w) => w is TopWorkspaceTabChip && w.tab == x);
+    Finder within(ShellTab x, Finder f) =>
+        find.descendant(of: tab(x), matching: f);
+    final mark =
+        find.byWidgetPredicate((w) => w is AppIcon && w.name == 'users');
+
+    expect(within(solo, find.byType(AgentMochi)), findsOneWidget);
+    expect(within(solo, mark), findsNothing);
+    expect(within(one, find.byType(AgentMochi)), findsOneWidget);
+    expect(within(one, mark), findsOneWidget);
+    expect(within(three, find.byType(AgentMochi)), findsNWidgets(3));
+    expect(within(three, mark), findsNothing);
+    for (final x in [one, three]) {
+      final faces = t.getRect(within(x, find.byType(DeskFaces)));
+      final chip = t.getRect(tab(x));
+      expect(chip.expandToInclude(faces), chip);
+      expect(t.getRect(within(x, find.text(x.title))).left,
+          greaterThan(faces.right));
+    }
+    expect(find.bySemanticsLabel(RegExp('^Solo room, Group, 2 members')),
+        findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Trio, Group, 4 members')),
+        findsOneWidget);
+
+    // Work in the group takes the faces' place without moving its name.
+    final at = t.getRect(within(one, find.text('Solo room'))).left;
+    status = 'running';
+    await show();
+    await t.pumpAndSettle();
+    expect(within(one, find.byType(DeskFaces)), findsNothing);
+    expect(t.getRect(within(one, find.text('Solo room'))).left, at);
+    spoken.dispose();
     debugDefaultTargetPlatformOverride = null;
   });
 

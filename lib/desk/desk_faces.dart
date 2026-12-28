@@ -5,7 +5,8 @@ import '../mochi.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-/// One agent's character, or up to three of a group's drawn as a cluster.
+/// One agent's character, or up to three of a group's drawn as a cluster. A
+/// group with one agent pairs its face with the group mark.
 class DeskFaces extends StatelessWidget {
   const DeskFaces(
       {super.key,
@@ -45,8 +46,9 @@ class DeskFaces extends StatelessWidget {
     }
     final right = groupSize.width - groupFace;
     final bottom = groupSize.height - groupFace;
-    final spots = switch (shown.length) {
-      1 => [Offset(right / 2, bottom / 2)],
+    // Alone, a face would read as that agent's own chat.
+    final alone = shown.length == 1;
+    final spots = switch (alone ? 2 : shown.length) {
       2 when clearCorner => [Offset(0, bottom), Offset(right, bottom)],
       2 => [Offset(0, bottom / 2), Offset(right, bottom / 2)],
       _ when clearCorner => [
@@ -64,6 +66,15 @@ class DeskFaces extends StatelessWidget {
               left: spots[i].dx,
               top: spots[i].dy,
               child: AgentMochi(id, size: groupFace, tile: false)),
+        if (alone)
+          Positioned(
+              left: spots[1].dx,
+              top: spots[1].dy,
+              child: SizedBox.square(
+                  dimension: groupFace,
+                  child: Center(
+                      child: AppIcon('users',
+                          size: groupFace * 6 / 7, color: Desk.secondText)))),
       ]),
     );
   }
