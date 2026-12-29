@@ -8,14 +8,18 @@ const double kDeskRailWidthLarge = 80;
 const double kMacLightsRight = 63;
 
 /// Room kept between the window buttons and whatever sits beside them.
-const double kMacLightsGap = 10;
+const double kMacLightsGap = 12;
+
+/// On a Mac the window buttons sit in a header row along the top, level with
+/// the list's search; the face strip starts under it, not at the window top.
+const double kDeskHeaderHeight = 48;
 
 /// Extra left inset the list's top row needs to clear the window buttons.
 double deskListLightsClear(double rail, {double left = 16}) =>
     math.max(0, kMacLightsRight + kMacLightsGap - rail - left).toDouble();
 
 /// The reader's top when no list stands between it and the window buttons.
-const double kDeskReaderUnderLights = 46;
+const double kDeskReaderUnderLights = kDeskHeaderHeight;
 const double kDeskListWidth = 412;
 const double kDeskListMinWidth = 312;
 const double kDeskListMaxWidth = 492;

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
-import '../platform.dart';
 import '../widgets.dart';
 import 'desk_faces.dart';
 import 'desk_press.dart';
@@ -86,13 +85,12 @@ class DeskRail extends StatelessWidget {
     Theme.of(context);
     final compact = MediaQuery.sizeOf(context).height < 810;
     return Column(children: [
-      SizedBox(height: kMacOS ? kMacTitlebar : 0),
       Expanded(
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: ListView(
             key: const ValueKey('desk-rail-faces'),
-            padding: EdgeInsets.fromLTRB(4, kMacOS ? kMacRailTop : 6, 4, 5),
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 5),
             children: [
               if (onShowList != null)
                 Padding(

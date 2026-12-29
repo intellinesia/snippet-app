@@ -57,8 +57,8 @@ void main() {
         ))));
         await t.pumpAndSettle();
         Rect box(String key) => t.getRect(find.byKey(ValueKey(key)));
-        // The Mac lights end by 37; 16 stay clear under them.
-        expect(box('desk-face-0').top, greaterThanOrEqualTo(mac ? 53 : 0));
+        // On a Mac the strip starts under the header row that holds the lights.
+        expect(box('desk-face-0').top, greaterThanOrEqualTo(mac ? 8 : 0));
         expect(box('desk-face-0').size, const Size(64, 40));
         expect(box('desk-face-1').size, const Size(64, 40));
         for (var i = 0; i < 6; i++) {

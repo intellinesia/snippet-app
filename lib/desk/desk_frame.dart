@@ -77,13 +77,18 @@ class DeskNavLayout extends StatelessWidget {
       ),
       Positioned(
         left: 0,
-        top: 0,
+        // On a Mac the strip starts under the header row that holds the
+        // window buttons, so they sit on the header, not on the strip.
+        top: kMacOS ? kDeskHeaderHeight : 0,
         bottom: 0,
         width: shape.railWidth,
         // Glass: a list sliding in from under it shows through, blurred, and
         // a faint light along its edge stands in for a line.
-        child: ClipRect(
+        child: ClipRRect(
           key: const ValueKey('desk-rail-column'),
+          borderRadius: kMacOS
+              ? const BorderRadius.only(topRight: Radius.circular(12))
+              : BorderRadius.zero,
           child: BackdropFilter(
             filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
             child: DecoratedBox(
@@ -95,7 +100,13 @@ class DeskNavLayout extends StatelessWidget {
                           Desk.stripGlassTop,
                           Desk.stripFill.withValues(alpha: 0.86),
                         ]),
-                    border: Border(right: BorderSide(color: Desk.stripGlassEdge))),
+                    borderRadius: kMacOS
+                        ? const BorderRadius.only(
+                            topRight: Radius.circular(12))
+                        : null,
+                    border: kMacOS
+                        ? null
+                        : Border(right: BorderSide(color: Desk.stripGlassEdge))),
                 child: _inOrder(1, DeskRegion(DeskPlace.rail, child: rail))),
           ),
         ),
