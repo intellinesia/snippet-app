@@ -303,7 +303,7 @@ extension _RailPages on _SessionRailState {
                 _retryLive)),
       // The changed files and the last steps live under Changes and in
       // the chat itself; the overview keeps to what to open.
-      if (shared.isNotEmpty) DeskPanelLabel('Artifacts, ${_artifacts.length}'),
+      if (shared.isNotEmpty) DeskPanelLabel('Artifacts', count: _artifacts.length),
       for (final a in shared)
         DeskPanelRow(
             icon: artifactIcon(a.kind),

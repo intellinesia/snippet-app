@@ -349,16 +349,35 @@ class _TabState extends State<_Tab> with KeyFocusMark {
 
 /// A section's label over its rows.
 class DeskPanelLabel extends StatelessWidget {
-  const DeskPanelLabel(this.text, {super.key, this.top = 12, this.trailing});
+  const DeskPanelLabel(this.text,
+      {super.key, this.top = 12, this.trailing, this.count});
 
   final String text;
   final double top;
   final Widget? trailing;
 
+  /// How many there are, set a little lighter after the name, as the list's
+  /// filters show theirs ("Artifacts 8").
+  final int? count;
+
   @override
   Widget build(BuildContext context) {
+    final n = count;
     final label = Semantics(
-        header: true, child: Text(text, style: panelNote(size: 12)));
+        header: true,
+        label: n == null ? null : '$text, $n',
+        excludeSemantics: n != null,
+        child: n == null
+            ? Text(text, style: panelNote(size: 12))
+            : Text.rich(TextSpan(children: [
+                TextSpan(text: text),
+                const TextSpan(text: '  '),
+                TextSpan(
+                    text: '$n',
+                    style: TextStyle(
+                        color: AppColors.fg3.withValues(alpha: 0.75),
+                        fontFeatures: const [FontFeature.tabularFigures()])),
+              ]), style: panelNote(size: 12)));
     return Padding(
       padding: EdgeInsets.fromLTRB(kPanelBleed, top + 6, kPanelBleed, 4),
       child: trailing == null
