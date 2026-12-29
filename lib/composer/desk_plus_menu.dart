@@ -10,7 +10,7 @@ import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-/// The round + at the left of the desktop composer.
+/// The + at the left of the desktop composer: a bare mark, lit on hover.
 class DeskRoundPlus extends StatelessWidget {
   const DeskRoundPlus({super.key, required this.onTap, this.tooltip = 'Add'});
   final VoidCallback? onTap;
@@ -18,18 +18,17 @@ class DeskRoundPlus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = scaledChrome(context, 36);
+    final size = scaledChrome(context, 30);
     return ReaderPressable(
       tooltip: tooltip,
       onTap: onTap,
       radius: size / 2,
-      fill: AppColors.fg1.withValues(alpha: 0.08),
-      hoverFill: AppColors.fg1.withValues(alpha: 0.13),
+      hoverFill: AppColors.fg1.withValues(alpha: 0.09),
       child: SizedBox.square(
         dimension: size,
         child: Center(
             child: AppIcon('plus',
-                size: 18,
+                size: 17,
                 color: onTap == null ? AppColors.fg3 : AppColors.fg1)),
       ),
     );

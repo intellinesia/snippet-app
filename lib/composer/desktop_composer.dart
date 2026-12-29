@@ -374,20 +374,20 @@ class DeskSendButton extends StatelessWidget {
                     : 'Send',
         shortcut: stop && !busy ? deskShortcut('.') : null,
         onTap: busy ? null : onTap,
-        radius: scaledChrome(context, 36) / 2,
+        radius: scaledChrome(context, 28) / 2,
         fill: AppColors.accent,
         hoverFill: AppColors.accent.withValues(alpha: 0.88),
         child: SizedBox.square(
-          dimension: scaledChrome(context, 36),
+          dimension: scaledChrome(context, 28),
           child: Stack(children: [
             Positioned.fill(
                 child: ReaderPrimaryEdge(
-                    radius: scaledChrome(context, 36) / 2)),
+                    radius: scaledChrome(context, 28) / 2)),
             Center(
               child: busy
-                  ? Spinner(size: 15, color: AppColors.accentFg)
+                  ? Spinner(size: 13, color: AppColors.accentFg)
                   : AppIcon(stop ? 'stop' : 'arrow-up',
-                      size: stop ? 15 : 18, color: AppColors.accentFg),
+                      size: stop ? 12 : 15, color: AppColors.accentFg),
             ),
           ]),
         ),
@@ -423,14 +423,13 @@ class DeskComposerCard extends StatelessWidget {
   final Widget? files;
 
   /// Half the height of one line of the box, so a lone line reads as a pill.
-  static const double radius = 26;
+  static const double radius = 20;
 
-  /// Flat: no outline, the fill and a soft shadow set it apart.
+  /// Flat: no outline and no shadow, the fill alone sets it apart.
   static BoxDecoration get surface => BoxDecoration(
         // On a light page a white box needs an outline; a grey one does not.
         color: Desk.light ? Desk.secondaryFill : AppColors.surface2,
         borderRadius: BorderRadius.circular(radius),
-        boxShadow: Desk.composerShadow,
       );
 
   static TextStyle get fieldStyle =>
@@ -452,7 +451,8 @@ class DeskComposerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final line = scaledChrome(context, 36);
+    // One slim line: a 30 row inside 5 of padding makes a 40 pill.
+    final line = scaledChrome(context, 30);
     Widget slot(Widget w) =>
         SizedBox(height: line, child: Center(widthFactor: 1, child: w));
     return DeskRegion(DeskPlace.composer, child: Column(
@@ -473,7 +473,7 @@ class DeskComposerCard extends StatelessWidget {
           key: const ValueKey('desk-composer'),
           constraints:
               BoxConstraints(maxHeight: ReaderBox.heightOf(context) * 0.4),
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
           decoration: surface,
           child: Column(
             mainAxisSize: MainAxisSize.min,
