@@ -9,6 +9,10 @@ class DeskSeam {
   DeskSeam._();
   static final DeskSeam instance = DeskSeam._();
 
+  /// Where an open side panel sits, in window coordinates. The reader leaves
+  /// a gap before it, so the chat and the panel read as two cards.
+  final ValueNotifier<Rect?> panel = ValueNotifier(null);
+
   /// Keys of the list as shown, top to bottom. The list writes it.
   final ValueNotifier<List<String>> order = ValueNotifier(const []);
 

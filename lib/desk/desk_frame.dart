@@ -63,9 +63,7 @@ class DeskNavLayout extends StatelessWidget {
               child: ColoredBox(
                   key: const ValueKey('desk-list-column'),
                   // Docked, a fill would paint over the reader's edge.
-                  color: shape.docked
-                      ? Colors.transparent
-                      : AppColors.windowChrome,
+                  color: shape.docked ? Colors.transparent : Desk.ground,
                   child: _inOrder(
                       2,
                       DeskLightsClear(
@@ -84,7 +82,12 @@ class DeskNavLayout extends StatelessWidget {
         width: shape.railWidth,
         // Glass: a list sliding in from under it shows through, blurred, and
         // a faint light along its edge stands in for a line.
-        child: ClipRRect(
+        child: shape.docked
+            // Beside the list, the strip is the same glass as the list.
+            ? KeyedSubtree(
+                key: const ValueKey('desk-rail-column'),
+                child: _inOrder(1, DeskRegion(DeskPlace.rail, child: rail)))
+            : ClipRRect(
           key: const ValueKey('desk-rail-column'),
           borderRadius: kMacOS
               ? const BorderRadius.only(topRight: Radius.circular(12))
@@ -165,6 +168,10 @@ class DeskFrame extends StatefulWidget {
   State<DeskFrame> createState() => _DeskFrameState();
 }
 
+/// What a Mac shows behind the glass, for pictures taken in tests.
+@visibleForTesting
+Widget? debugBackdrop;
+
 class _DeskFrameState extends State<DeskFrame>
     with SingleTickerProviderStateMixin {
   late final _slide = AnimationController(
@@ -216,8 +223,8 @@ class _DeskFrameState extends State<DeskFrame>
     Theme.of(context);
     final textScale = desktopTextScale(context);
     final rail = deskRailWidth(textScale);
-    return ColoredBox(
-      color: AppColors.windowChrome,
+    final ground = ColoredBox(
+      color: Desk.ground,
       child: LayoutBuilder(builder: (context, box) {
         final narrow = deskNarrow(box.maxWidth, textScale: textScale);
         final list = deskListWidth(box.maxWidth, widget.listChoice, rail: rail);
@@ -326,6 +333,10 @@ class _DeskFrameState extends State<DeskFrame>
         );
       }),
     );
+    final backdrop = debugBackdrop;
+    return backdrop == null
+        ? ground
+        : Stack(children: [Positioned.fill(child: backdrop), Positioned.fill(child: ground)]);
   }
 }
 
@@ -336,18 +347,102 @@ class DeskReaderSurface extends StatelessWidget {
 
   static const double radius = 14;
 
+  /// Between the chat's card and the side panel's.
+  static const double gap = 8;
+
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        key: const ValueKey('shell-panes'),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: [
-            ...Desk.readerShadow,
-            BoxShadow(color: Desk.readerRing, spreadRadius: 1),
-          ],
+  Widget build(BuildContext context) => ValueListenableBuilder<Rect?>(
+        valueListenable: DeskSeam.instance.panel,
+        builder: (context, panel, child) => CustomPaint(
+          key: const ValueKey('shell-panes'),
+          painter: _ReaderCards(
+            panel: panel,
+            origin: () => _origin(context),
+            fill: AppColors.surface1,
+            ring: Desk.readerRing,
+          ),
+          child: ClipPath(
+              clipper: _ReaderClip(panel, () => _origin(context)),
+              child: child),
         ),
-        child: ClipRRect(
-            borderRadius: BorderRadius.circular(radius), child: child),
+        child: child,
       );
+
+  static Offset? _origin(BuildContext context) {
+    final box = context.findRenderObject();
+    return box is RenderBox && box.hasSize && box.attached
+        ? box.localToGlobal(Offset.zero)
+        : null;
+  }
+}
+
+/// The chat's card, and the side panel's beside it when one is open: one
+/// shape, cut by [DeskReaderSurface.gap] down the panel's left edge.
+Path _readerShape(Size size, Rect? panel, Offset? origin) {
+  const r = Radius.circular(DeskReaderSurface.radius);
+  final whole = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, r));
+  if (panel == null || origin == null) return whole;
+  final p = panel.shift(-origin);
+  // Only a panel along the reader's right edge splits it.
+  if ((p.right - size.width).abs() > 2 ||
+      p.left <= 40 ||
+      p.top >= size.height - 40) {
+    return whole;
+  }
+  const gap = DeskReaderSurface.gap;
+  final top = p.top.clamp(0.0, size.height);
+  final shape = Path()
+    ..addRRect(RRect.fromRectAndRadius(
+        Rect.fromLTRB(0, 0, p.left - gap, size.height), r))
+    ..addRRect(
+        RRect.fromRectAndRadius(Rect.fromLTRB(p.left, top, size.width, size.height), r));
+  if (top <= 0) return shape;
+  // What sits above the panel, like the tabs, spans both.
+  final band = Path()
+    ..addRRect(RRect.fromRectAndCorners(
+        Rect.fromLTRB(0, 0, size.width, top + DeskReaderSurface.radius),
+        topLeft: r,
+        topRight: r));
+  return Path.combine(PathOperation.union, shape, band);
+}
+
+class _ReaderCards extends CustomPainter {
+  _ReaderCards(
+      {required this.panel,
+      required this.origin,
+      required this.fill,
+      required this.ring});
+  final Rect? panel;
+  final Offset? Function() origin;
+  final Color fill, ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = _readerShape(size, panel, origin());
+    for (final s in Desk.readerShadow) {
+      canvas.drawPath(shape.shift(s.offset), s.toPaint());
+    }
+    canvas.drawPath(shape, Paint()..color = fill);
+    canvas.drawPath(
+        shape,
+        Paint()
+          ..color = ring
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1);
+  }
+
+  @override
+  bool shouldRepaint(_ReaderCards old) => true;
+}
+
+class _ReaderClip extends CustomClipper<Path> {
+  _ReaderClip(this.panel, this.origin);
+  final Rect? panel;
+  final Offset? Function() origin;
+
+  @override
+  Path getClip(Size size) => _readerShape(size, panel, origin());
+
+  @override
+  bool shouldReclip(_ReaderClip old) => true;
 }
