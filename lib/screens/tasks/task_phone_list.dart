@@ -62,7 +62,7 @@ class PhoneTasksRoot extends StatefulWidget {
 
 class _PhoneTasksRootState extends State<PhoneTasksRoot> {
   TaskScope _scope = TaskScope.all;
-  bool _loadingAll = false;
+  bool _loadingMore = false;
   bool _searching = false;
   final _q = TextEditingController();
 
@@ -158,20 +158,21 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
       for (final (label, items) in groups) {
         if (items.isEmpty) continue;
         final open = !_folded.contains(label);
-        children.add(_label(label, items.length, open: open));
+        // A group with more on the machine counts as "600+".
+        final more = _statusesOf(label).any(_hasMore);
+        children.add(_label(label, items.length, more: more, open: open));
         if (open) children.addAll(_rows(items));
       }
-      final more = [
-        for (final s in TaskStatus.values)
-          if (widget.hasMore?.call(s) ?? false) s
-      ];
-      if (more.isNotEmpty) {
-        children.add(_FoldRow(
-            key: const ValueKey('load-more'),
-            label: _loadingAll ? 'Loading\u2026' : 'Load all',
-            open: false,
-            onTap: _loadingAll ? () {} : () => _loadAll(more)));
+      // The next page loads by itself as the list nears its end; while it
+      // does, two rows in the shape of tasks sit where they will land.
+      if (_loadingMore) {
+        children.add(const PhoneListSkeleton(
+            key: ValueKey('tasks-more'),
+            lead: BoneLead.ring,
+            heading: false,
+            rows: 2));
       }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
     }
 
     return CollapsingRoot(
@@ -197,10 +198,17 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
         child: Stack(fit: StackFit.expand, children: [
           PullToRefresh(
             onRefresh: widget.onRefresh,
-            child: MkScrollList(
-                empty: empty,
-                bottom: MkIndexComposer.clearance(context),
-                children: children),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                _extentAfter = n.metrics.extentAfter;
+                _maybeLoadMore();
+                return false;
+              },
+              child: MkScrollList(
+                  empty: empty,
+                  bottom: MkIndexComposer.clearance(context),
+                  children: children),
+            ),
           ),
           // An empty page offers its one extended FAB instead (section 7).
           if (all.isNotEmpty || widget.stateBody != null)
@@ -213,31 +221,64 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     );
   }
 
-  // Pages until the feed runs out; the cap guards a feed that never says done.
-  Future<void> _loadAll(List<TaskStatus> statuses) async {
+  /// How far the list can still scroll; a list shorter than the screen
+  /// reads as zero, so it loads on until it fills the screen.
+  double _extentAfter = 0;
+
+  static List<TaskStatus> _statusesOf(String group) => switch (group) {
+        'Needs you' => const [
+            TaskStatus.inReview,
+            TaskStatus.blocked,
+            TaskStatus.failed
+          ],
+        'In progress' => const [TaskStatus.inProgress, TaskStatus.todo],
+        _ => const [TaskStatus.done, TaskStatus.cancelled],
+      };
+
+  bool _hasMore(TaskStatus s) => widget.hasMore?.call(s) ?? false;
+
+  /// Loads one more page for an open group once the list nears its end.
+  /// A folded group waits until it is opened.
+  Future<void> _maybeLoadMore() async {
     final load = widget.onLoadMore;
-    if (load == null) return;
-    setState(() => _loadingAll = true);
-    try {
-      for (final s in statuses) {
-        for (var i = 0; i < 50 && (widget.hasMore?.call(s) ?? false); i++) {
-          await load(s);
-          if (!mounted) return;
+    if (load == null || _loadingMore || !mounted) return;
+    if (_extentAfter > 600) return;
+    TaskStatus? next;
+    for (final g in const ['Needs you', 'In progress', 'Completed']) {
+      if (_folded.contains(g)) continue;
+      for (final s in _statusesOf(g)) {
+        if (_hasMore(s)) {
+          next = s;
+          break;
         }
       }
+      if (next != null) break;
+    }
+    if (next == null) return;
+    setState(() => _loadingMore = true);
+    final before = widget.tasks.length;
+    try {
+      await load(next);
+      // A page that brought nothing new waits for the next scroll.
+      if (mounted && widget.tasks.length == before) {
+        _extentAfter = double.infinity;
+      }
     } catch (_) {
-      // A failed page ends the sweep; rows already loaded stay on screen.
-      if (mounted) toast(context, 'Could not load more tasks', danger: true);
+      // A failed page stops here; the next scroll tries again.
+      if (mounted) toast(context, "Couldn't load more tasks", danger: true);
+      _extentAfter = double.infinity;
     } finally {
-      if (mounted) setState(() => _loadingAll = false);
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
-  Widget _label(String t, int n, {required bool open}) => KeyedSubtree(
+  Widget _label(String t, int n, {required bool open, bool more = false}) =>
+      KeyedSubtree(
         key: ValueKey('group-$t'),
         child: TaskGroupHead(
           label: t,
           count: n,
+          more: more,
           open: open,
           onTap: () => setState(() {
             if (!_folded.remove(t)) _folded.add(t);
@@ -310,44 +351,6 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
   }
 }
 
-/// A 48 high fold row: label 14/500 fg2 and a chevron 16.
-class _FoldRow extends StatelessWidget {
-  const _FoldRow(
-      {super.key,
-      required this.label,
-      required this.open,
-      required this.onTap});
-  final String label;
-  final bool open;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                  horizontal: kAndroidLook ? 28 : MK.gutter),
-              child: Row(children: [
-                Flexible(
-                  child: Text(label,
-                      style: sans(14, weight: W.label, color: AppColors.fg3)),
-                ),
-                const SizedBox(width: 6),
-                AppIcon(open ? 'chevron-up' : 'chevron-down',
-                    size: 16, color: AppColors.fg3),
-              ]),
-            ),
-          ),
-        ),
-      );
-}
-
 /// A group's heading, which folds the group: "Needs you · 2" and a chevron.
 class TaskGroupHead extends StatelessWidget {
   const TaskGroupHead(
@@ -355,9 +358,13 @@ class TaskGroupHead extends StatelessWidget {
       required this.label,
       required this.count,
       required this.open,
-      required this.onTap});
+      required this.onTap,
+      this.more = false});
   final String label;
   final int count;
+
+  /// There are more on the machine than the count: it reads "600+".
+  final bool more;
   final bool open;
   final VoidCallback onTap;
 
@@ -365,7 +372,7 @@ class TaskGroupHead extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         button: true,
         expanded: open,
-        label: '$label, $count',
+        label: '$label, $count${more ? ' or more' : ''}',
         excludeSemantics: true,
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
@@ -380,7 +387,7 @@ class TaskGroupHead extends StatelessWidget {
                     TextSpan(children: [
                       TextSpan(text: label),
                       TextSpan(
-                          text: ' \u00b7 $count',
+                          text: ' \u00b7 $count${more ? '+' : ''}',
                           style: TextStyle(color: AppColors.fg3)),
                     ]),
                     maxLines: 1,
@@ -430,10 +437,20 @@ String taskSummary(TaskItem t) {
         .split('\n')
         .map((l) => l.replaceAll(RegExp(r'[#*_`>]+'), '').trim())
         .firstWhere((l) => l.isNotEmpty, orElse: () => '');
-    if (line.isNotEmpty) return line;
+    // A bare state word ("working", "in_progress") repeats the coloured
+    // state beside it, so it says nothing.
+    if (line.isNotEmpty && !_bareState.contains(line.toLowerCase())) {
+      return line;
+    }
   }
   return '';
 }
+
+const _bareState = {
+  'working', 'in progress', 'in_progress', 'todo', 'to do', 'up next',
+  'blocked', 'in_review', 'in review', 'ready for review', 'review',
+  'done', 'completed', 'cancelled', 'canceled', 'failed', 'needs input',
+};
 
 /// A small ring that shows how far a task has come: a quarter for up next,
 /// half while working, three quarters when it waits on you, whole when it
