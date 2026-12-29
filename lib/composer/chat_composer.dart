@@ -315,7 +315,8 @@ class ChatComposer extends StatelessWidget {
       mic: kCanRecord
           ? ReaderIconButton('mic',
               tooltip: 'Record',
-              iconSize: 19,
+              size: 30,
+              iconSize: 17,
               onTap: () => unawaited(voice.toggleRecording()))
           : null,
       action: DeskSendButton(

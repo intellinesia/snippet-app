@@ -332,10 +332,9 @@ class _PopoverLayout extends SingleChildLayoutDelegate {
     final room = _spaceBelow(c.biggest) > _spaceAbove(c.biggest)
         ? _spaceBelow(c.biggest)
         : _spaceAbove(c.biggest);
-    final preferred = anchor.below
-        ? _spaceBelow(c.biggest)
-        : _spaceAbove(c.biggest);
-    final h = (preferred >= 160 ? preferred : room).clamp(80.0, 560.0);
+    // The roomier side bounds the menu, so a menu that does not fit on its
+    // preferred side flips instead of being cut short there.
+    final h = room.clamp(80.0, 560.0);
     return BoxConstraints(
       minWidth: minWidth.clamp(0, c.maxWidth - 2 * _edge),
       maxWidth: maxWidth.clamp(0, c.maxWidth - 2 * _edge),
