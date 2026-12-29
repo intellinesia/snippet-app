@@ -217,6 +217,17 @@ void main() {
       await _filter(t, HomeFilter.pinned);
       expect(find.byKey(_needsShop), findsNothing);
       expect(find.text('Nothing pinned yet'), findsOneWidget);
+
+      // An empty filter offers the way back to everything.
+      await t.tap(find.byKey(const ValueKey('empty-show-all')));
+      await t.pump();
+      expect(
+          t
+              .widget<MkFilterGroup<HomeFilter>>(
+                  find.byType(MkFilterGroup<HomeFilter>))
+              .selected,
+          HomeFilter.all);
+      expect(find.byKey(_needsShop), findsOneWidget);
     });
 
     _spec('a pinned needs-you agent appears under Pinned', (t) async {
