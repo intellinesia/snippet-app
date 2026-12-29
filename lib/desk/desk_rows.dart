@@ -291,11 +291,19 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widget.renameField ??
-            Text(item.title,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: deskRowTitle(ink, strong: strong)),
+            Row(children: [
+              Flexible(
+                child: Text(item.title,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: deskRowTitle(ink, strong: strong)),
+              ),
+              if (item.ask case final ask?) ...[
+                const SizedBox(width: 7),
+                DeskAskTag(ask),
+              ],
+            ]),
         widget.second?.call(context, second, lit) ??
             _secondLine(context, second, lit),
       ],
@@ -395,6 +403,8 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
           'Working',
           if (deskRepo(item).isNotEmpty) deskRepo(item),
         ].join(', '))),
+      ] else if (item.ask?.detail case final asked?) ...[
+        Expanded(child: line(asked)),
       ] else if (item.limit case final limit?) ...[
         AppIcon('timer', size: 13, color: color),
         const SizedBox(width: 6),
@@ -426,6 +436,31 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                 : style),
     ];
     return DeskSecondLine(said: said, facts: facts);
+  }
+}
+
+/// What a row waits on, as a small tag after its title.
+class DeskAskTag extends StatelessWidget {
+  const DeskAskTag(this.ask, {super.key});
+  final DeskAsk ask;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, fault) = deskAskTag(ask);
+    final ink = fault ? Desk.linesRemoved : Desk.needsLabel;
+    return Container(
+      key: const ValueKey('desk-ask-tag'),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      height: 18,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+          color: ink.withValues(alpha: Desk.light ? 0.12 : 0.16),
+          borderRadius: BorderRadius.circular(5)),
+      child: Text(label,
+          maxLines: 1,
+          softWrap: false,
+          style: sans(11.5, height: 14 / 11.5, weight: W.label, color: ink)),
+    );
   }
 }
 
@@ -623,20 +658,35 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
     final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        widget.renameField ??
-            Text(item.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: deskRowTitle(
-                    selected ? Desk.onSelected : Desk.listTitleStrong,
-                    strong: true)),
-        Row(children: [
+        // What it waits on is a tag on the title line, not a line of its own.
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
-              child: NeedsMark(ask.reason,
-                  style: deskRowSecond(Desk.needsLabel))),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Flexible(
+                child: widget.renameField ??
+                    Text(item.title,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: deskRowTitle(
+                            selected ? Desk.onSelected : Desk.listTitleStrong,
+                            strong: true)),
+              ),
+              const SizedBox(width: 7),
+              Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: DeskAskTag(ask)),
+            ]),
+          ),
           const SizedBox(width: 8),
           Text(deskItemAge(item), style: age),
         ]),
+        if (ask.detail case final asked? when approval == null)
+          Text(asked,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: deskRowSecond(
+                  selected ? Desk.rowSelectedSecond : Desk.secondText)),
       ],
     );
     return Stack(children: [

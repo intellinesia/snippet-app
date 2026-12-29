@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
+import '../desk/desk_frame.dart' show DeskReaderSurface;
 import '../desk/desk_lines.dart';
+import '../desk/desk_seam.dart';
 import '../desk/desk_regions.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/resize_band.dart';
@@ -446,13 +448,15 @@ class _SessionRailState extends State<SessionRail> {
         // The panel's width eases out to nothing while it fades and slides.
         final column = widget.columnWidth;
         final outer = column == null ? null : sessionRailOuterWidth(column);
-        final open = Container(
+        // Its own card: the reader leaves a gap down its left edge.
+        final open = SizedBox(
           width: outer,
-          // Its own edge, the same line the reader has against the list.
-          decoration: BoxDecoration(
-              color: AppColors.surface1,
-              border: Border(left: BorderSide(color: Desk.panelEdge))),
-          child: DeskRegion(DeskPlace.panel, child: _pane()),
+          child: _PanelSpot(
+            child: Padding(
+              padding: const EdgeInsets.only(left: DeskReaderSurface.gap),
+              child: DeskRegion(DeskPlace.panel, child: _pane()),
+            ),
+          ),
         );
         final body = outer == null
             ? open
@@ -533,5 +537,48 @@ class _SessionRailState extends State<SessionRail> {
         widget.providers[l.profile] ?? widget.providers[widget.ownProfile];
     if (provider != null) return ProviderLogo(provider, size: 16);
     return AgentMochi(widget.ownAgent ?? 'snippet', size: 18);
+  }
+}
+
+/// Tells the reader where the open panel is, so it can cut a gap before it.
+class _PanelSpot extends StatefulWidget {
+  const _PanelSpot({required this.child});
+  final Widget child;
+
+  @override
+  State<_PanelSpot> createState() => _PanelSpotState();
+}
+
+class _PanelSpotState extends State<_PanelSpot> {
+  Rect? _told;
+
+  void _tell() {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return;
+    final at = box.localToGlobal(Offset.zero) & box.size;
+    if (at == _told) return;
+    _told = at;
+    DeskSeam.instance.panel.value = at;
+    // It may still be sliding in: look again until it stops moving.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tell());
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  @override
+  void dispose() {
+    final told = _told;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (told != null && DeskSeam.instance.panel.value == told) {
+        DeskSeam.instance.panel.value = null;
+      }
+    });
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tell());
+    return widget.child;
   }
 }

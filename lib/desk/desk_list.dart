@@ -54,6 +54,7 @@ class DeskList extends StatefulWidget {
     required this.onDecide,
     required this.onRetry,
     required this.onShowAll,
+    this.onFace,
     this.offline = false,
     this.loading = false,
     this.error,
@@ -84,6 +85,9 @@ class DeskList extends StatefulWidget {
 
   /// Drops the filter and the picked face.
   final VoidCallback onShowAll;
+
+  /// Shows the sessions of one agent: its `agent:<id>` key.
+  final ValueChanged<String>? onFace;
   final bool offline;
 
   /// Nothing to show yet.
@@ -207,6 +211,9 @@ class _DeskListState extends State<DeskList> {
             : ScrollPositionAlignmentPolicy.keepVisibleAtStart);
   }
 
+  bool get _agentsPage =>
+      widget.filter == DeskFilter.chats && widget.picking == null;
+
   @override
   Widget build(BuildContext context) {
     final picking = widget.picking;
@@ -214,13 +221,19 @@ class _DeskListState extends State<DeskList> {
         filter: picking != null ? DeskFilter.sessions : widget.filter,
         only: widget.only,
         face: widget.face);
-    final fresh = deskSections(shown, DateTime.now());
+    final fresh = _agentsPage
+        ? deskAgentSections(shown)
+        : deskSections(shown, DateTime.now());
     final sections = _pointed || _focused && movingByKeyboard.value
         ? _held = deskHeldSections(_held ?? fresh, fresh)
         : fresh;
     _publish([
       for (final s in sections)
-        for (final i in s.items) i.key
+        for (final i in s.items) ...[
+          i.key,
+          if (_agentsPage)
+            for (final n in _nested(i).$1) n.key,
+        ]
     ]);
 
     return CallbackShortcuts(
@@ -247,7 +260,7 @@ class _DeskListState extends State<DeskList> {
           if (widget.offline) _Offline(onRetry: widget.onRetry),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
-            child: picking?.bar ?? _filters(),
+            child: picking?.bar ?? _heading(),
           ),
           Expanded(
             child: MouseRegion(
@@ -266,57 +279,110 @@ class _DeskListState extends State<DeskList> {
     );
   }
 
-  Widget _filters() {
-    final needs = widget.items.where((i) => i.ask != null).length;
-    final sessions =
-        deskFiltered(widget.items, filter: DeskFilter.sessions).length;
-    final only = widget.only;
-    Widget chip(DeskFilter f, String label,
-            {int? count, void Function(Offset)? onMenu}) =>
-        DeskFilterChip(
-          key: ValueKey('desk-filter-${f.name}'),
-          label: label,
-          // A picked face leaves the counts out: they are for everything.
-          count: widget.face == null ? count : null,
-          selected: widget.filter == f,
-          onTap: () => widget.onFilter(f, DeskSessionsOnly.every),
-          onMenu: onMenu,
-        );
-    return Wrap(spacing: 2, runSpacing: 2, children: [
-      chip(DeskFilter.all, 'All'),
-      chip(DeskFilter.chats, 'Chats'),
-      chip(
-          DeskFilter.sessions,
-          widget.filter != DeskFilter.sessions
-              ? 'Sessions'
-              : switch (only) {
-                  DeskSessionsOnly.every => 'Sessions',
-                  DeskSessionsOnly.running => 'Sessions: Running',
-                  DeskSessionsOnly.mine => 'Sessions: Mine',
-                },
-          count:
-              only == DeskSessionsOnly.every && sessions > 0 ? sessions : null,
-          onMenu: _sessionsMenu),
-      chip(DeskFilter.needsYou, 'Needs you', count: needs > 0 ? needs : null),
-    ]);
+  String get _title => switch (widget.filter) {
+        DeskFilter.chats => 'Agents',
+        DeskFilter.needsYou => 'Needs you',
+        _ => 'Sessions',
+      };
+
+  /// Which sessions show, when it is not the usual active ones.
+  String? get _narrowed => widget.filter != DeskFilter.sessions
+      ? null
+      : switch (widget.only) {
+          DeskSessionsOnly.every => 'Settled too',
+          DeskSessionsOnly.running => 'Running',
+          DeskSessionsOnly.mine => 'Mine',
+        };
+
+  /// The section's name, what narrows it, and the agent it is narrowed to.
+  Widget _heading() {
+    final sessions = widget.filter == DeskFilter.all ||
+        widget.filter == DeskFilter.sessions;
+    final face = widget.face == null
+        ? null
+        : widget.items.where((i) => i.key == widget.face).firstOrNull;
+    final title = Text(_title,
+        key: const ValueKey('desk-list-title'),
+        style: sans(15, weight: W.label, color: Desk.listTitleStrong)
+            .copyWith(fontWeight: FontWeight.w700));
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 30),
+      child: Row(children: [
+        if (sessions)
+          Builder(
+            builder: (anchor) => DeskPress(
+              key: const ValueKey('desk-filter-sessions'),
+              label: [_title, if (_narrowed != null) _narrowed!, 'Change which sessions show']
+                  .join(', '),
+              onTap: () => _sessionsMenu(anchor),
+              builder: (context, state) => Container(
+                padding: const EdgeInsets.fromLTRB(6, 3, 4, 3),
+                decoration: BoxDecoration(
+                    color: state.hover ? Desk.hoverFill : null,
+                    borderRadius: BorderRadius.circular(7)),
+                foregroundDecoration: deskFocusRing(state.focus, 7),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  title,
+                  if (_narrowed case final n?) ...[
+                    const SizedBox(width: 6),
+                    Text(n, style: sans(13, color: Desk.secondText)),
+                  ],
+                  const SizedBox(width: 3),
+                  AppIcon('down', size: 13, color: Desk.secondText),
+                ]),
+              ),
+            ),
+          )
+        else
+          Padding(padding: const EdgeInsets.only(left: 6), child: title),
+        const Spacer(),
+        if (face != null)
+          DeskPress(
+            key: const ValueKey('desk-face-chip'),
+            label: 'Showing ${face.title} only. Show everyone',
+            onTap: widget.onShowAll,
+            builder: (context, state) => Container(
+              height: 24,
+              padding: const EdgeInsets.fromLTRB(8, 0, 6, 0),
+              decoration: BoxDecoration(
+                  color: state.hover ? Desk.hoverFill : Desk.searchFill,
+                  borderRadius: BorderRadius.circular(12)),
+              foregroundDecoration: deskFocusRing(state.focus, 12),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: Text(face.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12.5, color: Desk.listTitle)),
+                ),
+                const SizedBox(width: 4),
+                AppIcon('close', size: 12, color: Desk.secondText),
+              ]),
+            ),
+          ),
+      ]),
+    );
   }
 
-  Future<void> _sessionsMenu(Offset point) async {
-    final pick = await showAppMenu<DeskSessionsOnly>(context,
-        point: point,
+  Future<void> _sessionsMenu(BuildContext anchor) async {
+    final now = (widget.filter, widget.only);
+    final pick = await showAppMenu<(DeskFilter, DeskSessionsOnly)>(anchor,
+        anchor: anchor,
         items: [
-          for (final (only, label) in const [
-            (DeskSessionsOnly.every, 'All sessions'),
-            (DeskSessionsOnly.running, 'Running'),
-            (DeskSessionsOnly.mine, 'Mine'),
+          for (final (value, label) in const [
+            ((DeskFilter.all, DeskSessionsOnly.every), 'Active'),
+            ((DeskFilter.sessions, DeskSessionsOnly.running), 'Running'),
+            ((DeskFilter.sessions, DeskSessionsOnly.mine), 'Mine'),
+            ((DeskFilter.sessions, DeskSessionsOnly.every), 'Settled too'),
           ])
             appMenuItem(
-                value: only,
+                value: value,
                 label: label,
-                selected: widget.filter == DeskFilter.sessions &&
-                    widget.only == only),
+                selected: now == value ||
+                    value.$1 == DeskFilter.all && now.$1 == DeskFilter.all),
         ]);
-    if (pick != null && mounted) widget.onFilter(DeskFilter.sessions, pick);
+    if (pick != null && mounted) widget.onFilter(pick.$1, pick.$2);
   }
 
   Widget _body(List<DeskSection> sections) {
@@ -356,12 +422,18 @@ class _DeskListState extends State<DeskList> {
           itemBuilder: (context, n) {
             final e = entries[n];
             if (e is DeskSection) {
+              // The page's own name is the heading already.
+              if (n == 0 && e.label == _title) {
+                return SizedBox(key: _entryKey(e), height: 6);
+              }
               return DeskSectionLabel(e.label, key: _entryKey(e));
             }
             final item = e as DeskItem;
             final last =
                 n + 1 == entries.length || entries[n + 1] is DeskSection;
-            final card = item.ask != null && widget.picking == null;
+            final card = item.ask != null &&
+                widget.picking == null &&
+                widget.filter == DeskFilter.needsYou;
             return Padding(
               key: _entryKey(e),
               padding: EdgeInsets.only(
@@ -370,7 +442,11 @@ class _DeskListState extends State<DeskList> {
                       : card
                           ? 6
                           : 1),
-              child: card ? _card(item) : _row(item),
+              child: card
+                  ? _card(item)
+                  : _agentsPage
+                      ? _agentWithSessions(item)
+                      : _row(item),
             );
           },
         ),
@@ -419,6 +495,73 @@ class _DeskListState extends State<DeskList> {
       onOpenNew: () => widget.onOpenNew(item),
       onMenu: (p) => widget.onMenu(item, p),
     );
+  }
+
+  /// An agent's newest open sessions, and how many more it has.
+  (List<DeskItem>, int) _nested(DeskItem agent) {
+    final id = agent.agent?.id;
+    if (id == null || agent.group != null) return (const [], 0);
+    final mine = [
+      for (final i in widget.items)
+        if (i.session case final s?
+            when deskListed(s) && i.agents.contains(id))
+          i
+    ]..sort((a, b) => b.at.compareTo(a.at));
+    const shown = 3;
+    return (mine.take(shown).toList(), math.max(0, mine.length - shown));
+  }
+
+  /// An agent's chat, with the sessions it runs under it.
+  Widget _agentWithSessions(DeskItem agent) {
+    final (sessions, more) = _nested(agent);
+    if (sessions.isEmpty) return _row(agent);
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _row(agent),
+          for (final s in sessions)
+            Padding(
+              key: ValueKey('desk-nested-${s.key}'),
+              padding: const EdgeInsets.only(left: 22, top: 1),
+              child: DeskListRow(
+                item: s,
+                selected: s.key == widget.selectedKey,
+                draft: widget.draftIds.contains(s.session?.id),
+                lines: false,
+                face: SizedBox(
+                    width: 24,
+                    child: Center(
+                        child: AppIcon('sessions',
+                            size: 15, color: Desk.secondText))),
+                renameField: _rename(s),
+                focusNode: _node(s.key),
+                onOpen: () => widget.onOpen(s),
+                onOpenNew: () => widget.onOpenNew(s),
+                onMenu: (p) => widget.onMenu(s, p),
+              ),
+            ),
+          if (more > 0 && widget.onFace != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 22),
+              child: DeskPress(
+                key: ValueKey('desk-more-${agent.key}'),
+                label: '$more more sessions from ${agent.title}',
+                onTap: () => widget.onFace!(agent.key),
+                builder: (context, state) => Container(
+                  height: 28,
+                  padding: const EdgeInsets.only(left: 45),
+                  alignment: Alignment.centerLeft,
+                  decoration: BoxDecoration(
+                      color: state.hover ? Desk.hoverFill : null,
+                      borderRadius: BorderRadius.circular(9)),
+                  foregroundDecoration: deskFocusRing(state.focus, 9),
+                  child: Text(
+                      more == 1 ? '1 more session' : '$more more sessions',
+                      style: sans(12.5, color: Desk.secondText)),
+                ),
+              ),
+            ),
+        ]);
   }
 
   Widget _empty() {

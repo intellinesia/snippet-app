@@ -12,7 +12,6 @@ import 'package:flutter/services.dart';
 
 import '../agent_directory.dart';
 import '../api.dart';
-import '../crew_status.dart';
 import '../desk/desk_frame.dart' show DeskNavLayout;
 import '../desk/desk_list.dart';
 import '../desk/desk_list_model.dart';
@@ -476,7 +475,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     if (client == null) {
       return DeskNavLayout(
         shape: desk.shape,
-        rail: DeskRail(faces: const [], tools: desk.tools),
+        rail: DeskRail(sections: _railSections(desk), tools: desk.tools),
         list: _toolList(desk) ?? _deskList(desk),
       );
     }
@@ -498,7 +497,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           return DeskNavLayout(
             shape: desk.shape,
             rail: DeskRail(
-              faces: _railFaces(client, panel),
+              sections: _railSections(desk, panel),
               tools: desk.tools,
               onShowList: desk.shape.listShown > 0 ? null : desk.onShowList,
             ),
@@ -546,10 +545,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return id == null ? null : 'session:$id';
   }
 
-  /// No face is lit while a tool's page is open.
-  String? get _litFace =>
-      (widget.desk?.place ?? '').isNotEmpty ? null : _deskFace ?? _openKey;
-
   List<DeskItem> _deskItems(AgentsSidebarPanelState? panel) {
     final lead = panel?.leadAgent;
     return deskItems(
@@ -587,6 +582,11 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       onMenu: _deskItemMenu,
       onRename: (i) => _beginRename(i.session!),
       onShowAll: _showAllDesk,
+      onFace: (key) => setState(() {
+        _deskFilter = DeskFilter.all;
+        _deskOnly = DeskSessionsOnly.every;
+        _deskFace = key;
+      }),
       onDecide: _decideAsk,
       onRetry: () {
         widget.onRefreshSessions();
@@ -694,53 +694,31 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return ok;
   }
 
-  /// Groups first, then Lead, then agents: pinned on top, then by name, so a
-  /// face never moves under the pointer.
-  List<DeskRailFace> _railFaces(
-      DaemonClient client, AgentsSidebarPanelState panel) {
-    final lead = panel.leadAgent;
-    final agents = [...panel.agents]..sort((a, b) => deskFaceOrder(
-        panel.pinnedAt(a), a.humanName, panel.pinnedAt(b), b.humanName));
-    final groups = panel.groups
-      ..sort((a, b) => deskFaceOrder(
-          panel.pinnedAt(a), a.title, panel.pinnedAt(b), b.title));
-    final crew = {
-      for (final e in deriveCrew([
-        if (lead != null) lead,
-        ...agents
-      ], [
-        for (final s in widget.sessions ?? const <SessionInfo>[])
-          if (!s.settled) s
-      ], presence: client.presence, includeAgentNeedsYou: true))
-        e.agent.id: e,
-    };
-    final everyone = [if (lead != null) lead, ...agents];
+  /// Sessions, Agents and Needs you. Each brings its list up, whatever page
+  /// is open, and starts it afresh.
+  List<DeskRailTool> _railSections(DeskNavHost desk,
+      [AgentsSidebarPanelState? panel]) {
+    final needs = _deskItems(panel).where((i) => i.ask != null).length;
+    final here = desk.place.isEmpty && desk.list == null;
+    bool on(DeskFilter f) =>
+        here &&
+        (_deskFilter == f ||
+            f == DeskFilter.all && _deskFilter == DeskFilter.sessions);
+    void show(DeskFilter f) {
+      _showAllDesk();
+      if (f != DeskFilter.all) _setDeskFilter(f);
+      desk.onInbox();
+    }
+
     return [
-      for (final g in groups)
-        DeskRailFace(
-          id: 'group:${g.id}',
-          name: g.title.trim().isEmpty ? 'Group' : g.title.trim(),
-          faces: g.faceIds,
-          group: true,
-          badge: deskGroupBadge(g, everyone),
-          unread: g.unread,
-          selected: _litFace == 'group:${g.id}',
-          onTap: () => _pickFace('group:${g.id}', () => panel.openGroup(g)),
-          onMiddle: () => widget.desk?.inNewTab(() => panel.openGroup(g)),
-          onMenu: (p) => panel.groupMenu(g, p),
-        ),
-      for (final a in everyone)
-        DeskRailFace(
-          id: 'agent:${a.id}',
-          name: a.isLead ? 'Lead' : a.humanName,
-          faces: [a.id],
-          badge: deskCrewBadge(crew[a.id]),
-          unread: directUnread.value[a.id] ?? 0,
-          selected: _litFace == 'agent:${a.id}',
-          onTap: () => _pickFace('agent:${a.id}', () => _openFace(a)),
-          onMiddle: () => widget.desk?.inNewTab(() => _openFace(a)),
-          onMenu: a.isLead ? null : (p) => panel.agentMenu(a, p),
-        ),
+      DeskRailTool('sessions', 'sessions', 'Sessions',
+          (_) => show(DeskFilter.all),
+          selected: on(DeskFilter.all)),
+      DeskRailTool('agents', 'agents', 'Agents', (_) => show(DeskFilter.chats),
+          selected: on(DeskFilter.chats)),
+      DeskRailTool('needs', 'hand', 'Needs you',
+          (_) => show(DeskFilter.needsYou),
+          selected: on(DeskFilter.needsYou), count: needs),
     ];
   }
 
@@ -764,20 +742,6 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
         final g = panel?.groups.where((g) => g.id == id).firstOrNull;
         if (g != null) panel!.openGroup(g);
     }
-  }
-
-  void _openFace(CoordinationAgent a) =>
-      a.isLead ? widget.onOpenLead() : widget.onOpenAgent?.call(a);
-
-  /// A face opens its chat and narrows the list to it. Again, it lets go.
-  void _pickFace(String id, VoidCallback open) {
-    if (_deskFace == id && _litFace == id && _openKey == id) {
-      _showAllDesk();
-      return;
-    }
-    _showAllDesk();
-    setState(() => _deskFace = id);
-    open();
   }
 
   /// Full-surface placeholder for a phone destination with no machine.

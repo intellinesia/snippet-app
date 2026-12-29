@@ -56,8 +56,11 @@ class DeskRailFace {
 
 class DeskRailTool {
   const DeskRailTool(this.id, this.icon, this.label, this.onTap,
-      {this.selected = false, this.shortcut});
+      {this.selected = false, this.shortcut, this.count = 0});
   final String id;
+
+  /// Shown as a small badge when above 0, like the asks waiting on you.
+  final int count;
   final String icon;
   final String label;
   final String? shortcut;
@@ -65,16 +68,20 @@ class DeskRailTool {
   final bool selected;
 }
 
-/// The left column: groups, then agents, then the tools pinned at the foot.
+/// The left column: the list's sections, then the tools pinned at the foot.
 class DeskRail extends StatelessWidget {
   const DeskRail({
     super.key,
-    required this.faces,
+    this.faces = const [],
+    this.sections = const [],
     required this.tools,
     this.onShowList,
   });
 
   final List<DeskRailFace> faces;
+
+  /// Sessions, Agents and Needs you: each shows the list of its own.
+  final List<DeskRailTool> sections;
   final List<DeskRailTool> tools;
 
   /// Offered while the list is hidden.
@@ -102,6 +109,22 @@ class DeskRail extends StatelessWidget {
                       label: 'Show list',
                       shortcut: deskShortcut('B'),
                       onTap: (_) => onShowList!(),
+                    ),
+                  ),
+                ),
+              for (final s in sections)
+                Center(
+                  child: SizedBox(
+                    width: 36,
+                    height: 38,
+                    child: DeskToolButton(
+                      key: ValueKey('desk-section-${s.id}'),
+                      icon: s.icon,
+                      label: s.label,
+                      shortcut: s.shortcut,
+                      selected: s.selected,
+                      count: s.count,
+                      onTap: s.onTap,
                     ),
                   ),
                 ),
@@ -232,6 +255,7 @@ class DeskToolButton extends StatelessWidget {
     this.shortcut,
     required this.onTap,
     this.selected = false,
+    this.count = 0,
   });
 
   final String icon;
@@ -239,13 +263,14 @@ class DeskToolButton extends StatelessWidget {
   final String? shortcut;
   final void Function(BuildContext anchor) onTap;
   final bool selected;
+  final int count;
 
   @override
   Widget build(BuildContext context) => DeskTip(
         title: label,
         state: shortcut,
         child: DeskPress(
-          label: label,
+          label: count > 0 ? '$label, $count' : label,
           selected: selected ? true : null,
           onTap: () => onTap(context),
           builder: (context, state) => ConstrainedBox(
@@ -268,16 +293,45 @@ class DeskToolButton extends StatelessWidget {
                 child: Center(
                   widthFactor: 1,
                   heightFactor: 1,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: AppIcon(icon,
-                        size: 19,
-                        color: selected ? Desk.onSelected : Desk.stripTool),
-                  ),
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AppIcon(icon,
+                          size: 19,
+                          color: selected ? Desk.onSelected : Desk.stripTool),
+                    ),
+                    if (count > 0)
+                      Positioned(
+                        right: -8,
+                        top: -6,
+                        child: ExcludeSemantics(child: _Count(count)),
+                      ),
+                  ]),
                 ),
               ),
             ),
           ),
         ),
+      );
+}
+
+class _Count extends StatelessWidget {
+  const _Count(this.n);
+  final int n;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minWidth: 15),
+        height: 15,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+            color: Desk.amber, borderRadius: BorderRadius.circular(8)),
+        child: Text(n > 99 ? '99+' : '$n',
+            style: TextStyle(
+                fontSize: 10,
+                height: 1,
+                fontWeight: FontWeight.w700,
+                color: Desk.amberInk)),
       );
 }

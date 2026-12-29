@@ -29,6 +29,15 @@ class DeskAsk {
   final ApprovalBrief? approval;
 }
 
+/// The short tag a row shows on its title line for [a], and whether it is a
+/// fault rather than a wait.
+(String, bool) deskAskTag(DeskAsk a) => switch (a.reason) {
+      'Needs your approval' => ('Needs approval', false),
+      'Ready for your review' => ('Review', false),
+      'Stopped with an error' => ('Error', true),
+      _ => a.act == DeskAct.review ? ('Review', false) : ('Needs input', false),
+    };
+
 /// One entry of the desktop list: a session, an agent's chat or a group.
 class DeskItem {
   const DeskItem({
@@ -415,3 +424,32 @@ List<DeskSection> deskHeldSections(
 String deskRepo(DeskItem i) => (i.session?.projectFolder.trim() ?? '').isEmpty
     ? ''
     : projectLabel(i.session!);
+
+/// Agents, Lead first then pinned then by name, and the groups after them.
+/// The same order the rail kept, so a chat never moves under the pointer.
+List<DeskSection> deskAgentSections(Iterable<DeskItem> items) {
+  int order(DeskItem a, DeskItem b) {
+    final lead = (b.agent?.isLead ?? false ? 1 : 0)
+        .compareTo(a.agent?.isLead ?? false ? 1 : 0);
+    if (lead != 0) return lead;
+    if (a.pinnedAt != b.pinnedAt) {
+      if (a.pinnedAt == null) return 1;
+      if (b.pinnedAt == null) return -1;
+      return b.pinnedAt!.compareTo(a.pinnedAt!);
+    }
+    return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+  }
+
+  final agents = [
+    for (final i in items)
+      if (!i.isSession && i.group == null) i
+  ]..sort(order);
+  final groups = [
+    for (final i in items)
+      if (i.group != null) i
+  ]..sort(order);
+  return [
+    if (agents.isNotEmpty) DeskSection('Agents', agents),
+    if (groups.isNotEmpty) DeskSection('Groups', groups),
+  ];
+}
