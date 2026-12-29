@@ -89,10 +89,15 @@ class ActionRow extends StatelessWidget {
     this.trailing,
     this.child,
     this.dense = false,
+    this.sheet = false,
   });
 
   /// The session-sheet row: 44px, icon tile, 15/12 text.
   final bool dense;
+
+  /// A phone sheet's action row, laid out like a sheet menu's: the icon on
+  /// the sheet's edge in a 28 slot, the label 40 in, 15 over 13.
+  final bool sheet;
   final String icon;
   final String label;
   final String? detail;
@@ -131,10 +136,27 @@ class ActionRow extends StatelessWidget {
                 constraints: BoxConstraints(
                     minHeight: dense ? M.minTarget : M.minTarget + 8),
                 padding: EdgeInsets.symmetric(
-                    horizontal: dense ? S.of(14) : kMobile ? S.s4 : S.of(14),
+                    horizontal: sheet && kMobile
+                        ? 0
+                        : dense
+                            ? S.of(14)
+                            : kMobile
+                                ? S.s4
+                                : S.of(14),
                     vertical: dense ? S.s8 : kMobile ? S.of(11) : 0),
                 child: Row(children: [
-                  if (dense)
+                  if (sheet && kMobile)
+                    SizedBox(
+                      width: 28,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: AppIcon(icon,
+                            size: 20,
+                            color:
+                                danger ? AppColors.danger : AppColors.fg1),
+                      ),
+                    )
+                  else if (dense)
                     Container(
                       width: 30,
                       height: 30,
@@ -148,14 +170,14 @@ class ActionRow extends StatelessWidget {
                     AppIcon(icon,
                         size: kMobile ? 19 : 17,
                         color: danger ? AppColors.danger : AppColors.fg3),
-                  SizedBox(width: dense ? 12 : kMobile ? 14 : 12),
+                  SizedBox(width: dense || sheet ? 12 : kMobile ? 14 : 12),
                   Expanded(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(label,
-                            style: dense
+                            style: dense || (sheet && kMobile)
                                 ? sans(15,
                                     weight: W.label,
                                     color: danger
@@ -170,7 +192,9 @@ class ActionRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: dense
                                   ? sans(12, color: AppColors.fg3)
-                                  : TS.meta()),
+                                  : sheet && kMobile
+                                      ? sans(13, color: AppColors.fg3)
+                                      : TS.meta()),
                         ],
                       ],
                     ),

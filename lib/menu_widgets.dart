@@ -327,18 +327,52 @@ class _SheetTitle extends StatelessWidget {
   final String text;
 
   @override
+  Widget build(BuildContext context) => SheetHeader(title: text);
+}
+
+/// The one header every phone sheet wears, whichever helper opened it: on
+/// Android 22 start-aligned at the sheet's 24 edge, on iPhone 17 centred,
+/// with an optional quiet line under it.
+class SheetHeader extends StatelessWidget {
+  const SheetHeader(
+      {super.key, required this.title, this.subtitle, this.edge = kSheetEdge});
+  final String title;
+  final String? subtitle;
+
+  /// Side inset; a sheet that already pads its body passes what is left.
+  final double edge;
+
+  @override
   Widget build(BuildContext context) {
     final a = kAndroidLook;
+    final align = a ? TextAlign.start : TextAlign.center;
+    final sub = subtitle;
     return Padding(
-      padding: EdgeInsets.fromLTRB(24, a ? 4 : 2, 24, a ? 12 : 10),
+      padding: EdgeInsets.fromLTRB(edge, a ? 4 : 2, edge, a ? 12 : 10),
       child: Semantics(
         header: true,
-        child: Text(
-          text,
-          textAlign: a ? TextAlign.start : TextAlign.center,
-          style: a
-              ? sans(22, weight: W.label, color: AppColors.fg1)
-              : sans(17, weight: FontWeight.w600, color: AppColors.fg1),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: align,
+              style: a
+                  ? sans(22, weight: W.label, color: AppColors.fg1)
+                  : sans(17, weight: W.label, color: AppColors.fg1),
+            ),
+            if (sub != null && sub.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: align,
+                  style: sans(13, color: AppColors.fg3)),
+            ],
+          ],
         ),
       ),
     );

@@ -781,55 +781,8 @@ Future<T?> showAppSheet<T>(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (subtitle != null &&
-                    title.isNotEmpty &&
-                    !ShellPanelRoot.inPanel(sheetContext))
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      kSheetEdge,
-                      S.s4,
-                      kSheetEdge,
-                      S.s4,
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TS.rowTitle(),
-                        ),
-                        if (subtitle.isNotEmpty)
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TS.meta(),
-                          ),
-                      ],
-                    ),
-                  )
-                else if (title.isNotEmpty &&
-                    !ShellPanelRoot.inPanel(sheetContext))
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      kSheetEdge,
-                      S.s4,
-                      kSheetEdge,
-                      S.s8,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TS.sectionTitle(),
-                      ),
-                    ),
-                  ),
+                if (title.isNotEmpty && !ShellPanelRoot.inPanel(sheetContext))
+                  SheetHeader(title: title, subtitle: subtitle),
                 Flexible(
                   child: SingleChildScrollView(
                     controller: scroll,
