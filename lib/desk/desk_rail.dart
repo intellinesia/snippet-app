@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../desk_tokens.dart';
-import '../platform.dart';
-import '../theme.dart';
 import '../widgets.dart';
 import 'desk_faces.dart';
 import 'desk_press.dart';
-import 'desk_strip_name.dart';
 import 'desk_tip.dart';
 
 /// One agent or group on the rail.
@@ -88,13 +85,12 @@ class DeskRail extends StatelessWidget {
     Theme.of(context);
     final compact = MediaQuery.sizeOf(context).height < 810;
     return Column(children: [
-      SizedBox(height: kMacOS ? kMacTitlebar : 0),
       Expanded(
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: ListView(
             key: const ValueKey('desk-rail-faces'),
-            padding: EdgeInsets.fromLTRB(4, kMacOS ? kMacRailTop : 6, 4, 5),
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 5),
             children: [
               if (onShowList != null)
                 Padding(
@@ -174,49 +170,40 @@ class _RailItem extends StatelessWidget {
               ? DeskBadge.unread
               : face.badge;
           final small = mark == DeskBadge.working || mark == DeskBadge.unread;
+          // With no name under it, the face itself grows with the text.
+          final grow =
+              MediaQuery.textScalerOf(context).scale(10).clamp(10, 15) / 10;
+          // Clear at rest, so the rail's glass shows through.
           final fill = face.selected
               ? Desk.stripSelected
               : state.hover
                   ? Desk.stripHover
-                  : Desk.stripFill;
-          final ink = face.selected
-              ? Desk.onSelected
-              : mark == DeskBadge.none && !state.lit
-                  ? Desk.stripName
-                  : Desk.stripNameWorking;
-          final name = sans(12,
-              weight: W.label, height: 13 / 12, spacing: -0.12, color: ink);
+                  : Colors.transparent;
           final cell = AnimatedContainer(
             duration: deskFade(context),
-            constraints: const BoxConstraints(minHeight: 54),
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            // A face alone: the name shows on hover, so the strip stays slim.
+            constraints: const BoxConstraints(minHeight: 40),
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-                color: fill, borderRadius: BorderRadius.circular(11)),
-            foregroundDecoration: deskFocusRing(state.focus, 11),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Stack(clipBehavior: Clip.none, children: [
+                color: fill, borderRadius: BorderRadius.circular(10)),
+            foregroundDecoration: deskFocusRing(state.focus, 10),
+            child: Stack(clipBehavior: Clip.none, children: [
                 DeskFaces(
                     ids: face.faces,
-                    size: 30,
+                    size: 28 * grow,
                     group: face.group,
                     clearCorner: true,
-                    groupFace: 18,
-                    groupSize: const Size(38, 30)),
+                    groupFace: 17 * grow,
+                    groupSize: Size(34 * grow, 28 * grow)),
                 Positioned(
                     right: small ? -2 : -6,
                     top: small ? -1 : -3,
-                    child: DeskFaceBadge(badge: mark, ground: fill)),
-              ]),
-              const SizedBox(height: 2),
-              Padding(
-                padding: MediaQuery.textScalerOf(context).scale(1) >= 2
-                    ? const EdgeInsets.only(bottom: 1)
-                    : const EdgeInsets.fromLTRB(2, 0, 2, 1),
-                child: DeskStripName(face.name,
-                    style: face.selected
-                        ? name.copyWith(fontWeight: FontWeight.w600)
-                        : name),
-              ),
+                    child: DeskFaceBadge(
+                        badge: mark,
+                        ground: fill == Colors.transparent
+                            ? Desk.stripFill
+                            : fill)),
             ]),
           );
           return cell;
@@ -274,7 +261,7 @@ class DeskToolButton extends StatelessWidget {
                       ? Desk.stripSelected
                       : state.hover
                           ? Desk.stripHover
-                          : Desk.stripFill,
+                          : Colors.transparent,
                   borderRadius: BorderRadius.circular(9),
                 ),
                 foregroundDecoration: deskFocusRing(state.focus, 9),

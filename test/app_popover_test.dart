@@ -131,8 +131,9 @@ void main() {
     await t.pumpAndSettle();
     final menu = t.getRect(find.byType(AppPopoverSurface));
     expect(menu.width, 280);
-    expect(t.getTopLeft(find.text('Plain')).dx - menu.left, 16);
-    expect(t.getTopLeft(find.text('Chosen')).dx - menu.left, 16);
+    // One row has an icon, so both labels start after its column.
+    expect(t.getTopLeft(find.text('Plain')).dx - menu.left, 41);
+    expect(t.getTopLeft(find.text('Chosen')).dx - menu.left, 41);
     final tick = find.byWidgetPredicate((w) => w is AppIcon && w.name == 'check');
     expect(t.getRect(tick).left,
         greaterThan(t.getRect(find.text('Working')).right));

@@ -88,7 +88,7 @@ void main() {
     expect(at(), 'Middle');
   });
 
-  _desk('Quote selection hands over only the selected words', (t) async {
+  _desk('Reply to selection hands over only the selected words', (t) async {
     String? quoted;
     await t.pumpWidget(_app(Builder(
         builder: (context) => TextButton(
@@ -100,7 +100,7 @@ void main() {
             child: const Text('Open')))));
     await t.tap(find.text('Open'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Quote selection'));
+    await t.tap(find.text('Reply to selection'));
     await t.pumpAndSettle();
     expect(quoted, '240 orders');
     expect(quoteWords('one\ntwo'), '> one\n> two');

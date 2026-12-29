@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../app_popover.dart' show DeskGlass;
 import 'dart:convert';
 import 'dart:io';
 
@@ -303,15 +304,12 @@ class _HoverCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final meta = attachmentMetaLine(
         name: name, sizeBytes: _size(), pastedText: pastedText);
-    return Container(
+    return SizedBox(
       width: 320,
+      child: DeskGlass(
+      radius: 14,
+      child: Padding(
       padding: EdgeInsets.all(S.s12),
-      decoration: BoxDecoration(
-        color: AppColors.surface3,
-        border: Border.all(color: AppColors.border2),
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: overlayShadow,
-      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -326,6 +324,6 @@ class _HoverCard extends StatelessWidget {
           Text(meta, style: sans(11, color: AppColors.fg3)),
         ],
       ),
-    );
+    )));
   }
 }

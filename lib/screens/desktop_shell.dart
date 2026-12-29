@@ -583,6 +583,7 @@ class _DesktopShellState extends State<DesktopShell>
       sessionRailFloating.addListener(_syncPanelFlag);
       DeskSeam.instance
         ..open = _openDeskItem
+        ..newSession = _newSessionFlow
         ..closeListOver = _closeListOver
         ..openWakes = _openWakesTile
         ..showList = _showList
@@ -619,6 +620,7 @@ class _DesktopShellState extends State<DesktopShell>
       if (DeskSeam.instance.open == _openDeskItem) {
         DeskSeam.instance
           ..open = null
+          ..newSession = null
           ..closeListOver = null
           ..openWakes = null
           ..showList = null

@@ -109,7 +109,11 @@ class ReaderBubble extends StatelessWidget {
     final about = note ?? '';
     final quiet = sans(12, height: 16 / 12, color: Desk.time);
     final answered = quote;
-    final body = answered == null
+    // Your answer: what it answers stands above your bubble, on its own.
+    final above = mine && boxed && answered is ReaderQuote
+        ? answered.standing()
+        : null;
+    final body = answered == null || above != null
         ? child
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -171,6 +175,13 @@ class ReaderBubble extends StatelessWidget {
             SizedBox(width: box.maxWidth),
             if (speaker != null)
               ReaderSpeaker(id: speaker, name: name, notes: [about]),
+            if (above != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: box.maxWidth * .8),
+                    child: above),
+              ),
             decorate?.call(line(box)) ?? line(box),
             if (footer != null)
               Padding(padding: const EdgeInsets.only(top: 8), child: footer),
@@ -216,11 +227,37 @@ class _SendingState extends State<_Sending> {
 
 /// The message being answered: a rule, who wrote it and how it starts.
 class ReaderQuote extends StatelessWidget {
-  const ReaderQuote({super.key, required this.text, this.author, this.onTap});
+  const ReaderQuote(
+      {super.key,
+      required this.text,
+      this.author,
+      this.onTap,
+      this.standalone = false});
 
   final String text;
   final String? author;
   final VoidCallback? onTap;
+
+  /// Drawn as its own quiet bubble above the answer, not inside it.
+  final bool standalone;
+
+  ReaderQuote standing() => ReaderQuote(
+      key: key, text: text, author: author, onTap: onTap, standalone: true);
+
+  Widget _standing(bool focus) => Container(
+        key: const ValueKey('reader-quote-above'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.tint1
+              .withValues(alpha: AppColors.tint1.a * 0.75),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        foregroundDecoration: deskFocusRing(focus, 12),
+        child: Text(text,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: sans(13.5, height: 19 / 13.5, color: AppColors.fg3)),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -246,9 +283,10 @@ class ReaderQuote extends StatelessWidget {
         );
     final spoken = 'In reply to ${name == null ? text : '$name: $text'}';
     final tap = onTap;
+    final draw = standalone ? _standing : block;
     if (tap == null) {
       return Semantics(
-          label: spoken, excludeSemantics: true, child: block(false));
+          label: spoken, excludeSemantics: true, child: draw(false));
     }
     return Tooltip(
       message: 'Go to message',
@@ -256,7 +294,7 @@ class ReaderQuote extends StatelessWidget {
       child: DeskPress(
         label: spoken,
         onTap: tap,
-        builder: (_, state) => block(state.focus),
+        builder: (_, state) => draw(state.focus),
       ),
     );
   }

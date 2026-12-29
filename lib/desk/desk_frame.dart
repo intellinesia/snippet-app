@@ -1,10 +1,14 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../desk_tokens.dart';
 import '../text_size.dart';
 import '../theme.dart';
+import '../platform.dart';
 import 'desk_layout.dart';
+import 'desk_lights.dart';
 import 'desk_regions.dart';
 import 'desk_seam.dart';
 import 'resize_band.dart';
@@ -62,22 +66,50 @@ class DeskNavLayout extends StatelessWidget {
                   color: shape.docked
                       ? Colors.transparent
                       : AppColors.windowChrome,
-                  child: _inOrder(2, DeskRegion(DeskPlace.list, child: list))),
+                  child: _inOrder(
+                      2,
+                      DeskLightsClear(
+                          left: deskListLightsClear(shape.railWidth),
+                          child: DeskRegion(DeskPlace.list, child: list)))),
             ),
           ),
         ),
       ),
       Positioned(
         left: 0,
-        top: 0,
+        // On a Mac the strip starts under the header row that holds the
+        // window buttons, so they sit on the header, not on the strip.
+        top: kMacOS ? kDeskHeaderHeight : 0,
         bottom: 0,
         width: shape.railWidth,
-        child: DecoratedBox(
-            key: const ValueKey('desk-rail-column'),
-            decoration: BoxDecoration(
-                color: Desk.stripFill,
-                border: Border(right: BorderSide(color: Desk.stripEdge))),
-            child: _inOrder(1, DeskRegion(DeskPlace.rail, child: rail))),
+        // Glass: a list sliding in from under it shows through, blurred, and
+        // a faint light along its edge stands in for a line.
+        child: ClipRRect(
+          key: const ValueKey('desk-rail-column'),
+          borderRadius: kMacOS
+              ? const BorderRadius.only(topRight: Radius.circular(12))
+              : BorderRadius.zero,
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: DecoratedBox(
+                decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Desk.stripGlassTop,
+                          Desk.stripFill.withValues(alpha: 0.86),
+                        ]),
+                    borderRadius: kMacOS
+                        ? const BorderRadius.only(
+                            topRight: Radius.circular(12))
+                        : null,
+                    border: kMacOS
+                        ? null
+                        : Border(right: BorderSide(color: Desk.stripGlassEdge))),
+                child: _inOrder(1, DeskRegion(DeskPlace.rail, child: rail))),
+          ),
+        ),
       ),
     ]);
   }
@@ -191,11 +223,16 @@ class _DeskFrameState extends State<DeskFrame>
         final list = deskListWidth(box.maxWidth, widget.listChoice, rail: rail);
         final docked = !narrow && !widget.listHidden;
         final left = rail + (docked ? list + kDeskReaderGap : kDeskStripGap);
+        // With no list beside it, the reader starts below the window buttons,
+        // which reach past the narrow strip.
+        final top = kMacOS && !docked && left < kMacLightsRight + kMacLightsGap
+            ? kDeskReaderUnderLights
+            : kDeskReaderInset;
         _report((
           // A floating list obscures part of the reader while open.
           reader: Rect.fromLTRB(
               narrow && widget.listOver ? rail + list : left,
-              kDeskReaderInset,
+              top,
               box.maxWidth - kDeskReaderInset,
               box.maxHeight - kDeskReaderInset),
           listShown: docked || (narrow && widget.listOver),
@@ -206,7 +243,7 @@ class _DeskFrameState extends State<DeskFrame>
           child: Stack(children: [
             Positioned(
               left: left,
-              top: kDeskReaderInset,
+              top: top,
               right: kDeskReaderInset,
               bottom: kDeskReaderInset,
               child: FocusTraversalOrder(

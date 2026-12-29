@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../chat_art.dart';
+import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart';
 import '../composer/voice_note.dart';
 import '../desktop_pick.dart';
@@ -867,13 +868,10 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         ),
       ),
     );
+    // The same box as every chat's composer: a fill, no outline.
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.of(12)),
-        border:
-            Border.all(color: AppColors.panelOutline, width: AppColors.hairline),
-      ),
+      decoration: DeskComposerCard.surface
+          .copyWith(borderRadius: BorderRadius.circular(R.of(22))),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -882,12 +880,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
             padding: const EdgeInsets.fromLTRB(8, 7, 7, 7),
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (widget.onStartWithFiles != null) ...[
-                DeskIconButton('plus',
-                    size: 28,
-                    iconSize: 14,
-                    color: AppColors.fg2,
-                    tooltip: 'Add context',
-                    onTap: _addFiles),
+                DeskComposerPlusButton(
+                    onFile: _addFiles, newSession: false),
                 const SizedBox(width: 6),
               ],
               Expanded(

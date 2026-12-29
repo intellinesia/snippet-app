@@ -23,6 +23,9 @@ class DeskSeam {
   /// Opens a list item in the current tab. The shell sets it.
   void Function(String key)? open;
 
+  /// Starts a new session, as Cmd N does. The shell sets it.
+  VoidCallback? newSession;
+
   /// Puts away a list that is open over the reader; a docked list stays. A
   /// tool's own list calls it when a row is picked. The shell sets it.
   VoidCallback? closeListOver;

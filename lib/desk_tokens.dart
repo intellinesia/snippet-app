@@ -25,6 +25,11 @@ abstract final class Desk {
 
   /// The agent strip on the window's left.
   static Color get stripFill => _c(0xFF0D0E0F, 0xFFDFE0E2);
+
+  /// The rail's glass: a touch of light at its top, and a faint light for
+  /// its edge in place of a line.
+  static Color get stripGlassTop => _c(0xDB17181A, 0xDBE9EAEC);
+  static Color get stripGlassEdge => _c(0x12FFFFFF, 0x0F000000);
   static Color get stripEdge => _c(0xFF2E2F31, 0xFFCBCCCF);
 
   /// Line between the groups and the agents.

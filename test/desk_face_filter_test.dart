@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/desk_tip.dart';
 import 'package:snippet/desk/desk_rail.dart';
 import 'package:snippet/desk/desk_seam.dart';
 
@@ -34,8 +35,12 @@ Object? Function(String) _daemon() => (path) => switch (path) {
 Finder _row(String key) => find.byKey(ValueKey('desk-row-$key'));
 
 Future<void> _face(WidgetTester tester, String name) async {
+  // Faces carry their names in the hover tip.
   await tester.tap(find
-      .descendant(of: find.byType(DeskRail), matching: find.text(name))
+      .descendant(
+          of: find.byType(DeskRail),
+          matching:
+              find.byWidgetPredicate((w) => w is DeskTip && w.title == name))
       .first);
   await settle(tester);
 }

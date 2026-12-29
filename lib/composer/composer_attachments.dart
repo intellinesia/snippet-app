@@ -262,10 +262,11 @@ class ComposerAttachmentController extends ChangeNotifier {
     await ingest([(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
   }
 
-  Future<void> pickFiles() async {
+  Future<void> pickFiles({bool imagesOnly = false}) async {
     List<PickedLocalFile> files;
     try {
-      files = await (pickFilesOverride?.call() ?? pickLocalFiles());
+      files = await (pickFilesOverride?.call() ??
+          pickLocalFiles(imagesOnly: imagesOnly));
     } catch (e) {
       if (!_disposed) onToast(thrownText(e), danger: true);
       return;

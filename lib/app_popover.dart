@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -42,6 +43,51 @@ class AppMenuHeading extends StatelessWidget {
   );
 }
 
+/// Desktop frosted glass: what is behind shows through blurred, under a tint
+/// of the surface, with a faint edge and no shadow. Every desktop menu,
+/// dropdown and popover sits on it, and so does the rail.
+class DeskGlass extends StatelessWidget {
+  const DeskGlass(
+      {super.key,
+      required this.child,
+      this.radius = 13,
+      this.tint});
+  final Widget child;
+  final double radius;
+
+  /// Replaces the surface tint, for glass over the window's own ground.
+  final Color? tint;
+
+  static Color get surfaceTint => Desk.light
+      ? const Color(0xC7F6F6F7)
+      : const Color(0xB82A2B2E);
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    // No shadow, in light or dark: the glass and a faint edge set it apart.
+    return DecoratedBox(
+      decoration: const BoxDecoration(),
+      child: ClipRRect(
+        borderRadius: r,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: Material(
+            color: tint ?? surfaceTint,
+            // A faint light along the top edge, as glass catches it.
+            shape: RoundedRectangleBorder(
+              borderRadius: r,
+              side: BorderSide(
+                  color: AppColors.fg1.withValues(alpha: Desk.light ? 0.09 : 0.08)),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The one popover surface: flat solid fill, hairline, 4pt padding. On
 /// iPhone it takes the kit sheet instead (solid surface1), the material of
 /// the floating sheet and tab bar; Android and desktop take the flat fill.
@@ -72,6 +118,7 @@ class AppPopoverSurface extends StatelessWidget {
         ),
       );
     }
+    if (!kMobile) return DeskGlass(radius: 13, child: body);
     return DecoratedBox(
       decoration: BoxDecoration(
           borderRadius: radius,
@@ -95,6 +142,18 @@ class AppPopoverSurface extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether a desktop menu has icons, so a row without one keeps the text edge.
+class _MenuIcons extends InheritedWidget {
+  const _MenuIcons({required this.on, required super.child});
+  final bool on;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_MenuIcons>()?.on ?? false;
+
+  @override
+  bool updateShouldNotify(_MenuIcons old) => on != old.on;
 }
 
 /// Row body used by the desktop builders: icon, title, optional detail,
@@ -128,14 +187,21 @@ class AppPopoverRowBody extends StatelessWidget {
         : danger
         ? AppColors.danger
         : AppColors.fg1;
-    // Desktop rows carry no action icon, so every label starts on one edge.
+    // Desktop rows show their icon, as the + menu does; in a menu with
+    // icons a row without one keeps the same text edge.
     final lead = leading ??
-        (icon == null || !kMobile
-            ? null
+        (icon == null
+            ? (!kMobile && _MenuIcons.of(context)
+                ? const SizedBox(width: 15)
+                : null)
             : AppIcon(
                 icon!,
-                size: 16,
-                color: danger ? AppColors.danger : AppColors.fg3,
+                size: kMobile ? 16 : 15,
+                color: danger
+                    ? AppColors.danger
+                    : kMobile
+                        ? AppColors.fg3
+                        : AppColors.fg2,
               ));
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -145,7 +211,7 @@ class AppPopoverRowBody extends StatelessWidget {
         children: [
           if (lead != null) ...[
             lead,
-            const SizedBox(width: 8),
+            SizedBox(width: kMobile ? 8 : 10),
           ],
           Expanded(
             child: Column(
@@ -189,7 +255,9 @@ class AppPopoverRowBody extends StatelessWidget {
             Text(
               trailing!,
               maxLines: 1,
-              style: sans(12, weight: FontWeight.w400, color: AppColors.fg2),
+              style: sans(kMobile ? 12 : 12.5,
+                  weight: FontWeight.w400,
+                  color: kMobile ? AppColors.fg2 : AppColors.fg3),
             ),
           ],
           if (selected) ...[
@@ -601,7 +669,13 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
         ),
       );
     }
-    return AppPopoverSurface(
+    final icons = _items.any((e) =>
+        e is PopupMenuItem<T> &&
+        e.child is AppPopoverRowBody &&
+        (e.child as AppPopoverRowBody).icon != null);
+    return _MenuIcons(
+      on: icons,
+      child: AppPopoverSurface(
       child: Focus(
         focusNode: _hasSearch ? null : _focus,
         autofocus: !_hasSearch,
@@ -705,6 +779,6 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
           ],
         ),
       ),
-    );
+    ));
   }
 }

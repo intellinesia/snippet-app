@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'app_popover.dart' show DeskGlass;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -157,21 +158,11 @@ Future<void> showCommandPalette(
 }
 
 
-Widget _solidFrame(Widget child) {
-  final radius = BorderRadius.all(Radius.circular(R.lg));
-  return DecoratedBox(
-    decoration: BoxDecoration(
-      color: AppColors.surface1,
-      borderRadius: radius,
-      border: Border.all(color: AppColors.lineStrong),
-      boxShadow: overlayShadow,
-    ),
-    child: ClipRRect(
-      borderRadius: radius,
+/// The palette floats on the same glass as every desktop menu.
+Widget _solidFrame(Widget child) => DeskGlass(
+      radius: R.lg,
       child: Material(type: MaterialType.transparency, child: child),
-    ),
-  );
-}
+    );
 
 double? fuzzyScore(String query, String text) {
   if (query.isEmpty) return 0;

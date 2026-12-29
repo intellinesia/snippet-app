@@ -374,13 +374,15 @@ class DeskSendButton extends StatelessWidget {
                     : 'Send',
         shortcut: stop && !busy ? deskShortcut('.') : null,
         onTap: busy ? null : onTap,
-        radius: 10,
+        radius: scaledChrome(context, 36) / 2,
         fill: AppColors.accent,
         hoverFill: AppColors.accent.withValues(alpha: 0.88),
         child: SizedBox.square(
           dimension: scaledChrome(context, 36),
           child: Stack(children: [
-            const Positioned.fill(child: ReaderPrimaryEdge()),
+            Positioned.fill(
+                child: ReaderPrimaryEdge(
+                    radius: scaledChrome(context, 36) / 2)),
             Center(
               child: busy
                   ? Spinner(size: 15, color: AppColors.accentFg)
@@ -420,13 +422,15 @@ class DeskComposerCard extends StatelessWidget {
   /// What goes with the message, never on the same line as its text.
   final Widget? files;
 
+  /// Half the height of one line of the box, so a lone line reads as a pill.
+  static const double radius = 26;
+
+  /// Flat: no outline, the fill and a soft shadow set it apart.
   static BoxDecoration get surface => BoxDecoration(
-        color: Desk.light ? AppColors.surface1 : AppColors.surface2,
-        borderRadius: BorderRadius.circular(15),
-        boxShadow: [
-          ...Desk.composerShadow,
-          BoxShadow(color: AppColors.border2, spreadRadius: 1),
-        ],
+        // On a light page a white box needs an outline; a grey one does not.
+        color: Desk.light ? Desk.secondaryFill : AppColors.surface2,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: Desk.composerShadow,
       );
 
   static TextStyle get fieldStyle =>

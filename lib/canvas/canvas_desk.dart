@@ -430,8 +430,8 @@ class _CanvasMenuState<T> extends State<_CanvasMenu<T>> {
     return Focus(
       autofocus: widget.search == null,
       onKeyEvent: _onKey,
-      child: DecoratedBox(
-        decoration: _raised(),
+      child: DeskGlass(
+        radius: 12,
         child: Material(
           type: MaterialType.transparency,
           child: Padding(
