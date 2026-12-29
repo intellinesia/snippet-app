@@ -116,6 +116,7 @@ class _PrsListState extends State<PrsList> {
         m.failed
             ? prCheckAgain
             : 'Open a session in a GitHub repo to see them here.',
+        icon: m.failed ? 'wifi-off' : 'git-pull-request-arrow',
         action: m.failed ? DeskRetry(onTap: m.load) : null,
       );
     }
@@ -140,6 +141,7 @@ class _PrsListState extends State<PrsList> {
                 'mine' => 'Pull requests you open appear here.',
                 _ => 'Your repos have none right now.',
               },
+        icon: m.query.trim().isNotEmpty ? 'search' : 'git-pull-request-arrow',
       );
     }
     final entries = <Widget>[

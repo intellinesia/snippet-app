@@ -419,9 +419,11 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
     if (none) return _empty() ?? const SizedBox();
     if (sections.isEmpty) {
       return _query.trim().isNotEmpty
-          ? const DeskNote.list('Nothing matches', 'Try a name or a folder.')
+          ? const DeskNote.list('Nothing matches', 'Try a name or a folder.',
+              icon: 'search')
           : DeskNote.list('No ${_filter.label.toLowerCase()} terminals',
-              'The others are under All.');
+              'The others are under All.',
+              icon: 'terminal');
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 10, 12),
@@ -589,14 +591,16 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
             'They keep running until you close them.',
             _Button('New terminal', onTap: _create)
           );
+    final icon = shells.unreachable ? 'wifi-off' : 'terminal';
     return page
-        ? DeskNote(title, body, action: action)
-        : DeskNote.list(title, body, action: action);
+        ? DeskNote(title, body, action: action, icon: icon)
+        : DeskNote.list(title, body, action: action, icon: icon);
   }
 
   Widget _nothing() {
     if (_terms.isNotEmpty) {
-      return const DeskNote('No terminal selected', 'Pick one from the list.');
+      return const DeskNote('No terminal selected', 'Pick one from the list.',
+          icon: 'terminal');
     }
     return switch (_empty(page: true)) {
       final note? => DeskUnlisted(child: note),

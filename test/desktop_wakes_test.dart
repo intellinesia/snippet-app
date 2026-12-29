@@ -330,8 +330,8 @@ void main() {
   _desk('no wakes', (t) async {
     await _pump(t, FakeWakeClient());
     final page = find.descendant(
-        of: find.byType(DesktopWakes), matching: find.text('No wakes yet.'));
-    expect(find.text('No wakes yet.'), findsOneWidget);
+        of: find.byType(DesktopWakes), matching: find.text('No wakes yet'));
+    expect(find.text('No wakes yet'), findsOneWidget);
     expect(page, findsNothing);
     // A hidden list cannot say it, so the page does.
     _listShown(false);

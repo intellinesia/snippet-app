@@ -433,9 +433,14 @@ class _DeskArtifactsPageState extends State<DeskArtifactsPage> {
     }
     if (note == null) return null;
     final (title, body, action) = note;
+    final icon = action != null
+        ? 'wifi-off'
+        : title == 'No matches'
+            ? 'search'
+            : 'artifacts';
     return list
-        ? DeskNote.list(title, body, action: action)
-        : DeskNote(title, body, action: action);
+        ? DeskNote.list(title, body, action: action, icon: icon)
+        : DeskNote(title, body, action: action, icon: icon);
   }
 
   // Reader ---------------------------------------------------------------

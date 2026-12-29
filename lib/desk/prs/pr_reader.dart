@@ -120,11 +120,14 @@ class _DesktopPullRequestsState extends State<DesktopPullRequests> {
                               _model.repos.any((r) => r.error != null)
                           ? DeskNote(
                               "Couldn't load pull requests", prCheckAgain,
+                              icon: 'wifi-off',
                               action: DeskRetry(
                                   onTap: () => unawaited(_model.load())))
-                          : const DeskNote('No pull requests', null))
+                          : const DeskNote('No pull requests', null,
+                              icon: 'git-pull-request-arrow'))
                   : const DeskNote(
-                      'No pull request selected', 'Pick one from the list.'),
+                      'No pull request selected', 'Pick one from the list.',
+                      icon: 'git-pull-request-arrow'),
         ),
       ]);
     }

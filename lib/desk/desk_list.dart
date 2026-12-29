@@ -9,7 +9,9 @@ import '../theme.dart';
 import '../keyboard_moves.dart' show movingByKeyboard;
 import '../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../widgets.dart' show AppIcon;
+import 'desk_button.dart' show DeskButton;
 import 'desk_layout.dart' show kDeskTopInset;
+import 'desk_note.dart' show DeskNote;
 import 'desk_lights.dart' show deskTopClear;
 import 'desk_lines.dart' show DeskLate, DeskLineLoading, DeskLineNote;
 import 'desk_list_model.dart';
@@ -425,21 +427,44 @@ class _DeskListState extends State<DeskList> {
     final everything = widget.filter == DeskFilter.all &&
         widget.only == DeskSessionsOnly.every &&
         widget.face == null;
-    final text = switch (widget.filter) {
-      DeskFilter.needsYou => 'Nothing needs you',
-      DeskFilter.chats => 'No chats yet',
-      DeskFilter.sessions when widget.only == DeskSessionsOnly.running =>
-        'Nothing is running',
-      DeskFilter.sessions when widget.only == DeskSessionsOnly.mine =>
-        'No sessions of your own yet',
-      _ => 'No sessions yet',
+    final (icon, title, body) = switch (widget.filter) {
+      DeskFilter.needsYou => (
+          'check-circle',
+          'Nothing needs you',
+          'Questions and reviews from your agents land here.'
+        ),
+      DeskFilter.chats => (
+          'chat',
+          'No chats yet',
+          'Message an agent and the chat shows up here.'
+        ),
+      DeskFilter.sessions when widget.only == DeskSessionsOnly.running => (
+          'activity',
+          'Nothing is running',
+          'Sessions show here while they work.'
+        ),
+      DeskFilter.sessions when widget.only == DeskSessionsOnly.mine => (
+          'sessions',
+          'No sessions of your own yet',
+          'Sessions you start show up here.'
+        ),
+      _ => (
+          'sessions',
+          'No sessions yet',
+          'Start one and it shows up here.'
+        ),
     };
-    return _note(
-        text,
-        everything ||
-                widget.face == null && widget.filter == DeskFilter.sessions
-            ? DeskRetry(label: 'New session', onTap: widget.onNewSession)
-            : DeskRetry(label: 'Show all', onTap: widget.onShowAll));
+    final start = everything ||
+        widget.face == null && widget.filter == DeskFilter.sessions;
+    // A calm block in the list's upper part, with one thing to do.
+    return Semantics(
+      liveRegion: true,
+      child: DeskNote.list(title, body,
+          icon: icon,
+          action: start
+              ? DeskButton('New session', onTap: widget.onNewSession)
+              : DeskButton('Show all', onTap: widget.onShowAll)),
+    );
   }
 
   Widget _note(String text, Widget action) => Align(

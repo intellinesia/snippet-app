@@ -565,9 +565,18 @@ class _Line extends StatelessWidget {
     final words = Text(verb,
         style: sans(13,
             height: 20 / 13, color: strong ? AppColors.fg1 : AppColors.fg2));
+    // Each fact, the chevron too, sits centred on the sentence's own line.
     final end = facts.isEmpty
         ? null
-        : Wrap(spacing: 12, children: facts);
+        : Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final f in facts)
+                SizedBox(
+                    height: line,
+                    child: Center(widthFactor: 1, child: f)),
+            ]);
     // Large text gives the subject the full width and puts the facts under it.
     final below = scaler.scale(10) > 14;
     return Padding(
@@ -590,9 +599,7 @@ class _Line extends StatelessWidget {
                 ],
                 if (end != null && !below) ...[
                   const SizedBox(width: 12),
-                  Padding(
-                      padding: EdgeInsets.only(top: scaler.scale(2)),
-                      child: end),
+                  end,
                 ],
               ]),
               if (end != null && below) end,

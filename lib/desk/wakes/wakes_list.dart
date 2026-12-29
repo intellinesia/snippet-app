@@ -7,6 +7,7 @@ import '../../theme.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
 import '../desk_layout.dart' show kDeskTopInset;
+import '../desk_note.dart' show DeskNote;
 import '../desk_lines.dart';
 import '../desk_press.dart';
 import '../desk_rows.dart' show DeskRaised, DeskSectionLabel;
@@ -125,8 +126,10 @@ class _WakesListState extends State<WakesList> {
               action: DeskAct('Retry', autofocus: true, onTap: m.refresh)));
     }
     if (m.entries.isEmpty) {
-      return top(DeskLineNote('No wakes yet.',
-          action: DeskAct('New wake', onTap: widget.onNew)));
+      return DeskNote.list('No wakes yet',
+          'A wake runs an agent on a schedule, or when something happens.',
+          icon: 'scheduled',
+          action: DeskAct('New wake', onTap: widget.onNew));
     }
     final now = wakeClock();
     final picked = m.selected;

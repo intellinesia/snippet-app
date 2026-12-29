@@ -12,6 +12,7 @@ import '../../plain_error.dart';
 import '../../screens/agent_wake_panel.dart' show AgentWakePanel;
 import '../../wake_models.dart';
 import '../../widgets.dart';
+import '../desk_note.dart' show DeskNote;
 import '../desk_confirm.dart';
 import '../desk_lines.dart';
 import '../desk_seam.dart';
@@ -394,7 +395,9 @@ class _DesktopWakesState extends State<DesktopWakes> {
         final e = _model.selected;
         if (e == null) {
           if (_model.book != null) {
-            return _message(DeskLineNote('No wakes yet.',
+            return _message(DeskNote('No wakes yet',
+                'A wake runs an agent on a schedule, or when something happens.',
+                icon: 'scheduled',
                 action: DeskAct('New wake', onTap: _new)));
           }
           return _message(_model.error == null

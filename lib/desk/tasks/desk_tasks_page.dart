@@ -740,8 +740,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   Widget _none() => _feed.tasks.isEmpty
       ? DeskNote.list(
           'No tasks yet', 'File a task and Lead routes it to a session.',
+          icon: 'task',
           action: Btn('New task', icon: 'plus', small: true, onTap: _create))
-      : const DeskNote.list('No tasks match', 'Try another search or filter.');
+      : const DeskNote.list('No tasks match', 'Try another search or filter.',
+          icon: 'search');
 
   Widget _rows() {
     if (_feed.error != null) {
