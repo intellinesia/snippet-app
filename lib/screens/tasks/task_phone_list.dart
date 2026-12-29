@@ -28,6 +28,7 @@ class PhoneTasksRoot extends StatefulWidget {
     this.actions = const [],
     this.stateBody,
     this.notice,
+    this.onSetStatus,
     this.hasMore,
     this.onLoadMore,
     this.title = 'Tasks',
@@ -49,6 +50,9 @@ class PhoneTasksRoot extends StatefulWidget {
   /// A slim line over the groups, such as a refresh that could not connect,
   /// while the last list stays on screen.
   final Widget? notice;
+
+  /// Moves a task to another state; the rows' swipe actions use it.
+  final Future<void> Function(TaskItem task, TaskStatus to)? onSetStatus;
   final bool Function(TaskStatus)? hasMore;
   final Future<void> Function(TaskStatus)? onLoadMore;
 
@@ -262,13 +266,47 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
 
   Widget _row(TaskItem t) {
     final o = taskOwnerAgent(t, widget.sessions, widget.agentNames);
-    return TaskIndexRow(
+    final row = TaskIndexRow(
       key: ValueKey('t-${t.id}'),
       task: t,
       owner: o?.name,
       ownerId: o?.id,
       onTap: () => widget.onOpen(t),
     );
+    if (widget.onSetStatus == null) return row;
+    final finished =
+        t.status == TaskStatus.done || t.status == TaskStatus.cancelled;
+    return SwipeRow(
+      key: ValueKey('swipe-${t.id}'),
+      actions: [
+        if (finished)
+          SwipeAction('rotate', 'Reopen', () => _move(t, TaskStatus.todo, 'Reopened'),
+              key: const ValueKey('swipe-reopen'))
+        else ...[
+          SwipeAction('check', 'Done', () => _move(t, TaskStatus.done, 'Marked done'),
+              key: const ValueKey('swipe-done')),
+          SwipeAction('x', 'Cancel', () => _move(t, TaskStatus.cancelled, 'Task cancelled'),
+              danger: true, key: const ValueKey('swipe-cancel')),
+        ],
+      ],
+      child: row,
+    );
+  }
+
+  /// A swipe moves the task at once and offers Undo, which puts it back.
+  Future<void> _move(TaskItem t, TaskStatus to, String done) async {
+    final set = widget.onSetStatus!;
+    final was = t.status;
+    try {
+      await set(t, to);
+    } catch (e) {
+      if (mounted) toast(context, "Couldn't change the task", danger: true);
+      return;
+    }
+    if (!mounted) return;
+    toast(context, done, actionLabel: 'Undo', onAction: () {
+      set(t, was).catchError((_) {});
+    });
   }
 }
 
@@ -564,8 +602,7 @@ class TaskIndexRow extends StatelessWidget {
 /// The phone task list while it loads: a group heading and rows in the shape
 /// of the real ones, ring, title, state line and age, under one soft sweep.
 class PhoneTaskSkeleton extends StatelessWidget {
-  const PhoneTaskSkeleton({super.key, this.rows = 6});
-  final int rows;
+  const PhoneTaskSkeleton({super.key});
 
   static const _title = [0.72, 0.56, 0.80, 0.48, 0.64, 0.58];
   static const _sub = [0.86, 0.62, 0.74, 0.54, 0.80, 0.66];
@@ -582,57 +619,65 @@ class PhoneTaskSkeleton extends StatelessWidget {
               decoration: BoxDecoration(
                   color: c, borderRadius: BorderRadius.circular(h / 2))),
         );
+    Widget head(double w) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+          child: Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(width: w, child: bar(1, 10, strong))),
+        );
+    Widget row(int i) => SizedBox(
+          height: 64,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 11, 20, 0),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: strong, width: 2)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(child: bar(_title[i % 6], 13, strong)),
+                      const SizedBox(width: 16),
+                      SizedBox(width: 24, child: bar(1, 10, quiet)),
+                    ]),
+                    const SizedBox(height: 10),
+                    bar(_sub[i % 6], 10, quiet),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        );
     return Semantics(
       label: 'Loading tasks',
       container: true,
       child: ExcludeSemantics(
         child: BoneSweep(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 10),
-                child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(width: 92, child: bar(1, 9, strong))),
-              ),
-              for (var i = 0; i < rows; i++)
-                SizedBox(
-                  height: 64,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                    child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 18,
-                            height: 18,
-                            decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: strong, width: 2)),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(children: [
-                                  Expanded(
-                                      child: bar(_title[i % 6], 10, strong)),
-                                  const SizedBox(width: 16),
-                                  SizedBox(width: 22, child: bar(1, 8, quiet)),
-                                ]),
-                                const SizedBox(height: 10),
-                                bar(_sub[i % 6], 8, quiet),
-                              ],
-                            ),
-                          ),
-                        ]),
-                  ),
-                ),
-            ],
-          ),
+          child: LayoutBuilder(builder: (context, box) {
+            final room = box.maxHeight.isFinite
+                ? box.maxHeight
+                : MediaQuery.sizeOf(context).height * 0.8;
+            // Two groups, as the list opens: a short one, then the rest.
+            final rest = ((room - 2 * 54 - 2 * 64) / 64).floor().clamp(2, 12);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                head(96),
+                row(0),
+                row(1),
+                head(112),
+                for (var i = 0; i < rest; i++) row(i + 2),
+              ],
+            );
+          }),
         ),
       ),
     );

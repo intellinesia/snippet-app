@@ -49,6 +49,7 @@ class QuietSessionsScreen extends StatefulWidget {
     required this.agents,
     required this.onOpenSession,
     this.onSessionActions,
+    this.swipeActions,
     this.onNew,
     this.selecting = false,
     this.selected = const {},
@@ -77,6 +78,9 @@ class QuietSessionsScreen extends StatefulWidget {
   final List<CoordinationAgent> agents;
   final void Function(SessionInfo s) onOpenSession;
   final void Function(SessionInfo s)? onSessionActions;
+
+  /// The actions a row shows when swiped left (pin, rename, delete).
+  final List<SwipeAction> Function(SessionInfo s)? swipeActions;
 
   @override
   State<QuietSessionsScreen> createState() => _QuietSessionsScreenState();
@@ -269,7 +273,7 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
 
     Widget? empty;
     if (widget.loading && all.isEmpty) {
-      children.add(const ListSkeleton());
+      children.add(const PhoneListSkeleton(lead: BoneLead.ring));
     } else if (shown.isEmpty) {
       empty = q.isNotEmpty
           ? MkSearchEmpty(
@@ -372,6 +376,14 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
 
   Widget _row(SessionInfo s, Map<String, String> names) {
     final sel = widget.selecting && widget.selected.contains(s.id);
+    final row = _indexRow(s, names, sel);
+    final actions = widget.selecting ? null : widget.swipeActions?.call(s);
+    if (actions == null || actions.isEmpty) return row;
+    return SwipeRow(
+        key: ValueKey('swipe-${s.id}'), actions: actions, child: row);
+  }
+
+  Widget _indexRow(SessionInfo s, Map<String, String> names, bool sel) {
     return SessionIndexRow(
       session: s,
       owner: _agentName(s, names),

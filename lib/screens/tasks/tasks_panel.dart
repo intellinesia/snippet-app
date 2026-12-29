@@ -670,6 +670,10 @@ class TasksPanelState extends State<TasksPanel> {
         onRefresh: _feed.refresh,
         stateBody: state,
         notice: notice,
+        onSetStatus: (t, to) async {
+          await widget.client.setTaskStatus(t.id, to);
+          await _feed.refresh();
+        },
         hasMore: _feed.hasMore,
         onLoadMore: _feed.loadMore,
         leading: !widget.tabRoot && nav != null && nav.canPop()

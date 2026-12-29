@@ -22,6 +22,7 @@ import '../desk/desk_seam.dart';
 import '../drafts.dart';
 import '../models.dart';
 import '../pins.dart';
+import '../mobile_kit/swipe.dart' show SwipeAction;
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -1032,6 +1033,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           agents: _heroAgents,
           onOpenSession: (s) => widget.onOpenSession(s.id, s.title, s.profile),
           onSessionActions: _sessionActions,
+          swipeActions: _sessionSwipeActions,
           onNew: widget.onNewSession,
           selecting: _selecting,
           selected: _selected,
@@ -1146,6 +1148,21 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
             danger: true);
       }
     }
+  }
+
+  /// A swiped phone row: pin, rename, and delete, which still asks first.
+  List<SwipeAction> _sessionSwipeActions(SessionInfo s) {
+    if (isDedicatedLeadSession(s.id)) return const [];
+    final pinned = _isPinnedSession(s);
+    return [
+      SwipeAction(pinned ? 'pin-off' : 'pin', pinned ? 'Unpin' : 'Pin',
+          () => Pins.instance.toggle(Pins.session, s.id, host: _pinHost),
+          key: const ValueKey('swipe-pin')),
+      SwipeAction('edit', 'Rename', () => _beginRename(s),
+          key: const ValueKey('swipe-rename')),
+      SwipeAction('trash', 'Delete', () => _confirmDeleteSessions([s]),
+          danger: true, key: const ValueKey('swipe-delete')),
+    ];
   }
 
   // Long-press / right-click a session → pin, rename, settle or delete.

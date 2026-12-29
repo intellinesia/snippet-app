@@ -1016,7 +1016,10 @@ class _ListSkeletonState extends State<ListSkeleton> {
   static const _sub = [117.5, 104.4, 91.3, 78.3];
 
   @override
-  Widget build(BuildContext context) => !_shown
+  Widget build(BuildContext context) => kMobile
+      ? PhoneListSkeleton(
+          lead: subtitle ? BoneLead.face : BoneLead.none, heading: false)
+      : !_shown
       ? const SizedBox.expand()
       : Semantics(
           label: 'Loading',
@@ -1336,6 +1339,107 @@ Widget _part(double f, double h, {bool quiet = false}) => FractionallySizedBox(
       child: _bone(double.infinity, h, quiet: quiet),
     );
 
+/// What a phone placeholder row starts with, to match the list that loads.
+enum BoneLead { none, face, tile, ring }
+
+/// The phone list while it loads, at the size of the real list: a group
+/// heading, then full rows (title and meta at their real heights, the face,
+/// tile or ring the real rows start with), as many as fill the screen, under
+/// one soft sweep. Nothing moves when the content arrives in its place.
+class PhoneListSkeleton extends StatelessWidget {
+  const PhoneListSkeleton(
+      {super.key, this.lead = BoneLead.face, this.heading = true, this.rows});
+
+  final BoneLead lead;
+  final bool heading;
+
+  /// A fixed count; by default the rows fill the height they are given.
+  final int? rows;
+
+  static const _title = [0.64, 0.48, 0.72, 0.42, 0.58, 0.68, 0.46, 0.54];
+  static const _sub = [0.80, 0.56, 0.66, 0.50, 0.74, 0.60, 0.70, 0.52];
+
+  @override
+  Widget build(BuildContext context) => _Late(
+        child: LayoutBuilder(builder: (context, box) {
+          const rowH = 64.0;
+          final room = box.maxHeight.isFinite
+              ? box.maxHeight
+              : MediaQuery.sizeOf(context).height * 0.8;
+          final n = rows ??
+              ((room - (heading ? 48 : 8)) / rowH).floor().clamp(3, 14);
+          Widget leading() => switch (lead) {
+                BoneLead.none => const SizedBox.shrink(),
+                BoneLead.face => Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                        color: _boneStrong, shape: BoxShape.circle)),
+                BoneLead.tile => Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                        color: _boneStrong,
+                        borderRadius: BorderRadius.circular(12))),
+                BoneLead.ring => Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: _boneStrong, width: 2))),
+              };
+          final slot = switch (lead) {
+            BoneLead.none => 0.0,
+            BoneLead.face => 36.0,
+            BoneLead.tile => 46.0,
+            BoneLead.ring => 20.0,
+          };
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (heading)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 22, 20, 14),
+                  child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _bone(88, 10)),
+                )
+              else
+                const SizedBox(height: 8),
+              for (var i = 0; i < n; i++)
+                SizedBox(
+                  height: rowH,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(children: [
+                      if (slot > 0) ...[
+                        SizedBox(width: slot, child: Center(child: leading())),
+                        const SizedBox(width: 14),
+                      ],
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // A 16 line and a 13.5 line, at their real heights.
+                            _part(_title[i % _title.length], 13),
+                            const SizedBox(height: 9),
+                            _part(_sub[i % _sub.length], 10, quiet: true),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      _bone(26, 10, quiet: true),
+                    ]),
+                  ),
+                ),
+            ],
+          );
+        }),
+      );
+}
+
 /// Rows the shape of the list that is loading, in place of a word or a lone
 /// spinner. Phone rows are taller, to match the phone's lists.
 class DeskListSkeleton extends StatelessWidget {
@@ -1349,7 +1453,9 @@ class DeskListSkeleton extends StatelessWidget {
   static const _sub = [0.42, 0.55, 0.36, 0.50, 0.30, 0.46, 0.38];
 
   @override
-  Widget build(BuildContext context) => _Late(
+  Widget build(BuildContext context) => kMobile
+      ? PhoneListSkeleton(lead: faces ? BoneLead.face : BoneLead.none)
+      : _Late(
         child: Align(
           alignment: Alignment.topCenter,
           child: Padding(
@@ -1436,70 +1542,111 @@ class DeskPageSkeleton extends StatelessWidget {
 
 
 /// A conversation that is loading: messages from both sides and a few work
-/// rows, sitting at the bottom where a chat starts, in place of a spinner.
+/// rows at their real size, stacked up from the composer until they fill the
+/// screen, in place of a spinner. Nothing jumps when the chat arrives.
 class ChatSkeleton extends StatelessWidget {
   const ChatSkeleton({super.key, this.bottom = 96});
 
   /// Room left for the composer under the last message.
   final double bottom;
 
+  // Newest at the bottom: (mine, lines, width), or work rows as lines 0.
+  static const _script = [
+    (false, 2, 0.70),
+    (true, 1, 0.46),
+    (false, 0, 0.0),
+    (false, 4, 0.86),
+    (true, 2, 0.62),
+    (false, 3, 0.80),
+    (true, 1, 0.38),
+    (false, 0, 0.0),
+    (false, 2, 0.74),
+    (true, 3, 0.66),
+  ];
+
+  static double _height(int lines) =>
+      lines == 0 ? 3 * 30 + 12 : 24 + lines * 13 + (lines - 1) * 9 + 14;
+
   Widget _bubble(double f, int lines, {required bool mine}) => FractionallySizedBox(
         widthFactor: f,
         alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           decoration: BoxDecoration(
             color: _boneQuiet,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(18),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               for (var i = 0; i < lines; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
-                _part(i == lines - 1 && lines > 1 ? 0.6 : 1, 8),
+                if (i > 0) const SizedBox(height: 9),
+                _part(i == lines - 1 && lines > 1 ? 0.62 : 1, 13),
               ],
             ],
           ),
         ),
       );
 
-  Widget _work(double f) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(children: [
-          _bone(12, 12),
-          const SizedBox(width: 10),
-          Expanded(child: _part(f, 8, quiet: true)),
+  Widget _work() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(children: [
+          for (final f in const [0.46, 0.58, 0.38])
+            SizedBox(
+              height: 30,
+              child: Row(children: [
+                const SizedBox(width: 4),
+                _bone(14, 14),
+                const SizedBox(width: 12),
+                Expanded(child: _part(f, 10, quiet: true)),
+              ]),
+            ),
         ]),
       );
 
   @override
   Widget build(BuildContext context) => _Late(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(kMobile ? 16 : 24, 0,
-                kMobile ? 16 : 24, bottom),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 704),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _bubble(0.42, 1, mine: true),
-                  const SizedBox(height: 14),
-                  _bubble(0.78, 3, mine: false),
-                  const SizedBox(height: 10),
-                  _work(0.46),
-                  _work(0.58),
-                  _work(0.38),
-                  const SizedBox(height: 10),
-                  _bubble(0.66, 2, mine: false),
-                ],
+        child: LayoutBuilder(builder: (context, box) {
+          final room = (box.maxHeight.isFinite
+                  ? box.maxHeight
+                  : MediaQuery.sizeOf(context).height) -
+              bottom;
+          // Walk up from the newest message until the screen is full.
+          final items = <Widget>[];
+          var used = 0.0;
+          for (var i = 0; used < room; i++) {
+            final (mine, lines, f) = _script[i % _script.length];
+            used += _height(lines);
+            items.insert(
+                0,
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: lines == 0 ? _work() : _bubble(f, lines, mine: mine),
+                ));
+            if (i > 40) break;
+          }
+          return ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.bottomCenter,
+              maxHeight: double.infinity,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(kMobile ? 16 : 24, 0,
+                      kMobile ? 16 : 24, bottom),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 704),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: items,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        }),
       );
 }

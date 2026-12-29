@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/attachment_tile.dart';
-import 'package:snippet/composer/cold_strip.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/composer/composer_queue.dart';
 import 'package:snippet/composer/desktop_composer.dart';
