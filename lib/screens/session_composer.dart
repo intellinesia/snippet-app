@@ -1066,9 +1066,16 @@ extension _SessionScreenComposerExt on _SessionScreenState {
             ]),
     );
     if (kMobile) return list;
+    // A menu above the box, as wide as its names need.
     return Padding(
       padding: EdgeInsets.only(bottom: S.s6),
-      child: DeskGlass(radius: R.lg, child: list),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 200, maxWidth: 320),
+          child: IntrinsicWidth(child: DeskGlass(radius: R.lg, child: list)),
+        ),
+      ),
     );
   }
 

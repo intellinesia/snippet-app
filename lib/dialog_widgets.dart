@@ -936,16 +936,9 @@ Future<T?> showAnchoredPanel<T>(
                       ),
                     ),
                   )
-                // Flat: a thin edge and no shadow at all.
-                : Material(
-                    color: AppColors.surface2,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(R.of(12)),
-                      side: BorderSide(
-                          color: borderColor ?? AppColors.panelOutline,
-                          width: AppColors.hairline),
-                    ),
-                    clipBehavior: Clip.antiAlias,
+                // The frosted glass every desktop menu has, no shadow.
+                : DeskGlass(
+                    radius: R.of(12),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: room),
                       child: SingleChildScrollView(

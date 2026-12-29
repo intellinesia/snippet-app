@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -938,13 +939,9 @@ Future<void> showFileSearchDialog(
   );
 }
 
-Widget _fileSearchFrame(Widget child) => Material(
-      color: AppColors.overlay,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(R.lg),
-          side: BorderSide(color: AppColors.line)),
-      clipBehavior: Clip.antiAlias,
-      child: child,
+Widget _fileSearchFrame(Widget child) => DeskGlass(
+      radius: R.lg,
+      child: Material(type: MaterialType.transparency, child: child),
     );
 
 class _FileSearch extends StatefulWidget {

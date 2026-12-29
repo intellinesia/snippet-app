@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../app_popover.dart' show DeskGlass;
 import 'dart:io';
 
 import '../plain_error.dart';
@@ -1791,20 +1792,11 @@ class _FolderQuickState extends State<_FolderQuick> {
       for (final w in widget.worktrees)
         if (match(w.branch ?? lastPathSegment(w.path))) w
     ];
-    return Container(
+    // The same frosted glass as every desktop menu: no outline, no shadow.
+    return DeskGlass(
+      radius: R.lg,
+      child: Padding(
       padding: EdgeInsets.all(S.s6),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.lg),
-        border: Border.all(color: AppColors.border2),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(
-                  alpha: AppColors.bg.computeLuminance() > 0.18 ? 0.18 : 0.6),
-              blurRadius: 50,
-              offset: const Offset(0, 18)),
-        ],
-      ),
       child: Material(
         color: Colors.transparent,
         child: Column(
@@ -1870,7 +1862,7 @@ class _FolderQuickState extends State<_FolderQuick> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -2096,20 +2088,8 @@ class _FolderPopoverState extends State<_FolderPopover> {
     final crumbs = _crumbs;
     final dirs = _dirs;
     final parent = _listing?.parent;
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.glassSurface,
-        borderRadius: BorderRadius.circular(R.lg),
-        border: Border.all(color: AppColors.glassBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-                alpha: AppColors.bg.computeLuminance() > 0.18 ? 0.14 : 0.42),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+    return DeskGlass(
+      radius: R.lg,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(R.lg),

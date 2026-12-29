@@ -772,9 +772,10 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
         if (widget.react && widget.actions.isNotEmpty)
           const SizedBox(height: 6),
         if (widget.actions.isNotEmpty)
-          SizedBox(
-            width: 236,
-            child: DeskGlass(
+          // As wide as its rows need, like every desktop menu.
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 168, maxWidth: 280),
+            child: IntrinsicWidth(child: DeskGlass(
             radius: 10,
             child: Padding(
             padding: const EdgeInsets.all(4),
@@ -818,7 +819,7 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
                   ),
                 ),
             ]),
-          ))),
+          )))),
       ],
     );
   }
