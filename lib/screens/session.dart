@@ -55,6 +55,7 @@ import 'session_list_row.dart' show sessionStepLabel;
 import '../approval_code.dart';
 import '../notification_text.dart';
 import '../api.dart';
+import '../connection_strip.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;
@@ -2272,10 +2273,10 @@ class _SessionScreenState extends State<SessionScreen>
                                         if (!widget.readOnly && !composerAbsent)
                                           _centerWide(
                                               _inputBar(running,
-                                                  top: !kMobile
-                                                      ? (_connError != null
-                                                          ? _deskConnectionNotice()
-                                                          : null)
+                                                  top: _connError != null
+                                                      ? _deskConnectionNotice()
+                                                      : !kMobile
+                                                      ? null
                                                       : _settled
                                                           ? _settledNotice(
                                                               inComposer: true)
@@ -2303,11 +2304,10 @@ class _SessionScreenState extends State<SessionScreen>
                                               _centerWide(widget.banner!),
                                             // Lead's mobile top bar has no status line.
                                             // Desktop shows it above the composer instead.
+                                            // With a composer the strip sits on it;
+                                            // a read-only chat shows it up top.
                                             if (_connError != null &&
-                                                (kMobile
-                                                    ? widget.mobileTopBar !=
-                                                        null
-                                                    : widget.readOnly))
+                                                widget.readOnly)
                                               _disconnectedBanner(),
                                             Expanded(
                                               // The glass header's frost reaches up behind the status bar.

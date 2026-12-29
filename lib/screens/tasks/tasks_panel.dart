@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../connection_strip.dart';
 import '../../desk/tasks/desk_tasks_page.dart' show showDeskTasksOf;
 import '../../models.dart';
 import '../../motion.dart';
@@ -637,8 +638,18 @@ class TasksPanelState extends State<TasksPanel> {
 
   Widget _phoneRoot() {
     Widget? state;
-    if (_feed.loading) {
-      state = const DeskListSkeleton();
+    Widget? notice;
+    if (_feed.loading && _tasks.isEmpty) {
+      state = const PhoneTaskSkeleton();
+    } else if (_feed.error != null && _tasks.isNotEmpty) {
+      // The last list stays; one slim line says the refresh failed.
+      notice = ConnectionStrip(
+        key: const ValueKey('tasks-offline'),
+        message: "Couldn't connect",
+        action: 'Try again',
+        onAction: _feed.refresh,
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      );
     } else if (_feed.error != null) {
       state = EmptyState(
         icon: 'alert-circle',
@@ -658,6 +669,7 @@ class TasksPanelState extends State<TasksPanel> {
         onNew: create,
         onRefresh: _feed.refresh,
         stateBody: state,
+        notice: notice,
         hasMore: _feed.hasMore,
         onLoadMore: _feed.loadMore,
         leading: !widget.tabRoot && nav != null && nav.canPop()

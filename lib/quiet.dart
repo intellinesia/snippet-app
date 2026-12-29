@@ -3,8 +3,9 @@ import 'chat/event_line.dart';
 import 'desk_tokens.dart';
 import 'package:flutter/material.dart';
 
+import 'connection_strip.dart';
+
 import 'chat/fold_card.dart' show kCardRadius;
-import 'mobile_kit/cards.dart' show MkNotice;
 import 'tap_detector.dart';
 import 'platform.dart';
 import 'theme.dart';
@@ -379,45 +380,18 @@ String _shortName(String n) =>
     n.length <= 24 ? n : '${n.substring(0, 23)}\u2026';
 
 class _QuietOfflineBannerState extends State<QuietOfflineBanner> {
-  bool _retrying = false;
-
-  Future<void> _retry() async {
-    if (_retrying) return;
-    setState(() => _retrying = true);
-    try {
-      await widget.onRetry?.call();
-    } finally {
-      if (mounted) setState(() => _retrying = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) => ToastAvoid(child: _body(context));
 
-  Widget _body(BuildContext context) {
-    final retry = widget.onRetry != null;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: MkNotice(
-          key: const ValueKey('offline-banner'),
-          margin: EdgeInsets.zero,
-          icon: 'wifi-off',
-          // Only the name is shortened, never the words.
-          title: '${_shortName(widget.machine)} offline, showing cached',
-          subtitle: widget.since == null
-              ? null
-              : 'Last updated ${widget.since}. Replies send when it is back.',
-          action: retry ? 'Retry' : null,
-          actionBusy: _retrying,
-          actionKey: const ValueKey('offline-retry'),
-          onAction: _retrying ? null : _retry,
-        ),
-      ),
-    );
-  }
+  // One slim line over the last copy: what is wrong and Try again. The words
+  // that the list is the last copy were a second line nobody needed.
+  Widget _body(BuildContext context) => ConnectionStrip(
+        key: const ValueKey('offline-banner'),
+        message: "Couldn't reach ${_shortName(widget.machine)}",
+        action: 'Try again',
+        onAction: widget.onRetry,
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      );
 }
 
 /// The places, in order. Phone shows Agents, Sessions, Artifacts, Tasks.

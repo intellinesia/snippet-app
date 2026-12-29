@@ -1471,13 +1471,20 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     );
   }
 
-  /// Desktop: connection state as a quiet strip on top of the composer.
+  /// Connection state as one slim line on top of the composer, phone and
+  /// desktop alike: retrying by itself, or stopped with Reconnect.
   Widget _deskConnectionNotice() {
     final stuck = _connError == _SessionScreenState._unreachable;
-    return DeskOfflineComposerNotice(
-      message: stuck ? _SessionScreenState._unreachable : 'Reconnecting',
-      queued: _outbox.length,
-      onRetry: _retryNow,
+    final n = _outbox.length;
+    final waiting = n == 0 ? '' : '. $n message${n == 1 ? '' : 's'} waiting';
+    return Padding(
+      padding: EdgeInsets.only(bottom: kMobile ? 8 : 0),
+      child: ConnectionStrip(
+        key: const ValueKey('session-connection'),
+        message: '${stuck ? _SessionScreenState._unreachable : "Can't connect"}$waiting',
+        retrying: !stuck,
+        onAction: _retryNow,
+      ),
     );
   }
 

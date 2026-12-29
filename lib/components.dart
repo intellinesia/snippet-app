@@ -1022,7 +1022,7 @@ class _ListSkeletonState extends State<ListSkeleton> {
           label: 'Loading',
           container: true,
           child: ExcludeSemantics(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: BoneSweep(child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (var i = 0; i < rows; i++)
                 SizedBox(
                   height: 56,
@@ -1055,7 +1055,7 @@ class _ListSkeletonState extends State<ListSkeleton> {
                     ),
                   ]),
                 ),
-            ]),
+            ])),
           ),
         );
 }
@@ -1219,6 +1219,65 @@ class InlineEditField extends StatelessWidget {
   }
 }
 
+/// One soft light passing over every placeholder shape at once, left to
+/// right, the way content seems to be arriving. It only brightens the shapes
+/// themselves, never the space around them. Still when motion is reduced.
+class BoneSweep extends StatefulWidget {
+  const BoneSweep({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<BoneSweep> createState() => _BoneSweepState();
+}
+
+class _BoneSweepState extends State<BoneSweep> {
+  final _c = AmbientLoop(const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _c.bind(context);
+    if (reduceMotion(context)) {
+      _c.stop();
+    } else {
+      _c.start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (reduceMotion(context)) return widget.child;
+    final glow = AppColors.fg1.withValues(alpha: 0.10);
+    final clear = AppColors.fg1.withValues(alpha: 0);
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _c,
+        child: widget.child,
+        builder: (_, child) {
+          // The band travels from fully off the left edge to off the right.
+          final x = -2.0 + 4.0 * _c.value;
+          return ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (rect) => LinearGradient(
+              begin: Alignment(x - 0.9, -0.3),
+              end: Alignment(x + 0.9, 0.3),
+              colors: [clear, glow, clear],
+              stops: const [0.2, 0.5, 0.8],
+            ).createShader(rect),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+}
+
 /// Shows [child] only once loading has taken a moment, so a fast load never
 /// flashes a placeholder.
 class _Late extends StatefulWidget {
@@ -1254,7 +1313,7 @@ class _LateState extends State<_Late> {
         child: Semantics(
             label: 'Loading',
             container: true,
-            child: ExcludeSemantics(child: widget.child)),
+            child: ExcludeSemantics(child: BoneSweep(child: widget.child))),
       );
 }
 

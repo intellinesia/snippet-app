@@ -558,12 +558,15 @@ void main() {
     await settle();
 
     expect(client.thread, hasLength(1)); // The daemon committed the first send.
-    expect(tester.widget<EditableText>(editor).controller.text, draft);
+    // The post stays, marked not sent; the box is free for the next message.
+    expect(tester.widget<EditableText>(editor).controller.text, isEmpty);
+    expect(find.byKey(const ValueKey('not-sent-line')), findsOneWidget);
     final key = client.groupPosts.single.idempotencyKey;
     expect(key, isNotNull);
 
-    await tester.tap(find.byType(DeskSendButton));
+    await tester.tap(find.byKey(const ValueKey('not-sent-retry')));
     await settle();
+    expect(find.byKey(const ValueKey('not-sent-line')), findsNothing);
     expect(client.groupPosts, hasLength(2));
     expect(client.groupPosts.last.idempotencyKey, key);
     expect(client.thread, hasLength(1));
@@ -636,12 +639,18 @@ void main() {
       expect(client.thread, hasLength(1));
       expect(sent, findsOneWidget);
 
-      // A refused send takes its bubble back and returns the words.
+      // A refused send keeps its bubble, marked not sent; Edit takes the
+      // words back into the box.
       client.beforeGroupPost = () async => throw StateError('refused');
       await send('Never arrives');
+      expect(tester.widget<EditableText>(editor).controller.text, isEmpty);
+      expect(find.text('Never arrives', findRichText: true), findsOneWidget);
+      expect(find.byKey(const ValueKey('not-sent-line')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('not-sent-edit')));
+      await settle();
       expect(
           tester.widget<EditableText>(editor).controller.text, 'Never arrives');
-      expect(find.text('Never arrives', findRichText: true), findsOneWidget);
+      expect(find.byKey(const ValueKey('not-sent-line')), findsNothing);
       await tester.enterText(editor, '');
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 6));
@@ -737,7 +746,8 @@ void main() {
               home: GroupThreadScreen(
                 client: client,
                 group: GroupSummary.fromJson({
-                  'id': 'failed-send',
+                  // Its own group, so the draft a scenario leaves stays there.
+                  'id': 'failed-send-$scenario',
                   'title': 'Launch',
                   'members': [
                     {'kind': 'agent', 'id': 'argon'},
@@ -795,32 +805,32 @@ void main() {
           post.completeError(TimeoutException('response lost'));
           await frames();
 
+          // The failed post stays put with Retry; whatever the box holds
+          // now is left exactly as it is.
           expect(
             tester.widget<TextField>(input).controller!.text,
-            added ? 'first draft\n\nnext draft' : 'first draft',
+            added ? 'next draft' : '',
           );
           expect(find.byType(ComposerAttachmentTile),
-              findsNWidgets(added ? 4 : 2));
+              findsNWidgets(added ? 2 : 0));
+          expect(find.byKey(const ValueKey('not-sent-line')), findsOneWidget);
           client.beforeGroupPost = null;
-          await tester.tap(send);
+          await tester.tap(find.byKey(const ValueKey('not-sent-retry')));
           await frames();
           expect(client.groupPosts, hasLength(2));
           final retried = client.groupPosts.last;
-          expect(retried.body,
-              added ? 'first draft\n\nnext draft' : 'first draft');
-          expect(
-              retried.attachments.map((a) => a.path),
-              unorderedEquals([
-                for (final prefix in ['first', if (added) 'next'])
-                  for (final suffix in ['a', 'b'])
-                    '/tmp/uploads/$prefix-$suffix.txt',
-              ]));
+          expect(retried.body, 'first draft');
+          expect(retried.attachments.map((a) => a.path), [
+            '/tmp/uploads/first-a.txt',
+            '/tmp/uploads/first-b.txt',
+          ]);
           // The same message again is one the service can recognise.
+          expect(retried.idempotencyKey, firstPost.idempotencyKey);
+          expect(find.byKey(const ValueKey('not-sent-line')), findsNothing);
           expect(
-              retried.idempotencyKey,
-              added
-                  ? isNot(firstPost.idempotencyKey)
-                  : firstPost.idempotencyKey);
+            tester.widget<TextField>(input).controller!.text,
+            added ? 'next draft' : '',
+          );
           await tester.pumpWidget(const SizedBox());
           debugDefaultTargetPlatformOverride = null;
         },

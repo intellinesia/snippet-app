@@ -1,6 +1,7 @@
 import '../error_text.dart';
 import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
+import '../connection_strip.dart';
 import '../plain_error.dart';
 import '../quiet.dart' show QuietHand;
 import 'dart:async';
@@ -1116,6 +1117,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   /// Why the message now back in the box did not go out.
   String _notSent = '';
 
+  /// Posts that did not go, by their local id. Each keeps its bubble, dimmed,
+  /// with Retry and Edit under it.
+  final Map<String, _FailedPost> _failed = {};
+  final Set<String> _retrying = {};
+
   /// Set when the answer is to these words of [_replyTo] rather than all of it.
   String _replyWords = '';
   final Map<String, GlobalKey> _messageKeys = {};
@@ -1681,9 +1687,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     final draftKey = _kit.draftKey;
     CoordinationEvent? replyTarget;
     var replyWords = '';
-    int? clearedRevision;
     String? key;
     String? localId;
+    var failBody = '';
+    List<String>? failMentions;
+    var failFiles = const <MessageAttachment>[];
     try {
       replyWords = _replyTo == null ? '' : _replyWords;
       final body = [
@@ -1692,6 +1700,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       ].join('\n\n');
       final files = _attachments.outgoing();
       final mentions = extractGroupMentions(_input.text, _mentionIds);
+      failBody = body;
+      failMentions = mentions.isEmpty ? null : mentions;
+      failFiles = files;
       replyTarget = _replyTo;
       final replyId = replyTarget?.eventId;
       key = _groupPostKey(
@@ -1735,7 +1746,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         _events = [..._events, local];
       });
       _jumpToBottom(animated: true);
-      clearedRevision = _composerRevision;
       await _voice.discard();
       final ev = await _postGroup(
         'composer',
@@ -1761,41 +1771,20 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         _groupPostKeys.settle('composer', key: key);
         return;
       }
-      _pending.removeWhere((p) => p.eventId == localId);
-      if (mounted) {
-        setState(() => _events = [
-              for (final p in _events)
-                if (p.eventId != localId) p
-            ]);
-        // The text, attachments and quote belong to the same send. Never
-        // restore just the missing fields into a newer, unrelated draft.
-        final composerClear = clearedRevision == _composerRevision &&
-            _input.text.isEmpty &&
-            _attachments.isEmpty &&
-            _replyTo == null &&
-            !_voice.isActive;
-        if (!kMobile) {
-          _kit.putBack(Draft(text: typed, attachments: sentAttachments));
-          if (_replyTo == null) {
-            setState(() {
-              _replyTo = replyTarget;
-              _replyWords = replyWords;
-            });
-          }
-        } else if (composerClear) {
-          _input.value = TextEditingValue(
-            text: typed,
-            selection: TextSelection.collapsed(offset: typed.length),
-          );
-          _attachments.restore(sentAttachments);
-          if (replyTarget != null) setState(() => _replyTo = replyTarget);
-        }
-        if (kMobile) {
-          toast(context, thrownText(e), danger: true);
-        } else {
-          setState(() => _notSent = thrownText(e));
-        }
-      } else if (!kMobile && key != null) {
+      if (mounted && key != null && localId != null) {
+        // The post stays where it was, marked not sent, so nothing typed is
+        // lost; Retry sends it again under the same key, Edit takes it back.
+        setState(() => _failed[localId!] = _FailedPost(
+              key: key!,
+              body: failBody,
+              mentions: failMentions,
+              inReplyTo: replyTarget?.eventId,
+              files: failFiles,
+              draft: Draft(text: typed, attachments: sentAttachments),
+              replyTarget: replyTarget,
+              replyWords: replyWords,
+            ));
+      } else if (!mounted && !kMobile && key != null) {
         Drafts.instance.putBack(
             draftKey, Draft(text: typed, attachments: sentAttachments));
       }
@@ -1803,6 +1792,79 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       if (mounted) setState(() => _sending = false);
     }
   }
+
+  Future<void> _retryFailed(String localId) async {
+    final m = _failed[localId];
+    if (m == null || _retrying.contains(localId)) return;
+    setState(() => _retrying.add(localId));
+    try {
+      final ev = await widget.client.postGroup(
+        widget.group.id,
+        body: m.body,
+        mentions: m.mentions,
+        inReplyTo: m.inReplyTo,
+        attachments: m.files,
+        idempotencyKey: m.key,
+      );
+      _groupPostKeys.settle('composer', key: m.key);
+      if (ev.eventId.isNotEmpty) _flightAlias[ev.eventId] = localId;
+      if (!mounted) return;
+      _pending.removeWhere((p) => p.eventId == localId);
+      final echoed = _events.any((p) => p.eventId == ev.eventId);
+      if (!echoed) _pending.add(ev);
+      setState(() {
+        _failed.remove(localId);
+        _events = [
+          for (final p in _events)
+            if (p.eventId != localId) p else if (!echoed) ev
+        ];
+      });
+      _thread.refresh();
+    } catch (_) {
+      // Still not sent; the line stays for another try.
+    } finally {
+      if (mounted) setState(() => _retrying.remove(localId));
+    }
+  }
+
+  /// Takes the post back into the composer to change it.
+  void _editFailed(String localId) {
+    final m = _failed.remove(localId);
+    if (m == null) return;
+    _pending.removeWhere((p) => p.eventId == localId);
+    setState(() {
+      _events = [
+        for (final p in _events)
+          if (p.eventId != localId) p
+      ];
+      if (_replyTo == null && m.replyTarget != null) {
+        _replyTo = m.replyTarget;
+        _replyWords = m.replyWords;
+      }
+    });
+    if (kMobile) {
+      if (_input.text.isEmpty) {
+        _input.value = TextEditingValue(
+          text: m.draft.text,
+          selection: TextSelection.collapsed(offset: m.draft.text.length),
+        );
+      }
+      if (_attachments.isEmpty) _attachments.restore(m.draft.attachments);
+    } else {
+      _kit.putBack(m.draft);
+    }
+    _inputFocus.requestFocus();
+  }
+
+  /// A post that did not go sits a step back from the ones that did.
+  Widget _dimIf(bool dim, Widget child) =>
+      dim ? Opacity(opacity: 0.65, child: child) : child;
+
+  Widget _notSentLine(CoordinationEvent e) => NotSentLine(
+        busy: _retrying.contains(e.eventId),
+        onRetry: () => unawaited(_retryFailed(e.eventId)),
+        onEdit: () => _editFailed(e.eventId),
+      );
 
   Future<void> _reloadGroup() async {
     final List<GroupSummary> all;
@@ -2504,7 +2566,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           },
           softLineBreak: true,
         );
-    final receiptSending = mine && e.eventId.startsWith('local-');
+    final notSent = mine && _failed.containsKey(e.eventId);
+    final receiptSending =
+        mine && !notSent && e.eventId.startsWith('local-');
     return Padding(
       key: e.eventId.isEmpty ? null : _keyForEvent(e.eventId),
       padding: EdgeInsets.only(top: topGap),
@@ -2554,12 +2618,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 builder: (_, __, bubbleKey) => _rowFor(
                   card: card,
                   mine: mine,
-                  child: _withTapback(
+                  child: _dimIf(notSent, _withTapback(
                     KeyedSubtree(key: bubbleKey, child: buildContent()),
                     e,
                     reactions,
                     mine: mine,
-                  ),
+                  )),
                 ),
               )),
           // Variant C drops read ticks; only an in-flight send shows.
@@ -2568,6 +2632,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               padding: EdgeInsets.only(top: 4),
               child: ReceiptTicks(delivered: false, sending: true),
             ),
+          if (notSent)
+            Align(alignment: Alignment.centerRight, child: _notSentLine(e)),
           // Seen: who read it, as faces under the run's last bubble.
           if (mine && run.last) _seenByLine(e, lift: reactions.isEmpty),
           if (choices.isNotEmpty)
@@ -2678,7 +2744,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 decorate: (bubble) =>
                     _withTapback(bubble, e, reactions, mine: mine),
                 name: mine ? 'You' : _agentFullName(e.actorId),
-                sending: mine && e.eventId.startsWith('local-'),
+                sending: mine &&
+                    !_failed.containsKey(e.eventId) &&
+                    e.eventId.startsWith('local-'),
                 quote: quote,
                 found: _search.open && _search.current == e.eventId,
                 footer: choices.isEmpty
@@ -2688,8 +2756,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                         chosen: chosen,
                         onPick: (c) => unawaited(_sendChoice(e, c)),
                       ),
-                child: content),
+                child: _dimIf(mine && _failed.containsKey(e.eventId), content)),
           ),
+          if (mine && _failed.containsKey(e.eventId))
+            Align(alignment: Alignment.centerRight, child: _notSentLine(e)),
         ],
       ),
     );
@@ -2846,6 +2916,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                       onClear: () => setState(() => _replyTo = null),
                     ),
               above: [
+          LiveLinkStrip(
+              live: widget.client.deviceEvents.live,
+              onRetry: widget.client.deviceEvents.retryNow),
                 if (_mention != null && _mentionCandidates.isNotEmpty)
                   _mentionList(),
               ],
@@ -2931,4 +3004,27 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       ),
     );
   }
+}
+
+
+/// What a group post that did not go needs to be sent again or edited.
+class _FailedPost {
+  _FailedPost({
+    required this.key,
+    required this.body,
+    required this.mentions,
+    required this.inReplyTo,
+    required this.files,
+    required this.draft,
+    required this.replyTarget,
+    required this.replyWords,
+  });
+  final String key;
+  final String body;
+  final List<String>? mentions;
+  final String? inReplyTo;
+  final List<MessageAttachment> files;
+  final Draft draft;
+  final CoordinationEvent? replyTarget;
+  final String replyWords;
 }

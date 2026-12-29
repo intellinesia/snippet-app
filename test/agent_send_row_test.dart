@@ -168,7 +168,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('retrying a timed-out direct draft keeps its request key', (
+  testWidgets('retrying a timed-out direct message keeps its request key', (
     t,
   ) async {
     var first = true;
@@ -185,10 +185,13 @@ void main() {
     await t.tap(find.byType(ComposerSendButton));
     await _pump(t);
 
+    // The message stays on screen, marked not sent, and the box is free.
     final draft = t.widget<TextField>(find.byType(TextField));
-    expect(draft.controller!.text, 'Please ship');
-    await t.tap(find.byType(ComposerSendButton));
+    expect(draft.controller!.text, isEmpty);
+    expect(find.byKey(const ValueKey('not-sent-line')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('not-sent-retry')));
     await _pump(t);
+    expect(find.byKey(const ValueKey('not-sent-line')), findsNothing);
 
     expect(client.sentKeys, hasLength(2));
     expect(client.sentKeys.first, isNotEmpty);
@@ -198,3 +201,4 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 }
+

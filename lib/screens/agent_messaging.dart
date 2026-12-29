@@ -1,6 +1,7 @@
 import '../error_text.dart';
 import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
+import '../connection_strip.dart';
 import '../plain_error.dart';
 import 'agent_profile_popover.dart';
 import 'dart:async';
@@ -681,6 +682,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   /// Why the message now back in the box did not go out.
   String _notSent = '';
 
+  /// Messages that did not go. Each keeps its bubble, dimmed, with Retry and
+  /// Edit under it, so nothing typed disappears.
+  final Map<String, _FailedSend> _failed = {};
+  final Set<String> _retrying = {};
+
   /// Set when the answer is to these words of [_replyTo] rather than all of it.
   String _replyWords = '';
   List<CoordinationEvent> _events = const [];
@@ -1298,7 +1304,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     final typed = _input.text;
     final replyTarget = _replyTo;
     final replyToId = replyTarget?.eventId;
-    final draftKey = _kit.draftKey;
     const scope = 'composer';
     final signature = jsonEncode([
       body,
@@ -1335,53 +1340,96 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       _events = [..._events, pending];
     });
     _jumpToBottom(animated: true);
+    final failed = _FailedSend(
+      body: body,
+      files: files,
+      replyToId: replyToId,
+      draft: Draft(text: typed, attachments: sentDrafts),
+      replyTarget: replyTarget,
+      replyWords: replyWords,
+    );
+    await _post(key, failed);
+  }
+
+  /// Sends one message under its key. A failure keeps the bubble in place and
+  /// marks it not sent instead of taking it back off the screen.
+  Future<bool> _post(String key, _FailedSend m) async {
+    const scope = 'composer';
     try {
       final sent = await widget.client.sendAgentMessage(
         toAgentId: widget.agentId,
-        body: body,
+        body: m.body,
         idempotencyKey: key,
-        replyTo: replyToId,
-        attachments: files,
+        replyTo: m.replyToId,
+        attachments: m.files,
       );
       _sendKeys.settle(scope);
       if (sent.eventId.isNotEmpty) _flightAlias[sent.eventId] = key;
-      if (!mounted) return;
+      if (!mounted) return true;
       await _load(silent: true);
+      return true;
     } catch (e) {
-      final sent = Draft(text: typed, attachments: sentDrafts);
       if (!mounted) {
-        if (!kMobile) Drafts.instance.putBack(draftKey, sent);
-        return;
+        if (!kMobile) Drafts.instance.putBack(_kit.draftKey, m.draft);
+        return false;
       }
       // A matching live echo is already proof of delivery if the POST response
       // happened to time out. A repeated body is not proof.
       if (_events.any((p) => p.eventId != key && p.idempotencyKey == key)) {
         _sendKeys.settle(scope);
-        return;
+        return true;
       }
       if (!isTransientFailure(e)) _sendKeys.settle(scope);
-      _unechoed.removeWhere((p) => p.eventId == key);
-      setState(() {
-        if (_replyTo == null) {
-          _replyTo = replyTarget;
-          _replyWords = replyWords;
-        }
-        _events = [
-          for (final ev in _events)
-            if (ev.eventId != key) ev
-        ];
-      });
-      if (kMobile) {
-        if (_input.text.isEmpty) _input.text = typed;
-        if (_attachments.isEmpty) _attachments.restore(sentDrafts);
-      } else {
-        _kit.putBack(sent);
-        setState(() => _notSent = thrownText(e));
-        return;
-      }
-      toast(context, thrownText(e), danger: true);
+      setState(() => _failed[key] = m);
+      return false;
     }
   }
+
+  Future<void> _retryFailed(String key) async {
+    final m = _failed[key];
+    if (m == null || _retrying.contains(key)) return;
+    setState(() => _retrying.add(key));
+    final ok = await _post(key, m);
+    if (!mounted) return;
+    setState(() {
+      _retrying.remove(key);
+      if (ok) _failed.remove(key);
+    });
+  }
+
+  /// Takes the message back into the composer to change it.
+  void _editFailed(String key) {
+    final m = _failed.remove(key);
+    if (m == null) return;
+    _unechoed.removeWhere((p) => p.eventId == key);
+    setState(() {
+      if (_replyTo == null && m.replyTarget != null) {
+        _replyTo = m.replyTarget;
+        _replyWords = m.replyWords;
+      }
+      _events = [
+        for (final ev in _events)
+          if (ev.eventId != key) ev
+      ];
+    });
+    if (kMobile) {
+      if (_input.text.isEmpty) _input.text = m.draft.text;
+      if (_attachments.isEmpty) _attachments.restore(m.draft.attachments);
+    } else {
+      _kit.putBack(m.draft);
+    }
+    _inputFocus.requestFocus();
+  }
+
+  /// A message that did not go sits a step back from the ones that did.
+  Widget _dimIf(bool dim, Widget child) =>
+      dim ? Opacity(opacity: 0.65, child: child) : child;
+
+  Widget _notSentLine(CoordinationEvent e) => NotSentLine(
+        busy: _retrying.contains(e.eventId),
+        onRetry: () => unawaited(_retryFailed(e.eventId)),
+        onEdit: () => _editFailed(e.eventId),
+      );
 
   Future<void> _sendReaction(CoordinationEvent target, String reaction) async {
     if (target.eventId.isEmpty) return;
@@ -2149,7 +2197,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     final choices = eventChoices(e);
     final task = e.payload['about_task'];
     final content = card == null
-        ? _messageContent(item, mine: mine)
+        ? _dimIf(mine && _failed.containsKey(e.eventId),
+            _messageContent(item, mine: mine))
         : card is DeskApprovalCard ||
                 card is DecidedCard ||
                 card is AgentQuestionsCard
@@ -2199,7 +2248,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                     onReact: (name) => unawaited(_sendReaction(e, name)),
                     child: bubble,
                   ),
-              sending: mine && _unechoed.any((p) => p.eventId == e.eventId),
+              sending: mine &&
+                  !_failed.containsKey(e.eventId) &&
+                  _unechoed.any((p) => p.eventId == e.eventId),
               note: !showOrigin
                   ? null
                   : task is String && task.isNotEmpty
@@ -2216,6 +2267,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                     ),
               child: content),
         ),
+        if (mine && _failed.containsKey(e.eventId))
+          Align(alignment: Alignment.centerRight, child: _notSentLine(e)),
       ],
     );
   }
@@ -2298,7 +2351,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             );
     final aboutTask = e.payload['about_task'];
     final receiptDelivery = _deliveries[e.eventId];
-    final receiptSending = mine && _unechoed.any((p) => p.eventId == e.eventId);
+    final notSent = mine && _failed.containsKey(e.eventId);
+    final receiptSending =
+        mine && !notSent && _unechoed.any((p) => p.eventId == e.eventId);
     // The server's copy of a message sent here takes over the local bubble's
     // row (same idempotency key), so the send animation is not restarted.
     final flightId = _flightAlias[e.eventId] ??
@@ -2412,7 +2467,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _withTapback(
+              _dimIf(notSent, _withTapback(
                 KeyedSubtree(
                   key: bubbleKey,
                   child: _messageContent(
@@ -2425,13 +2480,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 ),
                 chips,
                 mine: mine,
-              ),
+              )),
               // Variant C drops read ticks; only an in-flight send shows.
               if (receiptSending)
                 const Padding(
                   padding: EdgeInsets.only(top: 4),
                   child: ReceiptTicks(delivered: false, sending: true),
                 ),
+              if (notSent) _notSentLine(e),
               // Variant C: "Seen" under your newest message, once read.
               if (mine) _seenLine(e, lift: chips == null),
             ],
@@ -2752,6 +2808,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         listen: _attachments,
         attentionExclude: liveAsk?.id ?? 'inbox-${widget.agentId}',
         above: [
+          LiveLinkStrip(
+              live: widget.client.deviceEvents.live,
+              onRetry: widget.client.deviceEvents.retryNow),
           if (_chatQuestions.isNotEmpty)
             Align(
               alignment: Alignment.centerRight,
@@ -2894,3 +2953,22 @@ void openAgentThread(
 
 @visibleForTesting
 int debugAgentMessageRowBuilds = 0;
+
+
+/// What a message that did not go needs to be sent again or edited.
+class _FailedSend {
+  _FailedSend({
+    required this.body,
+    required this.files,
+    required this.replyToId,
+    required this.draft,
+    required this.replyTarget,
+    required this.replyWords,
+  });
+  final String body;
+  final List<MessageAttachment> files;
+  final String? replyToId;
+  final Draft draft;
+  final CoordinationEvent? replyTarget;
+  final String replyWords;
+}

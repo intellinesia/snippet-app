@@ -162,7 +162,7 @@ void main() {
         _Socket(uri)..controller.close();
     await t.pump();
     await t.pump(const Duration(seconds: 7));
-    expect(find.byType(DeskOfflineComposerNotice), findsOneWidget);
+    expect(find.byKey(const ValueKey('session-connection')), findsOneWidget);
     expect(_button(t).onTap, isNull);
     await _enter(t);
     expect(_text(t), 'keep me');
@@ -171,10 +171,10 @@ void main() {
       _sockets.add(_Socket(uri));
       return _sockets.last;
     };
-    await t.tap(find.text('Retry now'));
+    await t.tap(find.byKey(const ValueKey('connection-strip-action')));
     await t.pump();
     await _say(t, 's', 'running');
-    expect(find.byType(DeskOfflineComposerNotice), findsNothing);
+    expect(find.byKey(const ValueKey('session-connection')), findsNothing);
     expect(_attach.kinds, isEmpty);
     expect(_text(t), 'keep me');
     await t.tap(find.byType(TextField));

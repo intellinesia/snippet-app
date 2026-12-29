@@ -117,39 +117,42 @@ void main() {
           expect(r.width, w);
           expect(r.height, greaterThanOrEqualTo(64));
         }
-        // Amber discipline: amber only as the hand on rows the user must
-        // act on, never as text; red nowhere.
-        const needIds = {'t-r1', 't-b1', 't-f1'};
+        // Colour carries the state word only: amber for Needs input, red for
+        // Failed, green for Ready for review; no hand glyphs.
         void checkColours() {
           for (final e in find.byType(TaskIndexRow).evaluate()) {
+            final row = e.widget as TaskIndexRow;
             final cardFinder = find.byElementPredicate((x) => x == e);
-            final key = (e.widget.key as ValueKey?)?.value;
-            final hands = <String>[];
+            expect(
+                find.descendant(of: cardFinder, matching: find.byType(TaskRing)),
+                findsOneWidget);
             for (final a in find
                 .descendant(of: cardFinder, matching: find.byType(AppIcon))
                 .evaluate()) {
-              final w2 = a.widget as AppIcon;
-              expect(w2.color, isNot(AppColors.danger),
-                  reason: 'red AppIcon in $key');
-              if (w2.color == AppColors.run) hands.add(w2.name);
+              expect((a.widget as AppIcon).name, isNot('hand'));
             }
-            expect(hands, needIds.contains(key) ? ['hand'] : isEmpty,
-                reason: 'amber glyph in $key');
+            final (word, colour) = taskStateWord(row.task.status);
+            final spans = <TextSpan>[];
             for (final t in find
                 .descendant(of: cardFinder, matching: find.byType(Text))
                 .evaluate()) {
-              final colours = <Color?>[(t.widget as Text).style?.color];
               void walk(InlineSpan? s) {
                 if (s is! TextSpan) return;
-                colours.add(s.style?.color);
+                spans.add(s);
                 s.children?.forEach(walk);
               }
               walk((t.widget as Text).textSpan);
-              expect(colours, isNot(contains(AppColors.run)),
-                  reason: 'amber text in $key');
-              expect(colours, isNot(contains(AppColors.danger)),
-                  reason: 'red text in $key');
             }
+            final coloured = [
+              for (final s in spans)
+                if (s.style?.color == AppColors.run ||
+                    s.style?.color == AppColors.danger)
+                  s.text
+            ];
+            expect(coloured,
+                colour == AppColors.run || colour == AppColors.danger
+                    ? [word]
+                    : isEmpty);
           }
         }
         checkColours();
@@ -173,25 +176,32 @@ void main() {
                   .evaluate())
                 (e.widget as RichText).text.toPlainText()
             ].join('|');
-        // Owner + reason + age; High shows, the constant Low never does.
+        // The state in words, then what explains it, and the age.
         final r1 = meta('t-r1');
-        expect(r1, contains('Buddy'));
-        expect(r1, contains('waiting on your approval'));
-        expect(r1, contains('High'));
+        expect(r1, contains('Ready for review'));
         expect(r1, contains('4m'));
+        // The ring leads; the title follows it.
         expect(tester.getTopLeft(find.descendant(
                 of: find.byKey(const ValueKey('t-r1')),
                 matching: find.textContaining('Task r1'))).dx,
-            20);
+            52);
         await tester.scrollUntilVisible(find.byKey(const ValueKey('t-t1')), 200,
             scrollable: find.byType(Scrollable).first);
-        expect(meta('t-t1'), isNot(contains('Low')));
+        expect(meta('t-t1'), contains('Up next'));
         expect(tester.getTopLeft(find.byKey(const ValueKey('t-t1'))).dy,
             greaterThan(tester.getTopLeft(find.byKey(const ValueKey('t-p1'))).dy));
-        // Every loaded done task shows, no fold.
-        await tester.scrollUntilVisible(find.byKey(const ValueKey('t-d6')), 300,
+        // Completed starts folded; its heading opens it.
+        await tester.scrollUntilVisible(
+            find.byKey(const ValueKey('group-Completed')), 300,
             scrollable: find.byType(Scrollable).first);
-        expect(find.textContaining('more'), findsNothing);
+        expect(find.byKey(const ValueKey('t-d0')), findsNothing);
+        // At large text the heading can sit under the composer dock.
+        tester
+            .widget<TaskGroupHead>(find.descendant(
+                of: find.byKey(const ValueKey('group-Completed')),
+                matching: find.byType(TaskGroupHead)))
+            .onTap();
+        await tester.pump(const Duration(milliseconds: 300));
         await tester.scrollUntilVisible(find.byKey(const ValueKey('t-c1')), 300,
             scrollable: find.byType(Scrollable).first);
         expect(find.byKey(const ValueKey('t-c1')), findsOneWidget);
