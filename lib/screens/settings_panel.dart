@@ -6,7 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../plain_error.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 
 import '../api.dart';
 import '../models.dart';
@@ -829,7 +829,7 @@ class SettingsPanelState extends State<SettingsPanel> {
                       style: Grouped.subStyle(),
                     ),
               leading: _SettingsTile(null,
-                  iconData: SolarIcons.monitor, ok: active != null),
+                  iconData: SnippetIcons.monitor, ok: active != null),
               chevron: true,
               onTap: () => widget.onSection?.call(SettingsPage.general),
             ),
@@ -1240,7 +1240,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           label: i.label,
           subtitle: hostOf(i.url),
           leading:
-              _SettingsTile(null, iconData: SolarIcons.monitor, ok: isActive),
+              _SettingsTile(null, iconData: SnippetIcons.monitor, ok: isActive),
           value: isActive ? 'Active' : (canConnect ? 'Connect' : null),
           trailing: const SizedBox.shrink(),
           onTap: () => _showMachineMenu(
@@ -1267,7 +1267,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           child: Row(
             children: [
               if (compact)
-                _SettingsTile(null, iconData: SolarIcons.monitor, ok: isActive)
+                _SettingsTile(null, iconData: SnippetIcons.monitor, ok: isActive)
               else
                 IconTile('server', tone: isActive ? Tone.ok : Tone.neutral),
               SizedBox(width: S.s12),
@@ -2143,7 +2143,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
       if (_instances.isEmpty && !_connecting)
         SettingsGroup(children: [
           SettingsRow(
-            iconData: SolarIcons.monitor,
+            iconData: SnippetIcons.monitor,
             label: 'No saved machines',
             sub: 'Run snippet serve on one and add its link.',
             trailing: Btn('Add machine',

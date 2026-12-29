@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../platform.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 import 'settings_panel.dart' show SettingsPage;
 
 /// One row in the settings page list shared by desktop Settings' list and
@@ -23,7 +23,7 @@ List<(String, List<SettingsPageRow>)> get kSettingsGroups => [
         page: SettingsPage.general,
         label: 'Machines',
         icon: null,
-        iconData: SolarIcons.monitor,
+        iconData: SnippetIcons.monitor,
       ),
     ],
   ),

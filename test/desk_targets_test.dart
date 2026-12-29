@@ -14,6 +14,7 @@ import 'package:snippet/widgets.dart';
 
 import 'support/agent_shell_harness.dart';
 import 'support/hit_targets.dart';
+import 'package:snippet/snippet_icons.dart';
 
 // A pointer target on the desktop is at least 28 each way, however small its
 // drawing is.
@@ -59,7 +60,7 @@ void main() {
             onReact: (_) {},
             child: const SizedBox(width: 360, height: 80),
           ));
-      final add = find.byIcon(Icons.add_reaction_outlined);
+      final add = find.byIcon(snippetGlyphs['smile-plus']!);
       final pill = find.byType(ReactionPill);
       expect(hitReach(t, tapBox(t, add)), Size.zero);
       await mouse.moveTo(t.getCenter(pill));

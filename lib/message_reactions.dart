@@ -12,7 +12,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'solar_icons.dart';
+import 'snippet_icons.dart';
 
 import 'chat/attachment_model.dart';
 import 'chat/desk_reply_box.dart' show DeskReplyAnchor;
@@ -210,7 +210,7 @@ class QuotedReplyLine extends StatelessWidget {
           Container(width: 2, color: AppColors.fg3),
           const SizedBox(width: 10),
           if (deleted) ...[
-            Icon(SolarIcons.x, size: 12, color: AppColors.fg3),
+            Icon(SnippetIcons.x, size: 12, color: AppColors.fg3),
             const SizedBox(width: 6),
             Flexible(
               child: Text('Original message deleted',
@@ -1290,7 +1290,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
                           dimension: 44,
                           child: Center(
                             child: Icon(
-                              SolarIcons.arrowElbowUpLeft,
+                              SnippetIcons.arrowElbowUpLeft,
                               size: 20,
                               color: armed ? AppColors.fg1 : AppColors.fg3,
                             ),
@@ -1306,7 +1306,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
                           ),
                           alignment: Alignment.center,
                           child: Icon(
-                            SolarIcons.arrowElbowUpLeft,
+                            SnippetIcons.arrowElbowUpLeft,
                             size: 16,
                             color: armed ? AppColors.accent : AppColors.fg3,
                           ),
@@ -1667,7 +1667,7 @@ class _TuckAdd extends StatelessWidget {
                   border: Border.all(color: AppColors.pageBg, width: 2),
                 ),
                 child: Center(
-                  child: Icon(Icons.add_reaction_outlined,
+                  child: Icon(snippetGlyphs['smile-plus']!,
                       size: 11, color: AppColors.fg2),
                 ),
               ),
@@ -1707,12 +1707,12 @@ class DeskReactionChip extends StatelessWidget {
         width: 18,
         height: 16,
         child: Stack(clipBehavior: Clip.none, children: [
-          Icon(Icons.sentiment_satisfied_outlined,
+          Icon(snippetGlyphs['smile']!,
               size: 14, color: AppColors.fg2),
           Positioned(
               right: 0,
               top: 0,
-              child: Icon(SolarIcons.plus, size: 9, color: AppColors.fg2)),
+              child: Icon(SnippetIcons.plus, size: 9, color: AppColors.fg2)),
         ]),
       );
     }

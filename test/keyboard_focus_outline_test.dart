@@ -18,6 +18,7 @@ import 'package:snippet/screens/tasks/task_rows.dart';
 import 'package:snippet/settings_form.dart';
 import 'package:snippet/tap_detector.dart';
 import 'package:snippet/widgets.dart';
+import 'package:snippet/snippet_icons.dart';
 
 void main() {
   late FocusNode first, second;
@@ -212,7 +213,7 @@ void main() {
     ]);
     double shown() => t
         .widget<AnimatedOpacity>(find.ancestor(
-            of: find.byIcon(Icons.add_reaction_outlined),
+            of: find.byIcon(snippetGlyphs['smile-plus']!),
             matching: find.byType(AnimatedOpacity)))
         .opacity;
     expect(shown(), 0);

@@ -6,8 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart' show SvgAssetLoader, SvgTheme, vg;
 
 import '../desk_tokens.dart';
-import '../quiet_icons.dart' show quietIconAsset;
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 import '../theme.dart';
 import 'canvas_models.dart';
 import 'canvas_threads.dart';
@@ -101,7 +100,7 @@ ui.Picture? _hand;
 Future<void> loadCanvasHand() async {
   if (_hand != null) return;
   final info = await vg.loadPicture(
-      SvgAssetLoader(quietIconAsset('hand'),
+      SvgAssetLoader('assets/icons/hand.svg',
           theme: SvgTheme(currentColor: Desk.amberInk)),
       null);
   _handSize = info.size.width;
@@ -722,9 +721,9 @@ class InfiniteCanvasPainter extends CustomPainter {
         canvas.drawCircle(badgeCenter, badgeR, Paint()..color = AppColors.run);
         final hand = TextPainter(
           text: TextSpan(
-            text: String.fromCharCode(SolarIcons.hand.codePoint),
+            text: String.fromCharCode(SnippetIcons.hand.codePoint),
             style: TextStyle(
-              fontFamily: SolarIcons.hand.fontFamily,
+              fontFamily: SnippetIcons.hand.fontFamily,
               fontSize: badgeR * 1.45,
               color: AppColors.bg,
             ),

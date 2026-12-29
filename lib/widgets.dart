@@ -1,6 +1,7 @@
 import 'app_icons.dart';
 import 'desk/desk_tip.dart';
 import 'quiet_icons.dart';
+import 'snippet_icons.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -587,8 +588,8 @@ MarkdownStyleSheet thinkingMarkdownStyle(BuildContext context) {
 
 /// Live thinking/reasoning stream — full markdown, dimmed.
 
-/// Solar glyphs leave about 2 of their 24 units clear on each side, so a lift
-/// keeps the ink level with the text beside it at 16 to 24 pt.
+/// Lift for the drawn glyph so its ink sits level with the text beside it at
+/// 16 to 24 pt.
 const double _iconOptical = 1.16;
 
 /// One step down the size scale for the drawn glyph, so icons read lighter
@@ -615,8 +616,19 @@ double iconStep(double size) {
   return steps[size.round()] ?? size * 0.88;
 }
 
-/// One icon set (Solar) drawn from the bundled Solar fonts, in an explicit
-/// square so glyphs never push their neighbours around.
+/// The glyph size nearest [size] that leaves an even gap inside a whole-pixel
+/// [box], so the glyph starts on a pixel and its ink stays centred instead of
+/// snapping half a pixel off.
+double _pixelFit(double box, double size) {
+  if ((box - box.roundToDouble()).abs() > 0.01 || size < 4) return size;
+  var n = size.roundToDouble();
+  if ((box.round() - n.round()).isOdd) n += size >= n ? 1 : -1;
+  return n;
+}
+
+/// One icon set (snippet's own, tools/icons/) drawn from the bundled
+/// SnippetIcons font, in an explicit square so glyphs never push their
+/// neighbours around.
 class AppIcon extends StatelessWidget {
   final String name;
   final double size;
@@ -625,7 +637,8 @@ class AppIcon extends StatelessWidget {
   /// Optical size correction for a glyph that over- or under-fills its box.
   final double visualScale;
 
-  /// Fill weight for selected or active states.
+  /// Kept for call sites; the set has no fill weight. Selected and active
+  /// states are carried by plates and tonal fills.
   final bool filled;
   const AppIcon(
     this.name, {
@@ -646,39 +659,14 @@ class AppIcon extends StatelessWidget {
         color: color,
       );
     }
-    // Quiet v4 glyphs are outline-only SVGs; `filled` does not apply —
-    // selected states come from plates and tonal fills, never glyph fill.
-    final quiet =
-        quietIconFor(name) ?? (kMobile ? quietPhoneAliases[name] : null);
-    if (quiet != null) {
-      final ink = color ?? AppColors.fg2;
-      return SizedBox.square(
-        dimension: scaled,
-        child: Center(
-          child: SvgPicture.asset(
-            quietIconAsset(quiet),
-            width: scaled * visualScale,
-            height: scaled * visualScale,
-            colorFilter: ColorFilter.mode(ink, BlendMode.srcIn),
-            // A missing asset falls back to the Solar glyph rather than
-            // leaving a hole (e.g. tests without the asset bundle).
-            errorBuilder: (_, __, ___) => Icon(
-              appIcons[name] ?? appIcons['circle']!,
-              size: iconStep(scaled) * visualScale * _iconOptical,
-              color: ink,
-            ),
-          ),
-        ),
-      );
-    }
+    final glyph = snippetGlyphs[
+        quietIconFor(name) ?? (kMobile ? quietPhoneAliases[name] : null) ?? name];
     return SizedBox.square(
       dimension: scaled,
       child: Center(
         child: Icon(
-          (filled ? appIconsFilled[name] : null) ??
-              appIcons[name] ??
-              appIcons['circle']!,
-          size: iconStep(scaled) * visualScale * _iconOptical,
+          glyph ?? appIcons[name] ?? appIcons['circle']!,
+          size: _pixelFit(scaled, iconStep(scaled) * visualScale * _iconOptical),
           color: color ?? AppColors.fg2,
         ),
       ),

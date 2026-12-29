@@ -4,7 +4,7 @@ import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
 import '../platform.dart';
 import 'package:flutter/services.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 
 import '../dialog_widgets.dart';
 import '../emoji_text.dart';
@@ -924,27 +924,27 @@ class _ActionsCard extends StatelessWidget {
               if (showReply)
                 _ActionRow(
                     label: 'Reply',
-                    icon: SolarIcons.arrowElbowUpLeft,
+                    icon: SnippetIcons.arrowElbowUpLeft,
                     onTap: onReply),
               if (showCopy)
-                _ActionRow(label: 'Copy', icon: SolarIcons.copy, onTap: onCopy),
+                _ActionRow(label: 'Copy', icon: SnippetIcons.copy, onTap: onCopy),
               if (showInfo)
                 _ActionRow(
                     label: 'Message info',
-                    icon: SolarIcons.info,
+                    icon: SnippetIcons.info,
                     onTap: onInfo),
               if (showTrack && onTrack != null)
                 _ActionRow(
                     label: 'Track',
-                    icon: SolarIcons.listChecks,
+                    icon: SnippetIcons.listChecks,
                     onTap: onTrack!),
               if (showMore && onMore != null)
                 _ActionRow(
-                    label: 'More', icon: SolarIcons.dotsThree, onTap: onMore!),
+                    label: 'More', icon: SnippetIcons.dotsThree, onTap: onMore!),
               if (showUnsend && onUnsend != null)
                 _ActionRow(
                     label: 'Unsend',
-                    icon: SolarIcons.trash,
+                    icon: SnippetIcons.trash,
                     danger: true,
                     onTap: onUnsend!),
             ],

@@ -6,6 +6,7 @@ import '../platform.dart';
 import '../theme.dart';
 import 'ask_kit.dart';
 import 'decided_card.dart';
+import '../snippet_icons.dart';
 
 /// Desktop renderer for a revision-pinned canvas question.
 ///
@@ -133,7 +134,7 @@ class _CanvasAskCardState extends State<CanvasAskCard> {
       );
     } else {
       child = Center(
-        child: Icon(Icons.crop_square_rounded, size: 18, color: AppColors.fg3),
+        child: Icon(SnippetIcons.stop, size: 18, color: AppColors.fg3),
       );
     }
     return ClipRRect(

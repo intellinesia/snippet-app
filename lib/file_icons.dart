@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
-import 'solar_icons.dart';
+import 'snippet_icons.dart';
 
 const _orange = Color(0xFFD97757);
 const _blue = Color(0xFF8AB4F8);
@@ -21,28 +21,28 @@ String _ext(String name) {
 
 (IconData, Color)? _byName(String lower) {
   if (lower == '.env' || lower.startsWith('.env.')) {
-    return (SolarIcons.file, _amber);
+    return (SnippetIcons.file, _amber);
   }
   if (lower.startsWith('license') ||
       lower.startsWith('licence') ||
       lower == 'copying') {
-    return (SolarIcons.file, _amber);
+    return (SnippetIcons.file, _amber);
   }
-  if (lower.startsWith('readme')) return (SolarIcons.fileText, _blue);
-  if (lower.startsWith('changelog')) return (SolarIcons.file, _blue);
+  if (lower.startsWith('readme')) return (SnippetIcons.fileText, _blue);
+  if (lower.startsWith('changelog')) return (SnippetIcons.file, _blue);
   if (lower == 'dockerfile' ||
       lower.startsWith('dockerfile.') ||
       lower.startsWith('docker-compose') ||
       lower.startsWith('compose.')) {
-    return (SolarIcons.file, _blue);
+    return (SnippetIcons.file, _blue);
   }
   if (lower == 'makefile' ||
       lower == 'justfile' ||
       lower == 'procfile' ||
       lower == 'rakefile') {
-    return (SolarIcons.terminalWindow, _orange);
+    return (SnippetIcons.terminalWindow, _orange);
   }
-  if (lower.startsWith('.git')) return (SolarIcons.gitDiff, _orange);
+  if (lower.startsWith('.git')) return (SnippetIcons.gitDiff, _orange);
   if (const {
     'package.json',
     'cargo.toml',
@@ -59,13 +59,13 @@ String _ext(String name) {
     'deno.json',
     'bun.lockb',
   }.contains(lower)) {
-    return (SolarIcons.file, _green);
+    return (SnippetIcons.file, _green);
   }
   if (lower.endsWith('.lock') ||
       lower.endsWith('-lock.json') ||
       lower.endsWith('-lock.yaml') ||
       lower == 'go.sum') {
-    return (SolarIcons.file, _grey);
+    return (SnippetIcons.file, _grey);
   }
   if (lower.startsWith('tsconfig') ||
       lower.startsWith('jsconfig') ||
@@ -77,7 +77,7 @@ String _ext(String name) {
       lower == 'analysis_options.yaml' ||
       lower.startsWith('.npmrc') ||
       lower.startsWith('.nvmrc')) {
-    return (SolarIcons.file, _teal);
+    return (SnippetIcons.file, _teal);
   }
   return null;
 }
@@ -87,38 +87,38 @@ String _ext(String name) {
   final named = _byName(lower);
   if (named != null) return named;
   return switch (_ext(lower)) {
-    'rs' => (SolarIcons.fileCode, _orange),
+    'rs' => (SnippetIcons.fileCode, _orange),
     'swift' || 'kt' || 'kts' || 'java' || 'scala' => (
-        SolarIcons.fileCode,
+        SnippetIcons.fileCode,
         _orange
       ),
-    'dart' || 'go' || 'py' || 'pyi' => (SolarIcons.fileCode, _blue),
+    'dart' || 'go' || 'py' || 'pyi' => (SnippetIcons.fileCode, _blue),
     'c' || 'h' || 'cc' || 'cpp' || 'hpp' || 'cs' || 'm' || 'mm' => (
-        SolarIcons.fileCode,
+        SnippetIcons.fileCode,
         _blue
       ),
-    'ts' || 'tsx' || 'mts' || 'cts' => (SolarIcons.fileCode, _blue),
-    'js' || 'jsx' || 'mjs' || 'cjs' => (SolarIcons.fileCode, _yellow),
+    'ts' || 'tsx' || 'mts' || 'cts' => (SnippetIcons.fileCode, _blue),
+    'js' || 'jsx' || 'mjs' || 'cjs' => (SnippetIcons.fileCode, _yellow),
     'rb' || 'erb' || 'ex' || 'exs' || 'erl' || 'clj' => (
-        SolarIcons.fileCode,
+        SnippetIcons.fileCode,
         _red
       ),
     'php' || 'lua' || 'zig' || 'nim' || 'jl' || 'r' || 'hs' || 'ml' => (
-        SolarIcons.fileCode,
+        SnippetIcons.fileCode,
         _purple
       ),
-    'vue' || 'svelte' || 'astro' => (SolarIcons.fileCode, _green),
-    'html' || 'htm' || 'xml' || 'xhtml' => (SolarIcons.fileCode, _orange),
+    'vue' || 'svelte' || 'astro' => (SnippetIcons.fileCode, _green),
+    'html' || 'htm' || 'xml' || 'xhtml' => (SnippetIcons.fileCode, _orange),
     'css' || 'scss' || 'sass' || 'less' || 'styl' => (
-        SolarIcons.fileCode,
+        SnippetIcons.fileCode,
         _purple
       ),
     'sql' || 'prisma' || 'graphql' || 'gql' || 'proto' => (
-        SolarIcons.fileCode,
+        SnippetIcons.fileCode,
         _teal
       ),
     'json' || 'jsonc' || 'json5' || 'jsonl' || 'ndjson' => (
-        SolarIcons.code,
+        SnippetIcons.code,
         _yellow
       ),
     'yaml' ||
@@ -130,21 +130,21 @@ String _ext(String name) {
     'properties' ||
     'plist' ||
     'env' =>
-      (SolarIcons.file, _green),
+      (SnippetIcons.file, _green),
     'md' || 'mdx' || 'markdown' || 'rst' || 'adoc' || 'org' || 'tex' => (
-        SolarIcons.fileText,
+        SnippetIcons.fileText,
         _blue
       ),
-    'txt' || 'rtf' => (SolarIcons.fileText, _grey),
-    'log' => (SolarIcons.file, _grey),
-    'pdf' => (SolarIcons.fileText, _red),
-    'doc' || 'docx' || 'odt' || 'pages' => (SolarIcons.fileText, _blue),
+    'txt' || 'rtf' => (SnippetIcons.fileText, _grey),
+    'log' => (SnippetIcons.file, _grey),
+    'pdf' => (SnippetIcons.fileText, _red),
+    'doc' || 'docx' || 'odt' || 'pages' => (SnippetIcons.fileText, _blue),
     'csv' || 'tsv' || 'xls' || 'xlsx' || 'ods' || 'numbers' || 'parquet' => (
-        SolarIcons.table,
+        SnippetIcons.table,
         _green
       ),
-    'ppt' || 'pptx' || 'odp' => (SolarIcons.filmStrip, _orange),
-    'ipynb' => (SolarIcons.chartLine, _orange),
+    'ppt' || 'pptx' || 'odp' => (SnippetIcons.filmStrip, _orange),
+    'ipynb' => (SnippetIcons.chartLine, _orange),
     'png' ||
     'jpg' ||
     'jpeg' ||
@@ -157,15 +157,15 @@ String _ext(String name) {
     'tif' ||
     'tiff' ||
     'psd' =>
-      (SolarIcons.image, _purple),
-    'svg' => (SolarIcons.image, _yellow),
-    'fig' || 'sketch' || 'xd' => (SolarIcons.image, _red),
+      (SnippetIcons.image, _purple),
+    'svg' => (SnippetIcons.image, _yellow),
+    'fig' || 'sketch' || 'xd' => (SnippetIcons.image, _red),
     'mp4' || 'mov' || 'webm' || 'mkv' || 'avi' || 'm4v' => (
-        SolarIcons.filmStrip,
+        SnippetIcons.filmStrip,
         _red
       ),
     'mp3' || 'wav' || 'm4a' || 'flac' || 'ogg' || 'aac' || 'aiff' => (
-        SolarIcons.musicNote,
+        SnippetIcons.musicNote,
         _purple
       ),
     'zip' ||
@@ -179,44 +179,44 @@ String _ext(String name) {
     'rar' ||
     'jar' ||
     'war' =>
-      (SolarIcons.file, _amber),
+      (SnippetIcons.file, _amber),
     'apk' || 'aab' || 'ipa' || 'dmg' || 'pkg' || 'deb' || 'rpm' || 'msi' => (
-        SolarIcons.file,
+        SnippetIcons.file,
         _amber
       ),
     'sh' || 'bash' || 'zsh' || 'fish' || 'ps1' || 'bat' || 'cmd' || 'nu' => (
-        SolarIcons.terminalWindow,
+        SnippetIcons.terminalWindow,
         _green
       ),
     'ttf' || 'otf' || 'woff' || 'woff2' || 'eot' => (
-        SolarIcons.fileText,
+        SnippetIcons.fileText,
         _red
       ),
     'pem' || 'crt' || 'cer' || 'p12' || 'pfx' || 'pub' || 'gpg' || 'asc' => (
-        SolarIcons.file,
+        SnippetIcons.file,
         _amber
       ),
-    'diff' || 'patch' => (SolarIcons.gitDiff, _orange),
-    'db' || 'sqlite' || 'sqlite3' || 'wal' => (SolarIcons.database, _teal),
+    'diff' || 'patch' => (SnippetIcons.gitDiff, _orange),
+    'db' || 'sqlite' || 'sqlite3' || 'wal' => (SnippetIcons.database, _teal),
     'glb' || 'gltf' || 'obj' || 'fbx' || 'stl' || 'blend' || 'usdz' => (
-        SolarIcons.file,
+        SnippetIcons.file,
         _purple
       ),
     'wasm' || 'so' || 'dylib' || 'dll' || 'exe' || 'bin' || 'o' || 'a' => (
-        SolarIcons.file,
+        SnippetIcons.file,
         _grey
       ),
-    'lock' => (SolarIcons.file, _grey),
-    'csr' || 'sig' => (SolarIcons.file, _amber),
-    _ => (SolarIcons.file, _grey),
+    'lock' => (SnippetIcons.file, _grey),
+    'csr' || 'sig' => (SnippetIcons.file, _amber),
+    _ => (SnippetIcons.file, _grey),
   };
 }
 
 (IconData, Color) folderIconFor(String name, {bool open = false}) {
   final l = name.toLowerCase();
   return switch (l) {
-    '.git' => (SolarIcons.gitBranch, _orange),
-    '.github' || '.gitlab' || '.circleci' => (SolarIcons.gitBranch, _grey),
+    '.git' => (SnippetIcons.gitBranch, _orange),
+    '.github' || '.gitlab' || '.circleci' => (SnippetIcons.gitBranch, _grey),
     'src' ||
     'lib' ||
     'app' ||
@@ -228,7 +228,7 @@ String _ext(String name) {
     'crates' ||
     'components' ||
     'modules' =>
-      (SolarIcons.folder, _blue),
+      (SnippetIcons.folder, _blue),
     'test' ||
     'tests' ||
     '__tests__' ||
@@ -238,9 +238,9 @@ String _ext(String name) {
     'integration_test' ||
     'testdata' ||
     'fixtures' =>
-      (SolarIcons.folder, _green),
+      (SnippetIcons.folder, _green),
     'docs' || 'doc' || 'documentation' || 'wiki' || 'notes' => (
-        SolarIcons.folder,
+        SnippetIcons.folder,
         _blue
       ),
     'node_modules' ||
@@ -250,7 +250,7 @@ String _ext(String name) {
     'venv' ||
     '.dart_tool' ||
     'pods' =>
-      (SolarIcons.folder, _grey),
+      (SnippetIcons.folder, _grey),
     'build' ||
     'dist' ||
     'out' ||
@@ -261,7 +261,7 @@ String _ext(String name) {
     'release' ||
     'bin' ||
     'obj' =>
-      (SolarIcons.folder, _grey),
+      (SnippetIcons.folder, _grey),
     'config' ||
     '.config' ||
     '.vscode' ||
@@ -269,9 +269,9 @@ String _ext(String name) {
     'settings' ||
     '.claude' ||
     '.cursor' =>
-      (SolarIcons.folder, _teal),
+      (SnippetIcons.folder, _teal),
     'scripts' || 'tools' || 'hack' || 'ci' || '.husky' => (
-        SolarIcons.folder,
+        SnippetIcons.folder,
         _green
       ),
     'assets' ||
@@ -284,25 +284,25 @@ String _ext(String name) {
     'fonts' ||
     'res' ||
     'resources' =>
-      (SolarIcons.folderStar, _purple),
-    'secrets' || 'keys' || '.ssh' || 'certs' => (SolarIcons.folder, _amber),
+      (SnippetIcons.folderStar, _purple),
+    'secrets' || 'keys' || '.ssh' || 'certs' => (SnippetIcons.folder, _amber),
     'tmp' || 'temp' || 'cache' || '.cache' || 'logs' => (
-        SolarIcons.folder,
+        SnippetIcons.folder,
         _grey
       ),
     'android' || 'ios' || 'macos' || 'linux' || 'windows' || 'web' => (
-        SolarIcons.folder,
+        SnippetIcons.folder,
         _green
       ),
     'migrations' || 'db' || 'data' || 'database' => (
-        SolarIcons.folder,
+        SnippetIcons.folder,
         _teal
       ),
     'examples' || 'samples' || 'demo' || 'templates' => (
-        SolarIcons.kanban,
+        SnippetIcons.kanban,
         _yellow
       ),
-    _ => (open ? SolarIcons.folderOpen : SolarIcons.folder, _grey),
+    _ => (open ? SnippetIcons.folderOpen : SnippetIcons.folder, _grey),
   };
 }
 
@@ -378,7 +378,7 @@ class FileGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = AppColors.fg3;
     if (isDir) {
-      return Icon(open ? SolarIcons.folderOpen : SolarIcons.folder,
+      return Icon(open ? SnippetIcons.folderOpen : SnippetIcons.folder,
           size: size, color: color);
     }
     return Icon(fileIconFor(name).$1, size: size, color: color);
