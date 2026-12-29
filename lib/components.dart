@@ -1361,11 +1361,15 @@ class PhoneListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Late(
-        child: LayoutBuilder(builder: (context, box) {
+        // WHY: no LayoutBuilder; lists ask placeholders for their intrinsic
+        // height, so the count comes from the screen and any extra is clipped.
+        child: UnconstrainedBox(
+          constrainedAxis: Axis.horizontal,
+          alignment: Alignment.topCenter,
+          clipBehavior: Clip.hardEdge,
+          child: Builder(builder: (context) {
           const rowH = 64.0;
-          final room = box.maxHeight.isFinite
-              ? box.maxHeight
-              : MediaQuery.sizeOf(context).height * 0.8;
+          final room = MediaQuery.sizeOf(context).height * 0.8;
           final n = rows ??
               ((room - (heading ? 48 : 8)) / rowH).floor().clamp(3, 14);
           Widget leading() => switch (lead) {
@@ -1436,7 +1440,7 @@ class PhoneListSkeleton extends StatelessWidget {
                 ),
             ],
           );
-        }),
+        })),
       );
 }
 
@@ -1607,11 +1611,8 @@ class ChatSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Late(
-        child: LayoutBuilder(builder: (context, box) {
-          final room = (box.maxHeight.isFinite
-                  ? box.maxHeight
-                  : MediaQuery.sizeOf(context).height) -
-              bottom;
+        child: Builder(builder: (context) {
+          final room = MediaQuery.sizeOf(context).height - bottom;
           // Walk up from the newest message until the screen is full.
           final items = <Widget>[];
           var used = 0.0;

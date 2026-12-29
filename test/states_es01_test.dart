@@ -60,19 +60,29 @@ void main() {
     expect(block.center.dy, greaterThan(300));
   });
 
-  testWidgets('skeleton absent under 400 ms, geometry after', (t) async {
+  testWidgets('phone placeholder waits a moment, then fills the list at full size',
+      (t) async {
     await _pump(t, 393, 1, const ListSkeleton());
-    await t.pump(const Duration(milliseconds: 399));
-    expect(find.byType(Skeleton), findsNothing);
-    await t.pump(const Duration(milliseconds: 2));
-    final sk = find.byType(Skeleton);
-    expect(sk, findsNWidgets(12));
-    expect(t.getRect(sk.at(0)), const Rect.fromLTWH(24, 14, 28, 28)
-        .shift(Offset(0, t.getRect(sk.at(0)).top - 14)));
-    expect(t.getSize(sk.at(0)), const Size(28, 28));
-    expect(t.getRect(sk.at(1)).left, 64);
-    expect(t.getSize(sk.at(1)), const Size(182.7, 8));
-    expect(t.getSize(sk.at(2)), const Size(117.5, 6));
-    expect(t.getRect(sk.at(3)).top - t.getRect(sk.at(0)).top, 56);
+    await t.pump(const Duration(milliseconds: 250));
+    expect(find.byType(PhoneListSkeleton), findsOneWidget);
+    final late = t.widget<AnimatedOpacity>(find.descendant(
+        of: find.byType(PhoneListSkeleton),
+        matching: find.byType(AnimatedOpacity)));
+    expect(late.opacity, 0);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(
+        t
+            .widget<AnimatedOpacity>(find.descendant(
+                of: find.byType(PhoneListSkeleton),
+                matching: find.byType(AnimatedOpacity)))
+            .opacity,
+        1);
+    // Rows at the real list's 64, as many as fill the screen.
+    final rows = find.descendant(
+        of: find.byType(PhoneListSkeleton),
+        matching: find.byWidgetPredicate(
+            (w) => w is SizedBox && w.height == 64));
+    expect(rows.evaluate().length, greaterThanOrEqualTo(6));
+    expect(t.getSize(rows.first).width, 393);
   });
 }

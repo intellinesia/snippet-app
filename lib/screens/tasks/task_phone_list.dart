@@ -660,10 +660,8 @@ class PhoneTaskSkeleton extends StatelessWidget {
       container: true,
       child: ExcludeSemantics(
         child: BoneSweep(
-          child: LayoutBuilder(builder: (context, box) {
-            final room = box.maxHeight.isFinite
-                ? box.maxHeight
-                : MediaQuery.sizeOf(context).height * 0.8;
+          child: Builder(builder: (context) {
+            final room = MediaQuery.sizeOf(context).height * 0.8;
             // Two groups, as the list opens: a short one, then the rest.
             final rest = ((room - 2 * 54 - 2 * 64) / 64).floor().clamp(2, 12);
             return Column(
