@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
 import '../desk/desk_lines.dart';
+import '../desk/desk_tip.dart' show DeskTip;
+import '../menu_widgets.dart' show appMenuNote, appMenuRow, showAppMenu;
 import '../desk/desk_regions.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/resize_band.dart';
@@ -123,6 +125,7 @@ class SessionRail extends StatefulWidget {
     required this.onModel,
     required this.onWakes,
     required this.onCycleResume,
+    this.onResumeMode,
     this.autoSettle,
     this.onAutoSettle,
     this.floating = false,
@@ -185,6 +188,9 @@ class SessionRail extends StatefulWidget {
   final VoidCallback onModel;
   final VoidCallback onWakes;
   final VoidCallback onCycleResume;
+
+  /// Sets how a cold session picks up its history: ask, lean or full.
+  final ValueChanged<String>? onResumeMode;
 
   /// Null until the service has said.
   final bool? autoSettle;

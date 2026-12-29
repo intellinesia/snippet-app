@@ -331,22 +331,36 @@ extension _RailPages on _SessionRailState {
           value: w.profileLabel.trim(),
           chevron: true,
           onTap: w.onModel),
-      DeskPanelRow(
-          icon: 'repeat',
-          label: 'Cold resume',
-          sub: 'How a cold session picks up its history',
-          value: _resumeLabel,
-          onTap: w.onCycleResume),
+      // One line each, like Model and effort; what they mean is in the
+      // hover tip and in the menu.
+      DeskTip(
+        title: 'How a cold session picks up its history',
+        child: Builder(
+          builder: (anchor) => DeskPanelRow(
+              icon: 'repeat',
+              label: 'Cold resume',
+              spoken: 'Cold resume, $_resumeLabel. '
+                  'How a cold session picks up its history',
+              value: _resumeLabel,
+              chevron: true,
+              onTap: w.onResumeMode == null
+                  ? w.onCycleResume
+                  : () => _pickResume(anchor)),
+        ),
+      ),
       if (w.autoSettle case final on? when w.onAutoSettle != null) ...[
-        DeskPanelRow(
-            icon: 'archive',
-            label: 'Auto-settle',
-            sub: 'Saves memory and parks this chat after 12 hours idle',
-            spoken: 'Auto-settle, saves memory and parks this chat after '
-                '12 hours idle',
-            toggled: on,
-            trailing: DeskPanelSwitch(value: on),
-            onTap: () => _settle(!on)),
+        DeskTip(
+          title: 'Saves memory and parks this chat after 12 hours idle',
+          child: DeskPanelRow(
+              icon: 'archive',
+              label: 'Auto-settle',
+              value: on ? 'After 12h idle' : 'Off',
+              spoken: 'Auto-settle, saves memory and parks this chat after '
+                  '12 hours idle',
+              toggled: on,
+              trailing: DeskPanelSwitch(value: on),
+              onTap: () => _settle(!on)),
+        ),
         if (_settleFailed case final wanted?)
           _padded(_failure("Couldn't change Auto-settle.", 'Retry',
               () => _settle(wanted))),
@@ -359,6 +373,33 @@ extension _RailPages on _SessionRailState {
             chevron: true,
             onTap: w.onAutonomy),
     ];
+  }
+
+  Future<void> _pickResume(BuildContext anchor) async {
+    final now = widget.resumeMode;
+    final pick = await showAppMenu<String>(anchor, anchor: anchor, items: [
+      appMenuRow<String>(
+          value: 'ask',
+          icon: 'help-circle',
+          label: 'Ask',
+          description: 'Ask each time it wakes up cold',
+          selected: now != 'lean' && now != 'full'),
+      appMenuRow<String>(
+          value: 'lean',
+          icon: 'zap',
+          label: 'Lean',
+          description: 'Pick up from a short summary',
+          selected: now == 'lean'),
+      appMenuRow<String>(
+          value: 'full',
+          icon: 'book',
+          label: 'Full',
+          description: 'Read the whole history again',
+          selected: now == 'full'),
+      appMenuNote<String>('How a cold session picks up its history'),
+    ]);
+    if (pick == null || !mounted) return;
+    widget.onResumeMode?.call(pick);
   }
 
   Future<void> _settle(bool on) async {
