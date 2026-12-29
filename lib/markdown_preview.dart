@@ -164,7 +164,7 @@ List<InlineSpan> _spans(String text, TextStyle style) {
           text: m[1],
           style: TextStyle(
             fontFamily: monoFamily,
-            fontFamilyFallback: const ['GeistMono', 'monospace'],
+            fontFamilyFallback: const ['SnippetCode', 'monospace'],
             fontSize: (style.fontSize ?? 13) * 0.92,
             letterSpacing: 0,
           )));

@@ -132,16 +132,15 @@ void main() {
     final field = find.descendant(
         of: find.byKey(const Key('settings-search')),
         matching: find.byType(EditableText));
-    await t.enterText(field, 'fomt');
+    await t.enterText(field, 'widht');
     await t.pump();
-    expect(find.text('Theme and fonts, Type'), findsNWidgets(2));
-    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    expect(find.text('Theme and fonts, Reading'), findsOneWidget);
     await t.testTextInput.receiveAction(TextInputAction.search);
     await settle(t, 2);
     expect(_title(t), 'Theme and fonts');
 
     final row = find.ancestor(
-        of: find.byKey(const Key('appearance-code-font')),
+        of: find.byKey(const Key('appearance-chat-width')),
         matching: find.byType(SettingsLandingRow));
     final fill = find.descendant(
         of: row,
@@ -154,7 +153,7 @@ void main() {
         find.ancestor(
             of: find.byElementPredicate(
                 (e) => e == FocusManager.instance.primaryFocus!.context),
-            matching: find.byKey(const Key('appearance-code-font'))),
+            matching: find.byKey(const Key('appearance-chat-width'))),
         findsOneWidget);
     await t.pump(const Duration(milliseconds: 2100));
     expect(fill, findsNothing);

@@ -42,12 +42,12 @@ void main() {
     expect(shellNeedsYouCount([run('s1', ask: 'approval')], const []), 1);
   });
 
-  test('typography baseline resolves Inter UI and Geist Mono data/code', () {
+  test('typography baseline resolves Snippet Text UI and Snippet Code', () {
     ThemeManager.instance.resetForTest();
-    expect(ThemeManager.defaultFont, 'Inter');
-    expect(ThemeManager.defaultMonoFont, 'GeistMono');
-    expect(sans(11).fontFamily, 'Inter');
-    expect(mono(11).fontFamily, 'GeistMono');
-    expect(codeMono(11).fontFamily, 'GeistMono');
+    expect(ThemeManager.defaultFont, 'SnippetText');
+    expect(ThemeManager.defaultMonoFont, 'SnippetCode');
+    expect(sans(11).fontFamily, 'SnippetText');
+    expect(mono(11).fontFamily, 'SnippetCode');
+    expect(codeMono(11).fontFamily, 'SnippetCode');
   });
 }

@@ -1420,17 +1420,12 @@ Future<void> _showMachineMenu(
   required VoidCallback onRename,
   required VoidCallback onRemove,
 }) async {
-  final picked = await showAppMenu<String>(context,
-      anchor: anchor,
-      below: true,
-      alignEnd: true,
-      items: [
-        if (connect)
-          appMenuItem(value: 'connect', label: 'Connect', icon: 'link'),
-        appMenuItem(value: 'rename', label: 'Rename', icon: 'edit'),
-        appMenuItem(
-            value: 'remove', label: 'Remove', icon: 'trash', danger: true),
-      ]);
+  final picked = await showAppMenu<
+      String>(context, anchor: anchor, below: true, alignEnd: true, items: [
+    if (connect) appMenuItem(value: 'connect', label: 'Connect', icon: 'link'),
+    appMenuItem(value: 'rename', label: 'Rename', icon: 'edit'),
+    appMenuItem(value: 'remove', label: 'Remove', icon: 'trash', danger: true),
+  ]);
   if (picked == 'connect') onSelect();
   if (picked == 'rename') onRename();
   if (picked == 'remove') onRemove();
@@ -1878,9 +1873,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
       ),
       SettingsGroup(
         header: 'Here',
-        footer: _addMachineError == null
-            ? null
-            : shownError(_addMachineError!),
+        footer: _addMachineError == null ? null : shownError(_addMachineError!),
         children: [
           SettingsRow(
             label: 'Link',
@@ -2154,8 +2147,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
             label: 'No saved machines',
             sub: 'Run snippet serve on one and add its link.',
             trailing: Btn('Add machine',
-                small: true,
-                onTap: () => setState(() => _connecting = true)),
+                small: true, onTap: () => setState(() => _connecting = true)),
           ),
         ])
       else ...[
@@ -2185,8 +2177,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
                 icon: 'bell',
                 label: 'Notifications',
                 sub: 'When a chat needs you or finishes',
-                onTap: () =>
-                    _toggleNotif(!shownValue('notifications', _notif)),
+                onTap: () => _toggleNotif(!shownValue('notifications', _notif)),
                 trailing: SettingsSwitch(
                     value: shownValue('notifications', _notif),
                     onChanged: _toggleNotif),
@@ -2370,8 +2361,8 @@ class SettingsSectionViewState extends State<SettingsSectionView>
                 client: widget.client,
                 embedded: true,
                 onAddProfile: widget.onSelectPage == null
-                ? null
-                : () => widget.onSelectPage!(SettingsPage.models))
+                    ? null
+                    : () => widget.onSelectPage!(SettingsPage.models))
           ],
         SettingsPage.usage => [
             UsageScreen(client: widget.client, embedded: true)
@@ -2830,15 +2821,17 @@ class AppearanceScreen extends StatelessWidget {
                         style: TS.meta(),
                       ),
                     ),
-                    const SettingsGroupLabel('Typography'),
-                    ListGroup(children: typographyChildren),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0),
-                      child: Text(
-                        'UI typeface applies to headings, chat and controls; code font applies to diffs, terminals and IDs.',
-                        style: TS.meta(),
+                    if (kFontChoice) ...[
+                      const SettingsGroupLabel('Typography'),
+                      ListGroup(children: typographyChildren),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0),
+                        child: Text(
+                          'UI typeface applies to headings, chat and controls; code font applies to diffs, terminals and IDs.',
+                          style: TS.meta(),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -2928,26 +2921,27 @@ class _DeskAppearanceState extends State<_DeskAppearance> with SettingsSaves {
                   ),
                 ),
               ]),
-              SettingsGroup(header: 'Type', children: [
-                _pick(
-                    'font',
-                    'Interface font',
-                    'Headings, chat and controls.',
-                    tm.currentFont.label,
-                    [for (final f in allFonts) (f.family, f.label)],
-                    tm.currentFont.family,
-                    tm.setFontFamily,
-                    key: const Key('appearance-ui-font')),
-                _pick(
-                    'code',
-                    'Code font',
-                    'Diffs, terminals and code.',
-                    tm.currentMonoFont.label,
-                    [for (final f in allMonoFonts) (f.family, f.label)],
-                    tm.currentMonoFont.family,
-                    tm.setMonoFontFamily,
-                    key: const Key('appearance-code-font')),
-              ]),
+              if (kFontChoice)
+                SettingsGroup(header: 'Type', children: [
+                  _pick(
+                      'font',
+                      'Interface font',
+                      'Headings, chat and controls.',
+                      tm.currentFont.label,
+                      [for (final f in allFonts) (f.family, f.label)],
+                      tm.currentFont.family,
+                      tm.setFontFamily,
+                      key: const Key('appearance-ui-font')),
+                  _pick(
+                      'code',
+                      'Code font',
+                      'Diffs, terminals and code.',
+                      tm.currentMonoFont.label,
+                      [for (final f in allMonoFonts) (f.family, f.label)],
+                      tm.currentMonoFont.family,
+                      tm.setMonoFontFamily,
+                      key: const Key('appearance-code-font')),
+                ]),
               const SettingsFootnote('Saved on this device only.'),
             ],
           );

@@ -1,6 +1,7 @@
 import '../../platform.dart';
 import '../../screens/settings_pages.dart';
 import '../../screens/settings_panel.dart' show SettingsPage;
+import '../../theme.dart' show kFontChoice;
 
 /// One row of a Settings page that search and the command palette can open.
 /// [label] is the row's own text, which is how the page finds it.
@@ -32,8 +33,10 @@ final List<SettingsPlace> kSettingsPlaces = [
       'color theme light dark'),
   _at(SettingsPage.appearance, 'Reading', 'Text width', 'measure chat wide'),
   _at(SettingsPage.appearance, 'Reading', 'Reduce motion', 'animations'),
-  _at(SettingsPage.appearance, 'Type', 'Interface font', 'typeface'),
-  _at(SettingsPage.appearance, 'Type', 'Code font', 'typeface monospace'),
+  if (kFontChoice) ...[
+    _at(SettingsPage.appearance, 'Type', 'Interface font', 'typeface'),
+    _at(SettingsPage.appearance, 'Type', 'Code font', 'typeface monospace'),
+  ],
 ];
 
 SettingsPlace _at(SettingsPage p, String group, String label, String words) =>
@@ -54,7 +57,9 @@ List<SettingsFound> findSettings(String query) {
   if (asked.isEmpty) return const [];
   final hits = <(int, SettingsFound)>[];
   void look(SettingsFound f, String words) {
-    final label = _words(f.label), where = _words(f.where), more = _words(words);
+    final label = _words(f.label),
+        where = _words(f.where),
+        more = _words(words);
     var worst = 0;
     for (final w in asked) {
       final rank = label.any((l) => l.startsWith(w))
@@ -85,8 +90,8 @@ List<SettingsFound> findSettings(String query) {
       for (final p in kSettingsPlaces) {
         if (p.page != r.page) continue;
         look(
-            SettingsFound(r.page, p.label,
-                p.group.isEmpty ? name : '$name, ${p.group}',
+            SettingsFound(
+                r.page, p.label, p.group.isEmpty ? name : '$name, ${p.group}',
                 row: p.label),
             p.words);
       }

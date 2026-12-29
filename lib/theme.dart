@@ -620,136 +620,27 @@ class FontPreset {
   });
 }
 
+// Snippet ships its own two faces and no others: Snippet Text for the
+// interface and Snippet Code for code. Both are built from Geist and Geist
+// Mono under the SIL Open Font License (assets/fonts/Snippet*-LICENSE.txt).
 const List<FontPreset> allFonts = [
   FontPreset(
-    family: 'Cove',
-    label: 'Cove',
-    description: 'Rounded geometric with single-storey a',
-  ),
-  FontPreset(
-    family: 'Geist',
-    label: 'Geist',
-    description: 'Crisp technical neo-grotesque',
-  ),
-  FontPreset(
-    family: 'Inter',
-    label: 'Inter',
-    description: 'Classic high-legibility interface neo-grotesque',
-  ),
-  FontPreset(
-    family: 'PlusJakartaSans',
-    label: 'Plus Jakarta Sans',
-    description: 'Sharp modern geometric grotesque',
-  ),
-  FontPreset(
-    family: 'DMSans',
-    label: 'DM Sans',
-    description: 'Clean low-contrast geometric sans',
-  ),
-  FontPreset(
-    family: 'SpaceGrotesk',
-    label: 'Space Grotesk',
-    description: 'Proportional technical display grotesque',
-  ),
-  FontPreset(
-    family: 'IBMPlexSans',
-    label: 'IBM Plex Sans',
-    description: 'Engineered grotesque with crisp terminals',
-  ),
-  FontPreset(
-    family: 'Manrope',
-    label: 'Manrope',
-    description: 'Modern semi-condensed geometric sans',
-  ),
-  FontPreset(
-    family: 'Outfit',
-    label: 'Outfit',
-    description: 'Balanced geometric UI sans',
-  ),
-  FontPreset(
-    family: 'Halden',
-    label: 'Halden',
-    description: 'Neutral neo-grotesque interface workhorse',
-  ),
-  FontPreset(
-    family: 'Tessera',
-    label: 'Tessera',
-    description: 'Squared technical grotesque',
-  ),
-  FontPreset(
-    family: 'Beacon',
-    label: 'Beacon',
-    description: 'High-legibility sans with tailed l and serifed I',
-  ),
-  FontPreset(
-    family: 'Pebble',
-    label: 'Pebble',
-    description: 'Warm soft-square geometric sans',
-  ),
-  FontPreset(
-    family: 'Mallow',
-    label: 'Mallow',
-    description: 'Friendly rounded sans with single-storey a',
-  ),
-  FontPreset(
-    family: 'Rondel',
-    label: 'Rondel',
-    description: 'Poised geometric sans with tall ascenders',
-  ),
-  FontPreset(
-    family: 'Alder',
-    label: 'Alder',
-    description: 'Warm humanist sans with open forms',
+    family: 'SnippetText',
+    label: 'Snippet Text',
+    description: 'Snippet\'s own text face, built from Geist',
   ),
 ];
 
 const List<FontPreset> allMonoFonts = [
   FontPreset(
-    family: 'JetBrainsMono',
-    label: 'JetBrains Mono',
-    description: 'Developer monospace with tall x-height',
-  ),
-  FontPreset(
-    family: 'GeistMono',
-    label: 'Geist Mono',
-    description: 'Technical Swiss monospace',
-  ),
-  FontPreset(
-    family: 'FiraCode',
-    label: 'Fira Code',
-    description: 'Classic programming monospace',
-  ),
-  FontPreset(
-    family: 'IBMPlexMono',
-    label: 'IBM Plex Mono',
-    description: 'Engineered technical monospace',
-  ),
-  FontPreset(
-    family: 'SourceCodePro',
-    label: 'Source Code Pro',
-    description: 'Clean open-counter coding monospace',
-  ),
-  FontPreset(
-    family: 'Inconsolata',
-    label: 'Inconsolata',
-    description: 'Humanist programmer monospace',
-  ),
-  FontPreset(
-    family: 'Signal',
-    label: 'Signal',
-    description: 'Clean sans monospace with slab i, l and r',
-  ),
-  FontPreset(
-    family: 'Fathom',
-    label: 'Fathom',
-    description: 'Squared geometric monospace with square dots',
-  ),
-  FontPreset(
-    family: 'Tally',
-    label: 'Tally',
-    description: 'Warm slab monospace for code and logs',
+    family: 'SnippetCode',
+    label: 'Snippet Code',
+    description: 'Snippet\'s own code face, built from Geist Mono',
   ),
 ];
+
+/// Settings shows a font picker only when there is more than one font to pick.
+bool get kFontChoice => allFonts.length > 1 || allMonoFonts.length > 1;
 
 // ---------------------------------------------------------------------------
 // Color helpers
@@ -773,12 +664,11 @@ class ThemeManager extends ChangeNotifier {
   static const _systemPrefsKey = 'theme_system';
   static const activeJsonPrefsKey = 'theme_active_json';
   static const defaultTheme = 'quiet';
-  static const defaultFont = 'Inter';
+  static const defaultFont = 'SnippetText';
 
-  /// Desktop reads in Geist. Phones moved from Geist to Inter: its taller
-  /// lowercase reads better at chat sizes, closest to the iPhone's own face.
+  /// Phone and desktop both read in Snippet Text.
   static String get platformFont => kMobile ? defaultFont : deskFont;
-  static const deskFont = 'Geist';
+  static const deskFont = 'SnippetText';
 
   /// Set once a desktop has moved to the two graphite themes.
   static const _graphiteKey = 'desk_graphite_v1';
@@ -786,7 +676,7 @@ class ThemeManager extends ChangeNotifier {
   /// Set once a phone has moved off the old Geist default, so a later
   /// choice of Geist in settings is kept.
   static const _phoneInterKey = 'phone_font_inter_v1';
-  static const defaultMonoFont = 'GeistMono';
+  static const defaultMonoFont = 'SnippetCode';
   static const _accentPrefsKey = 'accent_name';
   static const _fontPrefsKey = 'ui_font_family';
   static const _monoFontPrefsKey = 'mono_font_family';
@@ -1680,7 +1570,7 @@ class M {
 const double kComposerGutter = 16;
 
 // ---------------------------------------------------------------------------
-// Typography — Inter for UI and body, Geist Mono for code and data.
+// Typography — Snippet Text for UI and body, Snippet Code for code and data.
 //
 // Desktop: 400 for prose, 500 for titles, row titles and controls; nothing
 // heavier than 500. Phone: 400 for everything; size carries the hierarchy.
@@ -1713,11 +1603,6 @@ FontWeight weightFor(FontWeight w) {
 /// Text keeps the face's own spacing; only titles from 20px tighten, to -2%
 /// at 28px.
 double _tracking(double size) {
-  // Inter follows Inter's own dynamic metrics on phone and desktop: a hair
-  // looser at caption sizes, progressively tighter as the text grows.
-  if (kSansFamily == 'Inter' && (kMobile || size >= 11)) {
-    return size * (-0.0223 + 0.185 * math.exp(-0.1745 * size));
-  }
   return size < 20 ? 0 : size * -0.02 * ((size - 18) / 10).clamp(0.0, 1.0);
 }
 
@@ -1772,7 +1657,7 @@ TextStyle mono(double size,
         bool tabular = true}) =>
     TextStyle(
       fontFamily: monoFamily,
-      fontFamilyFallback: const ['GeistMono', 'monospace'],
+      fontFamilyFallback: const ['SnippetCode', 'monospace'],
       fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.body),
       height: _sameLine(size, height ?? 1.45),
@@ -1792,7 +1677,7 @@ TextStyle codeMono(double size,
     // accepted only so call sites can share one signature with `sans()`.
     TextStyle(
       fontFamily: monoFamily,
-      fontFamilyFallback: const ['GeistMono', 'monospace'],
+      fontFamilyFallback: const ['SnippetCode', 'monospace'],
       fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.body),
       height: _sameLine(size, height ?? 1.45),
@@ -1833,7 +1718,7 @@ TextStyle serif(double size,
       height: height ?? 1.6,
       color: color ?? AppColors.fg1,
     );
-const kMonoFamily = 'GeistMono';
+const kMonoFamily = 'SnippetCode';
 
 String get monoFamily => ThemeManager.instance.currentMonoFont.family;
 
@@ -1869,7 +1754,7 @@ class TS {
     final tracking = s.tracking.current * scale;
     return TextStyle(
       fontFamily: monoFamily,
-      fontFamilyFallback: const ['GeistMono', 'monospace'],
+      fontFamilyFallback: const ['SnippetCode', 'monospace'],
       fontSize: _atLeast(s.size.current * scale),
       fontWeight: _fontWeightFor(s.weight),
       height: _sameLine(s.size.current * scale, s.height.current),

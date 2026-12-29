@@ -7,13 +7,13 @@ void main() {
 
   test('names come before words about them', () {
     expect(labels('voice').first, 'Voice');
-    expect(labels('font').take(3),
-        ['Theme and fonts', 'Interface font', 'Code font']);
+    expect(labels('font').first, 'Theme and fonts');
+    expect(labels('font'), isNot(contains('Interface font')));
     expect(labels('exa key').first, 'Exa search');
   });
 
   test('one wrong letter still finds it, from four letters', () {
-    expect(labels('fomt').take(2), ['Interface font', 'Code font']);
+    expect(labels('widht'), ['Text width']);
     expect(labels('snoze'), ['Snooze']);
     expect(labels('voutl'), isEmpty);
     expect(labels('fnt'), isEmpty);
