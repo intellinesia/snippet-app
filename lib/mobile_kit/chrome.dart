@@ -967,16 +967,12 @@ Future<T?> showMkSheet<T>(
               ),
             ),
           ),
+          // The same header as every other sheet; the body already pads 16,
+          // so the title lands on the shared 24 edge.
           if (title != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                title,
-                textAlign: a ? TextAlign.start : TextAlign.center,
-                style: a
-                    ? sans(22, weight: W.label, color: AppColors.fg1)
-                    : sans(17, weight: FontWeight.w600, color: AppColors.fg1),
-              ),
+              padding: const EdgeInsets.only(bottom: 4),
+              child: SheetHeader(title: title, edge: kSheetEdge - 16),
             ),
           Flexible(child: builder(ctx)),
         ],

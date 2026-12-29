@@ -281,6 +281,7 @@ class SheetActions extends StatelessWidget {
                   label: a.label,
                   detail: a.detail,
                   danger: a.danger,
+                  sheet: true,
                   trailing: const SizedBox.shrink(),
                   onTap: a.onTap),
           ],
