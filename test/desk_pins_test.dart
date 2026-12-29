@@ -104,13 +104,16 @@ void main() {
           lessThan(_y(tester, 'Fix upload retry')));
 
       Future<void> filter(String name) async {
-        await tester.tap(find.byKey(ValueKey('desk-filter-$name')));
+        await tester.tap(find.byKey(ValueKey(switch (name) {
+          'chats' => 'desk-section-agents',
+          'all' => 'desk-section-sessions',
+          _ => 'desk-filter-$name',
+        })));
         await tester.pump(const Duration(milliseconds: 300));
       }
 
       await filter('chats');
       expect(find.text('Pinned'), findsNothing);
-      expect(_row('Tidy the settings page'), findsNothing);
       expect(_y(tester, 'Lead'), lessThan(_y(tester, 'App Redesign')));
       await press('App Redesign', 'Pin');
       await press('Snippet', 'Pin');

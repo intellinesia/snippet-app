@@ -124,7 +124,8 @@ void main() {
             [DeskSessionsOnly o = DeskSessionsOnly.every]) =>
         _keys(deskFiltered(items, filter: f, only: o));
     expect(keys(DeskFilter.all), ['session:mine', 'session:theirs']);
-    expect(keys(DeskFilter.chats), ['group:g', 'agent:duke']);
+    // Every agent is listed under Agents, with or without a chat yet.
+    expect(keys(DeskFilter.chats), ['group:g', 'agent:duke', 'agent:silent']);
     expect(keys(DeskFilter.sessions),
         ['session:mine', 'session:theirs', 'session:parked']);
     expect(keys(DeskFilter.sessions, DeskSessionsOnly.running),

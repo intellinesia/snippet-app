@@ -172,12 +172,6 @@ class ChatComposer extends StatelessWidget {
           icon: 'alert-circle',
           text: 'Not sent. $notSent');
     }
-    if (uploading) {
-      return const ComposerWaitLine(
-          key: ValueKey('composer-uploading'),
-          icon: 'upload',
-          text: 'Waiting for upload');
-    }
     if (fileCount >= maxMessageAttachments) {
       return const ComposerWaitLine(
           key: ValueKey('composer-file-limit'),

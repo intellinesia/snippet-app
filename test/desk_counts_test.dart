@@ -34,19 +34,23 @@ void main() {
     int rows() => find.byType(DeskListRow).evaluate().length;
     try {
       await mountShell(tester, daemon!);
+      expect(rows(), 3, reason: 'the settled session waits for Settled too');
       await tester.tap(find.byKey(const ValueKey('desk-filter-sessions')));
       await settle(tester);
+      await tester.tap(find.text('Settled too').last);
+      await settle(tester);
       expect(rows(), 4, reason: 'the settled session is listed here');
-      expect(
-          find.descendant(
-              of: find.byKey(const ValueKey('desk-filter-sessions')),
-              matching: find.text('4')),
-          findsOneWidget);
+      expect(find.text('Settled too'), findsOneWidget,
+          reason: 'the heading says which sessions show');
 
-      await tester.tap(find.byKey(const ValueKey('desk-face-agent:snippet')));
+      // Agents nests each agent's open sessions: the shared one under both.
+      await tester.tap(find.byKey(const ValueKey('desk-section-agents')));
       await settle(tester, 10);
-      expect(rows(), 3);
-      expect(find.textContaining('Working, 3 sessions'), findsOneWidget);
+      expect(
+          find.byWidgetPredicate((w) =>
+              w.key is ValueKey &&
+              '${(w.key as ValueKey).value}'.startsWith('desk-nested-')),
+          findsNWidgets(4));
     } finally {
       await closeShell(tester);
       await tester.runAsync(() => daemon!.server.close(force: true));

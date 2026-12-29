@@ -360,8 +360,8 @@ void main() {
       final head = tester.getTopLeft(find.byType(ReaderBubble)).dx;
       final body = tester.getTopLeft(find.text('Ready to publish?')).dx;
       final choices = tester.getTopLeft(find.byType(ChatChoices)).dx;
-      // The bubble starts at the column's edge, with its own padding inside.
-      expect(body - head, 12);
+      // An agent's reply is plain text from the column's edge.
+      expect(body - head, 0);
       expect(choices - head, 0);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;

@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:snippet/desk/desk_tip.dart';
-import 'package:snippet/desk/desk_rail.dart';
-import 'package:snippet/desk/desk_seam.dart';
 
 import 'support/agent_shell_harness.dart';
 
-// A face in the rail narrows the list; the tabs filter within it, and only
-// the face itself or Show all lets go. Lead has no list of its own.
+// The rail picks a section: Sessions, Agents or Needs you. Agents lists each
+// agent with its newest sessions under it, and its "more" narrows Sessions to
+// that agent until the chip lets go.
 
 Object? Function(String) _daemon() => (path) => switch (path) {
       '/agents' => [
@@ -16,12 +14,13 @@ Object? Function(String) _daemon() => (path) => switch (path) {
           agentJson('reviewer', 'Rust PR Reviewer', 'Code reviewer'),
         ],
       '/sessions' => [
-          {
-            'id': 's1',
-            'title': 'Snippet work',
-            'status': 'idle',
-            'agent_id': 'snippet'
-          },
+          for (final n in [1, 3, 4, 5])
+            {
+              'id': 's$n',
+              'title': 'Snippet work $n',
+              'status': 'idle',
+              'agent_id': 'snippet'
+            },
           {
             'id': 's2',
             'title': 'Reviewer work',
@@ -34,58 +33,53 @@ Object? Function(String) _daemon() => (path) => switch (path) {
 
 Finder _row(String key) => find.byKey(ValueKey('desk-row-$key'));
 
-Future<void> _face(WidgetTester tester, String name) async {
-  // Faces carry their names in the hover tip.
-  await tester.tap(find
-      .descendant(
-          of: find.byType(DeskRail),
-          matching:
-              find.byWidgetPredicate((w) => w is DeskTip && w.title == name))
-      .first);
-  await settle(tester);
-}
-
-Future<void> _tab(WidgetTester tester, String name) async {
-  await tester.tap(find.byKey(ValueKey('desk-filter-$name')));
+Future<void> _tap(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(ValueKey(key)));
   await settle(tester);
 }
 
 void main() {
-  testWidgets('a picked face stays picked when the tabs change',
+  testWidgets('the rail picks a section; Agents nests their sessions',
       (tester) async {
     final daemon =
         (await tester.runAsync(() => FakeDaemon.start(extra: _daemon())))!;
     addTearDown(() => daemon.server.close(force: true));
     await mountShell(tester, daemon);
     expect(_row('session:s2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('desk-filter-all')), findsNothing);
 
-    await _face(tester, 'Snippet');
-    expect(_row('session:s1'), findsOneWidget);
+    await _tap(tester, 'desk-section-agents');
+    expect(_row('agent:snippet'), findsOneWidget);
+    expect(_row('agent:reviewer'), findsOneWidget);
     expect(_row('session:s2'), findsNothing);
+    expect(find.byKey(const ValueKey('desk-nested-session:s2')), findsOneWidget);
 
-    // All used to let go of the face, so every tab after it listed everyone.
-    await _tab(tester, 'sessions');
-    await _tab(tester, 'all');
-    await _tab(tester, 'sessions');
+    await _tap(tester, 'desk-section-needs');
+    expect(_row('agent:snippet'), findsNothing);
+    expect(find.text('Nothing needs you'), findsOneWidget);
+
+    await _tap(tester, 'desk-section-sessions');
     expect(_row('session:s1'), findsOneWidget);
-    expect(_row('session:s2'), findsNothing);
-
-    // The face again lets go.
-    await _face(tester, 'Snippet');
     expect(_row('session:s2'), findsOneWidget);
     await closeShell(tester);
   });
 
-  testWidgets("Lead's face leaves no list beside its chat", (tester) async {
+  testWidgets("an agent's more narrows Sessions until its chip lets go",
+      (tester) async {
     final daemon =
         (await tester.runAsync(() => FakeDaemon.start(extra: _daemon())))!;
     addTearDown(() => daemon.server.close(force: true));
     await mountShell(tester, daemon);
 
-    await _face(tester, 'Lead');
-    expect(DeskSeam.instance.scopeEmpty.value, isTrue);
-    await _face(tester, 'Snippet');
-    expect(DeskSeam.instance.scopeEmpty.value, isFalse);
+    await _tap(tester, 'desk-section-agents');
+    await _tap(tester, 'desk-more-agent:snippet');
+    expect(_row('session:s1'), findsOneWidget);
+    expect(_row('session:s2'), findsNothing);
+    expect(find.byKey(const ValueKey('desk-face-chip')), findsOneWidget);
+
+    await _tap(tester, 'desk-face-chip');
+    expect(_row('session:s2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('desk-face-chip')), findsNothing);
     await closeShell(tester);
   });
 }

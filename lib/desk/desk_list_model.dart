@@ -225,12 +225,14 @@ List<DeskItem> deskItems({
     final asks = own.isNotEmpty ||
         (exact == null && a.needsYou > 0 && !askingOwners.contains(a.id)) ||
         (leadSession != null && _asks(leadSession, a));
+    // Every agent is listed under Agents, with or without a chat yet.
     final last = a.lastMessage;
-    if (last == null && !asks) continue;
     out.add(DeskItem(
       key: 'agent:${a.id}',
       title: a.isLead ? 'Lead' : a.humanName,
-      preview: lastMessagePreviewText(last, groupTitles: titles),
+      preview: last == null
+          ? 'No messages yet'
+          : lastMessagePreviewText(last, groupTitles: titles),
       faces: [a.id],
       at: _seconds(last?.at),
       ask: asks ? _agentAsk(own.firstOrNull?.$2) : null,
@@ -425,30 +427,38 @@ String deskRepo(DeskItem i) => (i.session?.projectFolder.trim() ?? '').isEmpty
     ? ''
     : projectLabel(i.session!);
 
-/// Agents, Lead first then pinned then by name, and the groups after them.
-/// The same order the rail kept, so a chat never moves under the pointer.
+/// Pinned chats first, the most recently active on top; then agents, Lead
+/// first and then by name; then groups by name. A chat never moves under the
+/// pointer for its activity, except among the pins.
 List<DeskSection> deskAgentSections(Iterable<DeskItem> items) {
   int order(DeskItem a, DeskItem b) {
     final lead = (b.agent?.isLead ?? false ? 1 : 0)
         .compareTo(a.agent?.isLead ?? false ? 1 : 0);
     if (lead != 0) return lead;
-    if (a.pinnedAt != b.pinnedAt) {
-      if (a.pinnedAt == null) return 1;
-      if (b.pinnedAt == null) return -1;
-      return b.pinnedAt!.compareTo(a.pinnedAt!);
-    }
     return a.title.toLowerCase().compareTo(b.title.toLowerCase());
   }
 
-  final agents = [
+  final chats = [
     for (final i in items)
-      if (!i.isSession && i.group == null) i
+      if (!i.isSession) i
+  ];
+  final pinned = [
+    for (final i in chats)
+      if (i.pinnedAt != null) i
+  ]..sort((a, b) {
+      final t = b.at.compareTo(a.at);
+      return t != 0 ? t : a.key.compareTo(b.key);
+    });
+  final agents = [
+    for (final i in chats)
+      if (i.pinnedAt == null && i.group == null) i
   ]..sort(order);
   final groups = [
-    for (final i in items)
-      if (i.group != null) i
+    for (final i in chats)
+      if (i.pinnedAt == null && i.group != null) i
   ]..sort(order);
   return [
+    if (pinned.isNotEmpty) DeskSection('Pinned', pinned),
     if (agents.isNotEmpty) DeskSection('Agents', agents),
     if (groups.isNotEmpty) DeskSection('Groups', groups),
   ];

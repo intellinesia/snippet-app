@@ -144,8 +144,11 @@ void main() {
     expect(tabs(), hasLength(5));
     await click('desk-tool-tasks');
     expect(tabs(), hasLength(5), reason: 'open, so it comes forward');
-    await click('desk-face-agent:snippet');
+    await openFromAgents(tester, 'agent:snippet');
+    await settle(tester);
     expect(tabs(), hasLength(6));
+    expect(tabs(), contains('[Snippet]'));
+    await click('desk-section-sessions');
 
     await click('desk-row-session:p/b');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);

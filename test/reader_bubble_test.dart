@@ -103,7 +103,8 @@ void main() {
             ],
           ),
         ));
-    final edge = t.getRect(_box).left + 12;
+    // An agent's reply has no fill, so its parts start at the bubble's edge.
+    final edge = t.getRect(_box).left;
     expect(t.getRect(find.byType(ReaderQuote)).left, edge);
     expect(t.getRect(find.byType(FileChip)).left, edge);
     expect(
@@ -184,16 +185,18 @@ void main() {
       final fills = <Color>[];
       for (final mine in [true, false]) {
         await _pump(t, _message('On it', mine: mine));
+        // An agent's reply sits on the page itself.
         final tint =
-            (t.widget<DecoratedBox>(_box).decoration as BoxDecoration).color!;
+            (t.widget<DecoratedBox>(_box).decoration as BoxDecoration).color ??
+                const Color(0x00000000);
         fills.add(Color.alphaBlend(tint, page));
         for (final ink in [Desk.messageBody, AppColors.fg1, Desk.time]) {
           expect(_ratio(ink, fills.last), greaterThanOrEqualTo(4.5));
         }
       }
-      // Yours stands further from the page than an agent's.
-      expect(_ratio(fills[1], page), greaterThan(1.05));
-      expect(_ratio(fills[0], page), greaterThan(_ratio(fills[1], page) + .1));
+      // Yours stands off the page; an agent's is the page itself.
+      expect(fills[1], page);
+      expect(_ratio(fills[0], page), greaterThan(1.1));
       expect(
           _ratio(Desk.time, AppColors.canvas), greaterThanOrEqualTo(4.5));
     });
