@@ -4,6 +4,7 @@ import '../platform.dart';
 import '../desk_tokens.dart';
 import '../theme.dart';
 import '../tap_detector.dart';
+import '../snippet_icons.dart';
 
 /// Preview and Source toggle. Each segment is a [kTapTarget] tall hit area
 /// around a 28 high visual on phones; desktop uses the 28 pt pane pill itself.
@@ -95,7 +96,7 @@ class ArtifactVersionLine extends StatelessWidget {
             ),
             if (multi) ...[
               SizedBox(width: S.s4),
-              Icon(Icons.expand_more,
+              Icon(SnippetIcons.caretDown,
                   size: kMobile ? 14 : 12,
                   color: AppColors.fg3),
             ],

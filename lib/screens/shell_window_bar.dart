@@ -262,7 +262,10 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                   if (closable)
                     Opacity(
                       opacity: showClose ? 1 : 0,
-                      child: IconName(
+                      // Its own node, so the tab's name doesn't absorb it.
+                      child: Semantics(
+                        container: true,
+                        child: IconName(
                         'Close $_label',
                         child: TapDetector(
                           behavior: HitTestBehavior.opaque,
@@ -276,6 +279,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                             ),
                           ),
                         ),
+                      ),
                       ),
                     )
                   else

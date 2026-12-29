@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -35,7 +35,7 @@ class ReceiptTicks extends StatelessWidget {
         height: 14,
         child: Center(
           child: Icon(
-            delivered ? SolarIcons.checks : SolarIcons.check,
+            delivered ? SnippetIcons.checks : SnippetIcons.check,
             size: 13,
             color: delivered ? AppColors.fg2 : AppColors.fg3,
           ),

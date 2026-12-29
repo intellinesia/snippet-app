@@ -30,7 +30,7 @@ Future<void> _loadBundledFonts() async {
     'SnippetCode': 'SnippetCode',
     'Literata': 'Literata',
   };
-  for (final e in {'Solar': 'Solar.ttf', 'SolarFill': 'Solar-Fill.ttf'}.entries) {
+  for (final e in {'SnippetIcons': 'SnippetIcons.ttf'}.entries) {
     final l = FontLoader(e.key)
       ..addFont(File('assets/fonts/${e.value}').readAsBytes().then(ByteData.sublistView));
     await l.load();

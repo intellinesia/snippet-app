@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'solar_icons.dart';
+import 'snippet_icons.dart';
 
 import 'mobile_kit.dart' show MkCompactHeader, MkIconButton, kAndroidLook;
 import 'platform.dart';
@@ -110,7 +110,7 @@ class SettingsBack extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: S.s4),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(SolarIcons.caretLeft, size: 16, color: AppColors.fg3),
+              Icon(SnippetIcons.caretLeft, size: 16, color: AppColors.fg3),
               SizedBox(width: S.s2),
               Text(label, style: sans(13, color: AppColors.fg3)),
             ]),

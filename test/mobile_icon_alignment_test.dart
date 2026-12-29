@@ -3,14 +3,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
-List<String> _badSolarSideBearings(String path) {
+List<String> _badSideBearings(String path) {
   final b = ByteData.sublistView(File(path).readAsBytesSync());
   final tables = <String, int>{};
   for (var i = 0; i < b.getUint16(4); i++) {
@@ -57,9 +56,9 @@ Future<void> _phone(WidgetTester tester, Widget child) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Solar font side bearings preserve centred glyph ink', () {
-    for (final font in ['assets/fonts/Solar.ttf', 'assets/fonts/Solar-Fill.ttf']) {
-      expect(_badSolarSideBearings(font), isEmpty, reason: font);
+  test('icon font side bearings preserve centred glyph ink', () {
+    for (final font in ['assets/fonts/SnippetIcons.ttf']) {
+      expect(_badSideBearings(font), isEmpty, reason: font);
     }
   });
 
@@ -77,8 +76,8 @@ void main() {
       ),
     );
     final slot = tester.getRect(find.byKey(const ValueKey('wide-slot')));
-    // 'check' is a Quiet v4 glyph now: an SvgPicture, still centred.
-    final glyph = tester.getRect(find.byType(SvgPicture));
+    // 'check' draws from the SnippetIcons font, still centred.
+    final glyph = tester.getRect(find.byType(Icon));
     expect(glyph.center.dx, closeTo(slot.center.dx, 0.01));
   });
 
@@ -133,7 +132,7 @@ void main() {
       ),
     );
     Rect iconRect(String row) => tester.getRect(find.descendant(
-        of: find.byKey(ValueKey(row)), matching: find.byType(SvgPicture)));
+        of: find.byKey(ValueKey(row)), matching: find.byType(Icon)));
     Rect labelRect(String row, String label) => tester.getRect(find.descendant(
         of: find.byKey(ValueKey(row)), matching: find.text(label)));
 

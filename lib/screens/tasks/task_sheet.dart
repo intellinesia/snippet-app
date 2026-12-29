@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../motion_routes.dart';
 import '../../plain_error.dart';
-import '../../solar_icons.dart';
+import '../../snippet_icons.dart';
 
 import '../../api.dart';
 import '../../clock.dart';
@@ -240,8 +240,8 @@ class _TaskSheetState extends State<TaskSheet> {
   Widget _icons() => Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          _iconBtn(SolarIcons.arrowUUpLeft, 'Refresh', _refresh),
-          _iconBtn(SolarIcons.x, 'Close', widget.onClose),
+          _iconBtn(SnippetIcons.arrowUUpLeft, 'Refresh', _refresh),
+          _iconBtn(SnippetIcons.x, 'Close', widget.onClose),
         ]),
       );
 
@@ -321,16 +321,16 @@ class _TaskSheetState extends State<TaskSheet> {
         for (final e in entries) _update(e),
       _h2('Resources', 30),
       if (sessionId != null)
-        _resource(SolarIcons.terminalWindow, 'Session',
+        _resource(SnippetIcons.terminalWindow, 'Session',
             [if (who.isNotEmpty) who, if (folder.isNotEmpty) folder].join(' · '),
             onTap: _openSession),
       if (commits > 0 || files > 0)
-        _resource(SolarIcons.gitBranch, 'Changes',
+        _resource(SnippetIcons.gitBranch, 'Changes',
             [
               if (commits > 0) '$commits ${commits == 1 ? 'commit' : 'commits'}',
               if (files > 0) '$files ${files == 1 ? 'file' : 'files'}',
             ].join(' · ')),
-      _resource(SolarIcons.fileText, 'Open full details',
+      _resource(SnippetIcons.fileText, 'Open full details',
           'Chat, crew, links and history',
           onTap: _openFull),
       if (inReview)
@@ -386,7 +386,7 @@ class _TaskSheetState extends State<TaskSheet> {
           height: 23,
           child: Center(
             child: turn
-                ? Icon(SolarIcons.arrowsLeftRight,
+                ? Icon(SnippetIcons.arrowsLeftRight,
                     size: 16, color: AppColors.fg3)
                 : Text('•', style: sans(14, color: AppColors.fg3)),
           ),

@@ -29,7 +29,7 @@ import 'lead_card.dart';
 import '../pull_refresh.dart';
 import '../message_reactions.dart' show isReactionEvent;
 import '../motion.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 import '../swr.dart';
 import '../tap_detector.dart';
 
@@ -1629,7 +1629,7 @@ class _NestedSessionState extends State<_NestedSession> {
           ),
           padding: const EdgeInsets.only(left: 36, right: 10),
           child: Row(children: [
-            Icon(SolarIcons.chatText,
+            Icon(SnippetIcons.chatText,
                 key: const ValueKey('nested-session-chat-icon'),
                 size: 12,
                 color: AppColors.fg3),

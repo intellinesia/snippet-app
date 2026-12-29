@@ -114,14 +114,11 @@ flutter:
     - assets/avatars/44/
     - assets/avatars/45/
     - assets/avatars/46/
-    - assets/icons/quiet/
+    - assets/icons/
   fonts:
-    - family: Solar
+    - family: SnippetIcons
       fonts:
-        - asset: assets/fonts/Solar.ttf
-    - family: SolarFill
-      fonts:
-        - asset: assets/fonts/Solar-Fill.ttf
+        - asset: assets/fonts/SnippetIcons.ttf
     - family: SnippetText
       fonts:
         - asset: assets/fonts/SnippetText-400.ttf

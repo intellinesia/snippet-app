@@ -4,7 +4,7 @@ import '../envelope.dart';
 import '../desk_tokens.dart';
 import 'event_line.dart';
 import '../mochi.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
@@ -427,22 +427,22 @@ SystemNotice? parseSystemNotice(String raw) {
 /// Desktop icon per notice kind (MSG-12..18): stop, arrow right, member,
 /// clock or eye, rewind, compress; the phone keeps [SystemNotice.icon].
 IconData _deskIcon(SystemNotice n) => switch (n.kind) {
-      'session_stopped' => SolarIcons.stop,
-      'routing' => SolarIcons.arrowRight,
-      'group_added' || 'member_added' => SolarIcons.userPlus,
-      'group_removed' || 'member_removed' => SolarIcons.user,
-      'wake' || 'automated_wake' => SolarIcons.clock,
-      'watch' || 'file_watch' => SolarIcons.eye,
-      'rewind' => SolarIcons.clockCounterClockwise,
-      'compaction' || 'compacted' || 'lean_continuation' => SolarIcons.arrowsIn,
-      'reflection' || 'reflect' => SolarIcons.sparkle,
-      'task_cancelled' => SolarIcons.xCircle,
-      'session_question' => SolarIcons.question,
-      'owed_reply' || 'lane_message' || 'reaction' => SolarIcons.chatText,
-      'managed_by' || 'handoff' || 'lane_offer' => SolarIcons.arrowsLeftRight,
-      'session_artifact' => SolarIcons.file,
-      'review_due' || 'review_request' || 'review_findings' => SolarIcons.eye,
-      _ => SolarIcons.info,
+      'session_stopped' => SnippetIcons.stop,
+      'routing' => SnippetIcons.arrowRight,
+      'group_added' || 'member_added' => SnippetIcons.userPlus,
+      'group_removed' || 'member_removed' => SnippetIcons.user,
+      'wake' || 'automated_wake' => SnippetIcons.clock,
+      'watch' || 'file_watch' => SnippetIcons.eye,
+      'rewind' => SnippetIcons.clockCounterClockwise,
+      'compaction' || 'compacted' || 'lean_continuation' => SnippetIcons.arrowsIn,
+      'reflection' || 'reflect' => SnippetIcons.sparkle,
+      'task_cancelled' => SnippetIcons.xCircle,
+      'session_question' => SnippetIcons.question,
+      'owed_reply' || 'lane_message' || 'reaction' => SnippetIcons.chatText,
+      'managed_by' || 'handoff' || 'lane_offer' => SnippetIcons.arrowsLeftRight,
+      'session_artifact' => SnippetIcons.file,
+      'review_due' || 'review_request' || 'review_findings' => SnippetIcons.eye,
+      _ => SnippetIcons.info,
     };
 
 /// The notice in a transcript. On phones a tap opens the full note; on desktop

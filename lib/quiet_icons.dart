@@ -1,15 +1,11 @@
-/// Quiet v4 outline glyphs: 30 SVGs, stroke 2.0 on a 22-unit optical em,
-/// round caps and joins, painted with `currentColor`. Bundled under
-/// `assets/icons/quiet/`; [AppIcon] resolves these names and the legacy
-/// Solar aliases below to them.
+/// Glyph names [AppIcon] resolves, and the older icon names that alias to
+/// them. Every name draws from snippet's own set (lib/snippet_icons.dart,
+/// built by tools/icons/build.py).
 ///
 /// There are no filled variants by design: selected and active states are
 /// carried by inverted plates and tonal fills, never by glyph fill, so
-/// [AppIcon.filled] is ignored for Quiet glyphs.
+/// [AppIcon.filled] is ignored.
 library;
-
-/// Asset directory holding the 30 Quiet v4 SVGs.
-const String quietIconDir = 'assets/icons/quiet/';
 
 /// The 30 Quiet v4 glyph names, also usable directly as [AppIcon] names.
 const Set<String> quietGlyphNames = {
@@ -91,8 +87,8 @@ const Set<String> quietGlyphNames = {
   'up',
 };
 
-/// Legacy Solar [AppIcon] names that resolve to a Quiet glyph by metaphor.
-/// Names not listed keep their Solar glyph (chevrons, x, folder variants,
+/// Older [AppIcon] names that resolve to one of these glyphs by metaphor.
+/// Names not listed keep their own [appIcons] glyph (chevrons, x, folder variants,
 /// compounds like check-circle, and every metaphor the set does not cover).
 const Map<String, String> quietIconAliases = {
   // Agents and people.
@@ -193,7 +189,7 @@ const Map<String, String> quietIconAliases = {
   'calendar-clock': 'wakes',
 };
 
-/// Quiet glyphs for chrome that still drew Solar's thinner strokes beside
+/// Glyphs for chrome that once drew a thinner older set beside
 /// the Quiet set (the gear beside search, hollow menu dots). First drawn for
 /// the phone; desktop now uses them too, so both read as one set.
 const Map<String, String> quietPhoneAliases = {
@@ -216,11 +212,9 @@ const Map<String, String> quietPhoneAliases = {
   'image': 'image',
 };
 
-/// The Quiet glyph [name] resolves to, or null when it stays on Solar.
+/// The glyph [name] resolves to, or null when it uses its [appIcons] entry.
 String? quietIconFor(String name) {
   if (quietGlyphNames.contains(name)) return name;
   return quietIconAliases[name] ?? quietPhoneAliases[name];
 }
 
-/// Bundled SVG asset for a Quiet glyph name.
-String quietIconAsset(String glyph) => '$quietIconDir$glyph.svg';

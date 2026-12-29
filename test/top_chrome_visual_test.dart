@@ -11,7 +11,7 @@ import 'package:snippet/app_icons.dart';
 import 'package:snippet/mochi.dart';
 import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
-import 'package:snippet/solar_icons.dart';
+import 'package:snippet/snippet_icons.dart';
 import 'package:snippet/theme.dart';
 
 Future<void> _shot(WidgetTester t, String name) async {
@@ -61,8 +61,8 @@ void main() {
   SharedPreferences.setMockInitialValues({});
 
   test('home uses the current house glyph', () {
-    expect(appIcons['home'], SolarIcons.house);
-    expect(appIcons['house'], SolarIcons.house);
+    expect(appIcons['home'], SnippetIcons.house);
+    expect(appIcons['house'], SnippetIcons.house);
   });
 
   testWidgets('desktop top chrome uses roster agent icons',
