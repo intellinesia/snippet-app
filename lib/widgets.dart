@@ -616,6 +616,16 @@ double iconStep(double size) {
   return steps[size.round()] ?? size * 0.88;
 }
 
+/// The glyph size nearest [size] that leaves an even gap inside a whole-pixel
+/// [box], so the glyph starts on a pixel and its ink stays centred instead of
+/// snapping half a pixel off.
+double _pixelFit(double box, double size) {
+  if ((box - box.roundToDouble()).abs() > 0.01 || size < 4) return size;
+  var n = size.roundToDouble();
+  if ((box.round() - n.round()).isOdd) n += size >= n ? 1 : -1;
+  return n;
+}
+
 /// One icon set (snippet's own, tools/icons/) drawn from the bundled
 /// SnippetIcons font, in an explicit square so glyphs never push their
 /// neighbours around.
@@ -656,7 +666,7 @@ class AppIcon extends StatelessWidget {
       child: Center(
         child: Icon(
           glyph ?? appIcons[name] ?? appIcons['circle']!,
-          size: iconStep(scaled) * visualScale * _iconOptical,
+          size: _pixelFit(scaled, iconStep(scaled) * visualScale * _iconOptical),
           color: color ?? AppColors.fg2,
         ),
       ),

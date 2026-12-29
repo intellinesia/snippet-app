@@ -22,16 +22,45 @@ from names import GLYPHS, MEMBERS
 ROOT = os.path.dirname(os.path.dirname(HERE))
 UPM = 1000
 S = UPM / 22.0
-ASC = UPM * 7 // 8
+# The glyph's centre sits on the baseline, so in an even-sized icon the
+# baseline (and the ink's centre) lands on a whole pixel.
+ASC = UPM // 2
 FAMILY = 'SnippetIcons'
 
 
-def outline(parts):
+# Glyphs whose optical centre is not the middle of their ink, in grid units
+# (x right, y down). A right-pointing triangle carries its weight on the
+# left, so it sits a little right of its box's centre.
+OPTICAL = {'play': (0.6, 0), 'send-horizontal': (0.5, 0)}
+
+
+def _bounds(path):
+    from fontTools.pens.boundsPen import BoundsPen
+    bp = BoundsPen(None)
+    path.draw(bp)
+    return bp.bounds
+
+
+def outline(parts, name=None):
+    """The glyph's outline, its ink centred on the em (plus any OPTICAL lift)."""
+    raw = _outline(parts, 0, 0)
+    if name is None:
+        return raw
+    x0, y0, x1, y1 = _bounds(raw)
+    ox, oy = OPTICAL.get(name, (0, 0))
+    # ink centre in grid units -> shift to (12, 12), rounded to 1/8 unit
+    cx, cy = (x0 + x1) / 2 / S + 1, (2 * (ASC + S) - y0 - y1) / 2 / S
+    dx = round((12 + ox - cx) * 8) / 8
+    dy = round((12 + oy - cy) * 8) / 8
+    return _outline(parts, dx, dy) if (dx or dy) else raw
+
+
+def _outline(parts, dx, dy):
     total = pathops.Path()
     for p in parts:
         src = pathops.Path()
         d = p[1] if isinstance(p, tuple) else p
-        parse_path(d, TransformPen(src.getPen(), (S, 0, 0, -S, -S, ASC + S)))
+        parse_path(d, TransformPen(src.getPen(), (S, 0, 0, -S, (dx - 1) * S, ASC + S - dy * S)))
         if not isinstance(p, tuple):
             src.stroke(icons.SW * S, pathops.LineCap.ROUND_CAP, pathops.LineJoin.ROUND_JOIN, 4)
             src.convertConicsToQuads()
@@ -57,7 +86,7 @@ def main():
     glyphs, metrics = {'.notdef': TTGlyphPen(None).glyph()}, {'.notdef': (UPM, 0)}
     for u in used:
         pen = TTGlyphPen(None)
-        outline(drawings[u]).draw(Cu2QuPen(pen, 1.0, reverse_direction=True))
+        outline(drawings[u], u).draw(Cu2QuPen(pen, 1.0, reverse_direction=True))
         g = pen.glyph()
         g.recalcBounds(None)
         glyphs[gname[u]] = g
