@@ -748,10 +748,10 @@ class SettingsPanelState extends State<SettingsPanel> {
         ),
         (
           'This device',
-          kMobile ? 'Theme and accent' : 'Theme and fonts',
+          kMobile ? 'Theme and accent' : 'Appearance',
           'sliders',
           SettingsPage.appearance,
-          kMobile ? 'Theme, accent and fonts' : 'Light or dark, and fonts'
+          kMobile ? 'Theme and accent' : 'Light or dark, text width and motion'
         ),
       ];
 
@@ -1800,7 +1800,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
   String _pageTitle(SettingsPage page) => switch (page) {
         SettingsPage.general => widget.v5Desktop ? 'Machines' : 'General',
         SettingsPage.appearance =>
-          widget.v5Desktop ? 'Theme and fonts' : 'Appearance',
+          'Appearance',
         SettingsPage.models => 'Profiles',
         SettingsPage.routing => 'Routing',
         SettingsPage.memory => 'Memory',
@@ -1819,7 +1819,9 @@ class SettingsSectionViewState extends State<SettingsSectionView>
             : 'Machines this app connects to, and how sessions behave.',
         SettingsPage.appearance => widget.v5Desktop
             ? ''
-            : 'Theme palette, UI typeface and code font saved on this device.',
+            : kFontChoice
+                ? 'Theme palette, UI typeface and code font saved on this device.'
+                : 'Theme palette and accent, saved on this device.',
         SettingsPage.routing => 'Which model does each kind of work',
         SettingsPage.usage => 'Tokens and rate limits by provider',
         // Every page opens on one line that says what it is for.
@@ -2883,7 +2885,7 @@ class _DeskAppearanceState extends State<_DeskAppearance> with SettingsSaves {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SettingsGroup(header: 'Appearance', children: [
+              SettingsGroup(header: 'Colour', children: [
                 _pick(
                     'mode',
                     'Colour mode',

@@ -402,6 +402,12 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   /// so the lights sit level with it.
   private var paintedTitleBarHeight: CGFloat = 60
 
+  /// A light, dark or system switch makes AppKit lay out its title bar
+  /// again, which puts the window buttons back at its own spot without
+  /// any of the window notifications below. Watching the appearance puts
+  /// them back in the header row after every switch.
+  private var appearanceWatch: NSKeyValueObservation?
+
   /// Right edge the zoom button must stay inside. The face strip is narrower
   /// (52pt), so the app keeps the list's top row and the reader clear of this
   /// (kMacLightsRight in desk_layout.dart).
@@ -496,6 +502,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         default:
           self.appearance = nil
         }
+        self.recentreTrafficLightsAfterRelayout()
         result(nil)
       case "uses24HourClock":
         result(self.systemUses24HourClock())
@@ -659,6 +666,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     self.backgroundColor = MainFlutterWindow.windowFill
 
     centreTrafficLights()
+    appearanceWatch = observe(\.effectiveAppearance, options: [.new]) { window, _ in
+      DispatchQueue.main.async { window.recentreTrafficLightsAfterRelayout() }
+    }
     let events: [Notification.Name] = [
       NSWindow.didResizeNotification,
       NSWindow.didMoveNotification,
@@ -730,6 +740,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       RemoveEventHandler(hh)
     }
     menuMochiTimer?.invalidate()
+    appearanceWatch?.invalidate()
     NSWorkspace.shared.notificationCenter.removeObserver(self)
     NotificationCenter.default.removeObserver(self)
   }
@@ -904,6 +915,16 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   @objc private func onWindowLayoutChanged() {
     centreTrafficLights()
+  }
+
+  /// AppKit redoes the title bar on its next pass, not at once, so centre
+  /// now and again after that pass has run.
+  fileprivate func recentreTrafficLightsAfterRelayout() {
+    centreTrafficLights()
+    DispatchQueue.main.async { [weak self] in self?.centreTrafficLights() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+      self?.centreTrafficLights()
+    }
   }
 
   /// Left edge of the close button.

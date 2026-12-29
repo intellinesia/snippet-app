@@ -7,7 +7,7 @@ void main() {
 
   test('names come before words about them', () {
     expect(labels('voice').first, 'Voice');
-    expect(labels('font').first, 'Theme and fonts');
+    expect(labels('font').first, 'Appearance');
     expect(labels('font'), isNot(contains('Interface font')));
     expect(labels('exa key').first, 'Exa search');
   });

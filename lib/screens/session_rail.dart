@@ -7,6 +7,7 @@ import '../desk/desk_lines.dart';
 import '../desk/desk_regions.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/resize_band.dart';
+import '../platform.dart' show kMobile;
 import '../desk_tokens.dart';
 import '../keyboard_moves.dart';
 import '../models.dart';
@@ -447,8 +448,10 @@ class _SessionRailState extends State<SessionRail> {
         final outer = column == null ? null : sessionRailOuterWidth(column);
         final open = Container(
           width: outer,
-          // The split's seam is the one line between it and the page.
-          decoration: BoxDecoration(color: AppColors.surface1),
+          // Its own edge, the same line the reader has against the list.
+          decoration: BoxDecoration(
+              color: AppColors.surface1,
+              border: Border(left: BorderSide(color: Desk.panelEdge))),
           child: DeskRegion(DeskPlace.panel, child: _pane()),
         );
         final body = outer == null
@@ -505,8 +508,12 @@ class _SessionRailState extends State<SessionRail> {
   }
 
   Widget _inPlace() => BlockSemantics(
-        child: ColoredBox(
-            color: AppColors.surface1,
+        child: DecoratedBox(
+            decoration: BoxDecoration(
+                color: AppColors.surface1,
+                border: kMobile
+                    ? null
+                    : Border(left: BorderSide(color: Desk.panelEdge))),
             child: DeskRegion(DeskPlace.panel, child: _pane())),
       );
 

@@ -134,10 +134,10 @@ void main() {
         matching: find.byType(EditableText));
     await t.enterText(field, 'widht');
     await t.pump();
-    expect(find.text('Theme and fonts, Reading'), findsOneWidget);
+    expect(find.text('Appearance, Reading'), findsOneWidget);
     await t.testTextInput.receiveAction(TextInputAction.search);
     await settle(t, 2);
-    expect(_title(t), 'Theme and fonts');
+    expect(_title(t), 'Appearance');
 
     final row = find.ancestor(
         of: find.byKey(const Key('appearance-chat-width')),

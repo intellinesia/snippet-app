@@ -1943,8 +1943,10 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
       skipTraversal: true,
       onKeyEvent: _onKey,
       child: Container(
-        // The split's seam is the one line between it and the page.
-        decoration: BoxDecoration(color: AppColors.surface1),
+        // Its own edge, the same line the reader has against the list.
+        decoration: BoxDecoration(
+            color: AppColors.surface1,
+            border: Border(left: BorderSide(color: Desk.panelEdge))),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
