@@ -121,6 +121,50 @@ PopupMenuItem<T> appMenuRow<T>({
   );
 }
 
+/// One inference profile in a picker. Desktop: one line, the name and its
+/// model to the right; the icon already says the provider. Phone: two lines.
+PopupMenuItem<T> profileMenuRow<T>({
+  required T value,
+  required String name,
+  required String provider,
+  required String model,
+  bool selected = false,
+  String? note,
+}) =>
+    kMobile
+        ? appMenuRow<T>(
+            value: value,
+            icon: 'provider:$provider',
+            label: name,
+            description: [provider, model, if (note != null) note].join(' · '),
+            selected: selected,
+          )
+        : AppMenuItem<T>(
+            value: value,
+            height: 30,
+            padding: EdgeInsets.zero,
+            searchText: '$name $provider $model',
+            child: AppPopoverRowBody(
+              label: name,
+              icon: 'provider:$provider',
+              trailing: model == name ? null : model,
+              selected: selected,
+            ),
+          );
+
+/// A quiet line of text in a menu: what the rows mean, never a row itself.
+PopupMenuItem<T> appMenuNote<T>(String text) => PopupMenuItem<T>(
+      enabled: false,
+      height: 26,
+      padding: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+        child: Text(text,
+            maxLines: 2,
+            style: sans(12, height: 16 / 12, color: AppColors.fg3)),
+      ),
+    );
+
 /// A menu title placed above a group of rows (showMenu takes these as disabled
 /// items, which is the only way to put non-selectable text in a popup menu).
 PopupMenuItem<T> appMenuHeading<T>(String label) => PopupMenuItem<T>(
@@ -588,11 +632,12 @@ Future<T?> showAppMenu<T>(
     control = const Rect.fromLTWH(16, 80, 0, 0);
     vertical = control;
   }
-  // A compact dropdown: as wide as its control within 280 to 360. A wider
-  // "control" is a whole pane passed as a fallback anchor.
+  // Menus fit their rows: at least 168 and no wider than 340. A dropdown
+  // from a wide field starts at the field's width; a wider "control" is a
+  // whole pane passed as a fallback anchor.
   final width = point == null && anchor != null && control.width <= 480
-      ? control.width.clamp(280.0, 360.0)
-      : 280.0;
+      ? control.width.clamp(kMenuMinWidth, 340.0)
+      : kMenuMinWidth;
   // Custom entries (the reaction card) size their own surface.
   final custom =
       items.any((e) => e is! PopupMenuItem<T> && e is! PopupMenuDivider);
@@ -603,7 +648,7 @@ Future<T?> showAppMenu<T>(
       items: items,
       onStay: onStay,
       minWidth: custom && point != null ? 200 : width,
-      maxWidth: custom && point != null ? 260 : 360,
+      maxWidth: custom && point != null ? 260 : 340,
       anchor: AppPopoverAnchor(
         control: control,
         vertical: vertical,
@@ -802,8 +847,8 @@ Future<T?> showAnchoredMenu<T>(
       below: below,
       alignEnd: alignEnd,
     ),
-    minWidth: kMobile ? minWidth : 280,
-    maxWidth: kMobile ? maxWidth : 360,
+    minWidth: kMobile ? minWidth : kMenuMinWidth,
+    maxWidth: kMobile ? maxWidth : 340,
     child: _AnchoredMenu<T>(
       sections: sections,
       title: title,

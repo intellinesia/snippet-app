@@ -46,6 +46,9 @@ class AppMenuHeading extends StatelessWidget {
 /// Desktop frosted glass: what is behind shows through blurred, under a tint
 /// of the surface, with a faint edge and no shadow. Every desktop menu,
 /// dropdown and popover sits on it, and so does the rail.
+/// The narrowest a desktop menu gets; past it, each menu fits its rows.
+const double kMenuMinWidth = 168;
+
 class DeskGlass extends StatelessWidget {
   const DeskGlass(
       {super.key,
@@ -58,9 +61,10 @@ class DeskGlass extends StatelessWidget {
   /// Replaces the surface tint, for glass over the window's own ground.
   final Color? tint;
 
+  // See-through enough that the blurred page reads behind it.
   static Color get surfaceTint => Desk.light
-      ? const Color(0xC7F6F6F7)
-      : const Color(0xB82A2B2E);
+      ? const Color(0x99F7F7F8)
+      : const Color(0x8C3A3B3F);
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +75,7 @@ class DeskGlass extends StatelessWidget {
       child: ClipRRect(
         borderRadius: r,
         child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          filter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
           child: Material(
             color: tint ?? surfaceTint,
             // A faint light along the top edge, as glass catches it.
@@ -80,7 +84,20 @@ class DeskGlass extends StatelessWidget {
               side: BorderSide(
                   color: AppColors.fg1.withValues(alpha: Desk.light ? 0.09 : 0.08)),
             ),
-            child: child,
+            // A soft sheen from the top, as light catches glass.
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: Desk.light ? 0.28 : 0.05),
+                    Colors.white.withValues(alpha: 0),
+                  ],
+                ),
+              ),
+              child: child,
+            ),
           ),
         ),
       ),
@@ -355,8 +372,8 @@ Future<T?> showAppPopoverMenu<T>(
   BuildContext context, {
   required List<PopupMenuEntry<T>> items,
   required AppPopoverAnchor anchor,
-  double minWidth = 280,
-  double maxWidth = 360,
+  double minWidth = kMenuMinWidth,
+  double maxWidth = 340,
   List<PopupMenuEntry<T>> Function(T value)? onStay,
 }) {
   return showAnchoredPopover<T>(
@@ -376,8 +393,8 @@ Future<T?> showAnchoredPopover<T>(
   BuildContext context, {
   required AppPopoverAnchor anchor,
   required Widget child,
-  double minWidth = 200,
-  double maxWidth = 320,
+  double minWidth = kMenuMinWidth,
+  double maxWidth = 340,
 }) {
   return showGeneralDialog<T>(
     context: context,
@@ -683,36 +700,38 @@ class _PopoverMenuState<T> extends State<_PopoverMenu<T>> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_hasSearch && !kMobile) ...[
-              // A bare query line over a full-width hairline.
-              SizedBox(
-                height: scaledChrome(context, 32),
-                child: TextField(
-                  controller: _search,
-                  autofocus: true,
-                  style: sans(13, color: AppColors.fg1),
-                  cursorColor: AppColors.fg1,
-                  textAlignVertical: TextAlignVertical.center,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: 'Search',
-                    hintStyle: sans(13, color: AppColors.fg2),
-                    prefixIcon: Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-                      child: AppIcon('search', size: 16, color: AppColors.fg2),
+            if (_hasSearch && !kMobile)
+              // A small filled field, no line under it.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 2, 2, 6),
+                child: Container(
+                  height: scaledChrome(context, 30),
+                  decoration: BoxDecoration(
+                    color: AppColors.fg1.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: TextField(
+                    controller: _search,
+                    autofocus: true,
+                    style: sans(13, color: AppColors.fg1),
+                    cursorColor: AppColors.fg1,
+                    textAlignVertical: TextAlignVertical.center,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: 'Search',
+                      hintStyle: sans(13, color: AppColors.fg3),
+                      prefixIcon: Padding(
+                        padding: const EdgeInsets.fromLTRB(9, 0, 7, 0),
+                        child:
+                            AppIcon('search', size: 14, color: AppColors.fg3),
+                      ),
+                      prefixIconConstraints: const BoxConstraints(),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 7),
                     ),
-                    prefixIconConstraints: const BoxConstraints(),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
                   ),
                 ),
               ),
-              Container(
-                height: 1,
-                margin: EdgeInsets.only(bottom: S.s4),
-                color: Color.lerp(AppColors.line, AppColors.lineStrong, 0.5),
-              ),
-            ],
             if (_hasSearch && kMobile)
               Padding(
                 padding: EdgeInsets.fromLTRB(S.s4, S.s4, S.s4, S.s6),

@@ -130,7 +130,8 @@ void main() {
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
     final menu = t.getRect(find.byType(AppPopoverSurface));
-    expect(menu.width, 280);
+    // It fits its rows: no wider than they need, never under the floor.
+    expect(menu.width, inInclusiveRange(kMenuMinWidth, 200));
     // One row has an icon, so both labels start after its column.
     expect(t.getTopLeft(find.text('Plain')).dx - menu.left, 41);
     expect(t.getTopLeft(find.text('Chosen')).dx - menu.left, 41);

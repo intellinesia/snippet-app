@@ -177,11 +177,11 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
               ? 'Select primary profile'
               : 'Add fallback profile'),
         for (final p in available)
-          appMenuRow<String>(
+          profileMenuRow<String>(
             value: p.name,
-            icon: 'provider:${p.provider}',
-            label: p.name,
-            description: '${p.provider} · ${p.model}',
+            name: p.name,
+            provider: p.provider,
+            model: p.model,
           ),
       ],
     );
@@ -259,11 +259,11 @@ class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
         title: 'Replace $name',
         items: [
           for (final p in unused)
-            appMenuRow<String>(
+            profileMenuRow<String>(
               value: p.name,
-              icon: 'provider:${p.provider}',
-              label: p.name,
-              description: '${p.provider} · ${p.model}',
+              name: p.name,
+              provider: p.provider,
+              model: p.model,
             ),
         ],
       );

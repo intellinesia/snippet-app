@@ -246,11 +246,11 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
       items: [
         appMenuHeading<String>('Inference profile'),
         for (final p in _profiles)
-          appMenuRow<String>(
+          profileMenuRow<String>(
             value: p.name,
-            icon: 'provider:${p.provider}',
-            label: p.name,
-            description: '${p.provider} · ${p.model}',
+            name: p.name,
+            provider: p.provider,
+            model: p.model,
             selected: p.name == _profile,
           ),
       ],

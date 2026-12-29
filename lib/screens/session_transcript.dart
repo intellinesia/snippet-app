@@ -678,6 +678,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       return;
     }
     final current = _modelLabel;
+    final pinLine = _modelPin != null
+        ? 'Pinned to $_modelPin'
+        : _modelFollowing != null
+            ? "Following $_modelFollowing's profile"
+            : 'Following the default model';
     final picked = await showAppMenu<String>(
       context,
       title: 'Inference profile',
@@ -685,27 +690,26 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       verticalAnchor: _composerCardKey.currentContext,
       items: [
         if (!kMobile) appMenuHeading<String>('Inference profile'),
-        appMenuRow<String>(
-          value: '',
-          icon: 'info',
-          label: _modelPin != null
-              ? 'Pinned to $_modelPin'
-              : _modelFollowing != null
-                  ? "Following $_modelFollowing's profile"
-                  : 'Following the default model',
-          description: 'Picking a profile pins it to this session',
-          enabled: false,
-        ),
-        for (final p in cfg.profiles)
+        if (kMobile)
           appMenuRow<String>(
+            value: '',
+            icon: 'info',
+            label: pinLine,
+            description: 'Picking a profile pins it to this session',
+            enabled: false,
+          ),
+        for (final p in cfg.profiles)
+          profileMenuRow<String>(
             value: p.name,
-            icon: 'provider:${p.provider}',
-            label: p.name,
-            description: kMobile && !p.usable
-                ? '${p.provider} · ${p.model} · No API key saved'
-                : '${p.provider} · ${p.model}',
+            name: p.name,
+            provider: p.provider,
+            model: p.model,
+            note: !p.usable ? 'No API key saved' : null,
             selected: p.name == current,
           ),
+        // Desktop: where the session stands, as a quiet line under the rows.
+        if (!kMobile && cfg.profiles.isNotEmpty)
+          appMenuNote<String>('$pinLine. Picking one pins it here.'),
         if (cfg.profiles.isEmpty)
           appMenuRow<String>(
               value: _addProfile,
