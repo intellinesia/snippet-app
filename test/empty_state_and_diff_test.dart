@@ -57,12 +57,13 @@ void main() {
 
     expect(tester.takeException(), isNull);
 
-    // Centred across the pane and a little above its middle, never pinned to
-    // the top-left corner.
+    // Centred across the pane and down it, never pinned to the top-left
+    // corner.
     final content = tester.getRect(find.byType(Column).first);
+    final pane = tester.getRect(find.byType(EmptyState));
     expect(content.center.dx, closeTo(300, 1));
-    expect(content.center.dy, lessThan(200));
-    expect(content.center.dy, greaterThan(140));
+    expect(content.center.dy, closeTo(pane.center.dy, 1));
+    expect(content.top, greaterThan(pane.top));
   });
 
   testWidgets('a narrow diff still fills the pane width', (tester) async {

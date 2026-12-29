@@ -416,6 +416,7 @@ class MkIndexEmpty extends StatelessWidget {
     this.actionKey,
     this.mood = EmptyMood.fresh,
     this.character,
+    this.quiet = false,
   });
 
   final String title;
@@ -423,6 +424,10 @@ class MkIndexEmpty extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final Key? actionKey;
+
+  /// A way back rather than a creation (Show all on an empty filter): the
+  /// soft grey pill instead of the light one.
+  final bool quiet;
   final EmptyMood mood;
   final String? character;
 
@@ -453,7 +458,10 @@ class MkIndexEmpty extends StatelessWidget {
           ],
           if (actionLabel != null) ...[
             const SizedBox(height: 22),
-            MkExtendedFab(key: actionKey, label: actionLabel!, onTap: onAction),
+            quiet
+                ? StateButton(actionLabel!, key: actionKey, onTap: onAction)
+                : MkExtendedFab(
+                    key: actionKey, label: actionLabel!, onTap: onAction),
           ],
         ]),
       ),

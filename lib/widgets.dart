@@ -2687,12 +2687,12 @@ class SectionLabel extends StatelessWidget {
 }
 
 /// The one empty, filtered or failed block. Desktop shows a [DeskNote].
-/// Phones show a grey mochi on a disc, a title,
-/// an optional line and one action, placed a little above centre.
+/// Phones show the same block as the index pages: a small grey mochi, a
+/// title, an optional line and one action, centred.
 ///
 /// The mood comes from [icon] and [title] unless given, and the character is
 /// stable per title so each place keeps its own mochi. Short boxes shrink the
-/// disc, then drop it, so a narrow sidebar never clips the text.
+/// mochi, then drop it, so a keyboard-short box never clips the text.
 class EmptyState extends StatelessWidget {
   final String icon;
   final String title;
@@ -2720,54 +2720,39 @@ class EmptyState extends StatelessWidget {
     }
     final m = mood ?? emptyMoodFor(icon, title);
     final cid = character ?? emptyCharacterFor(title);
-    final big = m == EmptyMood.fresh;
-    final full = big ? 168.0 : 148.0;
+    // One look for every empty place on the phone, the same as the index
+    // pages: a 72 mochi, a 20 headline, one quiet line and the action.
     Widget block(BoxConstraints c) {
       final bounded = c.maxHeight.isFinite;
-      // Text and action need roughly this much at the reader's text size
-      // (the action clamps at 1.35x); the disc takes what is left.
       final ts = MediaQuery.textScalerOf(context);
       final textH =
-          ts.scale(150.0) +
-          (action != null ? 60 * ts.clamp(maxScaleFactor: 1.35).scale(1) : 0);
-      var disc = full;
-      if (bounded && c.maxHeight < disc + textH + 40) disc = full * 0.66;
-      // A half disc before none, so a keyboard-short box keeps it.
-      if (bounded && c.maxHeight < disc + textH + 24) {
-        disc = full * 0.5;
-      }
-      if (bounded && c.maxHeight < disc + textH + 24) disc = 0;
-      if (c.maxWidth < 220) disc = disc == 0 ? 0 : full * 0.6;
+          ts.scale(120.0) +
+          (action != null ? 70 * ts.clamp(maxScaleFactor: 1.35).scale(1) : 0);
+      var mochi = 72.0;
+      if (bounded && c.maxHeight < mochi + textH + 18 + 48) mochi = 48;
+      if (bounded && c.maxHeight < mochi + textH + 18 + 32) mochi = 0;
       final inner = Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (disc > 0) ...[
-              Container(
-                width: disc,
-                height: disc,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.surface1,
-                  shape: BoxShape.circle,
-                ),
-                child: EmptyMochi(character: cid, size: disc * 0.68, mood: m),
-              ),
-              const SizedBox(height: 24),
+            if (mochi > 0) ...[
+              EmptyMochi(character: cid, size: mochi, mood: m),
+              const SizedBox(height: 18),
             ],
             Semantics(
               header: true,
               child: Text(
                 title,
                 textAlign: TextAlign.center,
-                style: sans(big ? 22 : 19, height: 1.25, color: AppColors.fg1),
+                style: sans(20,
+                    weight: W.label, height: 1.25, color: AppColors.fg1),
               ),
             ),
             if (body != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 290),
+                constraints: const BoxConstraints(maxWidth: 300),
                 child: Text(
                   plainError(body!)?.next ?? redactToken(body!),
                   textAlign: TextAlign.center,
@@ -2775,15 +2760,12 @@ class EmptyState extends StatelessWidget {
                 ),
               ),
             ],
-            if (action != null) ...[const SizedBox(height: 24), action!],
+            if (action != null) ...[const SizedBox(height: 22), action!],
           ],
         ),
       );
       if (!bounded) return Center(child: inner);
-      return Align(
-        alignment: const Alignment(0, -0.18),
-        child: SingleChildScrollView(child: inner),
-      );
+      return Center(child: SingleChildScrollView(child: inner));
     }
 
     return LayoutBuilder(builder: (_, c) => block(c));

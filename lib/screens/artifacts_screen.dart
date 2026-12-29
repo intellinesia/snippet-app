@@ -514,6 +514,15 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
           actionKey: const ValueKey('empty-new-canvas'),
           onAction: _creating ? null : _newCanvas);
     }
+    // An empty kind offers the way back to everything.
+    Widget showAll(String title, String body) => MkIndexEmpty(
+        mood: EmptyMood.resting,
+        title: title,
+        body: body,
+        actionLabel: 'Show all',
+        actionKey: const ValueKey('empty-show-all'),
+        quiet: true,
+        onAction: () => setState(() => _kind = null));
     return switch (_kind) {
       'canvas' => MkIndexEmpty(
           title: 'No canvases yet',
@@ -521,22 +530,11 @@ class _PhoneArtifactsState extends State<_PhoneArtifacts> {
           actionLabel: 'Start a canvas',
           actionKey: const ValueKey('empty-new-canvas'),
           onAction: _creating ? null : _newCanvas),
-      'document' => const MkIndexEmpty(
-          mood: EmptyMood.resting,
-          title: 'No documents yet',
-          body: 'Documents agents write will appear here.'),
-      'image' => const MkIndexEmpty(
-          mood: EmptyMood.resting,
-          title: 'No images yet',
-          body: 'Screenshots and images agents share will appear here.'),
-      'pdf' => const MkIndexEmpty(
-          mood: EmptyMood.resting,
-          title: 'No PDFs yet',
-          body: 'PDFs agents share will appear here.'),
-      _ => MkIndexEmpty(
-          mood: EmptyMood.resting,
-          title: 'No ${label.toLowerCase()} yet',
-          body: 'Files agents share will appear here.'),
+      'document' => showAll('No documents yet', 'Documents agents write will appear here.'),
+      'image' => showAll('No images yet', 'Screenshots and images agents share will appear here.'),
+      'pdf' => showAll('No PDFs yet', 'PDFs agents share will appear here.'),
+      _ => showAll('No ${label.toLowerCase()} yet',
+          'Files agents share will appear here.'),
     };
   }
 

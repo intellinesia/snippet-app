@@ -38,7 +38,7 @@ void main() {
         expect(find.byType(EmptyMochi), findsOneWidget);
         final body = t.getRect(
             find.text('Ask an agent to create one, or add your own.'));
-        expect(body.width, lessThanOrEqualTo(290));
+        expect(body.width, lessThanOrEqualTo(300));
         expect(body.center.dx, closeTo(w / 2, 1));
         final btn = t.getSize(find.byType(StateButton));
         expect(btn.height, greaterThanOrEqualTo(48));
@@ -50,14 +50,15 @@ void main() {
     }
   }
 
-  testWidgets('empty block sits a little above centre', (t) async {
+  testWidgets('empty block sits in the middle, like the index pages', (t) async {
     await _pump(t, 393, 1, const EmptyState(icon: 'list', title: 'T', body: 'B'));
     final block = t.getRect(find
         .ancestor(of: find.text('T'), matching: find.byType(Column))
         .first);
     expect(block.center.dx, closeTo(393 / 2, 1));
-    expect(block.center.dy, lessThan(400));
-    expect(block.center.dy, greaterThan(300));
+    // Centred in the space under the header, as every phone empty is.
+    final page = t.getRect(find.byType(EmptyState));
+    expect(block.center.dy, closeTo(page.center.dy, 1));
   });
 
   testWidgets('phone placeholder waits a moment, then fills the list at full size',

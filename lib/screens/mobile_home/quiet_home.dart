@@ -553,12 +553,20 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               running: delegating.length, onTap: () => w.onOpenLead!())));
     }
     // A whole-list empty state, centred in the space under the filters.
+    // An empty filter offers the way back to everything.
+    Widget showAll(String title, String body, EmptyMood mood) =>
+        MkIndexEmpty(
+          mood: mood,
+          title: title,
+          body: body,
+          actionLabel: 'Show all',
+          actionKey: const ValueKey('empty-show-all'),
+          quiet: true,
+          onAction: () => setState(() => _filter = HomeFilter.all),
+        );
     Widget? empty = f == HomeFilter.needs && needsCount == 0
-        ? const MkIndexEmpty(
-            mood: EmptyMood.done,
-            title: 'Nothing needs you',
-            body: 'Questions and approvals will appear here.',
-          )
+        ? showAll('Nothing needs you',
+            'Questions and approvals will appear here.', EmptyMood.done)
         : null;
     if (f == HomeFilter.all || f == HomeFilter.needs) {
       if (pager.isNotEmpty) {
@@ -593,17 +601,15 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               unread: a.agent.isLead ? 0 : unreadOf(a.agent)));
         }
       } else if (f == HomeFilter.working) {
-        empty = const MkIndexEmpty(
-            mood: EmptyMood.resting,
-            title: 'No agents working',
-            body: 'Agents show here while they work on something.');
+        empty = showAll('No agents working',
+            'Agents show here while they work on something.',
+            EmptyMood.resting);
       }
     }
     if (f == HomeFilter.pinned) {
       if (pinned.isEmpty) {
-        empty = const MkIndexEmpty(
-            title: 'Nothing pinned yet',
-            body: 'Press and hold an agent to pin it here.');
+        empty = showAll('Nothing pinned yet',
+            'Press and hold an agent to pin it here.', EmptyMood.fresh);
       } else {
         body.add(MkIndexLabel('Pinned',
             count: pinned.length, key: const ValueKey('home-label-pinned')));
