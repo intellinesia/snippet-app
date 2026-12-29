@@ -250,13 +250,9 @@ extension _RailPages on _SessionRailState {
     final t = _tasks.where((t) => t.sessionId == w.sessionId).firstOrNull;
     final git = _git;
     final gitFiles = git != null && git.ok ? git.files : const <GitFile>[];
-    final fallback = gitFiles.isEmpty
-        ? fileChanges(sessionChangeSteps(s?.events ?? const []))
-        : const <FileChange>[];
     // Neither an unread Git nor what was edited earlier is a count of now.
     final unread = (s?.workspace ?? '').trim().isNotEmpty &&
         (_gitFailed || (git != null && !git.ok && !git.notRepo));
-    final steps = _activitySteps(s);
     final ws = (s?.workspace ?? '').trim();
     final pct = _contextPct(s);
     final shared = _artifacts.reversed.take(4).toList();
@@ -305,26 +301,8 @@ extension _RailPages on _SessionRailState {
             top: 8,
             _failure("Couldn't check Git for current changes.", 'Retry status',
                 _retryLive)),
-      if (gitFiles.isNotEmpty)
-        DeskPanelLabel(_gitFailed ? 'Changed when last checked' : 'Changed')
-      else if (fallback.isNotEmpty)
-        const DeskPanelLabel('Earlier activity'),
-      for (final f in gitFiles.take(6))
-        _changeRow(f.path, _lineCounts['${f.path}|${f.staged}|${f.unstaged}'],
-            () {
-          _go('changes', under: true);
-          _openFile(ChangedFile(f.path, git: f));
-        }),
-      for (final f in fallback.take(6))
-        _changeRow(f.path, (f.added, f.removed),
-            () => _go('changes', under: true)),
-      if (steps.isNotEmpty) const DeskPanelLabel('Last steps'),
-      for (final step in steps)
-        DeskPanelRow(
-            label: toolSentence(step, running: false),
-            value: step.startMs == null
-                ? null
-                : relativeTime(step.startMs! ~/ 1000)),
+      // The changed files and the last steps live under Changes and in
+      // the chat itself; the overview keeps to what to open.
       if (shared.isNotEmpty) DeskPanelLabel('Artifacts, ${_artifacts.length}'),
       for (final a in shared)
         DeskPanelRow(
@@ -458,45 +436,6 @@ extension _RailPages on _SessionRailState {
     ].take(4).toList();
   }
 
-  Widget _changeRow(String path, (int, int)? counts, VoidCallback onTap) {
-    final (added, removed) = counts ?? (0, 0);
-    return DeskPanelRow(
-      label: lastPathSegment(path, ifEmpty: path),
-      labelStyle: mono(12, height: 20 / 12, color: AppColors.fg1),
-      spoken: counts == null ? path : '$path, $added added, $removed removed',
-      trailing: added == 0 && removed == 0
-          ? null
-          : Text(
-              [
-                if (added > 0) '+$added',
-                if (removed > 0) '\u2212$removed',
-              ].join(' '),
-              style: mono(12, color: Desk.linesAdded)),
-      onTap: onTap,
-    );
-  }
-
-  /// The last few finished steps, newest first.
-  List<ToolStep> _activitySteps(HarnessState? s) {
-    final out = <ToolStep>[];
-    Map<String, dynamic>? pending;
-    for (final e in s?.events ?? const <Map<String, dynamic>>[]) {
-      final k = e['kind'];
-      if (k == 'tool_call') {
-        pending = e;
-      } else if (k == 'tool_result' && pending != null) {
-        final at = pending['at_ms'];
-        out.add(ToolStep(
-          tool: (pending['tool_name'] ?? e['tool_name'])?.toString() ?? '',
-          args: pending['arguments'],
-          result: e['result'],
-          startMs: at is num ? at.toInt() : null,
-        ));
-        pending = null;
-      }
-    }
-    return out.reversed.take(4).toList();
-  }
 
   Widget _stop(VoidCallback onTap) =>
       Btn('Stop', small: true, variant: BtnVariant.surface, onTap: onTap);

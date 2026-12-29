@@ -272,7 +272,8 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('Not checked'), findsOneWidget);
     expect(find.text('No changes'), findsNothing);
-    expect(find.text('Earlier activity'), findsOneWidget);
+    // The overview lists no files; they live under Changes.
+    expect(find.text('Earlier activity'), findsNothing);
     expect(find.text('1 file'), findsNothing);
 
     up = true;
