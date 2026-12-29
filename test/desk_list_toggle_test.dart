@@ -30,7 +30,7 @@ Finder get _list => find.byType(DeskList);
 Finder get _toggle => find.byKey(const ValueKey('reader-list-toggle'));
 
 Future<void> _face(WidgetTester t, String id) async {
-  await t.tap(find.byKey(ValueKey('desk-face-agent:$id')));
+  await openFromAgents(t, 'agent:$id');
   await settle(t, 8);
 }
 
@@ -40,38 +40,28 @@ Future<void> _tapToggle(WidgetTester t) async {
 }
 
 void main() {
-  testWidgets('the header hides and shows the list; an empty one starts closed',
+  testWidgets('the header hides and shows the list; a chat keeps it open',
       (t) async {
     final daemon = await t.runAsync(() => FakeDaemon.start(extra: _extra));
     try {
       await mountShell(t, daemon!);
       expect(_list, findsOneWidget);
 
-      // A face with no sessions gives its conversation the width.
+      // Picked from the list, a chat with no sessions leaves the list open.
       await _face(t, 'idle');
-      expect(_list, findsNothing);
+      expect(_list, findsOneWidget);
       expect(_toggle, findsOneWidget);
-      await _tapToggle(t);
-      expect(_list, findsOneWidget);
-      expect(find.text('No sessions yet'), findsOneWidget);
-      expect(find.text('Show all'), findsOneWidget);
-      // Opened by hand, it stays open.
-      await _face(t, 'snippet');
-      await _face(t, 'idle');
-      expect(_list, findsOneWidget);
-      // Closed again by hand, a list with sessions is still shown.
+
       await _tapToggle(t);
       expect(_list, findsNothing);
-      await _face(t, 'snippet');
+      await _tapToggle(t);
       expect(_list, findsOneWidget);
 
-      // A list the user hid stays hidden.
+      // Closed by hand, it stays closed while chats change.
       await _tapToggle(t);
       expect(_list, findsNothing);
-      await _face(t, 'idle');
+      await _tapToggle(t);
       await _face(t, 'snippet');
-      expect(_list, findsNothing);
-      await _tapToggle(t);
       expect(_list, findsOneWidget);
     } finally {
       await closeShell(t);

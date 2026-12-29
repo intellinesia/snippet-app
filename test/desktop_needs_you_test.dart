@@ -46,7 +46,7 @@ void main() {
     addTearDown(() => daemon.server.close(force: true));
     await mountShell(tester, daemon);
 
-    await tester.tap(find.byKey(const ValueKey('desk-filter-needsYou')));
+    await tester.tap(find.byKey(const ValueKey('desk-section-needs')));
     await settle(tester);
     expect(_in('agent:reviewer', 'Rust PR Reviewer'), findsOneWidget);
     expect(_card('agent:snippet'), findsNothing);
@@ -78,7 +78,7 @@ void main() {
     addTearDown(() => daemon.server.close(force: true));
     await mountShell(tester, daemon);
 
-    await tester.tap(find.byKey(const ValueKey('desk-filter-needsYou')));
+    await tester.tap(find.byKey(const ValueKey('desk-section-needs')));
     await settle(tester);
     expect(_in('session:s1', 'flutter build linux'), findsOneWidget);
     expect(_in('session:s1', 'Approve'), findsOneWidget);

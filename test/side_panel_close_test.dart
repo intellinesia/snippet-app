@@ -205,9 +205,9 @@ void main() {
       debugDefaultTargetPlatformOverride = platform;
 
       final agent = kind == 'agent';
-      await t.tap(agent
-          ? find.byKey(const ValueKey('desk-face-agent:snippet'))
-          : find.text('Fix the export').first);
+      agent
+          ? await openFromAgents(t, 'agent:snippet')
+          : await t.tap(find.text('Fix the export').first);
       await settle(t);
       t.view.physicalSize = Size(agent ? 780 : 710, 900);
       await settle(t);
@@ -215,7 +215,8 @@ void main() {
           ? find.byKey(const ValueKey('shell-floating-panel'))
           : find.byType(SessionRail);
       bool shown() => panel.evaluate().isNotEmpty && t.getSize(panel).width > 0;
-      if (!shown()) {
+      // The toggle may first close a panel left open at the wider size.
+      for (var i = 0; i < 2 && !shown(); i++) {
         await t.tap(find.byKey(const ValueKey('reader-side-panel')));
         await settle(t);
       }

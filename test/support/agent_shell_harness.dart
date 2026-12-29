@@ -159,11 +159,11 @@ Future<void> mountShell(WidgetTester tester, FakeDaemon daemon,
 }
 
 /// Mounts the desktop shell at 1440x900 against [daemon] and opens the agent
-/// tab for [agentId] from the rail.
+/// tab for [agentId] from the list's Agents section.
 Future<void> openAgentTab(
     WidgetTester tester, FakeDaemon daemon, String agentId) async {
   await mountShell(tester, daemon);
-  await tester.tap(find.byKey(ValueKey('desk-face-agent:$agentId')));
+  await openFromAgents(tester, 'agent:$agentId');
   await settle(tester);
 }
 
@@ -219,4 +219,16 @@ Future<void> closeShell(WidgetTester tester) async {
   DaemonClient.wsConnector = null;
   debugDefaultTargetPlatformOverride = null;
   FlutterError.onError = _restoreOnError;
+}
+
+/// Opens an agent's or a group's chat from the Agents section of the list,
+/// by its `agent:<id>` or `group:<id>` key.
+Future<void> openFromAgents(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(const ValueKey('desk-section-agents')));
+  await settle(tester);
+  // The agent's own row: its sessions may sit under it in the same entry.
+  final row = find.byKey(ValueKey('desk-row-$key'));
+  final own = find.descendant(
+      of: row, matching: find.byWidgetPredicate((w) => '${w.runtimeType}' == 'DeskListRow'));
+  await tester.tap(own.evaluate().isEmpty ? row : own.first);
 }

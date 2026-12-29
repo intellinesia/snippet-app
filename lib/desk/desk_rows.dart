@@ -291,19 +291,13 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widget.renameField ??
-            Row(children: [
-              Flexible(
-                child: Text(item.title,
+            _TitleWithTag(
+                title: Text(item.title,
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: deskRowTitle(ink, strong: strong)),
-              ),
-              if (item.ask case final ask?) ...[
-                const SizedBox(width: 7),
-                DeskAskTag(ask),
-              ],
-            ]),
+                ask: item.ask),
         widget.second?.call(context, second, lit) ??
             _secondLine(context, second, lit),
       ],
@@ -436,6 +430,30 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                 : style),
     ];
     return DeskSecondLine(said: said, facts: facts);
+  }
+}
+
+/// A title with what it waits on after it; large text puts the tag under it.
+class _TitleWithTag extends StatelessWidget {
+  const _TitleWithTag({required this.title, required this.ask});
+  final Widget title;
+  final DeskAsk? ask;
+
+  @override
+  Widget build(BuildContext context) {
+    final asked = ask;
+    if (asked == null) return title;
+    if (largeDesktopText(context)) {
+      return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [title, const SizedBox(height: 2), DeskAskTag(asked)]);
+    }
+    return Row(children: [
+      Flexible(child: title),
+      const SizedBox(width: 7),
+      DeskAskTag(asked),
+    ]);
   }
 }
 
@@ -661,22 +679,16 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
         // What it waits on is a tag on the title line, not a line of its own.
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Flexible(
-                child: widget.renameField ??
-                    Text(item.title,
+            child: widget.renameField ??
+                _TitleWithTag(
+                    title: Text(item.title,
                         maxLines: 1,
                         softWrap: false,
                         overflow: TextOverflow.ellipsis,
                         style: deskRowTitle(
                             selected ? Desk.onSelected : Desk.listTitleStrong,
                             strong: true)),
-              ),
-              const SizedBox(width: 7),
-              Padding(
-                  padding: const EdgeInsets.only(top: 1),
-                  child: DeskAskTag(ask)),
-            ]),
+                    ask: ask),
           ),
           const SizedBox(width: 8),
           Text(deskItemAge(item), style: age),

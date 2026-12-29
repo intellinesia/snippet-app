@@ -120,15 +120,19 @@ class ReaderBubble extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [answered, const SizedBox(height: 6), child],
           );
+    // Yours sits on a fill; an agent's reply is plain text on the page, so a
+    // long answer reads like a document, not a stack of boxes.
     final bubble = boxed
         ? DecoratedBox(
             decoration: BoxDecoration(
-              color: mine ? AppColors.tint3 : AppColors.tint1,
+              color: mine ? AppColors.tint3 : null,
               borderRadius: BorderRadius.circular(12),
               border: found ? Border.all(color: Desk.working, width: 2) : null,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              padding: mine || found
+                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 7)
+                  : const EdgeInsets.symmetric(vertical: 3),
               child: InBubble(child: body),
             ),
           )

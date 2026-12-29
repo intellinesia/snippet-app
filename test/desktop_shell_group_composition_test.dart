@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/desk_rows.dart';
 
 import 'package:snippet/chat/chat_info.dart';
-import 'package:snippet/desk/desk_rail.dart';
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
@@ -48,7 +48,7 @@ Object? _groupsExtra(String path) {
 }
 
 Future<void> _openGroup(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('desk-face-group:g1')));
+  await openFromAgents(tester, 'group:g1');
   await settle(tester, 8);
 }
 
@@ -74,11 +74,14 @@ void main() {
         }));
     try {
       await mountShell(tester, daemon!);
+      await tester.tap(find.byKey(const ValueKey('desk-section-agents')));
+      await settle(tester);
       int unread() => tester
-          .widget<DeskRail>(find.byType(DeskRail))
-          .faces
-          .firstWhere((f) => f.id == 'group:g1')
-          .unread;
+          .widget<DeskListRow>(find.descendant(
+              of: find.byKey(const ValueKey('desk-row-group:g1')),
+              matching: find.byType(DeskListRow)))
+          .item
+          .newCount;
       expect(unread(), 2);
       await _openGroup(tester);
       expect(unread(), 0);
@@ -98,7 +101,7 @@ void main() {
       await _openGroup(tester);
       final opened = strip().tabs.length;
 
-      await tester.tap(find.byKey(const ValueKey('desk-face-agent:snippet')));
+      await openFromAgents(tester, 'agent:snippet');
       await settle(tester);
       final group =
           strip().tabs.firstWhere((t) => t.readout?.request?.id == 'group:g1');
@@ -136,8 +139,7 @@ void main() {
         await settle(tester);
         expect(find.byType(GroupInfoPanel), findsOneWidget);
 
-        // The group has no sessions, so its list starts closed.
-        await _collapseSidebar(tester);
+        // Opened from the list, the group keeps the list beside it.
         final reader = find.byKey(const ValueKey('shell-panes'));
         final widthBeforeCollapse = tester.getRect(reader).width;
         await _collapseSidebar(tester);

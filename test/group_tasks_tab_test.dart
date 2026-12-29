@@ -39,7 +39,7 @@ Finder get _infoTasksRow => find.descendant(
     of: find.byType(GroupInfoPanel), matching: find.text('Tasks'));
 
 Future<void> _openGroupInfo(WidgetTester tester) async {
-  await tester.tap(find.byKey(const ValueKey('desk-face-group:g1')));
+  await openFromAgents(tester, 'group:g1');
   await settle(tester, 8);
   expect(find.byType(GroupThreadScreen), findsOneWidget);
   DeskSeam.instance.toggleSidePanel!();
@@ -115,7 +115,7 @@ void main() {
         await tester.runAsync(() => FakeDaemon.start(extra: _extra));
     try {
       await mountShell(tester, daemon!);
-      await tester.tap(find.byKey(const ValueKey('desk-face-group:g1')));
+      await openFromAgents(tester, 'group:g1');
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('desk-tool-artifacts')));
       await settle(tester);
@@ -123,7 +123,7 @@ void main() {
       SidebarState.showAllSessions();
       await settle(tester);
       expect(find.byType(GroupThreadScreen), findsOneWidget);
-      expect(find.byKey(const ValueKey('desk-filter-sessions')).hitTestable(),
+      expect(find.byKey(const ValueKey('desk-list-title')).hitTestable(),
           findsOneWidget);
       // Let the in-flight loads land before teardown.
       await settle(tester, 12);
