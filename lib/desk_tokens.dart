@@ -54,6 +54,12 @@ abstract final class Desk {
           : Color.fromRGBO(255, 255, 255, dark))
       : solid;
 
+  /// The composer's slight edge: a see-through hairline, light in dark and
+  /// dark in light, so it shows on any glass without reading as an outline.
+  static Color get composerEdge => light
+      ? const Color.fromRGBO(0, 0, 0, 0.10)
+      : const Color.fromRGBO(255, 255, 255, 0.09);
+
   /// A raised control at rest, and under the pointer or pressed.
   static Color get raisedFill => wash(0.09, 0.06, AppColors.surface2);
   static Color get raisedHover => wash(0.14, 0.10, AppColors.surface3);

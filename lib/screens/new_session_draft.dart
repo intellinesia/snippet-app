@@ -869,7 +869,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         ),
       ),
     );
-    // The same box as every chat's composer: a fill, no outline.
+    // The same box as every chat's composer: a fill and a slight edge.
     return Container(
       decoration: DeskComposerCard.surface
           .copyWith(borderRadius: BorderRadius.circular(R.of(22))),

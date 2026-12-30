@@ -440,6 +440,8 @@ class DeskComposerCard extends StatelessWidget {
                 ? Desk.secondaryFill
                 : AppColors.surface2,
         borderRadius: BorderRadius.circular(radius),
+        // A slight edge, just visible: the pill holds its shape on any glass.
+        border: Border.all(color: Desk.composerEdge),
       );
 
   static TextStyle get fieldStyle =>
