@@ -51,8 +51,65 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       }
     }
     final beside = {for (final r in ledTo.values) r.key};
+    // Messages with other agents: a few faces at the right of a message.
+    final notesAt = <String, List<AgentNote>>{};
+    final notesAlone = <String, List<AgentNote>>{};
+    if (!kMobile && kNotesRight) {
+      final items = view.items;
+      var i = 0;
+      while (i < items.length) {
+        final first = _noteOf(items[i]);
+        if (first == null) {
+          i++;
+          continue;
+        }
+        final group = <AgentNote>[first];
+        var j = i + 1;
+        while (j < items.length) {
+          final n = _noteOf(items[j]);
+          if (n == null) break;
+          group.add(n);
+          j++;
+        }
+        bool host(int k) {
+          if (k < 0 || k >= items.length) return false;
+          final m = items[k];
+          return m is AgentReplyItem && !m.quiet && !notesAt.containsKey(m.key);
+        }
+
+        // By the answer to it, past a run between; else the message before.
+        var at = j;
+        if (at < items.length && items[at] is ToolRunItem) at++;
+        if (host(at)) {
+          notesAt[items[at].key] = group;
+        } else if (host(i - 1)) {
+          notesAt[items[i - 1].key] = group;
+        } else if (i >= 2 && items[i - 1] is ToolRunItem && host(i - 2)) {
+          notesAt[items[i - 2].key] = group;
+        } else {
+          notesAlone[group.first.key] = group;
+        }
+        for (final n in group) {
+          beside.add(n.key);
+        }
+        i = j;
+      }
+      for (final g in notesAlone.values) {
+        beside.remove(g.first.key);
+      }
+    }
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
+      if (notesAlone[item.key] case final group?) {
+        out.add(KeyedSubtree(
+          key: ValueKey(item.key),
+          child: Padding(
+              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              child: _notesRow(group)),
+        ));
+        before = item;
+        continue;
+      }
       if (item is AgentEventItem) {
         out.add(_agentEventRow(item.event, item.order));
         continue;
@@ -64,7 +121,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         Widget row = _deskRow(item, events,
             before: _quietWork(before) ? said : before,
             run: talking,
-            steps: ledTo[item.key]);
+            steps: ledTo[item.key],
+            notes: notesAt[item.key]);
         if (leads) row = _agentLead(row, at: eventTime(events[item.index]));
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
@@ -248,7 +306,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   bool get _bare => kStepsRight && !_isLead;
 
   Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
-      {TranscriptItem? before, bool? run, ToolRunItem? steps}) {
+      {TranscriptItem? before,
+      bool? run,
+      ToolRunItem? steps,
+      List<AgentNote>? notes}) {
     switch (item) {
       case UserTurnItem(:final text, :final attachments):
         if (_skipNextUserEnter.remove(_normEchoText(text))) {
@@ -271,6 +332,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           firstOfRun:
               run != null ? !run : !(before is AgentReplyItem && !before.quiet),
           steps: steps,
+          notes: notes,
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
@@ -296,6 +358,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     Object? attachments,
     bool firstOfRun = true,
     ToolRunItem? steps,
+    List<AgentNote>? notes,
   }) {
     final found = _isLead && _search.open && _search.current == key;
     return KeyedSubtree(
@@ -347,6 +410,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               firstOfRun: firstOfRun,
               at: at,
               steps: steps,
+              notes: notes,
             ),
           )),
     );
@@ -362,6 +426,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     bool firstOfRun = true,
     DateTime? at,
     ToolRunItem? steps,
+    List<AgentNote>? notes,
   }) {
     final body = ChatMessageWithAttachments(
       client: widget.client,
@@ -386,11 +451,106 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       firstOfRun: firstOfRun,
       time: at == null ? null : wallClock(at),
       bare: !mine && _bare,
-      trailing: steps == null ? null : _runTag(steps, stopped: steps.stopped),
-      below: steps == null ? null : _runSteps(steps),
+      trailing: steps == null && notes == null
+          ? null
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+              if (notes != null) _noteTag(notes),
+              // Messages and tools read apart: a little room between them.
+              if (notes != null && steps != null) const SizedBox(width: 2),
+              if (steps != null) _runTag(steps, stopped: steps.stopped),
+            ]),
+      below: steps == null && notes == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (notes != null && !kGlassSteps) _noteSteps(notes),
+                if (steps != null && !kGlassSteps) _runSteps(steps),
+              ],
+            ),
       child: body,
     );
   }
+
+  /// What another agent said, or this one sent: as a note, else null.
+  AgentNote? _noteOf(TranscriptItem item) => switch (item) {
+        AgentMessageItem(:final agentId, :final body, :final outbound)
+            when !agentId.startsWith('lane ') =>
+          (
+            key: item.key,
+            agentId: agentId,
+            body: body,
+            outbound: outbound,
+            urgent: false
+          ),
+        EnvelopeItem(:final kind, :final parsed)
+            when (kind == EnvelopeKind.direct ||
+                    kind == EnvelopeKind.coordinationReply) &&
+                parsed is DirectMessage =>
+          (
+            key: item.key,
+            agentId: parsed.fromId,
+            body: parsed.body,
+            outbound: false,
+            urgent: parsed.urgent
+          ),
+        EnvelopeItem(:final kind, :final parsed)
+            when kind == EnvelopeKind.board && parsed is BoardMessage =>
+          (
+            key: item.key,
+            agentId: parsed.fromId,
+            body: parsed.body,
+            outbound: false,
+            urgent: false
+          ),
+        _ => null,
+      };
+
+  RunMotion _noteMotion(List<AgentNote> notes) => _runMotion.putIfAbsent(
+      'notes ${notes.first.key}', () => RunMotion()..flyer = faceFlyer);
+
+  /// Unanswered: the last one came in and the agent has said nothing since.
+  bool _fresh(List<AgentNote> notes) {
+    final last = notes.last;
+    if (last.outbound) return false;
+    final items = _view.items;
+    final at = items.indexWhere((i) => i.key == last.key);
+    if (at < 0) return false;
+    return !items.skip(at + 1).any((i) =>
+        (i is AgentReplyItem && !i.quiet) || _noteOf(i)?.outbound == true);
+  }
+
+  Widget _noteTag(List<AgentNote> notes) {
+    ensureAgentNames(widget.client);
+    return NoteTag(
+        notes: notes, motion: _noteMotion(notes), fresh: _fresh(notes));
+  }
+
+  Widget _noteSteps(List<AgentNote> notes) {
+    final m = _noteMotion(notes);
+    return HoldPlace(
+      motion: m,
+      child: StepsUnfold(
+        motion: m,
+        builder: (m) => Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 2),
+          child: NoteBubbles(notes: notes, motion: m),
+        ),
+      ),
+    );
+  }
+
+  /// Messages with no message of this agent's beside them: their faces at
+  /// the right on a line of their own.
+  Widget _notesRow(List<AgentNote> notes) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(alignment: Alignment.centerRight, child: _noteTag(notes)),
+          if (!kGlassSteps) _noteSteps(notes),
+        ],
+      );
 
   RunMotion _motion(ToolRunItem run) => _runMotion.putIfAbsent(run.key, () {
         final m = RunMotion(open: _toolRunOpen[run.key] ?? false);
@@ -404,6 +564,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       motion: _motion(run),
       run: run.key,
       stopped: stopped,
+      took: run.took,
       onTap: () => _motion(run).toggle());
 
   /// The run's steps, full width on the grid, under the message it led to.
@@ -415,22 +576,14 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       child: StepsUnfold(
         motion: m,
         builder: (m) => Padding(
-          padding: const EdgeInsets.only(top: 3, bottom: 2),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 280),
-            child: SingleChildScrollView(
-              child: WorkLog(motion: m, rows: [
-                for (final e in run.entries)
-                  switch (e) {
-                    StepEntry(:final key, :final step) => _toolRow(key, step),
-                    WatchEntry w => SystemRow(
-                        key: ValueKey(w.key),
-                        step: w.step,
-                        reasoning: w.reasoning,
-                        time: formatEventTime(w.at)),
-                  },
-              ]),
-            ),
+          padding: const EdgeInsets.only(top: 4, bottom: 2),
+          child: StepBubbles(
+            motion: m,
+            onOpenFile: _openChangedFile,
+            steps: [
+              for (final e in run.entries)
+                if (e case StepEntry(:final key, :final step)) (key, step),
+            ],
           ),
         ),
       ),
@@ -786,7 +939,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           Align(
               alignment: Alignment.centerRight,
               child: _runTag(run, stopped: run.stopped)),
-          _runSteps(run),
+          if (!kGlassSteps) _runSteps(run),
         ],
       );
     }

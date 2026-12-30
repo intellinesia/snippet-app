@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -19,6 +20,7 @@ import '../../tool_activity.dart';
 import '../../tool_views.dart';
 import '../../transcript.dart' show DenseToolRow;
 import '../../widgets.dart';
+import '../../app_popover.dart' show DeskGlass;
 import '../desk_rail.dart' show deskFocusRing;
 import 'density.dart';
 import 'step_page.dart';
@@ -1461,7 +1463,7 @@ class _WorkFoldState extends State<WorkFold> {
     final now = steps.lastWhere((s) => s.running, orElse: () => steps.last);
     final kinds = runKinds(steps);
     final shown = kinds.length > _maxDots
-        ? kinds.sublist(kinds.length - (_maxDots - 1))
+        ? _keepFailed(kinds.reversed.toList(), _maxDots - 1).reversed.toList()
         : kinds;
     final more = kinds.length - shown.length;
     if (widget.run != null) {
@@ -1604,6 +1606,21 @@ List<({String kind, bool failed, int n})> runKinds(List<ToolStep> steps) {
   ];
 }
 
+/// The first [n] circles, but a kind that failed always keeps its own, so
+/// a failure never hides inside "+N". Kept in their order.
+List<({String kind, bool failed, int n})> _keepFailed(
+    List<({String kind, bool failed, int n})> all, int n) {
+  final keep = <int>{
+    for (final (i, k) in all.indexed)
+      if (k.failed) i
+  };
+  for (var i = 0; i < all.length && keep.length < n; i++) {
+    keep.add(i);
+  }
+  final pick = keep.toList()..sort();
+  return [for (final i in pick.take(math.max(n, 1))) all[i]];
+}
+
 /// One circle per step instead of one per kind, to compare.
 const bool _dotPerStep = String.fromEnvironment('DOTS') == 'step';
 
@@ -1614,8 +1631,16 @@ const int _maxDots = _dotPerStep ? 8 : 4;
 /// kind of step failed.
 class StepDot extends StatelessWidget {
   const StepDot(this.icon,
-      {super.key, this.failed = false, this.ring = false, this.fill = 1});
+      {super.key,
+      this.failed = false,
+      this.ring = false,
+      this.fill = 1,
+      this.ringed = false});
   final String icon;
+
+  /// In an overlapping cluster: a thin ring of the chat's ground keeps
+  /// each circle apart from the one under it.
+  final bool ringed;
   final bool failed;
 
   /// The step under way: a soft ring turns around it.
@@ -1633,7 +1658,13 @@ class StepDot extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: tone.withValues(alpha: (failed ? .16 : .075) * fill),
+          // Over each other, each one needs a solid fill.
+          color: ringed
+              ? Color.alphaBlend(
+                  tone.withValues(alpha: failed ? .2 : .1), AppColors.surface1)
+              : tone.withValues(alpha: (failed ? .16 : .075) * fill),
+          border:
+              ringed ? Border.all(color: AppColors.surface1, width: 2) : null,
         ),
         child: Center(
           child: AppIcon(icon,
@@ -1658,15 +1689,22 @@ class StepDot extends StatelessWidget {
 
 /// "+3": the kinds that did not get a circle of their own.
 class _MoreDot extends StatelessWidget {
-  const _MoreDot(this.n, {super.key});
+  const _MoreDot(this.n, {super.key, this.ringed = false});
   final int n;
+  final bool ringed;
   @override
   Widget build(BuildContext context) => Container(
         height: StepDot.size,
         constraints: const BoxConstraints(minWidth: StepDot.size),
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-            color: AppColors.fg1.withValues(alpha: .075),
+            color: ringed
+                ? Color.alphaBlend(
+                    AppColors.fg1.withValues(alpha: .1), AppColors.surface1)
+                : AppColors.fg1.withValues(alpha: .075),
+            border: ringed
+                ? Border.all(color: AppColors.surface1, width: 1.5)
+                : null,
             borderRadius: BorderRadius.circular(StepDot.size / 2)),
         alignment: Alignment.center,
         child: Text('+$n',
@@ -1690,15 +1728,25 @@ class RunMotion extends ChangeNotifier {
   /// The user asked for less motion: a plain fade.
   bool reduced = false;
 
+  /// What flies, for a kind: a tool's circle by default, or an agent's face.
+  Widget Function(String kind, bool failed, double fill)? flyer;
+
   /// Whether the clicked row is being held in place while the chat moves.
   bool holding = false;
+
+  /// A step's bubble that opens holds the row above it for a moment too.
+  DateTime? _holdUntil;
+  void holdAWhile() =>
+      _holdUntil = DateTime.now().add(const Duration(milliseconds: 600));
+  bool get holds => holding || (_holdUntil?.isAfter(DateTime.now()) ?? false);
 
   /// Where each circle sits at rest, by kind ('+' for "+N").
   final dots = <String, GlobalKey>{};
   final _rowKeys = <String, GlobalKey>{};
 
   /// The rows that a circle lands on this frame: key, kind and order.
-  final landing = <({GlobalKey key, String kind, int i, bool failed})>[];
+  final landing =
+      <({GlobalKey key, String kind, int i, bool failed, Offset anchor})>[];
 
   void toggle() {
     _open = !_open;
@@ -1724,9 +1772,10 @@ class RunMotion extends ChangeNotifier {
     return !reduced && q > 0 && q < 1;
   }
 
-  GlobalKey landingKey(String id, String kind, int i, {bool failed = false}) {
+  GlobalKey landingKey(String id, String kind, int i,
+      {bool failed = false, Offset anchor = const Offset(kGridIcon, 10)}) {
     final key = _rowKeys.putIfAbsent(id, GlobalKey.new);
-    landing.add((key: key, kind: kind, i: i, failed: failed));
+    landing.add((key: key, kind: kind, i: i, failed: failed, anchor: anchor));
     return key;
   }
 }
@@ -1762,11 +1811,13 @@ class RunTag extends StatefulWidget {
     this.motion,
     this.run,
     this.stopped = false,
+    this.took,
   });
   final List<ToolStep> steps;
   final bool open;
   final VoidCallback onTap;
   final RunMotion? motion;
+  final Duration? took;
 
   /// The run's key, to glide in from the live line.
   final String? run;
@@ -1807,6 +1858,27 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
         if (mounted) setState(() => _glide = null);
       });
     });
+  }
+
+  bool _glass = false;
+
+  /// Glass: the circles grow into the bubble; otherwise as the chat says.
+  Future<void> _tap() async {
+    if (!kGlassSteps) return widget.onTap();
+    final box = _dots.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || _glass) return;
+    final at = box.localToGlobal(Offset.zero) & box.size;
+    final tag = context.findRenderObject();
+    final right = tag is RenderBox
+        ? tag.localToGlobal(Offset(tag.size.width, 0)).dx
+        : at.right;
+    setState(() => _glass = true);
+    await showStepsGlass(context,
+        from: at.inflate(3),
+        right: right,
+        took: widget.took,
+        steps: [for (final (i, s) in widget.steps.indexed) ('$i', s)]);
+    if (mounted) setState(() => _glass = false);
   }
 
   @override
@@ -1851,22 +1923,28 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
           ]
         : kinds;
     final more = shown.length > _maxDots ? shown.length - (_maxDots - 1) : 0;
-    final dots = more > 0 ? shown.take(_maxDots - 1).toList() : shown;
+    final dots = more > 0 ? _keepFailed(shown, _maxDots - 1) : shown;
     Widget dot(String kind, Widget child) {
       final key = m?.dots.putIfAbsent(kind, GlobalKey.new);
       return KeyedSubtree(key: _dotPerStep ? null : key, child: child);
     }
 
-    final row = Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
-      for (final (i, k) in dots.indexed) ...[
-        if (i > 0) const SizedBox(width: 3),
-        dot(k.kind, StepDot(k.kind, failed: k.failed)),
-      ],
-      if (more > 0) ...[
-        const SizedBox(width: 3),
-        dot('+', _MoreDot(more)),
-      ],
-    ]);
+    final row = kGlassSteps
+        ? _Overlap(key: _dots, children: [
+            for (final k in dots)
+              StepDot(k.kind, failed: k.failed, ringed: true),
+            if (more > 0) _MoreDot(more, ringed: true),
+          ])
+        : Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
+            for (final (i, k) in dots.indexed) ...[
+              if (i > 0) const SizedBox(width: 3),
+              dot(k.kind, StepDot(k.kind, failed: k.failed)),
+            ],
+            if (more > 0) ...[
+              const SizedBox(width: 3),
+              dot('+', _MoreDot(more)),
+            ],
+          ]);
     Widget tag = Row(mainAxisSize: MainAxisSize.min, children: [
       // Its room is kept at rest, so hovering never moves a thing.
       Opacity(
@@ -1876,7 +1954,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
       ),
       const SizedBox(width: 4),
       Opacity(
-        opacity: hidden ? 0 : 1 - (m?.reduced ?? false ? t : 0),
+        opacity: _glass || hidden ? 0 : 1 - (m?.reduced ?? false ? t : 0),
         child: _glide == null
             ? row
             : Transform.translate(
@@ -1909,11 +1987,11 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
           mouseCursor: SystemMouseCursors.click,
           actions: {
             ActivateIntent:
-                CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
+                CallbackAction<ActivateIntent>(onInvoke: (_) => _tap()),
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: widget.onTap,
+            onTap: _tap,
             child: Tooltip(
               message: [
                 '${[count, if (failed > 0) '$failed failed'].join(', ')}',
@@ -2046,7 +2124,7 @@ class _StepsUnfoldState extends State<StepsUnfold>
       if (!from.attached || !to.attached) continue;
       final a =
           me.globalToLocal(from.localToGlobal(from.size.center(Offset.zero)));
-      final b = me.globalToLocal(to.localToGlobal(const Offset(kGridIcon, 10)));
+      final b = me.globalToLocal(to.localToGlobal(l.anchor));
       // A row below what the panel shows gets no circle.
       if (b.dy > me.size.height || b.dy < 0) continue;
       final q = m.rowProgress(l.i, n);
@@ -2057,7 +2135,8 @@ class _StepsUnfoldState extends State<StepsUnfold>
         left: at.dx - StepDot.size / 2,
         top: at.dy - StepDot.size / 2,
         child: IgnorePointer(
-            child: StepDot(l.kind, failed: l.failed, fill: 1 - p)),
+            child: m.flyer?.call(l.kind, l.failed, 1 - p) ??
+                StepDot(l.kind, failed: l.failed, fill: 1 - p)),
       ));
     }
     return out;
@@ -2093,7 +2172,7 @@ class _RenderHoldPlace extends RenderProxyBox {
     final h = size.height;
     final was = _was;
     _was = h;
-    if (was == null || (h - was).abs() < .01 || !motion.holding) return;
+    if (was == null || (h - was).abs() < .01 || !motion.holds) return;
     final s = scroll;
     if (s == null || s.axisDirection != AxisDirection.up) return;
     final p = s.position;
@@ -2104,5 +2183,678 @@ class _RenderHoldPlace extends RenderProxyBox {
     } else {
       p.correctBy(h - was);
     }
+  }
+}
+
+/// A run's steps once its circles open: each step a small bubble with a
+/// short sentence, on the text line, a failure red at a glance. A bubble
+/// opens on its own, in place, to its output, its changes or its error;
+/// the others stay small. Circles fly into the bubbles, and back.
+class StepBubbles extends StatefulWidget {
+  const StepBubbles(
+      {super.key, required this.steps, this.motion, this.onOpenFile});
+  final List<(String, ToolStep)> steps;
+  final RunMotion? motion;
+  final void Function(String path)? onOpenFile;
+
+  @override
+  State<StepBubbles> createState() => _StepBubblesState();
+}
+
+class _StepBubblesState extends State<StepBubbles> {
+  final _open = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.motion;
+    return m == null
+        ? _bubbles(context)
+        : AnimatedBuilder(animation: m, builder: (c, _) => _bubbles(c));
+  }
+
+  Widget _bubbles(BuildContext context) {
+    final rows = workRows(widget.steps, live: false);
+    final m = widget.motion;
+    m?.landing.clear();
+    final n = rows.length;
+    return Padding(
+      padding: const EdgeInsets.only(left: kGridText),
+      child: LayoutBuilder(
+        builder: (context, box) => Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            for (final (i, r) in rows.indexed)
+              _unfold(
+                m,
+                i,
+                n,
+                _StepBubble(
+                  key: m == null
+                      ? ValueKey(r.id)
+                      : m.landingKey(r.id, r.icon, i,
+                          failed: r.state == WorkState.failed,
+                          anchor: const Offset(13, 12)),
+                  row: r,
+                  open: _open.contains(r.id),
+                  width: box.maxWidth,
+                  hideIcon: m != null && m.flying(i, n),
+                  onTap: () {
+                    // The message above holds still while this one grows.
+                    m?.holdAWhile();
+                    setState(() {
+                      if (!_open.remove(r.id)) _open.add(r.id);
+                    });
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _unfold(RunMotion? m, int i, int n, Widget child) {
+    if (m == null || m.reduced) return child;
+    final q = m.rowProgress(i, n);
+    if (q >= 1) return child;
+    final v = Curves.easeOutCubic.transform(q);
+    return Opacity(
+      opacity: math.min(1, q * 1.6),
+      child: Transform.scale(
+          scale: .7 + .3 * v, alignment: Alignment.centerLeft, child: child),
+    );
+  }
+}
+
+class _StepBubble extends StatefulWidget {
+  const _StepBubble({
+    super.key,
+    required this.row,
+    required this.open,
+    required this.width,
+    required this.onTap,
+    this.hideIcon = false,
+  });
+  final WorkRow row;
+  final bool open;
+  final double width;
+  final VoidCallback onTap;
+  final bool hideIcon;
+
+  @override
+  State<_StepBubble> createState() => _StepBubbleState();
+}
+
+class _StepBubbleState extends State<_StepBubble> {
+  bool _hover = false;
+  bool _focus = false;
+
+  /// What it says closed: the verb and a short subject, a file by its name.
+  String get _short {
+    final r = widget.row;
+    var subject = r.subject;
+    if (!r.isCommand && (r.file != null || subject.contains('/'))) {
+      subject =
+          subject.split('/').where((p) => p.isNotEmpty).lastOrNull ?? subject;
+    }
+    final text = subject.isEmpty ? r.verb : '${r.verb} $subject';
+    return text.length > 44 ? '${text.substring(0, 43)}\u2026' : text;
+  }
+
+  Widget? _detail() => stepDetail(widget.row);
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.row;
+    final failed = r.state == WorkState.failed;
+    final open = widget.open;
+    final lit = _hover || _focus;
+    final tone = failed ? AppColors.danger : AppColors.fg1;
+    final fill =
+        tone.withValues(alpha: failed ? (lit ? .2 : .14) : (lit ? .11 : .065));
+    final words = sans(12,
+        height: 16 / 12, color: failed ? AppColors.danger : AppColors.fg2);
+    final facts = sans(12,
+        height: 16 / 12,
+        color: failed ? AppColors.danger : AppColors.fg3,
+        tabular: true);
+    final icon = SizedBox(
+      width: 14,
+      child: widget.hideIcon
+          ? null
+          : AppIcon(r.icon,
+              size: 11, color: failed ? AppColors.danger : AppColors.fg2),
+    );
+    final head = Row(
+        mainAxisSize: open ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          icon,
+          const SizedBox(width: 5),
+          Flexible(
+            fit: open ? FlexFit.tight : FlexFit.loose,
+            child: Text(
+                open
+                    ? (r.subject.isEmpty ? r.verb : '${r.verb} ${r.subject}')
+                    : _short,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: words.copyWith(
+                    fontFamily:
+                        open && r.isCommand ? codeMono(12).fontFamily : null)),
+          ),
+          if (failed && !open) ...[
+            const SizedBox(width: 6),
+            Text(
+                r.facts.firstWhere((f) => f.startsWith('exit'),
+                    orElse: () => 'failed'),
+                style: facts),
+          ],
+          if (open && r.facts.isNotEmpty) ...[
+            const SizedBox(width: 12),
+            Text(r.facts.join(' · '), style: facts),
+          ],
+        ]);
+    final detail = open ? _detail() : null;
+    final body = AnimatedSize(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topLeft,
+      child: Container(
+        width: open ? widget.width : null,
+        constraints: BoxConstraints(maxWidth: widget.width),
+        padding: open
+            ? const EdgeInsets.fromLTRB(8, 4, 10, 8)
+            : const EdgeInsets.fromLTRB(6, 4, 10, 4),
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(open ? 12 : 12),
+        ),
+        foregroundDecoration: deskFocusRing(_focus, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            head,
+            if (detail != null) ...[
+              const SizedBox(height: 6),
+              Padding(padding: const EdgeInsets.only(left: 19), child: detail),
+            ],
+          ],
+        ),
+      ),
+    );
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: _sentence(r),
+      excludeSemantics: !open,
+      child: FocusableActionDetector(
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        mouseCursor: SystemMouseCursors.click,
+        actions: {
+          ActivateIntent:
+              CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
+        },
+        child: GestureDetector(
+            behavior: HitTestBehavior.opaque, onTap: widget.onTap, child: body),
+      ),
+    );
+  }
+}
+
+/// A step's output, changes or error, shortened to [lines].
+Widget? stepDetail(WorkRow r, {int max = 8}) {
+  final step = r.step;
+  if (r.changes.isNotEmpty) {
+    final d = diffPreview(r.changes);
+    if (d.lines.isNotEmpty) return _DiffPreview(d.lines);
+  }
+  var lines = stepOutput(step);
+  if (lines.isEmpty) {
+    final text = step.data?['content'] ?? step.data?['text'];
+    if (text is String) lines = shownLines(text);
+  }
+  if (lines.isEmpty) return null;
+  final failed = r.state == WorkState.failed;
+  final from = failed ? lines.indexWhere(isFailureLine) : -1;
+  final shown = lines.skip(from < 0 ? 0 : from).take(max).toList();
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final l in shown) _OutputLine(l, strong: failed && isFailureLine(l)),
+      if (lines.length > shown.length + math.max(from, 0))
+        Text('${lines.length - shown.length - math.max(from, 0)} more lines',
+            style: sans(11.5, height: 16 / 11.5, color: AppColors.fg3)),
+    ],
+  );
+}
+
+/// Tools open as glass, not as rows in the chat.
+const bool kGlassSteps = kStepsRight;
+
+/// A run's steps in one floating glass bubble, grown out of its circles
+/// and anchored where they were, over the chat: the chat underneath does
+/// not move. One line per step, its circle down the left edge; a step
+/// opens in place to its output, and the glass grows around it. A click
+/// outside or Esc shrinks it back into the circles.
+Future<void> showStepsGlass(
+  BuildContext context, {
+  required Rect from,
+  required List<(String, ToolStep)> steps,
+  Duration? took,
+  double? right,
+}) =>
+    Navigator.of(context).push(_GlassRoute(
+      from: from,
+      right: right,
+      builder: (appear) =>
+          _StepsGlass(steps: steps, took: took, appear: appear),
+    ));
+
+/// Any floating glass grown out of a small cluster at [from]: tool steps,
+/// messages with other agents.
+Future<void> showClusterGlass(
+  BuildContext context, {
+  required Rect from,
+  double? right,
+  required Widget Function(Animation<double> appear) builder,
+}) =>
+    Navigator.of(context)
+        .push(_GlassRoute(from: from, right: right, builder: builder));
+
+class _GlassRoute extends PopupRoute<void> {
+  _GlassRoute({required this.from, required this.builder, this.right});
+  final Rect from;
+  final Widget Function(Animation<double> appear) builder;
+
+  /// The edge the glass keeps on its right: the count's, past the circles.
+  final double? right;
+
+  @override
+  Color? get barrierColor => Colors.transparent;
+  @override
+  bool get barrierDismissible => true;
+  @override
+  String? get barrierLabel => 'Close the steps';
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 340);
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
+
+  @override
+  Widget buildPage(
+      BuildContext context, Animation<double> a, Animation<double> b) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    final grow = CurvedAnimation(
+        parent: a,
+        curve: still ? Curves.linear : const _Settle(),
+        reverseCurve: Curves.easeInCubic);
+    return _Morph(
+      from: from,
+      right: right ?? from.right,
+      grow: grow,
+      still: still,
+      // The glass is there from the first frame, grown out of the circles;
+      // its words come in once it has room for them.
+      child: builder(CurvedAnimation(
+          parent: a,
+          curve: const Interval(.35, 1, curve: Curves.easeOut),
+          reverseCurve: const Interval(.5, 1, curve: Curves.easeIn))),
+    );
+  }
+}
+
+/// A soft spring: a fast start and a settle that just passes and comes
+/// back, like the app's sheets.
+class _Settle extends Curve {
+  const _Settle();
+  @override
+  double transformInternal(double t) {
+    // A lightly damped spring, normalised to end at 1.
+    const z = .78, w = 13.0;
+    final wd = w * math.sqrt(1 - z * z);
+    final e = math.exp(-z * w * t);
+    return 1 - e * (math.cos(wd * t) + z * w / wd * math.sin(wd * t));
+  }
+}
+
+/// Lays the glass out beside where its circles were, and grows it out of
+/// their small rounded box into its own.
+class _Morph extends SingleChildRenderObjectWidget {
+  const _Morph(
+      {required this.from,
+      required this.right,
+      required this.grow,
+      required this.still,
+      super.child});
+  final Rect from;
+  final double right;
+  final Animation<double> grow;
+  final bool still;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMorph(from, grow, still, MediaQuery.paddingOf(context).top + 58)
+        ..right = right;
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMorph r) {
+    r
+      ..from = from
+      ..right = right
+      ..grow = grow
+      ..still = still;
+  }
+}
+
+class _RenderMorph extends RenderProxyBox {
+  _RenderMorph(this._from, this._grow, this.still, this.top);
+  Rect _from;
+  Animation<double> _grow;
+  bool still;
+  final double top;
+  Offset _at = Offset.zero;
+  bool _below = true;
+  double right = 0;
+
+  set from(Rect v) {
+    _from = v;
+    markNeedsLayout();
+  }
+
+  set grow(Animation<double> v) {
+    if (v == _grow) return;
+    if (attached) _grow.removeListener(markNeedsPaint);
+    _grow = v;
+    if (attached) _grow.addListener(markNeedsPaint);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _grow.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _grow.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.biggest;
+    const edge = 12.0, gap = 6.0;
+    // The message box and a waiting approval sit at the bottom: the glass
+    // stays clear of them, opening upwards when it is low in the window.
+    const foot = 150.0;
+    final below = size.height - _from.bottom - gap - foot;
+    final above = _from.top - gap - top;
+    _below = below >= 300 || below >= above;
+    final room = (_below ? below : above).clamp(120.0, 520.0);
+    child!.layout(
+        BoxConstraints(
+            maxWidth: math.min(420, size.width - 2 * edge), maxHeight: room),
+        parentUsesSize: true);
+    final c = child!.size;
+    // Its right edge stays on the circles' right edge.
+    final x = (right - c.width).clamp(edge, size.width - c.width - edge);
+    final y = _below ? _from.bottom + gap : _from.top - gap - c.height;
+    _at = Offset(x, y);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.translate(_at.dx, _at.dy);
+
+  Rect get _rect {
+    final to = _at & child!.size;
+    if (still) return to;
+    return Rect.lerp(_from, to, _grow.value)!;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final r = _rect.shift(offset);
+    final t = _grow.value.clamp(0.0, 1.0);
+    final radius = ui.lerpDouble(_from.height / 2, 16, t)!;
+    if (!still && t < .999) {
+      // Out of the circles' little box: the glass, laid out in full, shows
+      // through a window that grows to it, held by its right edge and the
+      // edge nearest the circles, so it unfolds from them.
+      final at = Offset(r.right - child!.size.width,
+          _below ? r.top : r.bottom - child!.size.height);
+      layer = context.pushClipRRect(
+          needsCompositing,
+          Offset.zero,
+          r,
+          RRect.fromRectAndRadius(r, Radius.circular(radius)),
+          (ctx, o) => ctx.paintChild(child!, o + at),
+          oldLayer: layer as ClipRRectLayer?);
+      return;
+    }
+    layer = null;
+    context.paintChild(child!, offset + _at);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+          offset: _at,
+          position: position,
+          hitTest: (r, p) => child!.hitTest(r, position: p));
+}
+
+class _StepsGlass extends StatefulWidget {
+  const _StepsGlass({required this.steps, this.took, required this.appear});
+  final List<(String, ToolStep)> steps;
+  final Duration? took;
+  final Animation<double> appear;
+
+  @override
+  State<_StepsGlass> createState() => _StepsGlassState();
+}
+
+class _StepsGlassState extends State<_StepsGlass> {
+  String? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = workRows(widget.steps, live: false);
+    final failed = rows.where((r) => r.state == WorkState.failed).length;
+    final took = widget.took;
+    final head = sans(12, height: 16 / 12, color: AppColors.fg2, tabular: true);
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: 'Steps',
+      child: DeskGlass(
+        radius: 16,
+        child: SizedBox(
+          width: 400,
+          child: FadeTransition(
+            opacity: widget.appear,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+                    child: AnimatedSize(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      curve: const _Settle(),
+                      alignment: Alignment.topCenter,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (i, r) in rows.indexed)
+                            _GlassRow(
+                              row: r,
+                              open: _open == r.id,
+                              autofocus: i == 0,
+                              onTap: () => setState(
+                                  () => _open = _open == r.id ? null : r.id),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassRow extends StatefulWidget {
+  const _GlassRow(
+      {required this.row,
+      required this.open,
+      required this.onTap,
+      this.autofocus = false});
+  final WorkRow row;
+  final bool open;
+  final VoidCallback onTap;
+  final bool autofocus;
+
+  @override
+  State<_GlassRow> createState() => _GlassRowState();
+}
+
+class _GlassRowState extends State<_GlassRow> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.row;
+    final failed = r.state == WorkState.failed;
+    final lit = _hover || _focus;
+    final words = r.subject.isEmpty ? r.verb : '${r.verb} ${r.subject}';
+    // Lines added and taken out read as one figure, "+2 −1".
+    final fs = r.facts.where((f) => !failed || f != 'Failed').toList();
+    final diff = fs.isNotEmpty &&
+        fs.every(
+            (f) => f.startsWith('+') || f.startsWith('-') || f.startsWith('−'));
+    final detail = widget.open ? stepDetail(r, max: 10) : null;
+    final tone = failed ? AppColors.danger : AppColors.fg1;
+    return Semantics(
+      button: true,
+      expanded: widget.open,
+      label: _sentence(r),
+      excludeSemantics: !widget.open,
+      child: FocusableActionDetector(
+        autofocus: widget.autofocus,
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        mouseCursor: SystemMouseCursors.click,
+        actions: {
+          ActivateIntent:
+              CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 1),
+            decoration: BoxDecoration(
+              color: lit || widget.open
+                  ? AppColors.fg1.withValues(alpha: Desk.light ? .06 : .07)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            foregroundDecoration: deskFocusRing(_focus, 10),
+            padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  StepDot(r.icon, failed: failed),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(words,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13,
+                            height: 20 / 13,
+                            color: failed ? AppColors.danger : AppColors.fg1)),
+                  ),
+                  if (fs.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    Text.rich(
+                        TextSpan(children: [
+                          for (final (k, f) in fs.indexed) ...[
+                            if (k > 0) TextSpan(text: diff ? ' ' : ' · '),
+                            TextSpan(
+                                text: f,
+                                style: TextStyle(
+                                    color: failed
+                                        ? AppColors.danger
+                                        : f.startsWith('+')
+                                            ? AppColors.diffAddFg
+                                            : f.startsWith('-') ||
+                                                    f.startsWith('−')
+                                                ? AppColors.diffDelFg
+                                                : AppColors.fg3)),
+                          ],
+                        ]),
+                        style: sans(12,
+                            height: 16 / 12,
+                            color: AppColors.fg3,
+                            tabular: true)),
+                  ],
+                ]),
+                if (detail != null)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(28, 8, 0, 2),
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                    decoration: BoxDecoration(
+                      color: tone.withValues(
+                          alpha: failed ? .12 : (Desk.light ? .05 : .06)),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: detail,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Circles that overlap a little, like the faces under a message, the
+/// first one on top.
+class _Overlap extends StatelessWidget {
+  const _Overlap({super.key, required this.children});
+  final List<Widget> children;
+  static const double _step = StepDot.size - 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final n = children.length;
+    final w = n == 0
+        ? 0.0
+        : StepDot.size + (n - 1) * _step + (children.last is _MoreDot ? 8 : 0);
+    return SizedBox(
+      width: w,
+      height: StepDot.size,
+      child: Stack(clipBehavior: Clip.none, children: [
+        for (var i = n - 1; i >= 0; i--)
+          Positioned(left: i * _step, top: 0, child: children[i]),
+      ]),
+    );
   }
 }

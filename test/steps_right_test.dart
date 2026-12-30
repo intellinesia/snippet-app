@@ -66,7 +66,7 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(_app(const _Chat('Done.')));
     expect(find.text('2'), findsOneWidget);
-    expect(find.byType(StepDot), findsNWidgets(1));
+    expect(find.byType(StepDot), findsOneWidget);
     expect(find.text('1 failed'), findsOneWidget);
     final words = t.getRect(find.text('Done.'));
     final tag = t.getRect(find.text('1 failed'));
@@ -98,7 +98,7 @@ void main() {
     expect(tag.top, greaterThanOrEqualTo(words.bottom));
   });
 
-  testWidgets('a click opens the steps under the message, again closes them',
+  testWidgets('a click grows the steps into glass; Esc shrinks it back',
       variant: mac, (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1000, 800);
@@ -106,13 +106,42 @@ void main() {
     await t.pumpWidget(_app(const _Chat('Done.')));
     final before = t.getRect(find.text('Done.'));
     await t.tap(find.text('2'));
-    await t.pump();
-    final steps = t.getRect(find.byKey(const ValueKey('steps')));
-    expect(steps.top, greaterThanOrEqualTo(before.bottom));
+    await t.pumpAndSettle();
+    // One line per step, over the chat: nothing in the chat moved.
+    expect(find.textContaining('make test'), findsOneWidget);
     expect(t.getRect(find.text('Done.')), before);
-    await t.tap(find.text('2'));
-    await t.pump();
-    expect(find.byKey(const ValueKey('steps')), findsNothing);
+    // A step opens in place to its output.
+    await t.tap(find.text('exit 1'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Expected: 1'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(find.textContaining('make test'), findsNothing);
+  });
+
+  testWidgets('a failed kind keeps its own circle past the first ones',
+      variant: mac, (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1000, 800);
+    addTearDown(t.view.reset);
+    ToolStep tool(String name, {bool fail = false}) => ToolStep(
+        tool: name,
+        args: const {'path': 'a.dart', 'query': 'x', 'command': 'make'},
+        result: fail
+            ? {'status': 'error', 'error': 'boom'}
+            : {'status': 'ok', 'data': {}},
+        startMs: 0,
+        endMs: 10);
+    await t.pumpWidget(_app(RunTag(steps: [
+      tool('read_file'),
+      tool('search_files'),
+      tool('change_files'),
+      tool('web_search'),
+      tool('code_review'),
+      tool('bash', fail: true),
+    ], open: false, onTap: () {})));
+    expect(find.byWidgetPredicate((w) => w is StepDot && w.failed),
+        findsOneWidget);
   });
 
   testWidgets('the tag opens from the keyboard and says what it holds',
@@ -124,10 +153,12 @@ void main() {
     await t.pumpWidget(_app(const _Chat('Done.')));
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.pump();
-    await t.sendKeyEvent(LogicalKeyboardKey.enter);
-    await t.pump();
-    expect(find.byKey(const ValueKey('steps')), findsOneWidget);
     final node = t.getSemantics(find.byType(RunTag));
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(find.textContaining('make test'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
     expect(node.label, startsWith('2 steps, 1 failed'));
     expect(node.flagsCollection.isButton, isTrue);
     handle.dispose();

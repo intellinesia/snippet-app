@@ -219,7 +219,7 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
                   : 'ChatMessageWithAttachments'
         },
       LaneThreadItem() => {'LaneMessageCard'},
-      AgentMessageItem() => {'AgentMessageCard'},
+      AgentMessageItem() => {'AgentMessageCard', 'NoteTag'},
       ErrorRunItem(:final latest) =>
         latest
             ? {'QuietNeedsYou', 'TranscriptStateCard'}
@@ -425,7 +425,22 @@ void main() {
           taken.add(i - 1);
         }
       }
-      bool beside(int i) => host.containsKey(i);
+      // Messages with other agents sit at the right of a message as faces;
+      // only a group with no message beside it keeps a row of its own.
+      bool note(int i) {
+        final it = view.items[i];
+        return !phone &&
+            kStepsRight &&
+            ((it is AgentMessageItem && !it.agentId.startsWith('lane ')) ||
+                (it is EnvelopeItem &&
+                    (it.kind == EnvelopeKind.board ||
+                        it.kind == EnvelopeKind.direct ||
+                        it.kind == EnvelopeKind.coordinationReply)));
+      }
+
+      bool beside(int i) =>
+          host.containsKey(i) ||
+          (note(i) && !rendered.containsKey(view.items[i].key));
 
       // The transcript list is reversed, newest at the bottom.
       expect(rendered.keys.toList().reversed.toList(), [
@@ -453,6 +468,8 @@ void main() {
         }
 
         rendered[item.key]!.visitChildren(visit);
+        // Words between agents may stand alone as their faces at the right.
+        if (!phone && kStepsRight && names.contains('NoteTag')) continue;
         expect(names.intersection(_widgetsFor(item, phone: phone)), isNotEmpty,
             reason: '${item.key} (${item.runtimeType}) rendered as none of '
                 '${_widgetsFor(item, phone: phone)}');

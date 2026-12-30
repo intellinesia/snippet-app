@@ -85,6 +85,8 @@ import '../desk/reader/work_log.dart'
         RunMotion,
         StepsUnfold,
         HoldPlace,
+        StepBubbles,
+        kGlassSteps,
         WorkLog;
 import '../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
@@ -140,6 +142,8 @@ import '../composer/composer_tray.dart';
 import '../composer/voice_note.dart';
 import '../composer/slash_menu.dart';
 import '../media_views.dart';
+import '../desk/reader/agent_notes.dart'
+    show AgentNote, NoteTag, NoteBubbles, faceFlyer, kNotesRight;
 import 'agent_messaging.dart';
 import 'package:xterm/xterm.dart';
 import 'files.dart';

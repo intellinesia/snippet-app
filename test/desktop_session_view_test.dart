@@ -404,8 +404,10 @@ void main() {
             : find.byWidgetPredicate((w) => w is WorkFold && !w.running));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        // The finished run opens; the live one stays one folded line.
-        expect(find.byType(WorkLog), findsNWidgets(kCompactTools ? 1 : 2));
+        // The finished run opens, in floating glass where the steps grow out
+        // of their circles; the live one stays one folded line.
+        expect(find.byType(WorkLog),
+            findsNWidgets(kGlassSteps ? 0 : (kCompactTools ? 1 : 2)));
         for (final name in ['a.dart', 'b.dart', 'c.dart']) {
           expect(find.textContaining(name), findsOneWidget);
         }
