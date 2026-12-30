@@ -305,7 +305,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
         ],
         _deskHead('Brief'),
         if (brief.trim().isEmpty)
-          Text('No brief yet.', style: readerBody(color: Desk.time))
+          Text('No brief yet.',
+              style: readerBody(color: Desk.time, bubble: true))
         else
           ChatMessageBody(
               client: widget.client, body: brief, mine: false, blockGap: 12),
