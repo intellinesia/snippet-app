@@ -545,7 +545,12 @@ class QuestionBar extends StatefulWidget {
       this.agentName,
       this.agentId,
       this.failed = false,
-      this.active = true});
+      this.active = true,
+      this.ownAnswerInComposer = false});
+
+  /// The message box stays and takes your own answer, so the question
+  /// doesn't offer a box of its own.
+  final bool ownAnswerInComposer;
 
   /// The last answer never arrived; it stays filled in to send again.
   final bool failed;
@@ -554,6 +559,16 @@ class QuestionBar extends StatefulWidget {
   final String? agentId;
   @override
   State<QuestionBar> createState() => QuestionBarState();
+}
+
+/// One question with answers to tap, which the desktop's tight grid shows in
+/// the approval's form: your own answer can go in the message box.
+bool questionTakesComposer(Map<String, dynamic> question) {
+  final qs = question['questions'];
+  if (qs is! List || qs.length != 1 || qs.first is! Map) return false;
+  final k = (qs.first as Map)['answer_kind'];
+  final kind = k is Map ? '${k['kind']}' : 'free_text';
+  return kind != 'multi_choice' && kind != 'free_text';
 }
 
 /// One selectable answer to a question.
@@ -967,6 +982,7 @@ class QuestionBarState extends State<QuestionBar> {
               ),
             ),
           ],
+          if (!widget.ownAnswerInComposer || writing) ...[
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.only(left: kGridText),
@@ -994,6 +1010,7 @@ class QuestionBarState extends State<QuestionBar> {
                     onTap: _toggleFreeText,
                   ),
           ),
+          ],
           if (failedNow)
             Padding(
               padding: const EdgeInsets.only(top: 6, left: kGridText),

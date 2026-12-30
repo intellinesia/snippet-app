@@ -1068,6 +1068,18 @@ class _SessionScreenState extends State<SessionScreen>
   // Send an approve/deny/answer and hold it until the run acknowledges it (leaves
   // waiting_for_input). If it doesn't in time, the decision was lost — resync and
   // resend so the approval bar can't hang at "Sending…".
+  /// Desktop, tight: a question with answers to tap keeps the message box,
+  /// and what you type there is your own answer.
+  bool get _composerAnswers {
+    final q = _state?.pendingQuestion;
+    return !kMobile &&
+        kTightChat &&
+        !widget.readOnly &&
+        _state?.status == 'waiting_for_input' &&
+        q != null &&
+        questionTakesComposer(q);
+  }
+
   void _sendDecision(Map<String, dynamic> m) {
     final k = m['kind'];
     final outbound = Map<String, dynamic>.from(m);
@@ -2179,6 +2191,7 @@ class _SessionScreenState extends State<SessionScreen>
                         failed: _failedAnswer != null &&
                             _failedAnswer == jsonEncode(s.pendingQuestion),
                         active: widget.acceptDrops && _live && !_parked,
+                        ownAnswerInComposer: _composerAnswers,
                         onSend: _sendDecision))
                 : null;
     final stepAsk =
@@ -2198,8 +2211,11 @@ class _SessionScreenState extends State<SessionScreen>
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: ConstrainedBox(
-                      constraints:
-                          const BoxConstraints(maxWidth: kAgentBubbleWidth),
+                      // Tight: to the transcript's right line, as an
+                      // approval's buttons and the counts are.
+                      constraints: kTightChat
+                          ? const BoxConstraints()
+                          : const BoxConstraints(maxWidth: kAgentBubbleWidth),
                       child: deskAsk),
                 ),
               ),
@@ -2258,8 +2274,9 @@ class _SessionScreenState extends State<SessionScreen>
                                     // here is what lets the cards be capped and scroll instead.
                                     LayoutBuilder(builder: (context, pane) {
                                       final barsCap = pane.maxHeight * 0.6;
-                                      final composerAbsent =
-                                          waiting && s?.pendingQuestion != null;
+                                      final composerAbsent = waiting &&
+                                          s?.pendingQuestion != null &&
+                                          !_composerAnswers;
                                       final bottomBars = <Widget>[
                                         // The question/approval bars are PINNED here (not inside the scroll
                                         // list) so a "needs input" request is always visible — buried at the

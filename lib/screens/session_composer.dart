@@ -92,6 +92,15 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     final ready = _attachments.where((a) => a.ready).toList();
     if (t.isEmpty && ready.isEmpty) return;
 
+    // A question waits: what's typed is your own answer to it.
+    final asked = _state?.pendingQuestion;
+    if (_composerAnswers && asked != null && t.isNotEmpty && ready.isEmpty) {
+      final q = (asked['questions'] as List).first as Map;
+      _sendDecision({'kind': 'answer', 'value': '${q['text']}\n→ $t'});
+      _input.clear();
+      return;
+    }
+
     // A selected recipient turns this into a DIRECT MESSAGE to that agent: it
     // goes to the agent's own inbox and never becomes a turn in this session, so
     // the conversation and the work stay separate.
@@ -1090,7 +1099,9 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (agent.isEmpty && _inboxAgentId(widget.sessionId) != null) {
       agent = widget.title.trim();
     }
-    final hint = _isLead
+    final hint = _composerAnswers
+        ? 'Type your own answer'
+        : _isLead
         ? 'Ask Lead…'
         : !_transcriptOpen && _finishedReport != null
             ? 'Follow up with ${agent.isEmpty ? 'Snippet' : agent} on this session'
