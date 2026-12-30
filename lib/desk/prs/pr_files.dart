@@ -113,7 +113,7 @@ class _PrFilesViewState extends State<_PrFilesView> {
         decoration: BoxDecoration(
             color: on
                 ? Desk.tabSelected
-                : Desk.tabSelected.withValues(alpha: state.hover ? 0.5 : 0),
+                : Desk.tabSelected.fade( state.hover ? 0.5 : 0),
             borderRadius: BorderRadius.circular(9)),
         foregroundDecoration: deskFocusRing(state.focus, 9),
         child: Row(children: [

@@ -41,7 +41,7 @@ class DeskButton extends StatelessWidget {
       radius: 9,
       fill: fill,
       outlined: !primary,
-      hoverFill: fill.withValues(alpha: 0.86),
+      hoverFill: fill.fade(0.86),
       child: Stack(children: [
         if (primary && onTap != null)
           const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),

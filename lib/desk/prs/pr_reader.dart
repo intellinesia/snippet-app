@@ -493,7 +493,7 @@ class _PrReaderState extends State<_PrReader> {
       selected: on,
       radius: 9,
       fill: on ? Desk.tabSelected : null,
-      hoverFill: Desk.tabSelected.withValues(alpha: on ? 1 : 0.5),
+      hoverFill: Desk.tabSelected.fade( on ? 1 : 0.5),
       onTap: () => _go(tab),
       child: Container(
         constraints: const BoxConstraints(minHeight: 30),

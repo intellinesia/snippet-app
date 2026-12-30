@@ -322,7 +322,7 @@ class DeskSettingsList extends StatelessWidget {
             child: DeskRaised(
               fill: selected
                   ? Desk.rowSelected
-                  : Desk.hoverFill.withValues(alpha: state.hover ? 1 : 0),
+                  : Desk.hoverFill.fade( state.hover ? 1 : 0),
               edge: selected ? Desk.rowSelectedEdge : null,
               shadow: selected ? Desk.rowSelectedShadow : const [],
               focus: state.focus,
@@ -380,7 +380,7 @@ class _Found extends StatelessWidget {
             child: DeskRaised(
               fill: picked
                   ? Desk.rowSelected
-                  : Desk.hoverFill.withValues(alpha: state.hover ? 1 : 0),
+                  : Desk.hoverFill.fade( state.hover ? 1 : 0),
               edge: picked ? Desk.rowSelectedEdge : null,
               shadow: picked ? Desk.rowSelectedShadow : const [],
               focus: state.focus,
