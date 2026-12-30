@@ -207,10 +207,13 @@ Future<void> showAgentMenu(
   VoidCallback? onReply,
   VoidCallback? onDelete,
   VoidCallback? onChanged,
+  VoidCallback? onShowSessions,
 }) async {
   final items = [
     if (onReply != null)
       appMenuItem(value: 'reply', icon: 'desk-reply', label: 'Reply'),
+    if (onShowSessions != null)
+      appMenuItem(value: 'sessions', icon: 'sessions', label: 'Show sessions'),
     if (!agent.isLead) ...[
       appMenuItem(
           value: 'pin',
@@ -231,6 +234,7 @@ Future<void> showAgentMenu(
     items: items,
   );
   if (picked == 'reply') onReply?.call();
+  if (picked == 'sessions') onShowSessions?.call();
   if (picked == 'pin') onTogglePin();
   if (picked == 'delete') onDelete?.call();
   if (picked == 'nickname' && context.mounted) {

@@ -658,11 +658,19 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     } else if (item.group case final g?) {
       panel?.groupMenu(g, point, onReply: reply);
     } else if (item.agent case final a? when !a.isLead) {
-      panel?.agentMenu(a, point, onReply: reply);
+      panel?.agentMenu(a, point,
+          onReply: reply, onShowSessions: () => _showAgentSessions(item));
     } else if (item.agent != null) {
       unawaited(_leadMenu(item, point, reply));
     }
   }
+
+  /// Sessions, narrowed to one agent's: what the agent row's menu opens.
+  void _showAgentSessions(DeskItem agent) => setState(() {
+        _deskFilter = DeskFilter.all;
+        _deskOnly = DeskSessionsOnly.every;
+        _deskFace = agent.key;
+      });
 
   /// Lead can be pinned like any chat, but not edited or deleted.
   Future<void> _leadMenu(
@@ -670,6 +678,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     final pinned = item.pinnedAt != null;
     final picked = await showAppMenu<String>(context, point: point, items: [
       appMenuItem(value: 'reply', icon: 'desk-reply', label: 'Reply'),
+      appMenuItem(value: 'sessions', icon: 'sessions', label: 'Show sessions'),
       appMenuItem(
           value: 'pin',
           icon: pinned ? 'pin-off' : 'pin',
@@ -677,6 +686,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     ]);
     if (!mounted) return;
     if (picked == 'reply') onReply();
+    if (picked == 'sessions') _showAgentSessions(item);
     if (picked == 'pin') _toggleDeskPin(item);
   }
 

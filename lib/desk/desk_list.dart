@@ -231,11 +231,7 @@ class _DeskListState extends State<DeskList> {
         : fresh;
     _publish([
       for (final s in sections)
-        for (final i in s.items) ...[
-          i.key,
-          if (_agentsPage)
-            for (final n in _nested(i).$1) n.key,
-        ]
+        for (final i in s.items) i.key
     ]);
 
     return CallbackShortcuts(
@@ -463,7 +459,7 @@ class _DeskListState extends State<DeskList> {
               child: card
                   ? _card(item)
                   : _agentsPage
-                      ? _agentWithSessions(item)
+                      ? _row(_agentRow(item))
                       : _row(item),
             );
           },
@@ -515,49 +511,33 @@ class _DeskListState extends State<DeskList> {
     );
   }
 
-  /// An agent's newest open sessions, and how many more it has.
-  (List<DeskItem>, int) _nested(DeskItem agent) {
+  /// An agent is one plain row under Agents, with no sessions under it.
+  /// When one of its sessions waits on you, its row says so; the session
+  /// itself is under Needs you, and Show sessions in its menu lists them all.
+  DeskItem _agentRow(DeskItem agent) {
     final id = agent.agent?.id;
-    if (id == null || agent.group != null) return (const [], 0);
-    final mine = [
-      for (final i in widget.items)
-        if (i.session case final s?
-            when deskListed(s) && i.agents.contains(id))
-          i
-    ]..sort((a, b) => b.at.compareTo(a.at));
-    const shown = 3;
-    return (mine.take(shown).toList(), math.max(0, mine.length - shown));
-  }
-
-  /// An agent's chat, with the sessions it runs under it as branches.
-  Widget _agentWithSessions(DeskItem agent) {
-    final (sessions, more) = _nested(agent);
-    if (sessions.isEmpty) return _row(agent);
-    final showMore = more > 0 && widget.onFace != null;
-    return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _row(agent),
-          for (final (n, s) in sessions.indexed)
-            DeskBranchRow(
-              key: ValueKey('desk-nested-${s.key}'),
-              item: s,
-              last: n == sessions.length - 1 && !showMore,
-              selected: s.key == widget.selectedKey,
-              renameField: _rename(s),
-              focusNode: _node(s.key),
-              onOpen: () => widget.onOpen(s),
-              onOpenNew: () => widget.onOpenNew(s),
-              onMenu: (p) => widget.onMenu(s, p),
-            ),
-          if (showMore)
-            DeskBranchRow.more(
-              key: ValueKey('desk-more-${agent.key}'),
-              label: more == 1 ? '1 more session' : '$more more sessions',
-              spoken: '$more more sessions from ${agent.title}',
-              onOpen: () => widget.onFace!(agent.key),
-            ),
-        ]);
+    if (agent.ask != null || id == null || agent.group != null) return agent;
+    final asking = widget.items.where((i) =>
+        i.session != null &&
+        i.ask != null &&
+        deskListed(i.session!) &&
+        i.agents.contains(id));
+    if (asking.isEmpty) return agent;
+    final ask = asking.reduce((a, b) => a.at >= b.at ? a : b).ask;
+    return DeskItem(
+      key: agent.key,
+      title: agent.title,
+      preview: agent.preview,
+      faces: agent.faces,
+      at: agent.at,
+      ask: ask,
+      unread: agent.unread,
+      newCount: agent.newCount,
+      pinnedAt: agent.pinnedAt,
+      agents: agent.agents,
+      agent: agent.agent,
+      attention: agent.attention,
+    );
   }
 
   Widget _empty() {

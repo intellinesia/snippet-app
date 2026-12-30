@@ -369,13 +369,14 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       _groupActions(g, point: point, onReply: onReply);
 
   Future<void> agentMenu(CoordinationAgent a, Offset point,
-          {VoidCallback? onReply}) =>
+          {VoidCallback? onReply, VoidCallback? onShowSessions}) =>
       showAgentMenu(
         context,
         client: widget.client,
         agent: a,
         point: point,
         onReply: onReply,
+        onShowSessions: onShowSessions,
         pinned: _isPinnedAgent(a),
         onTogglePin: () =>
             Pins.instance.toggle(Pins.agent, a.id, host: _pinHost),

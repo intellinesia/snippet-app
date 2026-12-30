@@ -1,11 +1,12 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/agent_shell_harness.dart';
 
 // The rail picks a section: Sessions, Agents or Needs you. Agents lists each
-// agent with its newest sessions under it, and its "more" narrows Sessions to
-// that agent until the chip lets go.
+// agent as one plain row; Show sessions in its menu narrows Sessions to that
+// agent until the chip lets go.
 
 Object? Function(String) _daemon() => (path) => switch (path) {
       '/agents' => [
@@ -39,7 +40,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 void main() {
-  testWidgets('the rail picks a section; Agents nests their sessions',
+  testWidgets('the rail picks a section; Agents are plain rows',
       (tester) async {
     final daemon =
         (await tester.runAsync(() => FakeDaemon.start(extra: _daemon())))!;
@@ -52,7 +53,12 @@ void main() {
     expect(_row('agent:snippet'), findsOneWidget);
     expect(_row('agent:reviewer'), findsOneWidget);
     expect(_row('session:s2'), findsNothing);
-    expect(find.byKey(const ValueKey('desk-nested-session:s2')), findsOneWidget);
+    expect(
+        find.byWidgetPredicate((w) =>
+            w.key is ValueKey &&
+            '${(w.key as ValueKey).value}'.startsWith('desk-nested-')),
+        findsNothing);
+    expect(find.textContaining('more session'), findsNothing);
 
     await _tap(tester, 'desk-section-needs');
     expect(_row('agent:snippet'), findsNothing);
@@ -64,7 +70,7 @@ void main() {
     await closeShell(tester);
   });
 
-  testWidgets("an agent's more narrows Sessions until its chip lets go",
+  testWidgets("an agent's Show sessions narrows Sessions until its chip lets go",
       (tester) async {
     final daemon =
         (await tester.runAsync(() => FakeDaemon.start(extra: _daemon())))!;
@@ -72,7 +78,14 @@ void main() {
     await mountShell(tester, daemon);
 
     await _tap(tester, 'desk-section-agents');
-    await _tap(tester, 'desk-more-agent:snippet');
+    final row = tester.getCenter(_row('agent:snippet'));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: row);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tapAt(row, buttons: kSecondaryButton);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Show sessions'));
+    await settle(tester);
     expect(_row('session:s1'), findsOneWidget);
     expect(_row('session:s2'), findsNothing);
     expect(find.byKey(const ValueKey('desk-face-chip')), findsOneWidget);
@@ -80,6 +93,36 @@ void main() {
     await _tap(tester, 'desk-face-chip');
     expect(_row('session:s2'), findsOneWidget);
     expect(find.byKey(const ValueKey('desk-face-chip')), findsNothing);
+    await closeShell(tester);
+  });
+
+  testWidgets('an agent whose session waits on you says so on its own row',
+      (tester) async {
+    final daemon = (await tester.runAsync(() => FakeDaemon.start(
+        extra: (path) => switch (path) {
+              '/sessions' => [
+                  {
+                    'id': 's2',
+                    'title': 'Reviewer work',
+                    'status': 'waiting',
+                    'agent_id': 'reviewer',
+                    'attention': {'type': 'question', 'text': 'Which branch?'},
+                  },
+                ],
+              _ => _daemon()(path),
+            })))!;
+    addTearDown(() => daemon.server.close(force: true));
+    await mountShell(tester, daemon);
+    await _tap(tester, 'desk-section-agents');
+    expect(
+        find.descendant(
+            of: _row('agent:reviewer'),
+            matching: find.textContaining('Needs')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: _row('agent:snippet'), matching: find.textContaining('Needs')),
+        findsNothing);
     await closeShell(tester);
   });
 }

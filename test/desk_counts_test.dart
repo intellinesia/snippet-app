@@ -43,14 +43,14 @@ void main() {
       expect(find.text('Settled too'), findsOneWidget,
           reason: 'the heading says which sessions show');
 
-      // Agents nests each agent's open sessions: the shared one under both.
+      // Agents lists each agent as one plain row, with no sessions under it.
       await tester.tap(find.byKey(const ValueKey('desk-section-agents')));
       await settle(tester, 10);
       expect(
           find.byWidgetPredicate((w) =>
               w.key is ValueKey &&
               '${(w.key as ValueKey).value}'.startsWith('desk-nested-')),
-          findsNWidgets(4));
+          findsNothing);
     } finally {
       await closeShell(tester);
       await tester.runAsync(() => daemon!.server.close(force: true));
