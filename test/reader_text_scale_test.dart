@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/desktop_rich_cards.dart';
 import 'package:snippet/desk/reader/work_log.dart';
@@ -178,6 +179,7 @@ void main() {
     final height = t.getRect(find.textContaining('Ran')).height;
     await t.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
-    expect(height, 40);
+    // One line at twice the text size.
+    expect(height, (kCompactTools ? 18 : 20) * 2);
   });
 }

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/chat/chat_style.dart' show chatText;
 import 'package:snippet/chat/event_line.dart';
 import 'package:snippet/chat/model/step.dart';
 import 'package:snippet/desk/approval_card.dart';
@@ -112,6 +113,38 @@ void main() {
     }
     final command = find.text('git push');
     expect(x(command), greaterThanOrEqualTo(kGridText), reason: 'command box');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('one gap inside a run, one bigger gap between speakers', () {
+    expect(kBubbleWorkGap, kBubbleRunGap,
+        reason: 'work beside a message is part of its run');
+    expect(kBubbleTurnGap, greaterThan(kBubbleRunGap));
+  });
+
+  testWidgets('every message has the same size and weight', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    SharedPreferences.setMockInitialValues({});
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: Column(children: [
+          ReaderBubble(
+              name: 'Snippet',
+              mine: false,
+              faceId: 'snippet',
+              child: Text('Agent', style: chatText(mine: false))),
+          ReaderBubble(
+              name: 'You',
+              mine: true,
+              child: Text('Yours', style: chatText(mine: true))),
+        ]),
+      ),
+    ));
+    final a = t.widget<Text>(find.text('Agent')).style!;
+    final b = t.widget<Text>(find.text('Yours')).style!;
+    expect(a.fontSize, b.fontSize);
+    expect(a.fontWeight, b.fontWeight);
     debugDefaultTargetPlatformOverride = null;
   });
 }

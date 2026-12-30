@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
 import 'package:snippet/screens/session_coordination_cards.dart';
 import 'package:snippet/theme.dart';
@@ -42,7 +43,7 @@ void main() {
     expect(find.text('Wed 09:59'), findsOneWidget);
     // The brief sits under the words, on the grid of the tool rows.
     final words = t.getRect(find.text('Woke on schedule'));
-    expect(words.left, 40 + 36);
+    expect(words.left, 40 + (kTightChat ? kGridText : 36));
     expect(t.getRect(brief).left, words.left);
     debugDefaultTargetPlatformOverride = null;
   });

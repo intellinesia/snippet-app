@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -361,7 +362,7 @@ void main() {
       final body = tester.getTopLeft(find.text('Ready to publish?')).dx;
       final choices = tester.getTopLeft(find.byType(ChatChoices)).dx;
       // The face sits in its own column; the words sit inside the grey fill.
-      expect(body - head, ReaderBubble.faceColumn + 14);
+      expect(body - head, ReaderBubble.faceColumn + (kTightChat ? 12 : 14));
       // The answers sit under the bubble, level with its left edge.
       expect(choices - head, ReaderBubble.faceColumn);
       await tester.pumpWidget(const SizedBox());

@@ -9,7 +9,7 @@ import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/chat_style.dart'
-    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
+    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords, chatText;
 import '../chat/unread_divider.dart' show JumpToLatest;
 import '../chat/state_card.dart';
 import '../chat/event_line.dart' show EventLine;
@@ -78,7 +78,9 @@ import '../desk/reader/work_log.dart'
         GridNote,
         kGridText,
         kGridIconLeft,
-        kGridIconGap;
+        kGridIconGap,
+        kGridIcon;
+import '../desk/reader/reader_markdown.dart' show readerStrong;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_link_card.dart';
 import '../canvas/canvas_nav.dart';

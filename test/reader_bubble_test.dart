@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/fold_card.dart';
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/open_cards.dart';
@@ -59,7 +60,8 @@ void main() {
     var box = t.getRect(_box);
     expect(box.right, 600);
     expect(box.width, lessThan(80));
-    expect(box.height, 38);
+    // One line in the bubble's padding.
+    expect(box.height, kTightChat ? 32 : 38);
     expect(find.text('You'), findsNothing);
     expect(t.getRect(find.text('Sending')).right, lessThan(box.left));
 
@@ -82,7 +84,7 @@ void main() {
         home: Scaffold(
             body: OpenCards(
                 chat: 'c', child: _message('word ' * 200, mine: false)))));
-    expect(t.getRect(_box).width, 640);
+    expect(t.getRect(_box).width, kAgentBubbleWidth);
   });
 
   desk('a quote, a file and the text share one edge inside the bubble',
@@ -104,7 +106,7 @@ void main() {
           ),
         ));
     // An agent's reply has its grey fill, so its parts share the inset edge.
-    final edge = t.getRect(_box).left + 14;
+    final edge = t.getRect(_box).left + (kTightChat ? 12 : 14);
     expect(t.getRect(find.byType(ReaderQuote)).left, edge);
     expect(t.getRect(find.byType(FileChip)).left, edge);
     expect(

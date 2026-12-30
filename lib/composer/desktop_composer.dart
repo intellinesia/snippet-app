@@ -606,7 +606,10 @@ class DeskModelChip extends StatelessWidget {
         tooltip: compact ? 'Inference profile: $label' : 'Inference profile',
         height: quiet ? 22 : 28,
         hoverFill: quiet ? Desk.hoverFill : null,
-        padding: EdgeInsets.symmetric(horizontal: quiet ? 6 : 4),
+        // Tight: quiet, its text ends on the chat's right edge.
+        padding: quiet && kTightChat
+            ? const EdgeInsets.only(left: 6)
+            : EdgeInsets.symmetric(horizontal: quiet ? 6 : 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if ((icon ?? '').isNotEmpty) ...[
             // Neutral: colour is status only.

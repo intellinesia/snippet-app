@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/chat/model/step.dart';
 import 'package:snippet/desk/desk_search_field.dart';
@@ -230,12 +231,13 @@ void main() {
     await pump(t, [read('a.dart'), bash('make', out: 'ok')],
         onOpenFile: (_) {});
     for (final text in ['Read', 'Ran']) {
-      expect(t.getTopLeft(find.text(text)).dx, 36, reason: text);
+      expect(t.getTopLeft(find.text(text)).dx, kGridText, reason: text);
     }
-    expect(t.getTopRight(find.text('45s')).dx, 800 - 12);
+    // Facts end on the transcript's right edge.
+    expect(t.getTopRight(find.text('45s')).dx, 800);
     expect(
         t.getTopLeft(find.text('Ran')).dy - t.getTopLeft(find.text('Read')).dy,
-        28);
+        kCompactTools ? 20 : 28);
   });
 
   desktop('keys walk rows and files, open them and go back to the composer',

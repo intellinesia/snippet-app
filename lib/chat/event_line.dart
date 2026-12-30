@@ -115,7 +115,9 @@ class EventLine extends StatelessWidget {
       children: [
         row,
         Padding(
-          padding: EdgeInsets.fromLTRB(side + leadWidth + 8, 0, side, 6),
+          padding: grid
+              ? const EdgeInsets.fromLTRB(kGridText, 0, 0, 4)
+              : EdgeInsets.fromLTRB(side + leadWidth + 8, 0, side, 6),
           child: under,
         ),
       ],

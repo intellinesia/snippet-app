@@ -98,7 +98,10 @@ class _QuestionRecord extends StatelessWidget {
               firstOfRun: firstOfRun,
               faceId: agentId ?? 'snippet',
               child: SelectableText(asked,
-                  style: sans(14, height: 21 / 14, color: AppColors.fg1)),
+                  // The same size and weight as every message.
+                  style: kTightChat
+                      ? chatText(mine: false)
+                      : sans(14, height: 21 / 14, color: AppColors.fg1)),
             ),
           if (said.isNotEmpty) ...[
             const SizedBox(height: kBubbleTurnGap),
@@ -106,7 +109,9 @@ class _QuestionRecord extends StatelessWidget {
               mine: true,
               name: 'You',
               child: SelectableText(said,
-                  style: sans(14, height: 21 / 14, color: AppColors.fg1)),
+                  style: kTightChat
+                      ? chatText(mine: true)
+                      : sans(14, height: 21 / 14, color: AppColors.fg1)),
             ),
           ],
         ],
@@ -420,7 +425,7 @@ class ApprovalBarState extends State<ApprovalBar> {
           icons: true,
           inkPrimary: true,
           start: true,
-          approveLabel: 'Allow',
+          approveLabel: 'Approve',
           state: ApprovalSend.of(shared?.failed ?? false ? null : shared,
               busy: _sent, failed: lost, offline: widget.offline),
           left: alwaysLabel == null
@@ -1114,20 +1119,37 @@ class QuestionBarState extends State<QuestionBar> {
           if (writing)
             Padding(
               padding: const EdgeInsets.only(top: 8, left: kGridText),
-              child: AskTextInput(
-                controller: _controllerFor(id),
-                enabled: !_sent,
-                onSubmitted: (_) => _submit(),
-              ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: AskTextInput(
+                    controller: _controllerFor(id),
+                    enabled: !_sent,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AskButton('Send',
+                    variant: AskButtonVariant.primary,
+                    busy: _sent,
+                    shortcut: '↵',
+                    onTap: (_ready && !_sent) ? _submit : null),
+              ]),
             ),
           if (failedNow)
             Padding(
               padding: const EdgeInsets.only(top: 8, left: kGridText),
-              child: Semantics(
-                liveRegion: true,
-                child: Text("Couldn't send your answer. Tap it again.",
-                    style: sans(13, height: 20 / 13, color: AppColors.fg1)),
-              ),
+              child: Row(children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text("Couldn't send your answer. It is still here.",
+                        style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+                  ),
+                ),
+                AskButton('Retry',
+                    variant: AskButtonVariant.primary,
+                    onTap: _ready ? _submit : null),
+              ]),
             ),
         ],
       );

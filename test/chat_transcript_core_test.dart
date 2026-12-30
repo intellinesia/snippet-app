@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as flutter_test
     show testWidgets;
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/group_notice.dart';
 import 'package:snippet/chat/system_notice.dart';
 import 'package:snippet/message_reactions.dart';
@@ -114,10 +115,12 @@ void main() {
         '<session_stopped session="s1" title="Visual QA" status="stopped" /> · <last_said>Capturing light frames</last_said> · <note>quota hit</note>')!;
     await pump(t, SystemNoticeLine(notice: n));
     final text = find.text('Visual QA stopped');
-    expect(t.getRect(text).left, 36);
-    expect(t.getRect(find.byType(Icon).first).center.dx, closeTo(20, 0.01));
+    // On the transcript's grid: words on the text line, icon on the icon line.
+    expect(t.getRect(text).left, kGridText);
+    expect(t.getRect(find.byType(Icon).first).center.dx,
+        closeTo(kGridIcon, 0.01));
     expect(t.getSize(find.byType(SystemNoticeLine)).height,
-        greaterThanOrEqualTo(26));
+        greaterThanOrEqualTo(20));
     expect(find.textContaining('Capturing light frames', findRichText: true),
         findsOneWidget);
     expect(

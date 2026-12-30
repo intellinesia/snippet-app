@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/ask_kit.dart';
 import 'package:snippet/screens/session.dart';
 
@@ -96,7 +97,8 @@ void main() {
       ),
     ));
     await tester.pump();
-    await tester.tap(find.text('Write your own answer…'));
+    await tester.tap(find.text(
+        kTightChat ? 'Or type your own answer' : 'Write your own answer…'));
     await tester.pump();
     await tester.tap(find.byType(TextField));
     await tester.pump();
@@ -127,8 +129,11 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Beta'));
     await tester.pump();
-    await tester.tap(find.text('Send'));
-    await tester.pump();
+    // One question with answers to tap: the tap sends it.
+    if (!kTightChat) {
+      await tester.tap(find.text('Send'));
+      await tester.pump();
+    }
     expect(sent, hasLength(1));
 
     await show(failed: true);

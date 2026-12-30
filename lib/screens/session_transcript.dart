@@ -26,9 +26,40 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     // The last message or other row that is not quiet work, so a tool line
     // between two of the agent's messages keeps them one run.
     TranscriptItem? said;
+    // Tight: whether the agent holds the floor, so its name shows once.
+    var talking = false;
     for (final item in view.items) {
       if (item is AgentEventItem) {
         out.add(_agentEventRow(item.event, item.order));
+        continue;
+      }
+      if (!kMobile && kTightChat) {
+        // Who is talking: a turn the agent starts with work leads with its
+        // name, and the messages after stay in that run.
+        final leads = _quietWork(item) && !talking;
+        Widget row = _deskRow(item, events,
+            before: _quietWork(before) ? said : before, run: talking);
+        if (leads) row = _agentLead(row, at: eventTime(events[item.index]));
+        out.add(KeyedSubtree(
+          key: ValueKey(item.key),
+          child: Padding(
+              padding: EdgeInsets.only(
+                  top: _deskGap(before, item, talking: talking),
+                  bottom: identical(item, view.items.last) ? 5 : 0),
+              child: row),
+        ));
+        before = item;
+        if (!_quietWork(item)) said = item;
+        // Your turn, another agent's message, or your answer under a
+        // question each end the agent's run.
+        if (item is UserTurnItem ||
+            item is DayItem ||
+            item is AgentMessageItem ||
+            item is QuestionRecordItem) {
+          talking = false;
+        } else if (leads || item is AgentReplyItem && !item.quiet) {
+          talking = true;
+        }
         continue;
       }
       if (!kMobile) {
@@ -115,8 +146,53 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       i is TurnChangesItem ||
       i is QuietWakesItem;
 
-  double _deskGap(TranscriptItem? before, TranscriptItem item) {
+  /// The agent's face and name over work it starts a turn with: the face on
+  /// the icon line, centred on the first line under the name.
+  Widget _agentLead(Widget child, {DateTime? at}) {
+    final agent = (_meAgentName ?? '').trim();
+    final name = _isLead ? 'Lead' : (agent.isEmpty ? 'Snippet' : agent);
+    final face = _isLead ? 'lead' : (_sessionAgentId ?? 'snippet');
+    return Stack(clipBehavior: Clip.none, children: [
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.only(left: kGridText, bottom: 2),
+          child: Row(children: [
+            Flexible(
+              child: Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: readerStrong(13, height: 18 / 13)),
+            ),
+            if (at != null) ...[
+              const SizedBox(width: 7),
+              Text(wallClock(at),
+                  style: sans(12, height: 18 / 12, color: Desk.time)),
+            ],
+          ]),
+        ),
+        child,
+      ]),
+      Positioned(
+        left: kGridIcon - 14,
+        top: 18 + 2 + 10 - 14,
+        child: AgentMochi(face, size: 28, tile: false),
+      ),
+    ]);
+  }
+
+  double _deskGap(TranscriptItem? before, TranscriptItem item,
+      {bool? talking}) {
     if (before == null) return _rowGap(item) / 2;
+    if (kTightChat && talking != null) {
+      // One gap inside a speaker's run, one bigger gap between speakers.
+      if (before is DayItem || item is DayItem) return transcriptGap;
+      final you = item is UserTurnItem;
+      // An answered question ends with your answer.
+      final wasYou = before is UserTurnItem || before is QuestionRecordItem;
+      return you == wasYou && (you || talking)
+          ? kBubbleRunGap
+          : kBubbleTurnGap;
+    }
     bool message(TranscriptItem i) =>
         i is UserTurnItem || (i is AgentReplyItem && !i.quiet);
     if (message(before) && message(item)) {
@@ -134,7 +210,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   /// Desktop: your turns and the agent's answers read as chat messages.
   Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
-      {TranscriptItem? before}) {
+      {TranscriptItem? before, bool? run}) {
     switch (item) {
       case UserTurnItem(:final text, :final attachments):
         if (_skipNextUserEnter.remove(_normEchoText(text))) {
@@ -154,7 +230,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           mine: false,
           at: eventTime(events[item.index]),
           // The face and name lead a run: after your turn or other work.
-          firstOfRun: !(before is AgentReplyItem && !before.quiet),
+          firstOfRun: run != null
+              ? !run
+              : !(before is AgentReplyItem && !before.quiet),
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
@@ -163,7 +241,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             answer: answer,
             agentId: _isLead ? 'lead' : _sessionAgentId,
             agentName: _isLead ? 'Lead' : _meAgentName,
-            firstOfRun: !(before is AgentReplyItem && !before.quiet));
+            firstOfRun: run != null
+                ? !run
+                : !(before is AgentReplyItem && !before.quiet));
       default:
         return _transcriptRow(item, events);
     }

@@ -1,3 +1,4 @@
+import 'desk/reader/density.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -403,10 +404,38 @@ class _ImageThumbContentState extends State<_ImageThumbContent> {
     if (mounted) setState(() => _retry++);
   }
 
-  Widget _error() => ImageFailed(onRetry: _retryLoad);
+  Widget _error() {
+    // Tight desktop chat: a picture that would not load shrinks to one
+    // quiet line on the text line, not a box the size of the picture.
+    if (kTightChat && !kMobile && !_failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _failed = true);
+      });
+    }
+    return ImageFailed(onRetry: _retryLoad);
+  }
+
+  bool _failed = false;
+
+  Widget _failedLine() => Row(mainAxisSize: MainAxisSize.min, children: [
+        AppIcon('image', size: 12, color: AppColors.fg3),
+        const SizedBox(width: 8),
+        Text('Couldn\u2019t load the picture',
+            style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+        const SizedBox(width: 10),
+        TapDetector(
+          onTap: () {
+            setState(() => _failed = false);
+            _retryLoad();
+          },
+          child: Text('Try again',
+              style: sans(12, height: 18 / 12, color: AppColors.fg1)),
+        ),
+      ]);
 
   @override
   Widget build(BuildContext context) {
+    if (_failed && kTightChat && !kMobile) return _failedLine();
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final provider = ResizeImage.resizeIfNeeded(
       widget.cacheWidth ?? (widget.width * dpr).round(),

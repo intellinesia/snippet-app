@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -89,9 +90,15 @@ void main() {
         listen();
       }
 
-      await tester.tap(find.text('Production'));
-      await tester.pump();
-      await send('Send');
+      // On a desktop chat one tap on an answer sends it.
+      final tapSends = kTightChat && platform == TargetPlatform.linux;
+      if (tapSends) {
+        await send('Production');
+      } else {
+        await tester.tap(find.text('Production'));
+        await tester.pump();
+        await send('Send');
+      }
       expect(answers, ['Which deployment target?\n→ Production (prod)']);
 
       for (var i = 0; i < 20; i++) {

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/screens/session_rail.dart'
     show sessionRailCollapsed, sessionRailFloating;
 import 'package:snippet/chat/activity_dock.dart';
@@ -284,8 +285,8 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.text('Running'), findsOneWidget);
-    expect(find.text('flutter test'), findsOneWidget);
+    // Folded, the run's one line names the step under way.
+    expect(find.text('Running flutter test'), findsOneWidget);
     expect(find.text('Show'), findsNothing);
     // The composer has the only Stop.
     expect(find.text('Peek'), findsNothing);
@@ -392,19 +393,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       if (desktop) {
-        // The finished run folds to one line; the live one has its line
-        // too, with its steps open under it.
+        // The finished run folds to one line, and so does the live one.
         expect(find.byType(WorkFold), findsNWidgets(2));
-        expect(find.text('flutter analyze'), findsOneWidget);
+        // The live run's line names the step under way.
+        expect(find.textContaining('flutter analyze'), findsOneWidget);
         await tester.tap(
             find.byWidgetPredicate((w) => w is WorkFold && !w.running));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
-        expect(find.byType(WorkLog), findsNWidgets(2));
+        // The finished run opens; the live one stays one folded line.
+        expect(find.byType(WorkLog), findsNWidgets(kCompactTools ? 1 : 2));
         for (final name in ['a.dart', 'b.dart', 'c.dart']) {
           expect(find.textContaining(name), findsOneWidget);
         }
-        expect(find.text('flutter analyze'), findsOneWidget);
+        expect(find.textContaining('flutter analyze'), findsOneWidget);
         expect(find.byType(DenseToolRow), findsNothing);
       } else {
         // Phone: the finished run is one pill, the live run is a quiet
