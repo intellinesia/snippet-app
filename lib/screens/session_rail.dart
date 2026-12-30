@@ -7,6 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../desk/desk_frame.dart' show DeskReaderSurface;
 import '../desk/desk_lines.dart';
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
+import '../desk/desk_tip.dart' show DeskTip;
+import '../menu_widgets.dart' show appMenuNote, appMenuRow, showAppMenu;
 import '../desk/desk_seam.dart';
 import '../motion.dart' show TabShown;
 import '../desk/desk_regions.dart';
@@ -128,6 +132,7 @@ class SessionRail extends StatefulWidget {
     required this.onModel,
     required this.onWakes,
     required this.onCycleResume,
+    this.onResumeMode,
     this.autoSettle,
     this.onAutoSettle,
     this.floating = false,
@@ -190,6 +195,9 @@ class SessionRail extends StatefulWidget {
   final VoidCallback onModel;
   final VoidCallback onWakes;
   final VoidCallback onCycleResume;
+
+  /// Sets how a cold session picks up its history: ask, lean or full.
+  final ValueChanged<String>? onResumeMode;
 
   /// Null until the service has said.
   final bool? autoSettle;

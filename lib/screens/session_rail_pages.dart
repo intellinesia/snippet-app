@@ -353,34 +353,88 @@ extension _RailPages on _SessionRailState {
           value: w.profileLabel.trim(),
           chevron: true,
           onTap: w.onModel),
-      DeskPanelRow(
-          icon: 'repeat',
-          label: 'Cold resume',
-          sub: 'How a cold session picks up its history',
-          value: _resumeLabel,
-          onTap: w.onCycleResume),
-      if (w.autoSettle case final on? when w.onAutoSettle != null) ...[
-        DeskPanelRow(
-            icon: 'archive',
-            label: 'Auto-settle',
-            sub: 'Saves memory and parks this chat after 12 hours idle',
-            spoken: 'Auto-settle, saves memory and parks this chat after '
-                '12 hours idle',
-            toggled: on,
-            trailing: DeskPanelSwitch(value: on),
-            onTap: () => _settle(!on)),
-        if (_settleFailed case final wanted?)
-          _padded(_failure("Couldn't change Auto-settle.", 'Retry',
-              () => _settle(wanted))),
-      ],
       if (w.onAutonomy != null)
         DeskPanelRow(
             icon: 'activity',
             label: 'Automated wakes',
-            sub: 'Keeps the work moving while you are away',
             chevron: true,
             onTap: w.onAutonomy),
+      // Rarely changed, so two small chips, each opening its choices.
+      const SizedBox(height: 6),
+      _padded(Wrap(spacing: 6, runSpacing: 6, children: [
+        Builder(
+          builder: (anchor) => _SetUpChip(
+            key: const ValueKey('set-up-resume'),
+            icon: 'repeat',
+            label: 'Resume: $_resumeLabel',
+            tip: 'Cold resume: how a cold session picks up its history',
+            onTap: w.onResumeMode == null
+                ? w.onCycleResume
+                : () => _pickResume(anchor),
+          ),
+        ),
+        if (w.autoSettle case final on? when w.onAutoSettle != null)
+          Builder(
+            builder: (anchor) => _SetUpChip(
+              key: const ValueKey('set-up-settle'),
+              icon: 'archive',
+              label: on ? 'Settle after 12h' : 'Settle: Off',
+              tip: 'Auto-settle: saves memory and parks this chat after '
+                  '12 hours idle',
+              onTap: () => _pickSettle(anchor, on),
+            ),
+          ),
+      ])),
+      if (_settleFailed case final wanted?)
+        _padded(_failure("Couldn't change Auto-settle.", 'Retry',
+            () => _settle(wanted))),
     ];
+  }
+
+  Future<void> _pickResume(BuildContext anchor) async {
+    final now = widget.resumeMode;
+    final pick = await showAppMenu<String>(anchor, anchor: anchor, items: [
+      appMenuRow<String>(
+          value: 'ask',
+          icon: 'help-circle',
+          label: 'Ask',
+          description: 'Ask each time it wakes up cold',
+          selected: now != 'lean' && now != 'full'),
+      appMenuRow<String>(
+          value: 'lean',
+          icon: 'zap',
+          label: 'Lean',
+          description: 'Pick up from a short summary',
+          selected: now == 'lean'),
+      appMenuRow<String>(
+          value: 'full',
+          icon: 'book',
+          label: 'Full',
+          description: 'Read the whole history again',
+          selected: now == 'full'),
+      appMenuNote<String>('How a cold session picks up its history'),
+    ]);
+    if (pick == null || !mounted) return;
+    widget.onResumeMode?.call(pick);
+  }
+
+  Future<void> _pickSettle(BuildContext anchor, bool on) async {
+    final pick = await showAppMenu<bool>(anchor, anchor: anchor, items: [
+      appMenuRow<bool>(
+          value: true,
+          icon: 'archive',
+          label: 'After 12 hours idle',
+          description: 'Saves memory and parks this chat',
+          selected: on),
+      appMenuRow<bool>(
+          value: false,
+          icon: 'close',
+          label: 'Off',
+          description: 'This chat stays awake',
+          selected: !on),
+    ]);
+    if (pick == null || pick == on || !mounted) return;
+    await _settle(pick);
   }
 
   Future<void> _settle(bool on) async {
@@ -768,5 +822,49 @@ extension _RailPages on _SessionRailState {
                     value: provider.isEmpty ? 'Unknown' : provider),
               ]);
         },
+      );
+}
+
+
+/// A small setting in Set up: its value on a chip that opens its choices.
+class _SetUpChip extends StatelessWidget {
+  const _SetUpChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.tip,
+    required this.onTap,
+  });
+  final String icon;
+  final String label;
+  final String tip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => DeskTip(
+        title: tip,
+        child: DeskPress(
+          label: '$label. $tip',
+          onTap: onTap,
+          builder: (context, state) => Container(
+            constraints: const BoxConstraints(minHeight: 28),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: state.hover ? Desk.hoverFill : Desk.searchFill,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            foregroundDecoration: deskFocusRing(state.focus, 14),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              AppIcon(icon, size: 13, color: Desk.secondText),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(12.5, height: 16 / 12.5, color: Desk.listTitle)),
+              ),
+            ]),
+          ),
+        ),
       );
 }
