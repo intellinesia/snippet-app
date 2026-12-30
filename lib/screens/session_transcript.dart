@@ -35,7 +35,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               padding: EdgeInsets.only(
                   top: _deskGap(before, item),
                   bottom: identical(item, view.items.last) ? 5 : 0),
-              child: _deskRow(item, events)),
+              child: _deskRow(item, events, before: before)),
         ));
         before = item;
         continue;
@@ -116,7 +116,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   }
 
   /// Desktop: your turns and the agent's answers read as chat messages.
-  Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events) {
+  Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
+      {TranscriptItem? before}) {
     switch (item) {
       case UserTurnItem(:final text, :final attachments):
         if (_skipNextUserEnter.remove(_normEchoText(text))) {
@@ -135,6 +136,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           text: text,
           mine: false,
           at: eventTime(events[item.index]),
+          // The face and name lead a run: after your turn or other work.
+          firstOfRun: !(before is AgentReplyItem && !before.quiet),
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
@@ -149,6 +152,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     required bool mine,
     DateTime? at,
     Object? attachments,
+    bool firstOfRun = true,
   }) {
     final found = _isLead && _search.open && _search.current == key;
     return KeyedSubtree(
@@ -200,6 +204,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           mine: mine,
           attachments: attachments,
           found: found,
+          firstOfRun: firstOfRun,
+          at: at,
         ),
       )),
     );
@@ -212,6 +218,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     bool sending = false,
     Object? attachments,
     bool found = false,
+    bool firstOfRun = true,
+    DateTime? at,
   }) {
     final body = ChatMessageWithAttachments(
       client: widget.client,
@@ -232,6 +240,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                   : agent,
       sending: sending,
       found: found,
+      faceId: mine ? null : (_isLead ? 'lead' : (_sessionAgentId ?? 'snippet')),
+      firstOfRun: firstOfRun,
+      time: at == null ? null : wallClock(at),
       child: body,
     );
   }
@@ -559,7 +570,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           ),
         );
       case QuestionRecordItem(:final event, :final answer):
-        return _QuestionRecord(event, answer: answer);
+        return _QuestionRecord(event,
+            answer: answer,
+            agentId: _isLead ? 'lead' : _sessionAgentId,
+            agentName: _isLead ? 'Lead' : _meAgentName);
       case AgentEventItem(:final event, :final order):
         return _agentEventRow(event, order);
     }

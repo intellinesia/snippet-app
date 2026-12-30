@@ -46,15 +46,16 @@ class NeedsYouHeader extends StatelessWidget {
             width: 6,
             height: 6,
             margin: const EdgeInsets.only(top: 1),
-            decoration:
-                BoxDecoration(color: AppColors.run, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+                color: kMobile ? AppColors.run : Desk.needsLabel,
+                shape: BoxShape.circle),
           ),
           const SizedBox(width: 7),
           Text(label,
-              style: sans(kMobile ? 13 : 11.5,
-                  height: kMobile ? 18 / 13 : 16 / 11.5,
+              style: sans(kMobile ? 13 : 12.5,
+                  height: kMobile ? 18 / 13 : 17 / 12.5,
                   weight: FontWeight.w500,
-                  color: AppColors.fg2)),
+                  color: kMobile ? AppColors.fg2 : Desk.needsLabel)),
           // Expanded, not Spacer plus Flexible: those split the row in half
           // and left the meta floating mid-card.
           const SizedBox(width: 12),
@@ -280,12 +281,8 @@ class DesktopAskCard extends StatelessWidget {
     final leadingGhost = left.isNotEmpty &&
         left.first is AskButton &&
         (left.first as AskButton).variant == AskButtonVariant.ghost;
-    return Container(
-      padding: EdgeInsets.fromLTRB(leadingGhost ? 6 : 14, 9, 14, 9),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(leadingGhost ? 6 : 14, 2, 14, 12),
       child: Row(children: [
         if (left.isNotEmpty)
           Expanded(
@@ -361,22 +358,18 @@ class DesktopAskCard extends StatelessWidget {
       );
     }
 
+    // An ask that waits on you: its fill and the amber mark set it apart, no
+    // outline and no bands.
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      // Drawn over the children so the header band and footer never paint
-      // across the outline at the corners.
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border2),
+        color: Desk.askFill,
+        borderRadius: BorderRadius.circular(16),
       ),
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(builder: (context, box) {
         final body = Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          padding: EdgeInsets.fromLTRB(14, needsYou ? 6 : 12, 14, 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -394,13 +387,8 @@ class DesktopAskCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (needsYou)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  border: Border(bottom: BorderSide(color: AppColors.border)),
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                 child: NeedsYouHeader(
                   label: kindLabel ?? 'Needs you',
                   meta: meta,
@@ -510,8 +498,13 @@ class AskChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = !disabled && onTap != null;
-    final radius = BorderRadius.circular(7);
-    final fill = selected ? AppColors.surface2 : Colors.transparent;
+    final radius = BorderRadius.circular(kMobile ? 7 : 10);
+    // Desktop: each answer is a tappable fill of its own, no outline.
+    final fill = kMobile
+        ? (selected ? AppColors.surface2 : Colors.transparent)
+        : selected
+            ? Desk.selectedFill
+            : Desk.choiceFill;
     final borderColor = selected ? AppColors.fg2 : AppColors.border;
     final desc = description?.trim() ?? '';
     return MergeSemantics(
@@ -526,7 +519,7 @@ class AskChoiceRow extends StatelessWidget {
           color: fill,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
-            side: BorderSide(color: borderColor),
+            side: kMobile ? BorderSide(color: borderColor) : BorderSide.none,
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -543,10 +536,17 @@ class AskChoiceRow extends StatelessWidget {
                     margin: const EdgeInsets.only(top: 1),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: selected ? AppColors.fg1 : AppColors.bg,
+                      color: selected
+                          ? AppColors.fg1
+                          : kMobile
+                              ? AppColors.bg
+                              : Colors.transparent,
                       borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                          color: selected ? AppColors.fg1 : AppColors.border2),
+                      border: kMobile
+                          ? Border.all(
+                              color:
+                                  selected ? AppColors.fg1 : AppColors.border2)
+                          : null,
                     ),
                     child: Text(keyHint!,
                         style: codeMono(12,
@@ -730,15 +730,13 @@ class AskOptionCard extends StatelessWidget {
       label: title,
       child: Material(
         color: selected
-            ? (kMobile ? AppColors.surface3 : AppColors.surface2)
-            : (kMobile ? AppColors.surface1 : AppColors.bg),
+            ? (kMobile ? AppColors.surface3 : Desk.selectedFill)
+            : (kMobile ? AppColors.surface1 : Desk.choiceFill),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kMobile ? 8 : 10),
           side: selected
-              ? BorderSide(color: AppColors.fg1)
-              : (kMobile
-                  ? BorderSide.none
-                  : BorderSide(color: AppColors.border)),
+              ? (kMobile ? BorderSide(color: AppColors.fg1) : BorderSide.none)
+              : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

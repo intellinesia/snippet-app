@@ -41,7 +41,7 @@ Future<void> _pump(WidgetTester t, Widget child) => t.pumpWidget(MaterialApp(
 Finder get _box => find.byWidgetPredicate((w) =>
     w is DecoratedBox &&
     w.decoration is BoxDecoration &&
-    (w.decoration as BoxDecoration).borderRadius == BorderRadius.circular(12));
+    (w.decoration as BoxDecoration).borderRadius == BorderRadius.circular(18));
 
 void main() {
   void desk(String name, Future<void> Function(WidgetTester) body) =>
@@ -59,7 +59,7 @@ void main() {
     var box = t.getRect(_box);
     expect(box.right, 600);
     expect(box.width, lessThan(80));
-    expect(box.height, 34);
+    expect(box.height, 38);
     expect(find.text('You'), findsNothing);
     expect(t.getRect(find.text('Sending')).right, lessThan(box.left));
 
@@ -103,8 +103,8 @@ void main() {
             ],
           ),
         ));
-    // An agent's reply has no fill, so its parts start at the bubble's edge.
-    final edge = t.getRect(_box).left;
+    // An agent's reply has its grey fill, so its parts share the inset edge.
+    final edge = t.getRect(_box).left + 14;
     expect(t.getRect(find.byType(ReaderQuote)).left, edge);
     expect(t.getRect(find.byType(FileChip)).left, edge);
     expect(
@@ -185,7 +185,7 @@ void main() {
       final fills = <Color>[];
       for (final mine in [true, false]) {
         await _pump(t, _message('On it', mine: mine));
-        // An agent's reply sits on the page itself.
+        // Both sit on a fill of their own: soft blue for you, grey for an agent.
         final tint =
             (t.widget<DecoratedBox>(_box).decoration as BoxDecoration).color ??
                 const Color(0x00000000);
@@ -194,8 +194,9 @@ void main() {
           expect(_ratio(ink, fills.last), greaterThanOrEqualTo(4.5));
         }
       }
-      // Yours stands off the page; an agent's is the page itself.
-      expect(fills[1], page);
+      // Each stands off the page, and the two differ from each other.
+      expect(fills[1], isNot(page));
+      expect(fills[0], isNot(fills[1]));
       expect(_ratio(fills[0], page), greaterThan(1.1));
       expect(
           _ratio(Desk.time, AppColors.canvas), greaterThanOrEqualTo(4.5));

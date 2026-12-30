@@ -1491,7 +1491,7 @@ class ReactionTuck extends StatefulWidget {
   /// From the bubble's right edge; negative hangs the pill past it.
   final double inset;
 
-  static double get pillHeight => kMobile ? 24 : 19;
+  static double get pillHeight => kMobile ? 24 : 22;
 
   /// How much of the pill sits on the bubble.
   static const double onBubble = 8;
@@ -1605,20 +1605,29 @@ class ReactionPill extends StatelessWidget {
             height: h,
             padding: EdgeInsets.symmetric(
                 horizontal: total > 1 ? (kMobile ? 8 : 6) : (kMobile ? 5 : 4)),
-            decoration: BoxDecoration(
-              color: AppColors.surface3,
-              borderRadius: BorderRadius.circular(h / 2),
-              border: Border.all(color: AppColors.pageBg, width: 2),
-            ),
+            // Desktop: it sits under the bubble, not on it, so a plain fill
+            // and no ring; yours is tinted the colour of your bubbles.
+            decoration: kMobile
+                ? BoxDecoration(
+                    color: AppColors.surface3,
+                    borderRadius: BorderRadius.circular(h / 2),
+                    border: Border.all(color: AppColors.pageBg, width: 2),
+                  )
+                : BoxDecoration(
+                    color: reactions.any((g) => g.mine)
+                        ? Desk.yourBubble
+                        : Desk.choiceFill,
+                    borderRadius: BorderRadius.circular(h / 2),
+                  ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               for (final g in shown)
                 Text(messageReactionEmoji(g.name),
-                    style: emojiTextStyle(kMobile ? 14 : 12)),
+                    style: emojiTextStyle(14)),
               if (total > 1) ...[
                 const SizedBox(width: 3),
                 Text('$total',
-                    style:
-                        sans(10, height: 1, color: AppColors.fg2, tabular: true)),
+                    style: sans(kMobile ? 10 : 11.5,
+                        height: 1, color: AppColors.fg2, tabular: true)),
               ],
             ]),
           ),
@@ -1663,13 +1672,12 @@ class _TuckAdd extends StatelessWidget {
                 width: size,
                 height: size,
                 decoration: BoxDecoration(
-                  color: AppColors.surface2,
+                  color: Desk.choiceFill,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.pageBg, width: 2),
                 ),
                 child: Center(
                   child: Icon(snippetGlyphs['smile-plus']!,
-                      size: 11, color: AppColors.fg2),
+                      size: 13, color: AppColors.fg2),
                 ),
               ),
             ),

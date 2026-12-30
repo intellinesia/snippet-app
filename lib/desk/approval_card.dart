@@ -11,7 +11,7 @@ import '../keyboard_moves.dart';
 import '../page_action.dart';
 import '../text_size.dart';
 import '../theme.dart';
-import '../widgets.dart' show AppIcon, relativeTime;
+import '../widgets.dart' show AppIcon;
 import 'desk_button.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
@@ -109,7 +109,11 @@ class ApprovalFooter extends StatelessWidget {
     this.icons = false,
     this.ink,
     this.button,
+    this.inkPrimary = false,
   });
+
+  /// The main button in ink rather than amber, for an ask in the chat.
+  final bool inkPrimary;
 
   final ApprovalSend state;
   final ValueChanged<bool> onDecide;
@@ -150,7 +154,11 @@ class ApprovalFooter extends StatelessWidget {
             {bool primary = false, VoidCallback? onTap, Widget? leading}) =>
         button?.call(label, primary: primary, onTap: onTap, leading: leading) ??
         DeskNeedsButton(label,
-            primary: primary, leading: leading, onTap: onTap, tall: true);
+            primary: primary,
+            leading: leading,
+            onTap: onTap,
+            tall: true,
+            ink: inkPrimary);
     final deny = btn('Deny', onTap: off ? null : () => onDecide(false));
     final review = onReview;
     final buttons = [
@@ -277,8 +285,15 @@ typedef ApprovalWords = ({
 /// request a newer one replaced, which cannot be answered.
 class ApprovalCard extends StatefulWidget {
   const ApprovalCard(
-      {super.key, required this.words, this.footer, this.focusNode});
+      {super.key,
+      required this.words,
+      this.footer,
+      this.focusNode,
+      this.inStep = false});
   final ApprovalWords words;
+
+  /// It sits under the step it holds up, which already says it waits on you.
+  final bool inStep;
   final Widget? footer;
   final FocusNode? focusNode;
 
@@ -320,27 +335,21 @@ class _ApprovalCardState extends State<ApprovalCard>
         child: Container(
           // Flat: the fill alone sets it apart, as on the list's card.
           decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(15)),
-          foregroundDecoration: deskFocusRing(keyRing, 15),
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              color: Desk.askFill, borderRadius: BorderRadius.circular(14)),
+          foregroundDecoration: deskFocusRing(keyRing, 14),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: LayoutBuilder(builder: (context, box) {
             final body = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(w.title,
-                    style: sans(15,
-                        height: 22 / 15,
-                        weight: W.label,
-                        color: AppColors.fg1)),
                 if (w.reason.isNotEmpty && !gone)
                   Padding(
-                      padding: const EdgeInsets.only(top: 1),
+                      padding: const EdgeInsets.only(left: 17),
                       child: Text(w.reason, style: note)),
                 if (w.command.isNotEmpty)
                   Padding(
-                      padding: const EdgeInsets.only(top: 10),
+                      padding: const EdgeInsets.only(top: 8, left: 17),
                       child: ApprovalCommand(w.command)),
                 if (w.secrets.isNotEmpty && !gone)
                   Padding(
@@ -371,34 +380,51 @@ class _ApprovalCardState extends State<ApprovalCard>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
+                // One line, as the step it holds up: a mark, what it wants
+                // to do, and that it waits on you.
                 Row(children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    margin: const EdgeInsets.only(right: 10),
+                    decoration: BoxDecoration(
+                        color: gone ? AppColors.fg3 : Desk.needsLabel,
+                        shape: BoxShape.circle),
+                  ),
                   Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: gone
-                          ? Text('Replaced by a newer request', style: small)
-                          : NeedsMark('Needs your approval',
-                              style: sans(12,
-                                  height: 16 / 12,
-                                  weight: W.label,
-                                  color: Desk.needsLabel)),
-                    ),
+                    child: Text(w.title,
+                        style: sans(14,
+                            height: 20 / 14,
+                            weight: W.label,
+                            color: AppColors.fg1)),
                   ),
                   if (w.count != null && !gone) ...[
                     const SizedBox(width: 12),
                     Text(w.count!, style: small),
                   ],
-                  const SizedBox(width: 12),
-                  Text(relativeTime(w.at), style: small),
+                  if (gone) ...[
+                    const SizedBox(width: 12),
+                    Text('Replaced by a newer request', style: small),
+                  ] else if (!widget.inStep) ...[
+                    const SizedBox(width: 12),
+                    Text('Needs your approval',
+                        style: sans(12.5,
+                            height: 17 / 12.5,
+                            weight: W.label,
+                            color: Desk.needsLabel)),
+                  ],
                 ]),
-                const SizedBox(height: 8),
+                const SizedBox(height: 2),
                 if (box.hasBoundedHeight)
                   Flexible(child: SingleChildScrollView(child: body))
                 else
                   body,
                 if (!gone) ...[
-                  const SizedBox(height: 14),
-                  PageAction(child: widget.footer!),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 17),
+                    child: PageAction(child: widget.footer!),
+                  ),
                 ],
               ],
             );
@@ -525,12 +551,16 @@ class DeskNeedsButton extends StatelessWidget {
       this.primary = false,
       required this.onTap,
       this.leading,
-      this.tall = false});
+      this.tall = false,
+      this.ink = false});
   final String label;
   final bool primary;
   final VoidCallback? onTap;
   final Widget? leading;
   final bool tall;
+
+  /// A primary button in the page's ink, not amber.
+  final bool ink;
 
   @override
   Widget build(BuildContext context) => PageAction(
@@ -543,8 +573,11 @@ class DeskNeedsButton extends StatelessWidget {
             final fill = !on
                 ? AppColors.fg1.withValues(alpha: 0.05)
                 : primary
-                    ? Desk.amber
-                    : AppColors.fg1.withValues(alpha: state.hover ? 0.13 : 0.08);
+                    ? (ink ? AppColors.fg1 : Desk.amber)
+                    : ink
+                        ? (state.hover ? Desk.selectedFill : Desk.choiceFill)
+                        : AppColors.fg1
+                            .withValues(alpha: state.hover ? 0.13 : 0.08);
             return Container(
               constraints: BoxConstraints(minHeight: tall ? 32 : 28),
               padding: EdgeInsets.symmetric(horizontal: tall ? 13 : 11),
@@ -563,7 +596,7 @@ class DeskNeedsButton extends StatelessWidget {
                             color: !on
                                 ? AppColors.fg3
                                 : primary
-                                    ? Desk.amberInk
+                                    ? (ink ? AppColors.bg : Desk.amberInk)
                                     : AppColors.fg1)
                         .copyWith(fontWeight: FontWeight.w600)),
               ]),

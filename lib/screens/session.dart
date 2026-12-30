@@ -8,7 +8,6 @@ import '../quiet.dart'
 import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
 import 'artifacts_screen.dart' show openArtifactsList;
-import '../chat/fold_card.dart' show kCardRadius;
 import '../chat/chat_style.dart'
     show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
 import '../chat/unread_divider.dart' show JumpToLatest;
@@ -36,12 +35,12 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../chat/model/classify_session.dart';
 import '../chat/model/envelopes.dart' show EnvelopeKind;
 import '../chat/activity_dock.dart';
-import '../chat/decided_card.dart';
 import '../chat/send_flight.dart';
 import '../chat/shared_artifact_line.dart';
 import '../chat/activity_sheet.dart';
 import '../chat/anchored_scroll.dart';
 import '../chat/message_body.dart' show ChatMessageWithAttachments;
+import '../clock.dart' show wallClock;
 import '../chat/message_enter.dart';
 
 import '../chat/chat_card.dart';
@@ -2118,7 +2117,57 @@ class _SessionScreenState extends State<SessionScreen>
       _transcriptCache = _transcript(events);
       _transcriptDirty = false;
     }
-    final items = _transcriptCache!;
+    // Desktop: an ask sits in the chat, right under the work it holds up,
+    // not in a bar of its own above the composer.
+    final deskAsk = kMobile || widget.readOnly
+        ? null
+        : (waiting || answering) &&
+                s?.pendingQuestion == null &&
+                _pendingApproval(events)
+            ? ApprovalBar(
+                key: const ValueKey('desk-ask-approval'),
+                events: events,
+                onSend: _sendDecision,
+                agentId: _sessionAgentId,
+                agentName: _meAgentName,
+                showApproveAll: _pendingApprovalTotal(events) > 1,
+                failed: _failedFor(events),
+                offline: _connError != null,
+                deskKey: deskKey,
+                sessionId: widget.sessionId)
+            : (waiting || answeringQuestion) && s?.pendingQuestion != null
+                ? Visibility(
+                    visible: waiting,
+                    maintainState: true,
+                    child: QuestionBar(
+                        key: ValueKey(jsonEncode(s!.pendingQuestion!)),
+                        question: s.pendingQuestion!,
+                        agentName: _meAgentName,
+                        agentId: _sessionAgentId,
+                        failed: _failedAnswer != null &&
+                            _failedAnswer == jsonEncode(s.pendingQuestion),
+                        active: widget.acceptDrops && _live && !_parked,
+                        onSend: _sendDecision))
+                : null;
+    final items = deskAsk == null
+        ? _transcriptCache!
+        : [
+            ..._transcriptCache!,
+            KeyedSubtree(
+              key: const ValueKey('desk-ask'),
+              child: Padding(
+                padding: const EdgeInsets.only(
+                    left: ReaderBubble.faceColumn, top: 8, bottom: 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                      constraints:
+                          const BoxConstraints(maxWidth: kAgentBubbleWidth),
+                      child: deskAsk),
+                ),
+              ),
+            ),
+          ];
     final report = _transcriptOpen ? null : _finishedReport;
     final viewItems = _view.items;
     final newestKey = viewItems.isEmpty ? null : viewItems.last.key;
@@ -2177,7 +2226,8 @@ class _SessionScreenState extends State<SessionScreen>
                                         // The question/approval bars are PINNED here (not inside the scroll
                                         // list) so a "needs input" request is always visible — buried at the
                                         // bottom of a scrolled-up transcript it read as "the agent is stuck".
-                                        if (!widget.readOnly &&
+                                        if (kMobile &&
+                                            !widget.readOnly &&
                                             (waiting || answering) &&
                                             s?.pendingQuestion == null &&
                                             _pendingApproval(events))
@@ -2213,7 +2263,8 @@ class _SessionScreenState extends State<SessionScreen>
                                               ),
                                             ),
                                           ), extra: kMobile ? 0 : 2 * S.s20),
-                                        if (!widget.readOnly &&
+                                        if (kMobile &&
+                                            !widget.readOnly &&
                                             (waiting || answeringQuestion) &&
                                             s?.pendingQuestion != null)
                                           // Hidden, not removed, while the answer is on

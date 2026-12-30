@@ -79,8 +79,22 @@ class DecidedCard extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Desktop: an ask that went through leaves nothing in the chat. The work
+  /// it held up shows that it ran; the chat around it hides its row.
+  bool get settledAway =>
+      !kMobile &&
+      (kind == DecidedKind.approved || kind == DecidedKind.superseded);
+
   @override
   Widget build(BuildContext context) {
+    if (settledAway) return const SizedBox.shrink();
+    if (!kMobile &&
+        (kind == DecidedKind.answered || kind == DecidedKind.skipped)) {
+      var said = (subtitle ?? '').trim();
+      if (said.startsWith('→')) said = said.substring(1).trim();
+      if (kind == DecidedKind.skipped || said.isEmpty) said = 'Skipped';
+      return SettledAsk(question: title, answer: said);
+    }
     final dim = kind == DecidedKind.outdated ||
         kind == DecidedKind.skipped ||
         kind == DecidedKind.expired;
@@ -188,4 +202,52 @@ class DeskRequestHead extends StatelessWidget {
               style: sans(12, color: AppColors.fg3)),
         ),
       ]);
+}
+
+
+/// Desktop: an answered question reads as the talk it was. The agent's
+/// question as its message, your answer under it as yours.
+class SettledAsk extends StatelessWidget {
+  const SettledAsk({super.key, required this.question, required this.answer});
+
+  final String question;
+  final String answer;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bubble(String text, {required bool mine}) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: mine ? Desk.yourBubble : Desk.agentBubble,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: SelectableText(text,
+              style: sans(14, height: 21 / 14, color: AppColors.fg1)),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (question.trim().isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: bubble(question.trim(), mine: false),
+              ),
+            ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: bubble(answer, mine: true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

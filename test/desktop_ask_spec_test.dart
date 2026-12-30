@@ -11,6 +11,7 @@ import 'package:snippet/chat/canvas_ask_card.dart';
 import 'package:snippet/desk/reader/reader_header.dart' show ReaderPressable;
 import 'package:snippet/inline_flow.dart';
 import 'package:snippet/screens/limit_card.dart';
+import 'package:snippet/desk_tokens.dart';
 import 'package:snippet/theme.dart';
 
 Widget _host(Widget child, {double width = 560}) => MaterialApp(
@@ -62,7 +63,7 @@ void main() {
     expect(press.radius, 9);
   });
 
-  testDesktopWidgets('choose-one option cards say Selected and expose a border',
+  testDesktopWidgets('choose-one option cards say Selected and show it by fill, with no border',
       (tester) async {
     var picked = 0;
     await tester.pumpWidget(_host(StatefulBuilder(
@@ -90,8 +91,10 @@ void main() {
     final selectedMaterial = tester.widget<Material>(find
         .ancestor(of: find.text('Option B'), matching: find.byType(Material))
         .first);
+    // No outline: the picked card is told apart by its fill.
     final shape = selectedMaterial.shape as RoundedRectangleBorder;
-    expect(shape.side.color, AppColors.fg1);
+    expect(shape.side, BorderSide.none);
+    expect(selectedMaterial.color, Desk.selectedFill);
   });
 
   testDesktopWidgets(

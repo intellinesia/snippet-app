@@ -163,7 +163,9 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       if (request.isNotEmpty) mark(request, StepMark.denied);
     }
     final approval = ctx.approval;
-    if (ctx.sessionRunning && approval != null) {
+    // A session that waits on your approval reports waiting_for_input, not
+    // running; its held step still reads as waiting, not as lost.
+    if (approval != null) {
       mark(approval, StepMark.waiting);
     }
   }

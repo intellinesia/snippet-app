@@ -3,7 +3,10 @@ part of 'session.dart';
 class _QuestionRecord extends StatelessWidget {
   final Map<String, dynamic> event;
   final String? answer;
-  const _QuestionRecord(this.event, {this.answer});
+  final String? agentId;
+  final String? agentName;
+  const _QuestionRecord(this.event,
+      {this.answer, this.agentId, this.agentName});
 
   static String _displayAnswer(String s) =>
       s == 'user skipped the question' ? 'Skipped' : s;
@@ -67,59 +70,42 @@ class _QuestionRecord extends StatelessWidget {
     String shown(String? a) =>
         a == null || a.isEmpty ? 'Not answered' : _displayAnswer(a);
     if (!kMobile) {
-      if (rows.length <= 1) {
-        final (q, a) = rows.isEmpty ? ('Question', null) : rows.first;
-        final skipped = a == 'user skipped the question' || answers.isEmpty;
-        return Padding(
-          padding: EdgeInsets.symmetric(vertical: S.s2),
-          child: DecidedCard(
-            kind: skipped ? DecidedKind.skipped : DecidedKind.answered,
-            title: q.isEmpty ? 'Question' : q,
-            subtitle: skipped ? null : '→ ${shown(a)}',
-          ),
-        );
-      }
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: S.s2),
-        child: Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(kCardRadius),
-            border: Border.all(color: AppColors.border),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0) Container(height: 1, color: AppColors.border),
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(rows[i].$1,
-                          style: sans(12,
-                              height: 17 / 12,
-                              weight: FontWeight.w500,
-                              color: AppColors.fg2)),
-                      const SizedBox(height: 1),
-                      Text('→ ${shown(rows[i].$2)}',
-                          style: sans(11.5,
-                              height: 16 / 11.5,
-                              color: rows[i].$2 == null || rows[i].$2!.isEmpty
-                                  ? AppColors.fg3
-                                  : AppColors.fg3)),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+      // Once answered, an ask is a conversation like any other: the agent's
+      // question as its message, your answer as yours. Nothing else stays.
+      final asked = [
+        for (final r in rows)
+          if (r.$1.trim().isNotEmpty) r.$1.trim(),
+      ].join('\n\n');
+      final said = [
+        for (final r in rows)
+          if ((r.$2 ?? '').trim().isNotEmpty)
+            rows.length > 1
+                ? '${r.$1.trim()}\n→ ${shown(r.$2)}'
+                : shown(r.$2),
+      ].join('\n\n');
+      final name = (agentName ?? '').trim().isEmpty ? 'Snippet' : agentName!;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (asked.isNotEmpty)
+            ReaderBubble(
+              mine: false,
+              name: name,
+              faceId: agentId ?? 'snippet',
+              child: SelectableText(asked,
+                  style: sans(14, height: 21 / 14, color: AppColors.fg1)),
+            ),
+          if (said.isNotEmpty) ...[
+            const SizedBox(height: kBubbleTurnGap),
+            ReaderBubble(
+              mine: true,
+              name: 'You',
+              child: SelectableText(said,
+                  style: sans(14, height: 21 / 14, color: AppColors.fg1)),
+            ),
+          ],
+        ],
       );
     }
     if (rows.length <= 1) {
@@ -417,10 +403,12 @@ class ApprovalBarState extends State<ApprovalBar> {
           ApprovalAnswers.instance.of(widget.sessionId, req?['request_id']);
       final lost = shared?.failed ?? false ? shared!.kind : widget.failed;
       return ApprovalCard(
+        inStep: true,
         words: words,
         focusNode: _card,
         footer: ApprovalFooter(
           icons: true,
+          inkPrimary: true,
           state: ApprovalSend.of(shared?.failed ?? false ? null : shared,
               busy: _sent, failed: lost, offline: widget.offline),
           left: alwaysLabel == null

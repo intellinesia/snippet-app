@@ -71,7 +71,25 @@ class ReaderBubble extends StatelessWidget {
     this.boxed = true,
     this.found = false,
     this.decorate,
+    this.faceId,
+    this.firstOfRun = true,
+    this.time,
   });
+
+  /// An agent's face, beside its bubble, so every agent message says who
+  /// wrote it at a glance. Shown on the first message of a run; the rest
+  /// keep its place.
+  final String? faceId;
+
+  /// The first of one speaker's messages in a row, which carries the face
+  /// and the name.
+  final bool firstOfRun;
+
+  /// When it was written, after the name.
+  final String? time;
+
+  /// Room for the face beside an agent's bubble.
+  static const double faceColumn = 38;
 
   /// Who wrote it, for screen readers, and for the eye with [speakerId].
   final String name;
@@ -120,26 +138,24 @@ class ReaderBubble extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [answered, const SizedBox(height: 6), child],
           );
-    // Yours sits on a fill; an agent's reply is plain text on the page, so a
-    // long answer reads like a document, not a stack of boxes.
+    // Yours sits on a soft blue, an agent's on a quiet grey, so who wrote
+    // what reads at a glance without an outline on either.
     final bubble = boxed
         ? DecoratedBox(
             decoration: BoxDecoration(
-              color: mine ? AppColors.tint3 : null,
-              borderRadius: BorderRadius.circular(12),
+              color: mine ? Desk.yourBubble : Desk.agentBubble,
+              borderRadius: BorderRadius.circular(18),
               border: found ? Border.all(color: Desk.working, width: 2) : null,
             ),
             child: Padding(
-              padding: mine || found
-                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 7)
-                  : const EdgeInsets.symmetric(vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               child: InBubble(child: body),
             ),
           )
         : body;
     final beside = sending
         ? _Sending(style: quiet)
-        : about.isEmpty || speaker != null
+        : about.isEmpty || speaker != null || (faceId != null && !mine)
         ? null
         : Padding(
             padding: EdgeInsets.only(
@@ -165,6 +181,59 @@ class ReaderBubble extends StatelessWidget {
             if (!mine && beside != null) beside,
           ],
         );
+    final face = faceId;
+    if (face != null && !mine) {
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: name,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: faceColumn,
+            child: firstOfRun
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 22),
+                    child: Align(
+                        alignment: Alignment.topLeft,
+                        child: AgentMochi(face, size: 28, tile: false)),
+                  )
+                : null,
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: box.maxWidth),
+                  if (firstOfRun)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2, bottom: 4),
+                      child: Row(children: [
+                        Flexible(
+                          child: Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: readerStrong(13, height: 18 / 13)),
+                        ),
+                        for (final n in [time ?? '', about])
+                          if (n.isNotEmpty) ...[
+                            const SizedBox(width: 7),
+                            Text(n, style: quiet),
+                          ],
+                      ]),
+                    ),
+                  decorate?.call(line(box)) ?? line(box),
+                  if (footer != null)
+                    Padding(
+                        padding: const EdgeInsets.only(top: 8), child: footer),
+                ],
+              ),
+            ),
+          ),
+        ]),
+      );
+    }
     return Semantics(
       container: true,
       explicitChildNodes: true,

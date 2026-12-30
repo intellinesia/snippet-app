@@ -86,6 +86,21 @@ abstract final class Desk {
   static Color get readerIcon => _c(0xFFC3C4C6, 0xFF474849);
   static Color get messageBody => _c(0xFFE3E4E5, 0xFF242526);
   static Color get yourFill => _c(0xFF2F3032, 0xFFF3F3F4);
+
+  /// Your message's bubble in a chat. One value, so the tint is easy to change.
+  static Color get yourBubble => _c(0xFF2C3950, 0xFFE1E9F7);
+
+  /// An agent's message bubble in a chat.
+  static Color get agentBubble => _c(0xFF2A2B2E, 0xFFF1F2F4);
+
+  /// An ask that waits on you, a step or a question, sits on this fill.
+  static Color get askFill => _c(0xFF2B2C30, 0xFFECEDF0);
+
+  /// Work, notes and finished cards sit quieter than an ask.
+  static Color get quietFill => _c(0xFF232326, 0xFFF6F6F7);
+
+  /// An answer you can tap, set apart from the fill it sits on.
+  static Color get choiceFill => _c(0xFF3A3B40, 0xFFE9EAEE);
   static Color get yourEdge => _c(0xFF3C3D3F, 0xFFE9E9EA);
   static Color get factsLine => _c(0xFF353638, 0xFFE6E7E7);
 

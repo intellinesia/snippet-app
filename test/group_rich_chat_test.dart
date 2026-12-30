@@ -328,7 +328,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('desktop agent body and choices align with the name at x+46',
+    testWidgets('desktop agent body sits inside its fill and choices line up with it',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       tester.view.physicalSize = const Size(1280, 800);
@@ -360,9 +360,10 @@ void main() {
       final head = tester.getTopLeft(find.byType(ReaderBubble)).dx;
       final body = tester.getTopLeft(find.text('Ready to publish?')).dx;
       final choices = tester.getTopLeft(find.byType(ChatChoices)).dx;
-      // An agent's reply is plain text from the column's edge.
-      expect(body - head, 0);
-      expect(choices - head, 0);
+      // The face sits in its own column; the words sit inside the grey fill.
+      expect(body - head, ReaderBubble.faceColumn + 14);
+      // The answers sit under the bubble, level with its left edge.
+      expect(choices - head, ReaderBubble.faceColumn);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });

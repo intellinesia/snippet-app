@@ -147,7 +147,7 @@ class SeenFaces extends StatelessWidget {
               width: d,
               height: d,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(kMobile ? d / 2 : d * 0.3),
+                borderRadius: BorderRadius.circular(d / 2),
                 color: AppColors.bg,
                 border: Border.all(color: AppColors.bg, width: 1.5),
               ),
@@ -161,6 +161,23 @@ class SeenFaces extends StatelessWidget {
         : names.length == 1
             ? 'Seen by ${names.first}'
             : 'Seen by ${names.take(names.length - 1).join(', ')} and ${names.last}';
+    if (!kMobile) {
+      // Desktop: the faces, then the words, quiet, under your newest message.
+      final words = names.isEmpty
+          ? 'Seen'
+          : names.length == 1
+              ? 'Seen by ${names.first}'
+              : 'Seen by ${names.length}';
+      return Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          stack,
+          const SizedBox(width: 6),
+          Text(words, style: sans(12, height: 16 / 12, color: AppColors.fg3)),
+        ]),
+      );
+    }
     return Semantics(
       label: label,
       excludeSemantics: true,

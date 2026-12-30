@@ -1942,6 +1942,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             final at = n - i;
             final item = items[at];
             final ev = item.event;
+            if (cards[ev]?.key == const ValueKey('settled')) {
+              return const SizedBox.shrink();
+            }
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final isStamp = item.dayBreak || item.gapBefore;
@@ -2059,6 +2062,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         agentId: widget.agentId,
         events: _events,
       );
+      // An approval that went through leaves no row on desktop.
+      if (card is DecidedCard && card.settledAway) {
+        cards[item.event] = const SizedBox.shrink(key: ValueKey('settled'));
+        continue;
+      }
       if (card != null) cards[item.event] = card;
     }
     return _derived = (source: _events, view: view, cards: cards);
@@ -2108,9 +2116,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           child: Semantics(
             label: 'Seen by ${widget.agentName}',
             excludeSemantics: true,
-            child: Text('Seen',
-                key: const ValueKey('seen-faces'),
-                style: sans(12, color: AppColors.fg3)),
+            child: SeenFaces(
+              key: const ValueKey('seen-faces'),
+              agentIds: [widget.agentId],
+              names: [widget.agentName],
+              size: 14,
+            ),
           ),
         ),
       );
@@ -2192,6 +2203,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     required bool showOrigin,
     required List<ReactionGroup> reactions,
     required Widget? quote,
+    bool head = true,
   }) {
     final e = item.event;
     final choices = eventChoices(e);
@@ -2242,6 +2254,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               mine: mine,
               boxed: card == null,
               name: mine ? 'You' : widget.agentName,
+              faceId: mine ? null : widget.agentId,
+              firstOfRun: head,
+              time: at == null ? null : wallClock(at),
               decorate: (bubble) => ReactionTuck(
                     reactions: reactions,
                     mine: mine,
@@ -2319,6 +2334,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           showStamp: showStamp,
           showOrigin: showOrigin,
           reactions: reactions,
+          head: head,
           quote: replyToId == null ||
                   replyToId == prevId ||
                   e.body.startsWith('> ')

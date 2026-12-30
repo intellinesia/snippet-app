@@ -61,6 +61,7 @@ import '../chat/run_head.dart';
 import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_card.dart' show AgentRowShell, LitTile, TeamRow, agentRowTime;
+import '../chat/decided_card.dart' show DecidedCard;
 import 'agent_thread_cards.dart' show agentThreadEventCard;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
@@ -2168,6 +2169,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         agentId: item.event.actorId,
         events: _events,
       );
+      // An approval that went through leaves no row on desktop.
+      if (card is DecidedCard && card.settledAway) {
+        cards[item.event] = const SizedBox.shrink(key: ValueKey('settled'));
+        continue;
+      }
       if (card != null) cards[item.event] = card;
     }
     return _threadDerived = (source: _events, view: view, cards: cards);
@@ -2280,6 +2286,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             final i = items.length - 1 - index;
             final rowItem = items[i];
             final e = rowItem.event;
+            if (cards[e]?.key == const ValueKey('settled')) {
+              return const SizedBox.shrink();
+            }
             final rowId = _rowIdFor(e);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final at = _eventTime(e);
@@ -2740,7 +2749,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 key: bubbleKey,
                 mine: mine,
                 boxed: card == null,
-                speakerId: mine || !first ? null : e.actorId,
+                faceId: mine ? null : e.actorId,
+                firstOfRun: first,
+                time: _eventTime(e) == null ? null : wallClock(_eventTime(e)!),
                 decorate: (bubble) =>
                     _withTapback(bubble, e, reactions, mine: mine),
                 name: mine ? 'You' : _agentFullName(e.actorId),
@@ -2778,6 +2789,20 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           r.agentId,
     }.toList();
     if (ids.isEmpty) return const SizedBox.shrink();
+    if (!kMobile) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6, right: 4),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: SeenFaces(
+            key: const ValueKey('seen-faces'),
+            agentIds: ids,
+            names: [for (final id in ids) _agentName(id)],
+            size: 14,
+          ),
+        ),
+      );
+    }
     return Transform.translate(
       offset: Offset(-6, lift ? -7 : 2),
       child: Align(
