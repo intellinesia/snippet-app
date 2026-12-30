@@ -715,18 +715,20 @@ class _PrReaderState extends State<_PrReader> {
         child: Row(children: [
           AppIcon('git-commit', size: 13, color: Desk.readerIcon),
           const SizedBox(width: 10),
-          Flexible(
-            child: Text(c.headline,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(13, height: 18 / 13, color: AppColors.fg1)),
-          ),
-          const SizedBox(width: 10),
+          // One run of text, so the id stays at the right edge.
           Expanded(
-            child: Text([c.author, age].where((s) => s.isNotEmpty).join('  '),
+            child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: c.headline,
+                      style: sans(13, height: 18 / 13, color: AppColors.fg1)),
+                  TextSpan(
+                      text:
+                          '   ${[c.author, age].where((s) => s.isNotEmpty).join('  ')}',
+                      style: sans(12, height: 18 / 12, color: Desk.time)),
+                ]),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(12, height: 18 / 12, color: Desk.time)),
+                overflow: TextOverflow.ellipsis),
           ),
           const SizedBox(width: 12),
           Text(short, style: codeMono(12, spacing: 0, color: Desk.time)),
