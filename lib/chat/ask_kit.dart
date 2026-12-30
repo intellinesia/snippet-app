@@ -123,7 +123,7 @@ class AskButton extends StatelessWidget {
       outlined: variant == AskButtonVariant.secondary,
       hoverFill: fill == null
           ? AppColors.surface3
-          : fill.withValues(alpha: primary ? 0.88 : 0.86),
+          : fill.fade(primary ? 0.88 : 0.86),
       child: Stack(children: [
         if (primary && enabled)
           const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
