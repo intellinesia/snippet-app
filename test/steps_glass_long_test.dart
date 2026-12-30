@@ -101,6 +101,11 @@ void main() {
     await t.tap(find.text('Read 12 files').first);
     await t.pumpAndSettle();
     expect(find.textContaining('file0.dart'), findsNothing);
+    // An edit's lines taken out read with a real minus, as the group's do.
+    await t.tap(find.text('Edited 12 files').first);
+    await t.pumpAndSettle();
+    expect(find.textContaining('+2 −1'), findsWidgets);
+    expect(find.textContaining('-1'), findsNothing);
   });
 
   testWidgets('"failed" opens the steps at the first failure', variant: mac,

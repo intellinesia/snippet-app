@@ -3135,7 +3135,10 @@ class _GlassRowState extends State<_GlassRow> {
                           for (final (k, f) in fs.indexed) ...[
                             if (k > 0) TextSpan(text: diff ? ' ' : ' · '),
                             TextSpan(
-                                text: f,
+                                // Lines taken out read with a real minus.
+                                text: diff && f.startsWith('-')
+                                    ? '−${f.substring(1)}'
+                                    : f,
                                 style: TextStyle(
                                     color: failed
                                         ? AppColors.danger
