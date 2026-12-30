@@ -1487,6 +1487,8 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
   /// each check, and each review.
   Future<void> _openStatusSheet(PrDetail pr) {
     final v = prVerdict(pr);
+    // Red only where the status line says something is wrong.
+    final warn = _phoneStanding(pr).warn;
     final note = phoneMergeNote(pr, widget.status);
     final checks = pr.summary.checks;
     final reviews = prReviewStates(pr);
@@ -1517,13 +1519,13 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               line(
-                  AppIcon(v.warn ? 'alert-triangle' : 'check',
-                      size: 16, color: v.warn ? AppColors.danger : AppColors.fg3),
+                  AppIcon(warn ? 'alert-triangle' : 'clock',
+                      size: 16, color: warn ? AppColors.danger : AppColors.fg3),
                   v.title,
                   detail: [v.detail, if (note != null) note]
                       .where((t) => t.isNotEmpty)
                       .join(' '),
-                  ink: v.warn ? AppColors.danger : null),
+                  ink: warn ? AppColors.danger : null),
               for (final c in checks)
                 line(
                     AppIcon(
