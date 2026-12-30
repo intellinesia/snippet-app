@@ -13,8 +13,6 @@ import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_lights.dart' show deskTopClear;
 import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
-import '../desk_press.dart';
-import '../desk_rail.dart' show deskFocusRing;
 import '../desk_note.dart';
 import '../desk_rows.dart';
 import '../desk_seam.dart';
@@ -242,7 +240,8 @@ class _PrsListState extends State<PrsList> {
             ]),
           )
         else if (r.next != null)
-          _More(
+          // The shared Show more: the rows' width, its words centred.
+          DeskMoreButton('Show more',
               key: ValueKey('prs-more-${r.key}'),
               busy: r.loadingMore, onTap: () => unawaited(m.more(r))),
       ],
@@ -386,26 +385,3 @@ class _FadeInState extends State<_FadeIn> with SingleTickerProviderStateMixin {
       child: widget.child);
 }
 
-class _More extends StatelessWidget {
-  const _More({super.key, required this.busy, required this.onTap});
-  final bool busy;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => DeskPress(
-        label: 'Show more',
-        enabled: !busy,
-        onTap: onTap,
-        builder: (context, state) => Container(
-          constraints: const BoxConstraints(minHeight: 32),
-          padding: const EdgeInsets.only(left: 45),
-          alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-              color: state.hover ? Desk.hoverFill : null,
-              borderRadius: BorderRadius.circular(9)),
-          foregroundDecoration: deskFocusRing(state.focus, 9),
-          child: Text(busy ? 'Loading' : 'Show more',
-              style: sans(13.5, weight: W.label, color: Desk.secondText)),
-        ),
-      );
-}
