@@ -693,7 +693,8 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
           const SizedBox(width: 8),
           Text(deskItemAge(item), style: age),
         ]),
-        if (ask.detail case final asked? when approval == null)
+        // Unselected, the words share their line with the button below.
+        if (ask.detail case final asked? when approval == null && selected)
           Text(asked,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -755,10 +756,40 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
                         footer: (ok) => _buttons(ask, canApprove: ok),
                       ),
                     )
-                  else ...[
+                  else if (ask.act == DeskAct.decide) ...[
+                    if (ask.detail case final asked?)
+                      Text(asked,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: deskRowSecond(Desk.secondText)),
                     const SizedBox(height: 8),
                     _buttons(ask),
-                  ],
+                  ] else
+                    // What it asks, with its one button at the right of the
+                    // same line, so the row takes two lines, not three.
+                    Row(children: [
+                      Expanded(
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            child: Text(ask.detail ?? '',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: deskRowSecond(Desk.secondText)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: _button(
+                            switch (ask.act) {
+                              DeskAct.answer => 'Answer',
+                              DeskAct.open => 'Open',
+                              _ => 'Review',
+                            },
+                            onTap: _review),
+                      ),
+                    ]),
               ],
             ),
           ),
