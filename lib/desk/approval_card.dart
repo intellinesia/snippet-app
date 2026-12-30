@@ -686,6 +686,15 @@ class DeskNeedsButton extends StatelessWidget {
                         ? (state.hover ? Desk.selectedFill : Desk.choiceFill)
                         : AppColors.fg1
                             .withValues(alpha: state.hover ? 0.13 : 0.08);
+            final text = !on
+                ? AppColors.fg3
+                : primary
+                    ? (ink ? AppColors.bg : Desk.amberInk)
+                    : AppColors.fg1;
+            // Light words on a dark fill read heavier than dark words on a
+            // light one at the same weight. In the ink pair the light ones
+            // step down to 400, so Approve and Send back read as one weight
+            // in both themes.
             return Container(
               constraints: BoxConstraints(minHeight: tall ? 32 : 28),
               padding: EdgeInsets.symmetric(horizontal: tall ? 13 : 11),
@@ -701,12 +710,13 @@ class DeskNeedsButton extends StatelessWidget {
                 Text(label,
                     style: sans(tall ? 13.5 : 13,
                             height: tall ? 20 / 13.5 : 18 / 13,
-                            color: !on
-                                ? AppColors.fg3
-                                : primary
-                                    ? (ink ? AppColors.bg : Desk.amberInk)
-                                    : AppColors.fg1)
-                        .copyWith(fontWeight: FontWeight.w500)),
+                            color: text)
+                        .copyWith(
+                            fontWeight: ink &&
+                                    text.computeLuminance() >
+                                        fill.computeLuminance()
+                                ? FontWeight.w400
+                                : FontWeight.w500)),
               ]),
             );
           },
