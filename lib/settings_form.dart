@@ -225,11 +225,13 @@ class SettingsSectionLabel extends StatelessWidget {
   Widget build(BuildContext context) => SettingsChromeScope.flat(context)
       ? Semantics(
           header: true,
+          // A step quieter than the rows it heads, so it reads as a heading
+          // and not as one more setting.
           child: Text(text,
-              style: sans(13,
-                  height: 18 / 13,
+              style: sans(12,
+                  height: 16 / 12,
                   weight: FontWeight.w500,
-                  color: AppColors.fg1)),
+                  color: Desk.time)),
         )
       : Padding(
           // Desktop captions sit on the card edge, in line with page text and tables.

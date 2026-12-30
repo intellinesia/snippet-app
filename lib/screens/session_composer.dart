@@ -1142,6 +1142,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                       : 'provider:$_modelProvider',
                   label: _modelLabel ?? 'Auto',
                   compact: compact,
+                  quiet: true,
                   onTap: () => _switchModel(chip),
                 ),
               ),

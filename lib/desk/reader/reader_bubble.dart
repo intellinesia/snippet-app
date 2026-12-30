@@ -12,7 +12,8 @@ import '../desk_rail.dart' show deskFocusRing;
 import 'reader_markdown.dart' show readerStrong;
 
 /// Above a message: from another sender, and from the same one.
-const double kBubbleTurnGap = 12;
+/// Between two speakers: a clear step more than inside one run.
+const double kBubbleTurnGap = 16;
 const double kBubbleRunGap = 4;
 
 /// Between a message and the work beside it.

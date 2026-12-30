@@ -140,7 +140,8 @@ class _DeskButtonState extends State<DeskButton> {
   Widget build(BuildContext context) {
     final on = widget.onTap != null;
     final base = widget.fill ?? Colors.transparent;
-    final bg = on && _hover ? (widget.hoverFill ?? AppColors.surface3) : base;
+    // A wash on the Mac's glass, so a hovered control is never a patch.
+    final bg = on && _hover ? (widget.hoverFill ?? Desk.raisedHover) : base;
     Widget w = MouseRegion(
       cursor: on ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) => setState(() => _hover = true),
@@ -375,15 +376,15 @@ class DeskSendButton extends StatelessWidget {
                     : 'Send',
         shortcut: stop && !busy ? deskShortcut('.') : null,
         onTap: busy ? null : onTap,
-        radius: scaledChrome(context, 28) / 2,
+        radius: scaledChrome(context, 26) / 2,
         fill: AppColors.accent,
         hoverFill: AppColors.accent.withValues(alpha: 0.88),
         child: SizedBox.square(
-          dimension: scaledChrome(context, 28),
+          dimension: scaledChrome(context, 26),
           child: Stack(children: [
             Positioned.fill(
                 child: ReaderPrimaryEdge(
-                    radius: scaledChrome(context, 28) / 2)),
+                    radius: scaledChrome(context, 26) / 2)),
             Center(
               child: busy
                   ? Spinner(size: 13, color: AppColors.accentFg)
@@ -540,7 +541,8 @@ class DeskComposerLine extends StatelessWidget {
     // very narrow.
     return Padding(
       key: const ValueKey('desk-composer-line'),
-      padding: EdgeInsets.fromLTRB(8, model == null ? 7 : 3, 2, 0),
+      // The dot sits under the + and the model's edge under send's.
+      padding: const EdgeInsets.fromLTRB(18, 6, 0, 0),
       child: LayoutBuilder(
           builder: (context, box) => Row(children: [
         if (!hasPlace) const Spacer(),
@@ -548,7 +550,7 @@ class DeskComposerLine extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            margin: const EdgeInsets.only(left: 6, right: 7),
+            margin: const EdgeInsets.only(right: 7),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: meta.online ? AppColors.ok : Desk.time,
@@ -578,7 +580,11 @@ class DeskModelChip extends StatelessWidget {
       required this.label,
       required this.onTap,
       this.effort,
-      this.compact = false});
+      this.compact = false,
+      this.quiet = false});
+
+  /// On the line under the composer: plain text at rest, a low, soft hover.
+  final bool quiet;
 
   final String? icon;
   final String label;
@@ -592,7 +598,9 @@ class DeskModelChip extends StatelessWidget {
   Widget build(BuildContext context) => DeskButton(
         onTap: onTap,
         tooltip: compact ? 'Inference profile: $label' : 'Inference profile',
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        height: quiet ? 22 : 28,
+        hoverFill: quiet ? Desk.hoverFill : null,
+        padding: EdgeInsets.symmetric(horizontal: quiet ? 6 : 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if ((icon ?? '').isNotEmpty) ...[
             // Neutral: colour is status only.

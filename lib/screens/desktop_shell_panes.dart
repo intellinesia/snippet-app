@@ -134,7 +134,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     // The line under the composer: machine, project and branch.
     return DeskComposerMeta(
         machine: _active?.label ?? '',
-        project: lastPathSegment(info?.folder ?? t.workspacePath),
+        project: _composerProject(info, t),
         branch: (info?.branch ?? '').trim(),
         online: _sessionsError == null,
         child: LayoutBuilder(builder: (context, box) {
@@ -977,4 +977,16 @@ extension _DesktopShellPanesExt on _DesktopShellState {
     _connectEventsWatch();
     _syncPage();
   }
+}
+
+/// The project a session works in, for the line under its composer. A
+/// worktree's own folder is a generated id, so the project it came from
+/// stands in; a name the branch already carries is left out.
+String _composerProject(SessionInfo? info, ShellTab t) {
+  final project = lastPathSegment(info?.projectFolder ?? t.workspacePath);
+  final branch = (info?.branch ?? '').trim();
+  if (project.isEmpty || (branch.isNotEmpty && branch.endsWith(project))) {
+    return '';
+  }
+  return project;
 }
