@@ -823,19 +823,15 @@ class _PrReaderState extends State<_PrReader> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                    '#${s.number} by ${s.author}, opened ${_agoWords(pr.createdAt)}',
-                    style: sans(14, height: 20 / 14, color: Desk.time)),
-                const SizedBox(height: 6),
                 Semantics(
                   header: true,
                   child: SelectableText(s.title,
-                      style: readerStrong(28,
-                          height: 35 / 28, spacing: -0.028 * 28)),
+                      style: readerStrong(20,
+                          height: 27 / 20, spacing: -0.02 * 20)),
                 ),
-                const SizedBox(height: 20),
-                ReaderFacts(_facts(pr)),
-                const SizedBox(height: 24),
+                const SizedBox(height: 4),
+                _metaLine(pr),
+                const SizedBox(height: 14),
                 _PrStateCard(
                   key: const ValueKey('pr-state'),
                   client: widget.client,
@@ -856,7 +852,7 @@ class _PrReaderState extends State<_PrReader> {
                     ],
                   ),
                 ],
-                const SizedBox(height: 28),
+                const SizedBox(height: 18),
                 _PrPost(
                   name: s.author,
                   time: _agoWords(pr.createdAt),
@@ -866,7 +862,7 @@ class _PrReaderState extends State<_PrReader> {
                       : PrCommentBody(pr.body, reader: true),
                 ),
                 for (final w in _timeline(pr)) ...[
-                  const SizedBox(height: kReaderGap),
+                  const SizedBox(height: 14),
                   w,
                 ],
               ],
@@ -878,42 +874,37 @@ class _PrReaderState extends State<_PrReader> {
     ]);
   }
 
+  /// Who opened it and when, the branches and the size, on one quiet line.
+  Widget _metaLine(PrDetail pr) {
+    final s = pr.summary;
+    final quiet = sans(12.5, height: 18 / 12.5, color: Desk.time);
+    final branch = mono(12, spacing: 0, height: 18 / 12, color: AppColors.fg2);
+    final n = pr.files.length;
+    return Text.rich(
+      TextSpan(style: quiet, children: [
+        TextSpan(text: '#${s.number}  ${s.author} opened ${_agoWords(pr.createdAt)}  ·  '),
+        TextSpan(text: s.head, style: branch),
+        const TextSpan(text: ' into '),
+        TextSpan(text: s.base, style: branch),
+        const TextSpan(text: '  ·  '),
+        TextSpan(
+            text: '+${_grouped(s.additions)}',
+            style: TextStyle(color: Desk.linesAdded)),
+        TextSpan(
+            text: ' \u2212${_grouped(s.deletions)}',
+            style: TextStyle(color: Desk.linesRemoved)),
+        TextSpan(
+          text: ' in $n ${n == 1 ? 'file' : 'files'}',
+          recognizer: TapGestureRecognizer()..onTap = () => _go(_PrTab.files),
+          mouseCursor: SystemMouseCursors.click,
+        ),
+      ]),
+    );
+  }
+
   static String _agoWords(String iso) {
     final age = prAgo(iso);
     return age.isEmpty || !RegExp(r'^\d').hasMatch(age) ? age : '$age ago';
-  }
-
-  List<Widget> _facts(PrDetail pr) {
-    final s = pr.summary;
-    final value =
-        sans(14.5, height: 22 / 14.5, weight: W.label, color: AppColors.fg1);
-    Widget branch(String name) => Tooltip(
-          message: name,
-          child: Text(name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: mono(14.5 * 0.92,
-                  spacing: 0,
-                  height: 22 / (14.5 * 0.92),
-                  weight: W.label,
-                  color: AppColors.fg1)),
-        );
-    final n = pr.files.length;
-    return [
-      ReaderFact('Branch', child: branch(s.head)),
-      ReaderFact('Into', child: branch(s.base)),
-      ReaderFact('Changes',
-          onTap: () => _go(_PrTab.files),
-          child: Text.rich(TextSpan(style: value, children: [
-            TextSpan(
-                text: '+${_grouped(s.additions)}',
-                style: TextStyle(color: Desk.linesAdded)),
-            TextSpan(
-                text: ' \u2212${_grouped(s.deletions)}',
-                style: TextStyle(color: Desk.linesRemoved)),
-            TextSpan(text: ' in $n ${n == 1 ? 'file' : 'files'}'),
-          ]))),
-    ];
   }
 
   static String _grouped(int n) =>
@@ -958,13 +949,13 @@ class _PrReaderState extends State<_PrReader> {
                 child: Text(who,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: sans(inline ? 13.5 : 14.5,
+                    style: sans(inline ? 12.5 : 14.5,
                         weight: W.label, color: AppColors.fg1)),
               ),
               const SizedBox(width: 8),
               Flexible(
                   child: Text(state,
-                      style: sans(13.5,
+                      style: sans(inline ? 12 : 13.5,
                           color: state == 'Changes requested'
                               ? AppColors.danger
                               : Desk.time))),
@@ -1006,9 +997,28 @@ class _PrReaderState extends State<_PrReader> {
               if (e.body.trim().isNotEmpty) PrCommentBody(e.body, reader: true),
               if (threads.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                _PrButton(
-                    '${threads.length} ${threads.length == 1 ? 'comment' : 'comments'} on $files',
-                    onTap: () => _go(_PrTab.files, path: threads.first.path)),
+                DeskPress(
+                  label:
+                      '${threads.length} ${threads.length == 1 ? 'comment' : 'comments'} on $files',
+                  onTap: () => _go(_PrTab.files, path: threads.first.path),
+                  builder: (context, state) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppIcon('message', size: 12, color: Desk.readerIcon),
+                        const SizedBox(width: 6),
+                        Text(
+                            '${threads.length} ${threads.length == 1 ? 'comment' : 'comments'} on $files',
+                            style: sans(12,
+                                    height: 18 / 12,
+                                    color: state.hover
+                                        ? AppColors.fg1
+                                        : AppColors.fg2)
+                                .copyWith(
+                                    decoration: state.hover
+                                        ? TextDecoration.underline
+                                        : null)),
+                      ]),
+                ),
               ],
             ]),
     );
@@ -1235,22 +1245,30 @@ class _PrPost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final quiet = sans(13, height: 20 / 13, color: Desk.time);
+    // The chats' form: a small face, the name and what they did on one
+    // quiet line, the words under it.
+    final quiet = sans(12, height: 18 / 12, color: Desk.time);
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _PrFace(name),
-      const SizedBox(width: kReaderIndent - 32),
+      Padding(
+          padding: const EdgeInsets.only(top: 0),
+          child: _PrFace(name, size: 20)),
+      const SizedBox(width: 10),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(
-              spacing: 8,
+              spacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(name, style: readerStrong(14, height: 20 / 14)),
+                Text(name,
+                    style: sans(12.5,
+                        height: 18 / 12.5,
+                        weight: W.label,
+                        color: AppColors.fg1)),
                 if (note != null) Text(note!, style: quiet),
                 if (time.isNotEmpty) Text(time, style: quiet),
               ]),
           if (child != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             SelectionArea(child: child!),
           ],
         ]),

@@ -2,6 +2,7 @@ import 'dart:async';
 import '../composer/desk_plus_menu.dart' show DeskRoundPlus;
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -25,8 +26,6 @@ import '../desk/prs/prs_list.dart';
 import '../desk/prs/prs_model.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_markdown.dart';
-import '../desk/reader/reader_post.dart' show kReaderGap, kReaderIndent;
-import '../desk/reader/session_report.dart' show ReaderFact, ReaderFacts;
 import '../desk/resize_band.dart';
 import '../desk_prefs.dart' show ChatMeasure;
 import '../desk_tokens.dart';

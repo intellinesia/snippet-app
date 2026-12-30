@@ -154,25 +154,25 @@ class _PrStateCardState extends _PrMergeBoxState {
         onTap: onTap,
         radius: 8,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 36),
+          constraints: const BoxConstraints(minHeight: 28),
           child: Row(children: [
             AppIcon(icon,
-                size: 17, color: warn ? AppColors.danger : Desk.readerIcon),
-            const SizedBox(width: 10),
+                size: 14, color: warn ? AppColors.danger : Desk.readerIcon),
+            const SizedBox(width: 8),
             Flexible(
               child: Text.rich(
                 TextSpan(children: [
                   TextSpan(
                       text: label,
-                      style: sans(14.5,
-                          height: 20 / 14.5,
+                      style: sans(13,
+                          height: 18 / 13,
                           weight: W.label,
                           color: AppColors.fg1)),
                   if (detail.isNotEmpty) ...[
-                    const WidgetSpan(child: SizedBox(width: 10)),
+                    const WidgetSpan(child: SizedBox(width: 8)),
                     TextSpan(
                         text: detail,
-                        style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
+                        style: sans(12, height: 18 / 12, color: Desk.time)),
                   ],
                 ]),
               ),
@@ -226,9 +226,33 @@ class _PrStateCardState extends _PrMergeBoxState {
       if (_checksOpen && checks.length > 1)
         for (final c in checks)
           Padding(
-              padding: const EdgeInsets.only(left: 27),
-              child: _prCheckRow(c, _row)),
+              padding: const EdgeInsets.only(left: 22),
+              child: _prCheckRow(c, _row, onAsk: _askFix)),
     ];
+  }
+
+  /// The agent this session is, who can be asked to fix a failed check.
+  String? get _agent =>
+      displayAgentIdForSessionId(widget.session, knownSessions.values);
+
+  final _asked = <String>{};
+
+  /// Hands a failed check to the session's agent, as a message from you.
+  VoidCallback? _askFix(PrCheck c) {
+    final agent = _agent;
+    if (agent == null || c.state != ChecksState.failing) return null;
+    if (_asked.contains(c.name)) return null;
+    return () => _run(() async {
+          await widget.client.sendAgentMessage(
+            toAgentId: agent,
+            originSession: widget.session,
+            idempotencyKey: 'pr-${_s.number}-check-${c.name}',
+            body: 'The check "${c.name}" failed on pull request '
+                '#${_s.number}${c.url.isEmpty ? '' : ' (${c.url})'}. '
+                'Please find out why and fix it.',
+          );
+          if (mounted) setState(() => _asked.add(c.name));
+        }, 'Asked the agent to look at ${c.name}');
   }
 
   @override
@@ -242,30 +266,40 @@ class _PrStateCardState extends _PrMergeBoxState {
       children: [
         Row(mainAxisSize: MainAxisSize.min, children: [
           if (v.warn) ...[
-            AppIcon('alert-triangle', size: 17, color: AppColors.danger),
-            const SizedBox(width: 10),
+            AppIcon('alert-triangle', size: 14, color: AppColors.danger),
+            const SizedBox(width: 8),
           ],
           Flexible(
               child: Semantics(
                   header: true,
-                  child:
-                      Text(v.title, style: readerStrong(15, height: 21 / 15)))),
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(
+                        text: v.title,
+                        style: sans(13,
+                            height: 18 / 13,
+                            weight: W.label,
+                            color: AppColors.fg1)),
+                    if (v.detail.isNotEmpty) ...[
+                      const WidgetSpan(child: SizedBox(width: 8)),
+                      TextSpan(
+                          text: v.detail,
+                          style: sans(12, height: 18 / 12, color: Desk.time)),
+                    ],
+                  ])))),
         ]),
-        if (v.detail.isNotEmpty)
-          Text(v.detail,
-              style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         ..._rows(),
       ],
     );
+    // One quiet strip between two hairlines, as the chats' facts are: no
+    // card and no outline.
     return Container(
       key: const ValueKey('pr-state-card'),
-      padding: const EdgeInsets.fromLTRB(17, 13, 15, 13),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
-        color: Desk.yourFill,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Desk.yourEdge),
-      ),
+          border: Border(
+              top: BorderSide(color: Desk.factsLine),
+              bottom: BorderSide(color: Desk.factsLine))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         LayoutBuilder(builder: (context, box) {
           if (actions.isEmpty) return body;
@@ -361,7 +395,8 @@ Widget _prCheckRow(
         PrCheck c,
         Widget Function(String icon, String label, String detail,
                 {bool warn, VoidCallback? onTap, Widget? trailing})
-            row) =>
+            row,
+        {VoidCallback? Function(PrCheck c)? onAsk}) =>
     row(
       switch (c.state) {
         ChecksState.failing => 'alert-triangle',
@@ -379,4 +414,8 @@ Widget _prCheckRow(
       ].join(', '),
       warn: c.state == ChecksState.failing,
       onTap: _openCheck(c),
+      trailing: switch (onAsk?.call(c)) {
+        final ask? => _PrButton('Ask the agent to fix', onTap: ask),
+        _ => null,
+      },
     );
