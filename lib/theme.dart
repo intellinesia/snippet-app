@@ -291,31 +291,33 @@ final _quiet = _palette(
   diffDelBg: const Color(0xFF2A1D1C),
 );
 
-// Desktop graphite, dark and light. They keep the Quiet ids so saved choices
+// Desktop graphite, dark: the darker cool set. Surfaces sit close to the
+// background in small steps; three text levels and a dimmer seen/disabled
+// level; calm green, red and amber. It keeps the Quiet id so saved choices
 // and every Quiet rule still hold; phones keep the warm Quiet pair.
 final _quietDesk = _palette(
   name: 'quiet',
   label: 'Dark',
-  bg: const Color(0xFF161718),
-  canvas: const Color(0xFF1F1F21),
-  surface1: const Color(0xFF1F1F21),
-  surface2: const Color(0xFF2A2A2C),
-  surface3: const Color(0xFF37383B),
-  border: const Color(0xFF2F2F31),
-  border2: const Color(0xFF424345),
-  accent: const Color(0xFFF1F1F3),
-  accentFg: const Color(0xFF17171A),
-  fg1: const Color(0xFFF2F2F3),
-  fg2: const Color(0xFFC3C4C6),
-  fg3: const Color(0xFFB0B1B3),
-  fg4: const Color(0xFFADAEB0),
-  ok: const Color(0xFFDCDCE0),
+  bg: const Color(0xFF0D0E10),
+  canvas: const Color(0xFF121316),
+  surface1: const Color(0xFF121316),
+  surface2: const Color(0xFF17181B),
+  surface3: const Color(0xFF212226),
+  border: const Color(0xFF212328),
+  border2: const Color(0xFF2C2E34),
+  accent: const Color(0xFFF2F3F5),
+  accentFg: const Color(0xFF0E0F11),
+  fg1: const Color(0xFFF2F3F5),
+  fg2: const Color(0xFFC9CBD0),
+  fg3: const Color(0xFF9EA1A8),
+  fg4: const Color(0xFF878A91),
+  ok: const Color(0xFF86CFA0),
   run: const Color(0xFFFFC55C),
-  danger: const Color(0xFFEDAFA3),
-  diffAddFg: const Color(0xFFDCDCE0),
-  diffDelFg: const Color(0xFFEDAFA3),
-  diffAddBg: const Color(0xFF2B2C30),
-  diffDelBg: const Color(0xFF3A2624),
+  danger: const Color(0xFFF2978D),
+  diffAddFg: const Color(0xFF86CFA0),
+  diffDelFg: const Color(0xFFF2978D),
+  diffAddBg: const Color(0xFF13241A),
+  diffDelBg: const Color(0xFF2A1614),
 );
 
 final _quietDeskLight = _palette(

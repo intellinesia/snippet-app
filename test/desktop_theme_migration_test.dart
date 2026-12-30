@@ -92,7 +92,7 @@ void main() {
   test('desktop palettes are graphite and the phone pair is untouched',
       () async {
     await launch(chose('quiet'), Brightness.dark);
-    expect(currentTheme.bg, const Color(0xFF161718));
+    expect(currentTheme.bg, const Color(0xFF0D0E10));
     await tm.setName('quiet-light');
     expect(currentTheme.bg, const Color(0xFFEBECEC));
     debugDefaultTargetPlatformOverride = TargetPlatform.android;

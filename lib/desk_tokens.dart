@@ -8,7 +8,25 @@ import 'theme.dart';
 /// Widgets take colours from here or from the palette, never a literal.
 abstract final class Desk {
   static bool get light => currentTheme.bg.computeLuminance() > 0.18;
-  static Color _c(int dark, int lit) => Color(light ? lit : dark);
+  static Color _c(int dark, int lit) =>
+      Color(light ? lit : (_deep ? _deeper(dark) : dark));
+
+  /// The dark theme is the darker cool set: its greys sit close to the
+  /// background and part by small steps of depth rather than grey fills.
+  static const bool _deep = true;
+
+  /// A mid grey pulled down close to the background, with a slight cool cast.
+  /// Text and other bright colours are left as they are.
+  static int _deeper(int argb) {
+    final r = (argb >> 16) & 0xFF, g = (argb >> 8) & 0xFF, b = argb & 0xFF;
+    final hi = [r, g, b].reduce((x, y) => x > y ? x : y);
+    final lo = [r, g, b].reduce((x, y) => x < y ? x : y);
+    if (hi > 0x60 || hi - lo > 14) return argb;
+    int v(int c) => (0x0E + (c - 0x16) * 0.45).round().clamp(0x09, 0x40);
+    const cast = [-1, 0, 3];
+    int ch(int c, int k) => (v(c) + cast[k]).clamp(0, 255);
+    return (argb & 0xFF000000) | (ch(r, 0) << 16) | (ch(g, 1) << 8) | ch(b, 2);
+  }
 
   static Color get listText => _c(0xFFF2F2F3, 0xFF1C1D1E);
 
@@ -26,11 +44,11 @@ abstract final class Desk {
   /// The picks keep the ground's labels and the cards' body text at 4.5 to 1
   /// or better even over a plain white (dark theme) or black (light theme)
   /// desktop, before the blur softens it.
-  static double get groundTint => _tint(light ? 0.74 : 0.78);
+  static double get groundTint => _tint(light ? 0.74 : (_deep ? 0.84 : 0.78));
   /// The cards lie over the ground, so their own tint is what tops the
   /// ground up to [cardCover]: how much of the desktop they hide in all.
   static double get cardTint => 1 - (1 - cardCover) / (1 - groundTint);
-  static double get cardCover => _tint(light ? 0.94 : 0.92);
+  static double get cardCover => _tint(light ? 0.94 : (_deep ? 0.95 : 0.92));
 
   /// Try strengths without rebuilding: start the app from Terminal with
   /// SNIPPET_GLASS=lighter, SNIPPET_GLASS=darker, or a number such as
@@ -51,7 +69,7 @@ abstract final class Desk {
   static Color wash(double dark, double lightAlpha, Color solid) => glass
       ? (light
           ? Color.fromRGBO(0, 0, 0, lightAlpha)
-          : Color.fromRGBO(255, 255, 255, dark))
+          : Color.fromRGBO(255, 255, 255, _deep ? dark * 0.55 : dark))
       : solid;
 
   /// The composer's slight edge: a see-through hairline, light in dark and
@@ -149,7 +167,9 @@ abstract final class Desk {
   static Color get yourFill => _c(0xFF2F3032, 0xFFF3F3F4);
 
   /// Your message's bubble in a chat. One value, so the tint is easy to change.
-  static Color get yourBubble => _c(0xFF2C3950, 0xFFE1E9F7);
+  static Color get yourBubble => _deep && !light
+      ? const Color(0xFF1E2A3F)
+      : _c(0xFF2C3950, 0xFFE1E9F7);
 
   /// An agent's message bubble in a chat.
   static Color get agentBubble => _c(0xFF2A2B2E, 0xFFF1F2F4);
