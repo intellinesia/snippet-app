@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../chat/signal_row.dart' show agentDisplayName, agentNames;
+import '../../chat/signal_row.dart'
+    show agentDisplayName, agentNames, knownAgentId;
 import '../../desk_tokens.dart';
 import '../../mochi.dart' show AgentMochi;
 import '../../theme.dart';
@@ -22,7 +23,22 @@ typedef AgentNote = ({
   bool urgent,
 });
 
-/// An agent's face in a small circle, the size of a tool's circle.
+/// An agent's face, or a neutral mark when the sender names no agent we
+/// know of: never a face made up from some other string.
+Widget agentFace(String agentId, {required double size}) =>
+    ValueListenableBuilder<Map<String, String>>(
+      valueListenable: agentNames,
+      builder: (context, names, _) => switch (knownAgentId(agentId, names)) {
+        final id? => AgentMochi(id, size: size, tile: false),
+        null => SizedBox.square(
+            dimension: size,
+            child: Center(
+                child:
+                    AppIcon('user', size: size * 0.72, color: AppColors.fg3))),
+      },
+    );
+
+/// An agent's face, the size of a tool's circle.
 class FaceDot extends StatelessWidget {
   const FaceDot(this.agentId,
       {super.key,
@@ -47,19 +63,17 @@ class FaceDot extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox.square(
         dimension: size,
         child: Stack(clipBehavior: Clip.none, children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: ringed
-                  ? Color.alphaBlend(
-                      AppColors.fg1.withValues(alpha: .1), AppColors.surface1)
-                  : AppColors.fg1.withValues(alpha: .075 * fill),
-              border: ringed
-                  ? Border.all(color: AppColors.surface1, width: 2)
-                  : null,
-            ),
-            child: Center(child: AgentMochi(agentId, size: 14, tile: false)),
+          // The face alone, with no disc behind it: a disc is a tool's mark.
+          // In an overlapping cluster each face keeps a thin cut of the
+          // chat's ground, so it reads apart from the one under it.
+          Positioned.fill(
+            child: ringed
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle, color: AppColors.surface1))
+                : const SizedBox(),
           ),
+          Center(child: agentFace(agentId, size: size - 1)),
           if (out)
             Positioned(
               right: -3,
@@ -99,7 +113,8 @@ class FaceDot extends StatelessWidget {
       );
 }
 
-String _name(String id) => agentDisplayName(id, agentNames.value);
+String _name(String id) =>
+    agentDisplayName(knownAgentId(id) ?? id, agentNames.value);
 
 /// Messages with other agents at the right of a message: one face per
 /// agent, then how many messages at the right edge. Opens like the tool
@@ -551,9 +566,7 @@ class _GlassMessage extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             SizedBox(
                 width: 22,
-                child: named
-                    ? AgentMochi(note.agentId, size: 20, tile: false)
-                    : null),
+                child: named ? agentFace(note.agentId, size: 20) : null),
             const SizedBox(width: 8),
             Flexible(child: bubble),
           ]),

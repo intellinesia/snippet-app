@@ -237,13 +237,7 @@ class _MessageBubble extends StatelessWidget {
 }
 
 /// The agent id behind a sender label, or null for sessions, you and unknowns.
-String? _agentOf(String raw) {
-  var t = raw.trim();
-  if (t.startsWith('agent:')) t = t.substring(6);
-  if (t.isEmpty || t == 'you' || t == 'local' || t == 'human') return null;
-  if (t.contains(':') || t.contains('/')) return null;
-  return t;
-}
+String? _agentOf(String raw) => knownAgentId(raw);
 
 /// Names a sender without raw ids: `session:snippet-mobile-8f8d29/conversations/x`
 /// reads "the snippet-mobile session"; `agent:x` reads the agent's name.

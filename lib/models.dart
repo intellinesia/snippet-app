@@ -241,6 +241,25 @@ String? agentIdFromInboxSessionId(String? sessionId) {
   return rest.isEmpty ? null : rest;
 }
 
+/// The agent a message's sender names, for its face and name: `agent:acra`,
+/// `acra`, or the agent's desk session, `session:inbox-acra/...`. Null for a
+/// person, or a sender that names no agent, so no other agent's face is
+/// shown in its place.
+String? senderAgentId(String raw) {
+  var t = raw.trim();
+  if (t.startsWith('agent:')) t = t.substring(6).trim();
+  if (t.isEmpty || const {'you', 'local', 'human', 'user'}.contains(t)) {
+    return null;
+  }
+  if (t.startsWith('session:')) {
+    // `inbox-acra/conversations/x`: the desk is the part before the path.
+    final desk = t.substring(8).split('/').first;
+    return desk.startsWith('inbox-') ? agentIdFromInboxSessionId(desk) : null;
+  }
+  if (t.contains(':') || t.contains('/') || t.contains(' ')) return null;
+  return t;
+}
+
 /// Resolve a session id against the session list, falling back to the
 /// deterministic owner encoded by an `inbox-<agent>` desk id when that row is
 /// absent. List metadata stays authoritative for normal sessions.

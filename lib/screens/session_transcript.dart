@@ -523,7 +523,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             when !agentId.startsWith('lane ') =>
           (
             key: item.key,
-            agentId: agentId,
+            // The same id the agents list keys its faces by, or '' when it
+            // names no agent: never a face made from some other string.
+            agentId: senderAgentId(agentId) ?? '',
             body: body,
             outbound: outbound,
             urgent: false
@@ -534,7 +536,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                 parsed is DirectMessage =>
           (
             key: item.key,
-            agentId: parsed.fromId,
+            agentId: senderAgentId(parsed.fromId) ?? '',
             body: parsed.body,
             outbound: false,
             urgent: parsed.urgent
@@ -543,7 +545,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             when kind == EnvelopeKind.board && parsed is BoardMessage =>
           (
             key: item.key,
-            agentId: parsed.fromId,
+            agentId: senderAgentId(parsed.fromId) ?? '',
             body: parsed.body,
             outbound: false,
             urgent: false

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'agent_character.dart';
+import 'models.dart' show senderAgentId;
 import 'platform.dart';
 import 'theme.dart';
 
@@ -44,8 +45,12 @@ List<int> _utf8(String s) => const Utf8Codec().encode(s);
 final Map<String, String> sessionAgents = {};
 
 /// The character an agent shows: its stored pick, else the daemon's default.
-String characterForAgent(String agentId) =>
-    agentCharacterFor(agentId) ?? defaultAgentCharacter(agentId);
+String characterForAgent(String agentId) {
+  // `agent:acra` and `acra` are one agent: the face is looked up by the id
+  // the agents list keys it by, never made up from the longer string.
+  final id = senderAgentId(agentId) ?? agentId;
+  return agentCharacterFor(id) ?? defaultAgentCharacter(id);
+}
 
 /// The agent's character colour, for tinting its chat; null until the roster loads.
 Color? agentTintFor(String agentId) =>
