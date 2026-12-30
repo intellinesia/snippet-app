@@ -463,6 +463,28 @@ class ApprovalBarState extends State<ApprovalBar> {
       );
     }
 
+    // Phone: the ask as one compact row, as on desktop: what it is for on
+    // one line, the command, then Approve and Deny.
+    if (kMobile && !isVault) {
+      final always = ruleLabel != null || canAlways
+          ? () => _decide(
+              {'kind': ruleLabel != null ? 'approve_rule' : 'approve_all'})
+          : null;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 2, 0, 6),
+        child: PhoneAskRow(
+          say: reason.isNotEmpty ? reason.split('\n').first : headline,
+          command: detail,
+          count: total > 1 ? '$index of $total' : null,
+          busy: _sent,
+          alwaysLabel: ruleLabel != null ? 'Always allow $ruleLabel' : 'Always allow',
+          onApprove: () => _decide({'kind': 'approve'}),
+          onDeny: () => _decide({'kind': 'deny'}),
+          onAlways: always,
+        ),
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(0, S.s4, 0, S.s6),
       child: ChatCard(children: [
@@ -2399,6 +2421,170 @@ class _TightChoiceState extends State<_TightChoice> {
               ]),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The phone's ask, one compact row: a dot and what it is for, the
+/// command, then Approve and Deny at the right, finger-sized.
+class PhoneAskRow extends StatelessWidget {
+  const PhoneAskRow({
+    super.key,
+    required this.say,
+    required this.command,
+    required this.onApprove,
+    required this.onDeny,
+    this.onAlways,
+    this.alwaysLabel = 'Always allow',
+    this.count,
+    this.busy = false,
+  });
+  final String say;
+  final String command;
+  final String? count;
+  final bool busy;
+  final String alwaysLabel;
+  final VoidCallback onApprove;
+  final VoidCallback onDeny;
+  final VoidCallback? onAlways;
+
+  Widget _btn(String label, VoidCallback? onTap, {required bool primary}) =>
+      Semantics(
+        button: true,
+        enabled: !busy,
+        label: label,
+        excludeSemantics: true,
+        child: TapDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: busy ? null : onTap,
+          child: Opacity(
+            opacity: busy ? .5 : 1,
+            child: Container(
+              constraints: BoxConstraints(minHeight: kTapTarget, minWidth: 64),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: primary
+                    ? AppColors.fg1
+                    : AppColors.fg1.withValues(alpha: Desk.light ? .07 : .09),
+                borderRadius: BorderRadius.circular(kTapTarget / 2),
+              ),
+              child: Text(label,
+                  maxLines: 1,
+                  style: sans(15,
+                      color: primary ? AppColors.bg : AppColors.fg1)),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final code = mono(13, height: 18 / 13, color: AppColors.fg1);
+    final box = command.isEmpty
+        ? null
+        : Container(
+            padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+            decoration: BoxDecoration(
+              color: AppColors.fg1.withValues(alpha: Desk.light ? .05 : .06),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(command,
+                maxLines: 4, overflow: TextOverflow.ellipsis, style: code),
+          );
+    final approve = _btn('Approve', onApprove, primary: true);
+    final deny = _btn('Deny', onDeny, primary: false);
+    return Semantics(
+      container: true,
+      label: 'Needs your approval',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
+        decoration: BoxDecoration(
+          color: Desk.askFill,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 7, right: 10),
+                child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                        color: Desk.needsLabel, shape: BoxShape.circle)),
+              ),
+              Expanded(
+                child: Text(say,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(15, height: 20 / 15, color: AppColors.fg1)),
+              ),
+              if (count != null) ...[
+                const SizedBox(width: 8),
+                Text(count!, style: sans(13, height: 20 / 13, color: AppColors.fg3)),
+              ],
+            ]),
+            const SizedBox(height: 8),
+            LayoutBuilder(builder: (context, c) {
+              // A short command shares its line with the two buttons.
+              final p = TextPainter(
+                  text: TextSpan(text: command, style: code),
+                  textDirection: TextDirection.ltr,
+                  textScaler: MediaQuery.textScalerOf(context),
+                  maxLines: 1)
+                ..layout();
+              final fits = onAlways == null &&
+                  !command.contains('\n') &&
+                  p.width + 24 <= c.maxWidth - 168;
+              if (fits) {
+                return Row(children: [
+                  Expanded(child: box ?? const SizedBox.shrink()),
+                  const SizedBox(width: 8),
+                  approve,
+                  const SizedBox(width: 6),
+                  deny,
+                ]);
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (box != null) box,
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    if (onAlways != null)
+                      Flexible(
+                        child: TapDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: busy ? null : onAlways,
+                          child: ConstrainedBox(
+                            constraints:
+                                BoxConstraints(minHeight: kTapTarget),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: 1,
+                              child: Text(alwaysLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sans(14, color: AppColors.fg2)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    approve,
+                    const SizedBox(width: 6),
+                    deny,
+                  ]),
+                ],
+              );
+            }),
+          ],
         ),
       ),
     );

@@ -10,6 +10,7 @@ import '../desk/reader/reader_markdown.dart';
 import '../glass.dart';
 import '../mochi.dart';
 import '../platform.dart';
+import '../desk_tokens.dart' show Desk;
 import '../theme.dart';
 import '../widgets.dart';
 import 'agent_cluster.dart';
@@ -285,7 +286,7 @@ class ChatBubble extends StatelessWidget {
     final fill = color ??
         (kMobile
             // Board: your bubble is surface3 on the surface1 thread.
-            ? (mine ? AppColors.surface3 : AppColors.surface2)
+            ? (mine ? Desk.yourBubble : AppColors.surface2)
             : (mine ? AppColors.surface3 : ChatColors.received));
     final h = kMobile ? 15.0 : 11.0;
     final v = kMobile ? 10.0 : 6.0;

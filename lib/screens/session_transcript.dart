@@ -30,7 +30,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     var talking = false;
     // A finished run sits at the right of the message it led to.
     final ledTo = <String, ToolRunItem>{};
-    if (!kMobile && kStepsRight) {
+    if (kStepsRight) {
       final items = view.items;
       bool said(TranscriptItem? m) =>
           m is AgentReplyItem && !m.quiet && !ledTo.containsKey(m.key);
@@ -54,7 +54,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     // Messages with other agents: a few faces at the right of a message.
     final notesAt = <String, List<AgentNote>>{};
     final notesAlone = <String, List<AgentNote>>{};
-    if (!kMobile && kNotesRight) {
+    if (kNotesRight) {
       final items = view.items;
       var i = 0;
       while (i < items.length) {
@@ -105,13 +105,38 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           key: ValueKey(item.key),
           child: Padding(
               padding: const EdgeInsets.only(top: kBubbleRunGap),
-              child: _notesRow(group)),
+              child: kMobile
+                  ? PhoneRunTag(notes: group, floor: _glassFloor)
+                  : _notesRow(group)),
         ));
         before = item;
         continue;
       }
       if (item is AgentEventItem) {
         out.add(_agentEventRow(item.event, item.order));
+        continue;
+      }
+      // Phone: a message's run and its notes with other agents sit as one
+      // line of marks under it, on the chat's right edge.
+      final phoneRun = kMobile ? ledTo[item.key] : null;
+      final phoneNotes = kMobile ? notesAt[item.key] : null;
+      if (phoneRun != null || phoneNotes != null) {
+        out.add(KeyedSubtree(
+          key: ValueKey(item.key),
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _transcriptRow(item, events),
+                PhoneRunTag(
+                    steps: phoneRun?.steps ?? const [],
+                    notes: phoneNotes ?? const [],
+                    floor: _glassFloor),
+              ],
+            ),
+          ),
+        ));
         continue;
       }
       if (!kMobile && kTightChat) {
@@ -220,6 +245,19 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           ? 8
           : transcriptGap;
 
+  /// The top of what the glass must leave in view: an ask's Approve and
+  /// Deny, or the composer.
+  double? _glassFloor() {
+    double? top;
+    for (final k in [_askDockKey, _questionDockKey, _composerCardKey]) {
+      final box = k.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.attached) continue;
+      final y = box.localToGlobal(Offset.zero).dy;
+      top = top == null ? y : math.min(top, y);
+    }
+    return top;
+  }
+
   /// A change of speaker stands apart, one speaker's messages sit close, and
   /// work keeps its own gap.
   /// Work and notices that sit quietly between messages.
@@ -294,8 +332,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   /// A finished run that shows as circles and a count at the right: not
   /// one under way, and not one that holds an ask.
   bool _tagged(ToolRunItem r) =>
-      !kMobile &&
       kStepsRight &&
+      !r.docked &&
       !r.live &&
       r.steps.isNotEmpty &&
       !r.steps.any((s) =>

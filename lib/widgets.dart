@@ -2357,7 +2357,8 @@ class Bubble extends StatelessWidget {
                         ? const EdgeInsets.fromLTRB(15, 10, 15, 10)
                         : const EdgeInsets.fromLTRB(12, 8, 12, 8),
                     decoration: BoxDecoration(
-                      color: AppColors.surface3,
+                      // Only your own messages are blue, as on desktop.
+                      color: kMobile ? Desk.yourBubble : AppColors.surface3,
                       borderRadius: kMobile
                           ? BorderRadius.circular(22)
                           : BorderRadius.circular(R.of(8)),

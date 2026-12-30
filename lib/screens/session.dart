@@ -35,6 +35,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import '../chat/model/classify_session.dart';
 import '../chat/model/envelopes.dart' show EnvelopeKind;
 import '../chat/activity_dock.dart';
+import '../chat/run_glass.dart' show PhoneRunTag;
 import '../chat/send_flight.dart';
 import '../chat/shared_artifact_line.dart';
 import '../chat/activity_sheet.dart';
@@ -559,6 +560,9 @@ class _SessionScreenState extends State<SessionScreen>
   /// `Navigator.pop` does NOT close a drawer, so the closer must be this key.
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _composerCardKey = GlobalKey();
+  // The phone's ask above the composer, which the glass leaves in view.
+  final _askDockKey = GlobalKey();
+  final _questionDockKey = GlobalKey();
   final _modelChipKey = GlobalKey();
 
   @visibleForTesting
@@ -2296,6 +2300,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                   kMobile ? M.gutter : 24,
                                                   kMobile ? 0 : 4),
                                               child: ChatCardAccent(
+                                                key: _askDockKey,
                                                 color: agentTintFor(
                                                     _sessionAgentId ??
                                                         'snippet'),
@@ -2347,6 +2352,7 @@ class _SessionScreenState extends State<SessionScreen>
                                               // Keyed by the question set, so a new one
                                               // starts fresh (selection, step, review).
                                               child: ChatCardAccent(
+                                                key: _questionDockKey,
                                                 color: agentTintFor(
                                                     _sessionAgentId ??
                                                         'snippet'),
