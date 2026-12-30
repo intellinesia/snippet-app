@@ -121,6 +121,15 @@ String? _readPath(ToolStep s) {
   return p.trim().isEmpty ? null : p.trim();
 }
 
+/// How many lines a whole-file read brought back, when the result says.
+int? _readLines(ToolStep s) {
+  final total = s.data?['total_lines'] ?? s.data?['line_count'];
+  if (total is num && total > 0) return total.toInt();
+  final text = s.data?['content'];
+  if (text is String && text.isNotEmpty) return '\n'.allMatches(text).length + 1;
+  return null;
+}
+
 String? _readRange(ToolStep s) {
   final a = s.args as Map;
   int? at(String a1, String a2) =>
@@ -149,7 +158,12 @@ List<WorkRow> workRows(List<(String, ToolStep)> steps, {required bool live}) {
             running: state == WorkState.running),
         step: s,
         file: path,
-        facts: [if (_readRange(s) case final r?) r],
+        facts: [
+          if (_readRange(s) case final r?)
+            r
+          else if (_readLines(s) case final n? when state == WorkState.done)
+            '$n ${n == 1 ? 'line' : 'lines'}',
+        ],
       ));
       continue;
     }
@@ -194,8 +208,14 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
     return;
   }
   if (state == WorkState.skipped) {
+    final why = (s.skippedMessage ?? '').trim().split('\n').first;
     yield WorkRow(
-        id: id, state: state, icon: 'minus', verb: skippedTitle(s), step: s);
+        id: id,
+        state: state,
+        icon: _iconOf(name),
+        verb: skippedTitle(s),
+        step: s,
+        facts: [if (why.isNotEmpty && why.length <= 28) why, 'Skipped']);
     return;
   }
 
@@ -228,31 +248,26 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
     _ => toolSentenceParts(s),
   };
   object = object.trim();
-  var icon = switch (name) {
-    'bash' => 'terminal',
-    'change_files' => 'edit',
-    'web' || 'web_read' || 'web_search' => 'globe',
-    _ when _searchTools.contains(name) => 'search',
-    _ when _readTools.contains(name) => 'file-text',
-    _ => _otherIcon(name),
-  };
+  final quoted = _searchTools.contains(name) ||
+      name == 'web_search' ||
+      (name == 'web' && args['query'] != null);
+  if (quoted && object.isNotEmpty) object = '“$object”';
+  var icon = _iconOf(name);
   final facts = <String>[];
   switch (state) {
     case WorkState.denied:
       icon = 'x';
       verb = 'Denied';
     case WorkState.stopped:
-      icon = 'stop';
-      verb = 'Stopped';
-      if (took != null) facts.add('after $took');
+      // The step keeps its own words; the run was stopped under it.
+      facts.add('Cut off');
     case WorkState.unknown:
       icon = 'minus';
       verb = 'No result received';
     case WorkState.failed:
-      icon = 'x';
       final code = s.exitCode;
-      facts.add(code != null && code != 0 ? 'exit $code' : 'failed');
-      if (name == 'bash' && took != null) facts.add(took);
+      if (code != null && code != 0) facts.add('exit $code');
+      facts.add('Failed');
     case WorkState.done:
       if (name == 'bash' && took != null) facts.add(took);
       if (_scriptTools.contains(name)) {
@@ -264,7 +279,15 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
       }
       final found =
           _searchTools.contains(name) ? searchMatchCount(s) : null;
-      if (found != null) facts.add('$found ${found == 1 ? 'match' : 'matches'}');
+      if (found != null) {
+        facts.add('$found ${found == 1 ? 'result' : 'results'}');
+      }
+      if (quoted && !_searchTools.contains(name)) {
+        final pages = s.data?['results'];
+        if (pages is List && pages.isNotEmpty) {
+          facts.add('${pages.length} ${pages.length == 1 ? 'page' : 'pages'}');
+        }
+      }
     default:
   }
 
@@ -548,6 +571,7 @@ class _Line extends StatelessWidget {
     required this.icon,
     required this.verb,
     this.strong = false,
+    this.dim = false,
     this.object,
     this.facts = const [],
   });
@@ -555,6 +579,9 @@ class _Line extends StatelessWidget {
   final Widget icon;
   final String verb;
   final bool strong;
+
+  /// A step that did nothing, such as a skip: all of it a step quieter.
+  final bool dim;
   final Widget? object;
   final List<Widget> facts;
 
@@ -564,7 +591,12 @@ class _Line extends StatelessWidget {
     final line = scaler.scale(20);
     final words = Text(verb,
         style: sans(13,
-            height: 20 / 13, color: strong ? AppColors.fg1 : AppColors.fg2));
+            height: 20 / 13,
+            color: strong
+                ? AppColors.fg1
+                : dim
+                    ? AppColors.fg3
+                    : AppColors.fg2));
     // Each fact, the chevron too, sits centred on the sentence's own line.
     final end = facts.isEmpty
         ? null
@@ -612,6 +644,15 @@ class _Line extends StatelessWidget {
 }
 
 const _scriptTools = {'code_run', 'code_resume'};
+
+String _iconOf(String name) => switch (name) {
+      'bash' => 'terminal',
+      'change_files' => 'edit',
+      'web' || 'web_read' || 'web_search' => 'globe',
+      _ when _searchTools.contains(name) => 'search',
+      _ when _readTools.contains(name) => 'file-text',
+      _ => _otherIcon(name),
+    };
 
 /// A tool with no glyph of its own gets one for what it is about. Never the
 /// working arc, which reads as a spinner on a finished row.
@@ -770,6 +811,12 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     return KeyEventResult.handled;
   }
 
+  TextStyle _words({bool link = false, bool dim = false}) => sans(13,
+          height: 20 / 13, color: dim ? AppColors.fg3 : AppColors.fg1)
+      .copyWith(
+          decoration: link ? TextDecoration.underline : null,
+          decorationColor: Desk.linkUnderline);
+
   TextStyle _code({bool link = false}) => codeMono(12,
           height: 20 / 12, color: AppColors.fg1)
       .copyWith(
@@ -782,7 +829,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     Widget name(bool hover) => Text(fileNameOf(path),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: _code(link: hover));
+        style: _words(link: hover));
     return open == null
         ? name(false)
         : Align(
@@ -801,9 +848,15 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     final failed = row.state == WorkState.failed;
     final running = row.state == WorkState.running;
     final fact = sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
+    final skipped = row.state == WorkState.skipped;
+    final stopped = row.state == WorkState.stopped;
+    // A failed, skipped or cut-off step says so as one phrase at the end.
+    final joined = failed || skipped || stopped;
     final line = _Line(
+      dim: skipped,
       icon: running
-          ? const _Dot()
+          ? Center(
+              child: AppIcon('working', size: 14, color: AppColors.fg2))
           : Center(
               child: AppIcon(row.icon,
                   size: 14,
@@ -821,8 +874,16 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
               : Text(row.object,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _code(link: _hover && _opens)),
-      facts: [
+                  // Only a command is code; a path or a search reads as words.
+                  style: row.isCommand
+                      ? _code(link: _hover && _opens)
+                      : _words(link: _hover && _opens, dim: skipped)),
+      facts: joined
+          ? [
+              Text(row.facts.join('  ·  '),
+                  style: failed ? fact.copyWith(color: AppColors.fault) : fact),
+            ]
+          : [
         for (final (i, f) in row.facts.indexed)
           Text(f,
               style: failed && i == 0
@@ -881,6 +942,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,
+          if (failed) ...[if (_failure() case final out?) out],
           if (_peek && inset != null)
             Container(
                 margin: const EdgeInsets.fromLTRB(36, 2, 12, 8),
@@ -890,6 +952,28 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
                     borderRadius: BorderRadius.circular(6)),
                 child: inset),
         ],
+      ),
+    );
+  }
+
+  /// A failed step shows what went wrong under it, without a tap: from the
+  /// first line worth reading, a few lines at most, on a red edge.
+  Widget? _failure() {
+    final lines = stepOutput(_row.step);
+    if (lines.isEmpty) return null;
+    final from = lines.indexWhere(isFailureLine);
+    final shown = lines.skip(from < 0 ? 0 : from).take(6).toList();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(36, 2, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: Desk.cardFill,
+        borderRadius: BorderRadius.circular(8),
+        border: Border(left: BorderSide(color: AppColors.fault, width: 2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final l in shown) _OutputLine(l)],
       ),
     );
   }
@@ -914,6 +998,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
             ? _DiffPreview(diff.lines)
             : null;
       case WorkState.done || WorkState.failed:
+        if (row.isCommand && failed) return null;
         if (row.isCommand) {
           // A clipped command is only readable in the panel.
           if (!short([row.object]) || row.object.contains('\n')) return null;
@@ -921,7 +1006,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
           lines = stepOutput(step);
           if (total is num && total > lines.length) return null;
         } else if (failed) {
-          lines = stepOutput(step);
+          return null;
         } else if (row.icon == 'activity') {
           final text = step.data?['text'] ?? step.data?['output'];
           if (text is String) lines = shownLines(text);
@@ -1037,9 +1122,13 @@ class _LinkState extends State<_Link> {
 
 /// Time so far, from the third second on. It alone redraws each second.
 class RunningClock extends StatefulWidget {
-  const RunningClock({super.key, required this.from, required this.style});
+  const RunningClock(
+      {super.key, required this.from, required this.style, this.always = false});
   final int from;
   final TextStyle style;
+
+  /// Shown from the start, as m:ss, for a run's own line.
+  final bool always;
 
   @override
   State<RunningClock> createState() => RunningClockState();
@@ -1066,6 +1155,11 @@ class RunningClockState extends State<RunningClock> {
   Widget build(BuildContext context) {
     final d = Duration(
         milliseconds: DateTime.now().millisecondsSinceEpoch - widget.from);
+    if (widget.always) {
+      final sec = d.inSeconds < 0 ? 0 : d.inSeconds;
+      return Text('${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}',
+          style: widget.style);
+    }
     return d.inSeconds < 3
         ? const SizedBox.shrink()
         : Text(_clock(d), style: widget.style);
@@ -1073,8 +1167,9 @@ class RunningClockState extends State<RunningClock> {
 }
 
 
-/// A finished run folded to one line: what it did in a sentence, any
-/// failure, how many steps and how long, and a chevron that opens the log.
+/// A run as one quiet line that opens to its steps: "Working · 0:14 ·
+/// 1 failed" while it runs, "Worked for 2m 10s · read a file, ran a command"
+/// when it is done, "Stopped after 12s" when it was stopped.
 class WorkFold extends StatefulWidget {
   const WorkFold({
     super.key,
@@ -1082,12 +1177,16 @@ class WorkFold extends StatefulWidget {
     required this.open,
     required this.onTap,
     this.took,
+    this.running = false,
+    this.stopped = false,
   });
 
   final List<ToolStep> steps;
   final bool open;
   final VoidCallback onTap;
   final Duration? took;
+  final bool running;
+  final bool stopped;
 
   @override
   State<WorkFold> createState() => _WorkFoldState();
@@ -1096,21 +1195,47 @@ class WorkFold extends StatefulWidget {
 class _WorkFoldState extends State<WorkFold> {
   bool _hover = false;
 
+  int? get _from {
+    int? first;
+    for (final s in widget.steps) {
+      final at = s.startMs;
+      if (at != null && (first == null || at < first)) first = at;
+    }
+    return first;
+  }
+
   @override
   Widget build(BuildContext context) {
     final steps = widget.steps;
+    final running = widget.running;
+    final stopped = widget.stopped && !running;
     final summary = toolGroupSummary(steps, running: false, article: true);
-    final failed = steps.where((s) => s.failed).length;
+    final what = summary.isEmpty
+        ? ''
+        : summary[0].toLowerCase() + summary.substring(1);
+    // A step cut off by a stop did not fail.
+    final failed = steps.where((s) => s.failed && !stepStopped(s)).length;
     final took = widget.took;
-    TextStyle fact(Color c) => sans(12, height: 20 / 12, color: c);
     final lit = _hover || widget.open;
+    final quiet = sans(13, height: 20 / 13, color: AppColors.fg3, tabular: true);
+    final head = running
+        ? 'Working'
+        : stopped
+            ? (took != null && took.inSeconds > 0
+                ? 'Stopped after ${formatWorkDuration(took)}'
+                : 'Stopped')
+            : took != null && took.inSeconds > 0
+                ? 'Worked for ${formatWorkDuration(took)}'
+                : 'Worked';
+    final dot = Text('  ·  ', style: quiet);
+    final from = _from;
     return Semantics(
       button: true,
       expanded: widget.open,
       label: [
-        summary,
+        head,
+        if (!running && what.isNotEmpty) what,
         if (failed > 0) '$failed failed',
-        '${steps.length} steps',
       ].join(', '),
       excludeSemantics: true,
       child: MouseRegion(
@@ -1120,31 +1245,68 @@ class _WorkFoldState extends State<WorkFold> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-                color: _hover
-                    ? AppColors.fg1.withValues(alpha: 0.05)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(8)),
-            child: _Line(
-              icon: Center(
-                  child: AppIcon('layers', size: 14, color: AppColors.fg3)),
-              verb: summary,
-              strong: lit,
-              facts: [
-                if (failed > 0) Text('$failed failed', style: fact(AppColors.danger)),
-                Text('${steps.length} steps', style: fact(AppColors.fg3)),
-                if (took != null && took.inSeconds > 0)
-                  Text(formatWorkDuration(took), style: fact(AppColors.fg3)),
-                DisclosureChevron(
-                    open: widget.open,
-                    size: 13,
-                    color: lit ? AppColors.fg1 : AppColors.fg2),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(children: [
+              SizedBox(
+                width: 16,
+                child: Center(
+                    child: AppIcon(
+                        running
+                            ? 'working'
+                            : stopped
+                                ? 'stop'
+                                : 'layers',
+                        size: 14,
+                        color: running ? AppColors.fg2 : AppColors.fg3)),
+              ),
+              const SizedBox(width: 8),
+              Text(head,
+                  style: sans(13,
+                      height: 20 / 13,
+                      color: lit || running ? AppColors.fg1 : AppColors.fg2)),
+              if (running && from != null) ...[
+                dot,
+                RunningClock(from: from, style: quiet, always: true),
               ],
-            ),
+              if (failed > 0) ...[
+                dot,
+                Text('$failed failed',
+                    style: quiet.copyWith(color: AppColors.danger)),
+              ],
+              if (!running && !stopped && what.isNotEmpty) ...[
+                dot,
+                Flexible(
+                    child: Text(what,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: quiet)),
+              ],
+              const SizedBox(width: 6),
+              DisclosureChevron(
+                  open: widget.open,
+                  down: true,
+                  size: 13,
+                  color: lit ? AppColors.fg1 : AppColors.fg3),
+            ]),
           ),
         ),
       ),
     );
   }
+}
+
+/// The steps of a run in one soft panel: a fill and no outline.
+class WorkPanel extends StatelessWidget {
+  const WorkPanel({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 4, bottom: 2),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+            color: Desk.cardFill, borderRadius: BorderRadius.circular(12)),
+        child: child,
+      );
 }

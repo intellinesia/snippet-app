@@ -108,8 +108,10 @@ void main() {
     const open = ToolStep(tool: 'bash', args: {'command': 'make'});
     for (final (step, live, icon, verb, state) in [
       (bash('make'), false, 'terminal', 'Ran', WorkState.done),
-      (bash('make', code: 2), false, 'x', 'Ran', WorkState.failed),
-      (cut, false, 'stop', 'Stopped', WorkState.stopped),
+      // A failure and a cut-off step keep their own icon and words; the end
+      // of the row says what happened.
+      (bash('make', code: 2), false, 'terminal', 'Ran', WorkState.failed),
+      (cut, false, 'terminal', 'Ran', WorkState.stopped),
       (open, true, 'terminal', 'Running', WorkState.running),
       (open, false, 'minus', 'No result received', WorkState.unknown),
       (open.marked(StepMark.waiting), true, 'hand', 'Waiting for your approval',
@@ -120,7 +122,8 @@ void main() {
       final r = rows([step], live: live).single;
       expect((r.icon, r.verb, r.state), (icon, verb, state));
     }
-    expect(rows([bash('make', code: 2)]).single.facts, ['exit 2', '45s']);
+    expect(rows([bash('make', code: 2)]).single.facts, ['exit 2', 'Failed']);
+    expect(rows([cut]).single.facts, ['Cut off']);
   });
 
   test('a command is shown as it was written', () {
@@ -207,7 +210,8 @@ void main() {
         [false, true, true]);
   });
 
-  desktop('a failure and a stop are plain while closed', (t) async {
+  desktop('a failure shows its output, and a stop marks the step cut off',
+      (t) async {
     await pump(
         t,
         [
@@ -216,9 +220,9 @@ void main() {
               tool: 'bash', args: {'command': 'sleep 9'}, mark: StepMark.stopped)
         ],
         stopped: true);
-    expect(find.text('exit 1'), findsOneWidget);
-    expect(find.text('boom'), findsNothing);
-    expect(find.text('Stopped'), findsOneWidget);
+    expect(find.text('exit 1  ·  Failed'), findsOneWidget);
+    expect(find.text('boom'), findsOneWidget);
+    expect(find.text('Cut off'), findsOneWidget);
     expect(find.text('You stopped the run'), findsOneWidget);
   });
 
@@ -312,7 +316,10 @@ void main() {
     await t.tap(find.text('make'));
     await t.pumpAndSettle();
     for (final text in ['Command', 'Output', 'Error', 'boom', 'Failed, exit 2']) {
-      expect(find.text(text), findsOneWidget, reason: text);
+      expect(
+          find.descendant(of: find.byType(StepPage), matching: find.text(text)),
+          findsOneWidget,
+          reason: text);
     }
     expect(find.textContaining('Showing 3 of 90 lines'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -385,6 +392,9 @@ void main() {
     await t.tap(find.text('make'));
     await t.pumpAndSettle();
     final page = find.byType(StepPage);
+    // The failure also shows under its row; these lines are the panel's.
+    Finder inPage(String text) =>
+        find.descendant(of: page, matching: find.text(text));
     RenderParagraph line(String text) => t.renderObject<RenderParagraph>(
         find.descendant(
             of: find.descendant(of: page, matching: find.text(text)),
@@ -398,18 +408,18 @@ void main() {
 
     // The first line shown keeps clear of the note above it.
     final note = find.textContaining('Showing 74 of 400 lines');
-    expect(t.getTopLeft(find.text('Error: stop')).dy,
+    expect(t.getTopLeft(inPage('Error: stop')).dy,
         greaterThanOrEqualTo(t.getBottomLeft(note).dy + 12));
 
-    final left = t.getTopLeft(find.text('short')).dx;
+    final left = t.getTopLeft(inPage('short')).dx;
     await t.sendEventToBinding(PointerScrollEvent(
-        position: t.getTopLeft(find.text('short')) + const Offset(20, 5),
+        position: t.getTopLeft(inPage('short')) + const Offset(20, 5),
         scrollDelta: const Offset(300, 0)));
     await t.pumpAndSettle();
-    expect(t.getTopLeft(find.text('short')).dx, lessThan(left));
+    expect(t.getTopLeft(inPage('short')).dx, lessThan(left));
     await t.enterText(find.byType(DeskSearchField), 'short');
     await t.pumpAndSettle();
-    expect(t.getTopLeft(find.text('short').last).dx, left);
+    expect(t.getTopLeft(inPage('short').last).dx, left);
 
     // Too long for the panel to hold in one line: it wraps, nothing is cut.
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
