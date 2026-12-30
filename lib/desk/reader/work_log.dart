@@ -2688,9 +2688,11 @@ class _RenderMorph extends RenderProxyBox {
     // Phone: little room either side (large text, a short screen) takes
     // the whole chat between the header and the ask, over the circles.
     final squeezed = floor != null && math.max(above, below) < 220;
-    final room = squeezed
+    var room = squeezed
         ? size.height - foot - top
         : (_below ? below : above).clamp(120.0, 520.0);
+    // Phone: never over the header, never over the ask.
+    if (floor != null) room = math.min(room, size.height - foot - top);
     child!.layout(
         BoxConstraints(
             maxWidth: math.min(420, size.width - 2 * edge), maxHeight: room),
@@ -2698,11 +2700,14 @@ class _RenderMorph extends RenderProxyBox {
     final c = child!.size;
     // Its right edge stays on the circles' right edge.
     final x = (right - c.width).clamp(edge, size.width - c.width - edge);
-    final y = squeezed
+    var y = squeezed
         ? size.height - foot - c.height
         : _below
             ? _from.bottom + gap
             : _from.top - gap - c.height;
+    if (floor != null) {
+      y = y.clamp(top, math.max(top, size.height - foot - c.height));
+    }
     _at = Offset(x, y);
   }
 

@@ -998,6 +998,13 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   Widget _toolRun(ToolRunItem run) {
     // With no message beside it, a finished run still keeps its circles
     // and count at the right, on a line of its own.
+    // Phone: a step held for your answer shows in the ask itself.
+    if (kMobile && !run.live && run.steps.every((s) => s.running)) {
+      return const SizedBox.shrink();
+    }
+    if (kMobile && _tagged(run)) {
+      return PhoneRunTag(steps: run.steps, floor: _glassFloor);
+    }
     if (_tagged(run)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
