@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'platform.dart' show kMacOS;
+import 'glass_setting.dart';
+import 'platform.dart' show kMacOS;
 import 'theme.dart';
 
 /// Desktop graphite shell tokens, on top of the palette in [AppColors].
@@ -14,9 +17,44 @@ abstract final class Desk {
   /// reader's own edge against the list, so both sides read alike.
   static Color get panelEdge => readerRing;
 
-  /// The window's ground. Solid for now: the Mac window is opaque again
-  /// until its glass sits inside the content view.
-  static Color get ground => AppColors.windowChrome;
+  /// The Mac window shows the blurred desktop behind the app.
+  static bool get glass => kMacOS;
+
+  /// How strongly each surface's own colour lies over the Mac's blurred
+  /// desktop: lower lets more desktop colour through. One value per surface
+  /// and theme; [glassStrength] scales all of them at once.
+  ///
+  /// The picks keep the ground's labels and the cards' body text at 4.5 to 1
+  /// or better even over a plain white (dark theme) or black (light theme)
+  /// desktop, before the blur softens it.
+  static double get groundTint => _tint(light ? 0.58 : 0.62);
+  /// The cards lie over the ground, so their own tint is what tops the
+  /// ground up to [cardCover]: how much of the desktop they hide in all.
+  static double get cardTint => 1 - (1 - cardCover) / (1 - groundTint);
+  static double get cardCover => _tint(light ? 0.82 : 0.80);
+
+  /// Try strengths without rebuilding: start the app from Terminal with
+  /// SNIPPET_GLASS=lighter, SNIPPET_GLASS=darker, or a number such as
+  /// SNIPPET_GLASS=0.9 that scales every tint.
+  static final double glassStrength = () {
+    final v = glassSetting.trim().toLowerCase();
+    if (v == 'lighter') return 0.82;
+    if (v == 'darker') return 1.15;
+    return double.tryParse(v) ?? 1.0;
+  }();
+
+  static double _tint(double a) => (a * glassStrength).clamp(0.2, 0.97);
+
+  /// The window's ground: on a Mac a tint over the blurred desktop, so the
+  /// sidebar and the space around the cards read as glass.
+  static Color get ground => glass
+      ? AppColors.windowChrome.withValues(alpha: groundTint)
+      : AppColors.windowChrome;
+
+  /// The chat's card and the side panel's: glass on a Mac, solid elsewhere.
+  static Color get paneFill => glass
+      ? AppColors.surface1.withValues(alpha: cardTint)
+      : AppColors.surface1;
 
   /// Rail, search and filter text.
   static Color get railText => _c(0xFFB8B9BB, 0xFF555658);

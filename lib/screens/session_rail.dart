@@ -638,7 +638,7 @@ class _PanelCardState extends State<_PanelCard> {
             child: DecoratedBox(
               key: const ValueKey('session-panel-card'),
               decoration: BoxDecoration(
-                color: AppColors.surface1,
+                color: Desk.paneFill,
                 borderRadius: BorderRadius.circular(DeskReaderSurface.radius),
                 border: Border.all(color: Desk.readerRing),
               ),

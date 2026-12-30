@@ -445,7 +445,17 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
-    self.contentViewController = flutterViewController
+    // The window's root is the desktop's blur, with the Flutter view inside
+    // it and on top of it. The blur never takes a click: hit testing skips
+    // it, so every press goes to Flutter.
+    let windowFrame = self.frame
+    let host = GlassHostController()
+    self.contentViewController = host
+    host.addChild(flutterViewController)
+    flutterViewController.view.frame = host.view.bounds
+    flutterViewController.view.autoresizingMask = [.width, .height]
+    host.view.addSubview(flutterViewController.view)
+    self.setFrame(windowFrame, display: false)
     // Floor for resizing: sidebar, a readable chat column and the session's
     // file tree side by side. Below this the desktop layout clips.
     self.minSize = NSSize(width: 1100, height: 700)
@@ -662,11 +672,15 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
     super.awakeFromNib()
 
-    // The window stays opaque. A see-through window with a blur view added
-    // straight into its frame view took every click on some Macs while hover
-    // and keys still worked; the glass comes back inside the content view.
-    self.isOpaque = true
-    self.backgroundColor = MainFlutterWindow.windowFill
+    // Glass: the desktop shows through, blurred, under the sidebar and around
+    // the chat's card. Flutter paints one tint over it (Desk.groundTint), so
+    // text stays readable. The blur lives inside the content view, never
+    // beside it in the window's frame view, which took every click.
+    self.isOpaque = false
+    self.backgroundColor = .clear
+    flutterViewController.backgroundColor = .clear
+    // Keys go to Flutter from the start, as when it was the content view.
+    self.makeFirstResponder(flutterViewController.view)
 
     centreTrafficLights()
     appearanceWatch = observe(\.effectiveAppearance, options: [.new]) { window, _ in
@@ -3872,5 +3886,30 @@ final class NotchHomeController {
     } else {
       view.frame = target
     }
+  }
+}
+
+/// The window's root view: the blurred desktop. It never answers a click
+/// itself, so presses go to the Flutter view inside it.
+final class GlassView: NSVisualEffectView {
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    let hit = super.hitTest(point)
+    return hit === self ? nil : hit
+  }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class GlassHostController: NSViewController {
+  override func loadView() {
+    let glass = GlassView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800))
+    // The sidebar material lets the desktop's colour through. The heavier
+    // under-window one read as solid grey under the tint.
+    glass.material = .sidebar
+    glass.blendingMode = .behindWindow
+    // Stays glass when another app is in front, so the window keeps one look.
+    glass.state = .active
+    // Reduce transparency in macOS settings turns this view solid by itself.
+    view = glass
   }
 }
