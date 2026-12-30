@@ -384,26 +384,12 @@ Path _readerShape(Size size, Rect? panel, Offset? origin) {
   if (panel == null || origin == null) return whole;
   final p = panel.shift(-origin);
   // Only a panel along the reader's right edge splits it.
-  if ((p.right - size.width).abs() > 2 ||
-      p.left <= 40 ||
-      p.top >= size.height - 40) {
-    return whole;
-  }
-  const gap = DeskReaderSurface.gap;
-  final top = p.top.clamp(0.0, size.height);
-  final shape = Path()
+  if ((p.right - size.width).abs() > 2 || p.left <= 40) return whole;
+  // The panel is a card of its own, full height; the chat's card stops a gap
+  // short of it.
+  return Path()
     ..addRRect(RRect.fromRectAndRadius(
-        Rect.fromLTRB(0, 0, p.left - gap, size.height), r))
-    ..addRRect(
-        RRect.fromRectAndRadius(Rect.fromLTRB(p.left, top, size.width, size.height), r));
-  if (top <= 0) return shape;
-  // What sits above the panel, like the tabs, spans both.
-  final band = Path()
-    ..addRRect(RRect.fromRectAndCorners(
-        Rect.fromLTRB(0, 0, size.width, top + DeskReaderSurface.radius),
-        topLeft: r,
-        topRight: r));
-  return Path.combine(PathOperation.union, shape, band);
+        Rect.fromLTRB(0, 0, p.left, size.height), r));
 }
 
 class _ReaderCards extends CustomPainter {
