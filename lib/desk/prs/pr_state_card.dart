@@ -34,18 +34,19 @@ class _PrButton extends StatelessWidget {
         if (primary && onTap != null)
           const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
         ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32, minWidth: 32),
+          // Small, as a Mac's buttons are.
+          constraints: const BoxConstraints(minHeight: 28, minWidth: 28),
           child: Padding(
             padding: EdgeInsets.symmetric(
-                horizontal: icon == null ? 12 : 8, vertical: 6),
+                horizontal: icon == null ? 10 : 6, vertical: 4),
             child: icon == null
                 ? Text(label,
                     maxLines: 1,
                     softWrap: false,
-                    style: sans(13.5,
-                        height: 20 / 13.5, weight: W.label, color: ink))
+                    style: sans(13,
+                        height: 20 / 13, weight: W.label, color: ink))
                 : SizedBox(
-                    height: 20, child: AppIcon(icon!, size: 16, color: ink)),
+                    height: 20, child: AppIcon(icon!, size: 15, color: ink)),
           ),
         ),
       ]),

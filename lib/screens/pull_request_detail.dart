@@ -8,14 +8,16 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
+import '../models.dart' show displayAgentIdForSessionId;
 import '../composer/desktop_composer.dart'
-    show DeskComposerCard, DeskSendButton;
+    show DeskComposerCard, DeskSendButton, deskTypingFocused;
 import '../desk/desk_layout.dart' show kDeskListWidth;
 import '../desk/desk_list.dart' show DeskRetry;
 import '../desk/desk_note.dart';
 import '../desk/desk_press.dart';
 import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_rows.dart' show deskRowSecond, deskRowTitle;
+import '../desk/desk_search_field.dart' show DeskSearchField;
 import '../desk/desk_seam.dart';
 import '../desk/desk_tip.dart';
 import '../desk/prs/pr_facts.dart';

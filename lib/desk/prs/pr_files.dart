@@ -2,7 +2,7 @@ part of '../../screens/pull_request_detail.dart';
 
 const double _filesMin = 220;
 const double _filesMax = 420;
-double _filesWidth = 300;
+double _filesWidth = 260;
 
 /// Half-written line comments, kept while another file is on show.
 final Map<String, ({int start, int? end, String text})> _lineDrafts = {};
@@ -67,6 +67,29 @@ class _PrFilesView extends StatefulWidget {
 
 class _PrFilesViewState extends State<_PrFilesView> {
   final _current = GlobalKey();
+  final _filter = TextEditingController();
+  final _folded = <String>{};
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  /// The files the filter lets through, in the list's order.
+  List<PrFile> get _shown {
+    final q = _filter.text.trim().toLowerCase();
+    final order = _prFileOrder(widget.files);
+    return q.isEmpty
+        ? order
+        : order.where((f) => f.path.toLowerCase().contains(q)).toList();
+  }
+
+  void _step(int by) {
+    final order = _shown;
+    final at = order.indexWhere((f) => f.path == widget.path) + by;
+    if (at >= 0 && at < order.length) widget.onPath(order[at].path);
+  }
 
   @override
   void initState() {
@@ -108,8 +131,8 @@ class _PrFilesViewState extends State<_PrFilesView> {
       onTap: () => widget.onPath(f.path),
       builder: (context, state) => AnimatedContainer(
         duration: deskFade(context),
-        constraints: const BoxConstraints(minHeight: 34),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        constraints: const BoxConstraints(minHeight: 28),
+        padding: const EdgeInsets.fromLTRB(22, 2, 10, 2),
         decoration: BoxDecoration(
             color: on
                 ? Desk.tabSelected
@@ -117,12 +140,15 @@ class _PrFilesViewState extends State<_PrFilesView> {
             borderRadius: BorderRadius.circular(9)),
         foregroundDecoration: deskFocusRing(state.focus, 9),
         child: Row(children: [
+          AppIcon('file-code',
+              size: 13, color: on ? Desk.onSelected : Desk.readerIcon),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(14,
-                    height: 20 / 14,
+                style: sans(13,
+                    height: 18 / 13,
                     weight: on ? W.label : null,
                     color: on
                         ? Desk.onSelected
@@ -133,53 +159,86 @@ class _PrFilesViewState extends State<_PrFilesView> {
           if (seen) ...[
             const SizedBox(width: 8),
             AppIcon('check',
-                size: 14, color: on ? Desk.onSelected : Desk.readerIcon),
+                size: 13, color: on ? Desk.onSelected : Desk.readerIcon),
           ],
           const SizedBox(width: 10),
-          _prCounts(f.additions, f.deletions),
+          _prCounts(f.additions, f.deletions, size: 12),
         ]),
       ),
     );
   }
 
   Widget _tree() {
-    final quiet = sans(13, height: 19 / 13, color: Desk.time);
+    final quiet = sans(12, height: 16 / 12, color: Desk.time);
     final viewed = widget.viewed;
     final n = widget.files.length;
     final label = viewed == null
         ? '$n ${n == 1 ? 'file' : 'files'}'
         : '${widget.files.where((f) => viewed.contains(f.path)).length} of $n viewed';
-    final order = _prFileOrder(widget.files);
-    void step(int by) {
-      final at = order.indexWhere((f) => f.path == widget.path) + by;
-      if (at >= 0 && at < order.length) widget.onPath(order[at].path);
-    }
-
+    final shown = _shown.toSet();
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () => step(1),
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () => step(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () => _step(1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () => _step(-1),
       },
-      child: SingleChildScrollView(
-        key: const ValueKey('pr-file-list'),
-        padding: const EdgeInsets.all(12),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            constraints: const BoxConstraints(minHeight: 32),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            alignment: Alignment.centerLeft,
-            child: Text(label, style: quiet),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+          child: DeskSearchField(
+              key: const ValueKey('pr-file-filter'),
+              hint: 'Filter files',
+              text: _filter.text,
+              onChanged: (v) => setState(() => _filter.text = v)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 4, 12, 4),
+          child: Text(label, style: quiet),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            key: const ValueKey('pr-file-list'),
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final g in prFileGroups(widget.files))
+                    if (g.files.any(shown.contains)) ...[
+                      if (g.folder.isNotEmpty) _folder(g.folder),
+                      if (!_folded.contains(g.folder))
+                        for (final f in g.files)
+                          if (shown.contains(f)) _file(f, f.path == widget.path),
+                    ],
+                ]),
           ),
-          for (final g in prFileGroups(widget.files)) ...[
-            if (g.folder.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-                child: Text(g.folder,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: quiet),
-              ),
-            for (final f in g.files) _file(f, f.path == widget.path),
-          ],
+        ),
+      ]),
+    );
+  }
+
+  /// A folder's line: a click folds its files away and back.
+  Widget _folder(String folder) {
+    final shut = _folded.contains(folder);
+    return DeskPress(
+      key: ValueKey('pr-folder-$folder'),
+      label: '$folder, ${shut ? 'folded' : 'open'}',
+      onTap: () => setState(
+          () => shut ? _folded.remove(folder) : _folded.add(folder)),
+      builder: (context, state) => Container(
+        constraints: const BoxConstraints(minHeight: 26),
+        padding: const EdgeInsets.fromLTRB(4, 2, 10, 2),
+        decoration: BoxDecoration(
+            color: Desk.tabSelected.fade(state.hover ? 0.5 : 0),
+            borderRadius: BorderRadius.circular(7)),
+        child: Row(children: [
+          DisclosureChevron(
+              open: !shut, down: true, size: 12, color: Desk.readerIcon),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(folder,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(12, height: 16 / 12, color: Desk.time)),
+          ),
         ]),
       ),
     );
@@ -205,37 +264,78 @@ class _PrFilesViewState extends State<_PrFilesView> {
     if (path != null) widget.onPath(path);
   }
 
+  /// The file's own line over its diff: where it is, its counts and Viewed,
+  /// small, with the keys that move between files in the tips.
   Widget _head(PrFile f, bool jump) {
     final seen = widget.viewed?.contains(f.path) ?? false;
-    final title = Text(f.path,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: readerStrong(15, height: 20 / 15));
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 17, 24, 13),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 32),
-        child: Row(children: [
-          Expanded(child: title),
-          const SizedBox(width: 12),
-          _prCounts(f.additions, f.deletions, size: 13.5),
-          if (jump) ...[
-            const SizedBox(width: 12),
-            Builder(
-                builder: (anchor) => _PrButton('Jump to file',
-                    icon: 'folder-open', onTap: () => _jump(anchor))),
-          ],
-          if (widget.viewed != null) ...[
-            const SizedBox(width: 12),
-            Semantics(
+    final slash = f.path.lastIndexOf('/');
+    final folder = slash < 0 ? '' : f.path.substring(0, slash + 1);
+    final name = f.path.substring(slash + 1);
+    return Container(
+      constraints: const BoxConstraints(minHeight: 36),
+      padding: const EdgeInsets.fromLTRB(16, 4, 10, 4),
+      decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: Desk.readerRing))),
+      child: Row(children: [
+        Expanded(
+          child: SelectableText.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: folder,
+                  style: codeMono(12, height: 18 / 12, color: Desk.time)),
+              TextSpan(
+                  text: name,
+                  style: codeMono(12, height: 18 / 12, color: AppColors.fg1)),
+            ]),
+            maxLines: 1,
+          ),
+        ),
+        const SizedBox(width: 12),
+        _prCounts(f.additions, f.deletions, size: 12),
+        if (jump) ...[
+          const SizedBox(width: 8),
+          Builder(
+              builder: (anchor) => Tooltip(
+                    message: 'Jump to file',
+                    child: _PrButton('Jump to file',
+                        icon: 'folder-open', onTap: () => _jump(anchor)),
+                  )),
+        ],
+        if (widget.viewed != null) ...[
+          const SizedBox(width: 8),
+          Tooltip(
+            message: seen ? 'Mark not viewed   V' : 'Mark viewed   V',
+            waitDuration: const Duration(milliseconds: 500),
+            child: Semantics(
               toggled: seen,
-              child: _PrButton(seen ? 'Viewed' : 'Mark viewed',
-                  key: const ValueKey('pr-mark-viewed'),
-                  onTap: () => _toggleViewed(f.path)),
+              child: DeskPress(
+                key: const ValueKey('pr-mark-viewed'),
+                label: seen ? 'Viewed' : 'Mark viewed',
+                onTap: () => _toggleViewed(f.path),
+                builder: (context, state) => Container(
+                  constraints: const BoxConstraints(minHeight: 26),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  decoration: BoxDecoration(
+                      color: Desk.tabSelected
+                          .fade(seen ? 1 : state.hover ? 0.6 : 0),
+                      borderRadius: BorderRadius.circular(7)),
+                  foregroundDecoration: deskFocusRing(state.focus, 7),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    AppIcon(seen ? 'check-circle' : 'circle',
+                        size: 13,
+                        color: seen ? AppColors.fg1 : Desk.readerIcon),
+                    const SizedBox(width: 6),
+                    Text('Viewed',
+                        style: sans(12,
+                            height: 18 / 12,
+                            color: seen ? AppColors.fg1 : Desk.time)),
+                  ]),
+                ),
+              ),
             ),
-          ],
-        ]),
-      ),
+          ),
+        ],
+      ]),
     );
   }
 
@@ -243,6 +343,36 @@ class _PrFilesViewState extends State<_PrFilesView> {
   Widget build(BuildContext context) {
     final f = widget.files.where((f) => f.path == widget.path).firstOrNull;
     if (f == null) return prMessage('No files changed.');
+    // Mac habits: J and K move between files, V marks the one in front.
+    return Focus(
+      autofocus: true,
+      // Never while a box takes typing: the letters are its.
+      onKeyEvent: (_, e) {
+        final keys = HardwareKeyboard.instance;
+        if (e is! KeyDownEvent ||
+            deskTypingFocused() ||
+            keys.isMetaPressed ||
+            keys.isControlPressed ||
+            keys.isAltPressed) {
+          return KeyEventResult.ignored;
+        }
+        switch (e.logicalKey) {
+          case LogicalKeyboardKey.keyJ:
+            _step(1);
+          case LogicalKeyboardKey.keyK:
+            _step(-1);
+          case LogicalKeyboardKey.keyV when widget.viewed != null:
+            _toggleViewed(f.path);
+          default:
+            return KeyEventResult.ignored;
+        }
+        return KeyEventResult.handled;
+      },
+      child: _layout(f),
+    );
+  }
+
+  Widget _layout(PrFile f) {
     return LayoutBuilder(builder: (context, box) {
       final beside = box.maxWidth >= 720;
       final file =
@@ -283,7 +413,7 @@ class _PrFilesViewState extends State<_PrFilesView> {
                 edge: Alignment.centerRight,
                 onDrag: (dx) => setState(() => _filesWidth =
                     (_filesWidth + dx).clamp(_filesMin, _filesMax)),
-                onReset: () => setState(() => _filesWidth = 300),
+                onReset: () => setState(() => _filesWidth = 260),
               ),
             ),
           ]),
@@ -424,10 +554,10 @@ class _PrDeskDiffState extends _PrFileDiffState {
     });
   }
 
-  static double get _lineHeight => 22 / 12.5;
+  static double get _lineHeight => 19 / 12;
 
   TextStyle _mono(Color color) =>
-      codeMono(12.5, height: _lineHeight, spacing: 0, color: color);
+      codeMono(12, height: _lineHeight, spacing: 0, color: color);
 
   static String _shown(String text) =>
       text.replaceAll('\t', '    ').replaceAll('\r', '');
@@ -437,7 +567,7 @@ class _PrDeskDiffState extends _PrFileDiffState {
         // Without this the code takes on Material's wider letter spacing.
         return TextSpan(style: const TextStyle(letterSpacing: 0), children: [
           highlightedCodeSpan(text.isEmpty ? ' ' : text,
-              language: _ext, fontSize: 12.5, height: _lineHeight),
+              language: _ext, fontSize: 12, height: _lineHeight),
         ]);
       });
 
@@ -449,18 +579,18 @@ class _PrDeskDiffState extends _PrFileDiffState {
             ? 'Opening $n'
             : n;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: DeskPress(
         key: ValueKey('pr-gap-${gap.index}'),
         label: _missing ? label : 'Show $n',
         onTap: () => _open(gap),
         builder: (context, state) => Container(
-          constraints: const BoxConstraints(minHeight: 30),
-          padding: const EdgeInsets.only(left: 76, right: 14),
+          constraints: const BoxConstraints(minHeight: 24),
+          padding: const EdgeInsets.only(left: 64, right: 14),
           alignment: Alignment.centerLeft,
           color: state.hover ? Desk.tabSelected : Desk.yourFill,
           foregroundDecoration: deskFocusRing(state.focus, 0),
-          child: Text(label, style: sans(13, color: Desk.time)),
+          child: Text(label, style: sans(12, color: Desk.time)),
         ),
       ),
     );
@@ -520,19 +650,40 @@ class _PrDeskDiffState extends _PrFileDiffState {
         const SizedBox(width: 14),
       ]),
     );
-    if (!can) return row;
     return Semantics(
-      button: true,
+      button: can,
       selected: picked,
-      hint: 'Comment on line $number',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _tap(index),
-            child: row),
+      hint: can ? 'Comment on line $number' : null,
+      child: _LineHover(
+        canComment: can,
+        onTap: can ? () => _tap(index) : null,
+        onMenu: (at) => _lineMenu(at, line, can ? index : null),
+        child: row,
       ),
     );
+  }
+
+  /// A right-click on a line: comment on it, copy it or where it is.
+  Future<void> _lineMenu(Offset at, DiffLine line, int? index) async {
+    final number = line.newLine ?? line.oldLine;
+    final where = number == null
+        ? widget.file.path
+        : '${widget.file.path}:$number';
+    final pick = await showAppMenu<String>(context, point: at, items: [
+      if (index != null)
+        appMenuRow<String>(
+            value: 'comment', icon: 'message', label: 'Comment on this line'),
+      appMenuRow<String>(value: 'line', icon: 'copy', label: 'Copy line'),
+      appMenuRow<String>(value: 'where', icon: 'file-code', label: 'Copy $where'),
+    ]);
+    switch (pick) {
+      case 'comment':
+        _tap(index!);
+      case 'line':
+        Clipboard.setData(ClipboardData(text: line.text));
+      case 'where':
+        Clipboard.setData(ClipboardData(text: where));
+    }
   }
 
   double _codeWidth(BuildContext context) {
@@ -588,9 +739,10 @@ class _PrDeskDiffState extends _PrFileDiffState {
       out.add((side) => _row(line, i, side));
       for (final t
           in widget.threads.where((t) => _matches(line, t.line, t.side))) {
-        out.add((_) => PrThreadBox(
+        out.add((_) => _DeskThread(
               key: ValueKey(t.id),
               thread: t,
+              path: widget.file.path,
               client: widget.client,
               session: widget.session,
               number: widget.number,
@@ -630,23 +782,14 @@ class _PrDeskDiffState extends _PrFileDiffState {
         viewportBuilder: (context, side) => _SidePort(
           offset: side,
           // Everything beside the code: margins, edges, numbers and signs.
-          content: _codeWidth(context) + 48 + 2 + scale.scale(64) + 14,
+          content: _codeWidth(context) + scale.scale(64) + 14,
+          // Edge to edge: no card around the code.
           child: CustomScrollView(slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-              sliver: DecoratedSliver(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
-                ),
-                sliver: SliverPadding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 1, vertical: 9),
-                  sliver: SliverList.builder(
-                    itemCount: rows.length,
-                    itemBuilder: (_, i) => rows[i](side),
-                  ),
-                ),
+              padding: const EdgeInsets.only(top: 4, bottom: 24),
+              sliver: SliverList.builder(
+                itemCount: rows.length,
+                itemBuilder: (_, i) => rows[i](side),
               ),
             ),
           ]),
@@ -698,5 +841,275 @@ class _RenderSidePort extends RenderProxyBox {
     _offset
       ..applyViewportDimension(size.width)
       ..applyContentDimensions(0, math.max(0, _content - size.width));
+  }
+}
+
+
+/// A diff line under the pointer: a faint fill, and the comment mark in the
+/// number column where a comment can go. A right-click opens its menu.
+class _LineHover extends StatefulWidget {
+  const _LineHover(
+      {required this.canComment,
+      required this.onTap,
+      required this.onMenu,
+      required this.child});
+  final bool canComment;
+  final VoidCallback? onTap;
+  final ValueChanged<Offset> onMenu;
+  final Widget child;
+
+  @override
+  State<_LineHover> createState() => _LineHoverState();
+}
+
+class _LineHoverState extends State<_LineHover> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: widget.onTap == null
+            ? SystemMouseCursors.text
+            : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onSecondaryTapUp: (d) => widget.onMenu(d.globalPosition),
+          child: Stack(children: [
+            widget.child,
+            if (_hover)
+              Positioned.fill(
+                  child: IgnorePointer(
+                      child: ColoredBox(
+                          color: AppColors.fg1.withValues(alpha: .035)))),
+            if (_hover && widget.canComment)
+              Positioned(
+                left: 4,
+                top: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                          color: AppColors.fg1,
+                          borderRadius: BorderRadius.circular(5)),
+                      child: Center(
+                          child: AppIcon('plus', size: 11, color: AppColors.bg)),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      );
+}
+
+
+/// A review thread in place under its line, in the chats' form: small faces,
+/// the words on the code's own left line, and quiet actions. No card.
+class _DeskThread extends StatefulWidget {
+  const _DeskThread({
+    super.key,
+    required this.thread,
+    required this.path,
+    required this.client,
+    required this.session,
+    required this.number,
+    required this.onChanged,
+  });
+  final PrThread thread;
+  final String path;
+  final DaemonClient client;
+  final String session;
+  final int number;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<_DeskThread> createState() => _DeskThreadState();
+}
+
+class _DeskThreadState extends State<_DeskThread>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  late bool _open = !widget.thread.resolved;
+  bool _replying = false;
+  bool _busy = false;
+  bool _asked = false;
+  final _reply = TextEditingController();
+
+  /// The agent this session is, who can be asked to take a comment on.
+  String? get _agent =>
+      displayAgentIdForSessionId(widget.session, knownSessions.values);
+
+  @override
+  void dispose() {
+    _reply.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() job) async {
+    setState(() => _busy = true);
+    try {
+      await job();
+    } catch (e) {
+      if (mounted) toast(context, thrownText(e), danger: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _send() => _run(() async {
+        final text = _reply.text.trim();
+        final root = widget.thread.comments.firstOrNull;
+        if (text.isEmpty || root == null) return;
+        await widget.client
+            .replyToThread(widget.session, widget.number, root.id, text);
+        _reply.clear();
+        _replying = false;
+        await widget.onChanged();
+      });
+
+  Future<void> _resolve() => _run(() async {
+        await widget.client.resolveThread(
+            widget.session, widget.thread.id, !widget.thread.resolved);
+        await widget.onChanged();
+      });
+
+  /// Hands the comment to the session's agent, as a message from you.
+  Future<void> _ask() => _run(() async {
+        final agent = _agent;
+        final t = widget.thread;
+        if (agent == null || t.comments.isEmpty) return;
+        final c = t.comments.first;
+        await widget.client.sendAgentMessage(
+          toAgentId: agent,
+          originSession: widget.session,
+          idempotencyKey: 'pr-${widget.number}-thread-${t.id}',
+          body: 'Please take on this review comment on pull request '
+              '#${widget.number}, ${widget.path} line ${t.line}, from '
+              '${c.author}:\n\n> ${c.body.replaceAll('\n', '\n> ')}',
+        );
+        if (mounted) setState(() => _asked = true);
+      });
+
+  Widget _comment(PrThreadComment c) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          prAvatar(c.author, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text.rich(TextSpan(children: [
+                TextSpan(
+                    text: c.author,
+                    style: sans(12, height: 18 / 12, weight: W.label,
+                        color: AppColors.fg1)),
+                TextSpan(
+                    text: '  ${prAgo(c.at)}',
+                    style: sans(12, height: 18 / 12, color: Desk.time)),
+              ])),
+              PrCommentBody(c.body),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _act(String label, VoidCallback? onTap, {String? tip}) => Tooltip(
+        message: tip ?? label,
+        waitDuration: const Duration(milliseconds: 500),
+        child: DeskPress(
+          label: label,
+          enabled: onTap != null,
+          onTap: onTap ?? () {},
+          builder: (context, state) => Container(
+            constraints: const BoxConstraints(minHeight: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+                color: Desk.tabSelected.fade(state.hover ? 0.7 : 0),
+                borderRadius: BorderRadius.circular(6)),
+            foregroundDecoration: deskFocusRing(state.focus, 6),
+            alignment: Alignment.center,
+            child: Text(label,
+                style: sans(12,
+                    height: 16 / 12,
+                    color: onTap == null ? Desk.time : AppColors.fg2)),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final t = widget.thread;
+    final who = t.comments.firstOrNull?.author ?? '';
+    final head = [
+      if (t.resolved) 'Resolved',
+      if (t.outdated) 'Outdated',
+      '${t.comments.length} ${t.comments.length == 1 ? 'comment' : 'comments'}',
+      if (!_open && who.isNotEmpty) who,
+    ].join(' · ');
+    return Container(
+      color: AppColors.fg1.withValues(alpha: Desk.light ? .03 : .035),
+      padding: const EdgeInsets.fromLTRB(64, 6, 12, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DeskPress(
+          label: _open ? 'Fold the thread' : 'Open the thread',
+          onTap: () => setState(() => _open = !_open),
+          builder: (context, state) => Row(children: [
+            if (t.resolved) ...[
+              AppIcon('check-circle', size: 12, color: AppColors.ok),
+              const SizedBox(width: 6),
+            ],
+            Text(head, style: sans(12, height: 18 / 12, color: Desk.time)),
+            const SizedBox(width: 4),
+            DisclosureChevron(
+                open: _open, down: true, size: 11, color: Desk.readerIcon),
+          ]),
+        ),
+        if (_open) ...[
+          for (final c in t.comments) _comment(c),
+          const SizedBox(height: 6),
+          if (_replying)
+            Padding(
+              padding: const EdgeInsets.only(left: 26),
+              child: PrMarkdownComposer(
+                controller: _reply,
+                hint: 'Reply',
+                minLines: 2,
+                autofocus: true,
+                onChanged: () => setState(() {}),
+                footer: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  _act('Cancel', () => setState(() {
+                        _replying = false;
+                        _reply.clear();
+                      })),
+                  const SizedBox(width: 4),
+                  _act('Reply',
+                      _busy || _reply.text.trim().isEmpty ? null : _send,
+                      tip: 'Reply   ⌘↩'),
+                ]),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(left: 18),
+              child: Row(children: [
+                _act('Reply', () => setState(() => _replying = true)),
+                _act(t.resolved ? 'Unresolve' : 'Resolve',
+                    _busy ? null : _resolve),
+                if (_agent != null && !t.resolved)
+                  _act(_asked ? 'Asked' : 'Ask the agent to fix',
+                      _busy || _asked ? null : _ask,
+                      tip: 'Send this comment to the session’s agent'),
+              ]),
+            ),
+        ],
+      ]),
+    );
   }
 }
