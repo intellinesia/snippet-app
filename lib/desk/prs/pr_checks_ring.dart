@@ -11,8 +11,13 @@ import '../../theme.dart';
 String? prChecksWords(List<PrCheck> checks) {
   final failed = [
     for (final c in checks)
-      if (c.state == ChecksState.failing) c.name.isEmpty ? 'A check' : c.name
+      if (c.state == ChecksState.failing) c.name
   ];
+  // A list row knows only the checks' overall state, without names.
+  if (failed.isNotEmpty && failed.every((n) => n.isEmpty)) {
+    return 'Checks failed';
+  }
+  failed.removeWhere((n) => n.isEmpty);
   return switch (failed.length) {
     0 => null,
     1 => '${failed.single} failed',

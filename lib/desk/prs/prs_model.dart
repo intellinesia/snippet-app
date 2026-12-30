@@ -138,6 +138,31 @@ class PrsModel extends ChangeNotifier {
   bool failed = false;
   String filter;
 
+  /// One loading state for the whole list: true while the repos' rows are
+  /// still being asked for and none were kept from before. Rows come in
+  /// together when every repo has answered, or at [prSlowCut].
+  bool gathering = false;
+
+  /// The list waits for every repo, but not for long on a slow one: its
+  /// rows show 1.5 seconds after half the repos have answered, and at most
+  /// 4 seconds after asking. A repo still out keeps a quiet Loading beside
+  /// its name, and its rows come in when it answers.
+  static const prSlowCut = Duration(seconds: 4);
+  static const prSlowAfterHalf = Duration(milliseconds: 1500);
+
+  /// Each session's GitHub status, which rarely changes, and the rows by
+  /// repo and filter: kept per daemon for the run of the app, so a reopened
+  /// list or a tab shows them at once and refreshes them quietly in place.
+  static final _kept = Expando<_PrsKept>('prs');
+  _PrsKept get _cache => _kept[client] ??= _PrsKept();
+  Map<String, GithubStatus> get _statuses => _cache.statuses;
+  Map<String, ({List<PrSummary> prs, String? next})> get _pages => _cache.pages;
+
+  /// How many calls this model made to the daemon, for the list's timing
+  /// checks.
+  int calls = 0;
+
+
   /// Whether the first filter is still to be settled: Needs review when there
   /// are any, else Mine.
   bool _choosing;
@@ -178,8 +203,9 @@ class PrsModel extends ChangeNotifier {
 
   /// How many are open so far; null until a repo has said.
   int? get openCount {
-    final counted = repos.where((r) => r.open != null);
-    return counted.isEmpty ? null : counted.fold<int>(0, (a, r) => a + r.open!);
+    int? of(PrRepo r) => r.open ?? _pages['${r.key}/open']?.prs.length;
+    final counted = repos.where((r) => of(r) != null);
+    return counted.isEmpty ? null : counted.fold<int>(0, (a, r) => a + of(r)!);
   }
 
   bool get choosing => _choosing && settling;
@@ -233,11 +259,31 @@ class PrsModel extends ChangeNotifier {
     }
     if (gen != _gen || _disposed) return;
     final sources = prSources(sessions, origin: from);
+    // Each session's status, from the run's cache when it has one; a page
+    // is asked for as soon as its session's status says which repo it is,
+    // without waiting for the others.
+    final early = <String, Future<({List<PrSummary> prs, String? next})>>{};
+    final asking = filter;
     final states = await Future.wait([
       for (final s in sources)
-        s.id == from && known != null
-            ? Future.value(known)
-            : client.githubStatus(s.id)
+        (s.id == from && known != null
+                ? Future.value(known)
+                : _statuses[s.id] != null
+                    ? Future.value(_statuses[s.id])
+                    : (() {
+                        calls++;
+                        return client.githubStatus(s.id);
+                      })())
+            .then((st) {
+          if (st != null && st.available) {
+            _statuses[s.id] = st;
+            final key = st.repo;
+            if (key.isNotEmpty && !early.containsKey(key)) {
+              early[key] = _page(s.id, asking)..ignore();
+            }
+          }
+          return st;
+        })
     ]);
     if (gen != _gen || _disposed) return;
     final before = {for (final r in repos) r.key: r};
@@ -277,12 +323,97 @@ class PrsModel extends ChangeNotifier {
           : null;
       _selectWanted(repos.first);
     }
-    _changed();
-    await Future.wait([
-      for (final r in fresh)
-        if (r.status != null) _loadRepo(r)
-    ]);
+    await _gather(gen, [for (final r in repos) if (r.status != null) r],
+        early: early, wanted: asking);
     if (gen == _gen) _choose();
+  }
+
+  Future<({List<PrSummary> prs, String? next})> _page(String session, String wanted,
+      {String? cursor}) {
+    calls++;
+    return client.githubPrPage(session, wanted, cursor: cursor);
+  }
+
+  /// Asks every repo for its rows at once and shows them together. Kept rows
+  /// show at once and are replaced in place when the new ones are all in;
+  /// with none kept, the list is one loading state until then, or until
+  /// [prSlowCut], after which a slow repo's rows come in on their own.
+  Future<void> _gather(int gen, List<PrRepo> asked,
+      {Map<String, Future<({List<PrSummary> prs, String? next})>> early = const {},
+      String? wanted}) async {
+    final want = wanted ?? filter;
+    for (final r in asked) {
+      final kept = _pages['${r.key}/$want'];
+      if (kept != null && r.prs == null) {
+        r
+          ..prs = appendPrs(null, kept.prs)
+          ..next = kept.next;
+      }
+    }
+    // With kept rows the list shows at once and each repo refreshes in
+    // place; with none, it is one loading state until the cut.
+    gathering = asked.isNotEmpty && asked.every((r) => r.prs == null);
+    _changed();
+    var cut = !gathering;
+    final waiting = <PrRepo>{...asked};
+    void apply(PrRepo r, ({List<PrSummary> prs, String? next})? page) {
+      if (page == null) {
+        r.error = "Couldn't load pull requests. $prCheckAgain";
+      } else {
+        _pages['${r.key}/$want'] = page;
+        r
+          ..prs = appendPrs(null, page.prs)
+          ..next = page.next
+          ..error = null;
+        if (want == 'open') r.open = r.prs!.length;
+      }
+    }
+
+    final results = <PrRepo, ({List<PrSummary> prs, String? next})?>{};
+    bool stale() => _disposed || gen != _gen || want != filter;
+    Timer? soon;
+    void cutNow() {
+      if (cut || stale() || waiting.isEmpty) return;
+      cut = true;
+      // Show what came; the slow ones keep their quiet Loading.
+      results.forEach(apply);
+      results.clear();
+      gathering = false;
+      _choose();
+      _selectFirst();
+      _changed();
+    }
+
+    final timer = Timer(prSlowCut, cutNow);
+    await Future.wait([
+      for (final r in asked)
+        (early[r.key] ?? _page(r.session, want))
+            .then<({List<PrSummary> prs, String? next})?>((p) => p)
+            .catchError((Object _) => null)
+            .then((page) {
+          if (stale()) return;
+          waiting.remove(r);
+          if (cut) {
+            apply(r, page);
+            _choose();
+            _selectFirst();
+            _changed();
+          } else {
+            results[r] = page;
+            if (soon == null && results.length * 2 >= asked.length) {
+              soon = Timer(prSlowAfterHalf, cutNow);
+            }
+          }
+        })
+    ]);
+    timer.cancel();
+    soon?.cancel();
+    if (stale() || cut) return;
+    results.forEach(apply);
+    gathering = false;
+    _choose();
+    _selectFirst();
+    _changed();
   }
 
   static const _unreachable = "Couldn't reach GitHub";
@@ -297,8 +428,9 @@ class PrsModel extends ChangeNotifier {
   Future<void> _loadRepo(PrRepo repo) async {
     final wanted = filter;
     try {
-      final page = await client.githubPrPage(repo.session, wanted);
+      final page = await _page(repo.session, wanted);
       if (_disposed || wanted != filter) return;
+      _pages['${repo.key}/$wanted'] = page;
       repo
         ..prs = appendPrs(null, page.prs)
         ..next = page.next
@@ -357,12 +489,12 @@ class PrsModel extends ChangeNotifier {
     repo.loadingMore = true;
     _changed();
     try {
-      final page =
-          await client.githubPrPage(repo.session, wanted, cursor: cursor);
+      final page = await _page(repo.session, wanted, cursor: cursor);
       if (!_disposed && wanted == filter) {
         repo
           ..prs = appendPrs(repo.prs, page.prs)
           ..next = page.next;
+        _pages['${repo.key}/$wanted'] = (prs: repo.prs!, next: repo.next);
         if (wanted == 'open') repo.open = repo.prs!.length;
       }
     } catch (_) {
@@ -385,17 +517,19 @@ class PrsModel extends ChangeNotifier {
     for (final r in repos) {
       r
         ..prs = null
-        ..next = null;
-      if (r.status != null) {
-        r.error = null;
-        unawaited(_loadRepo(r));
-      }
+        ..next = null
+        ..error = null;
     }
-    _changed();
+    unawaited(_gather(_gen, [for (final r in repos) if (r.status != null) r]));
   }
 
   void search(String q) {
     query = q;
     _changed();
   }
+}
+
+class _PrsKept {
+  final statuses = <String, GithubStatus>{};
+  final pages = <String, ({List<PrSummary> prs, String? next})>{};
 }

@@ -35,66 +35,8 @@ class PrsList extends StatefulWidget {
 class _PrsListState extends State<PrsList> {
   final _nodes = <PrRef, FocusNode>{};
 
-  /// Repos whose rows are on screen. Rows already loaded show at once;
-  /// rows that arrive are held a moment so near arrivals come in together,
-  /// and while the pointer is over the list, so rows don't move under it.
-  final _shown = <String>{};
-  bool _seeded = false;
-  bool _pointer = false;
-  Timer? _bring;
-  int _waited = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.model.addListener(_arrivals);
-    _arrivals();
-  }
-
-  @override
-  void didUpdateWidget(PrsList old) {
-    super.didUpdateWidget(old);
-    if (old.model != widget.model) {
-      old.model.removeListener(_arrivals);
-      widget.model.addListener(_arrivals);
-    }
-  }
-
-  void _arrivals() {
-    final ready = {
-      for (final r in widget.model.repos)
-        if (r.prs != null || r.error != null) r.key
-    };
-    if (!_seeded) {
-      _seeded = true;
-      _shown.addAll(ready);
-      return;
-    }
-    if (ready.difference(_shown).isEmpty) return;
-    _bring ??= Timer(const Duration(milliseconds: 180), _bringIn);
-  }
-
-  void _bringIn() {
-    _bring = null;
-    if (!mounted) return;
-    // Hold while the pointer is over the list, for a second at most.
-    if (_pointer && _waited < 5) {
-      _waited++;
-      _bring = Timer(const Duration(milliseconds: 240), _bringIn);
-      return;
-    }
-    _waited = 0;
-    setState(() {
-      for (final r in widget.model.repos) {
-        if (r.prs != null || r.error != null) _shown.add(r.key);
-      }
-    });
-  }
-
   @override
   void dispose() {
-    widget.model.removeListener(_arrivals);
-    _bring?.cancel();
     for (final n in _nodes.values) {
       n.dispose();
     }
@@ -166,8 +108,13 @@ class _PrsListState extends State<PrsList> {
   }
 
   Widget _body(BuildContext context, PrsModel m) {
+    // One loading state for the whole list, until every repo has answered
+    // or the slow cut-off; then the rows come in together.
+    if (m.gathering || (m.repos.isEmpty && m.loading)) {
+      return const DeskListSkeleton(
+          key: ValueKey('prs-gathering'), faces: false);
+    }
     if (m.repos.isEmpty) {
-      if (m.loading) return const DeskListSkeleton(faces: false);
       return DeskNote.list(
         m.failed ? "Couldn't load pull requests" : 'No pull requests',
         m.failed
@@ -208,27 +155,23 @@ class _PrsListState extends State<PrsList> {
         // only when its rows are slow, and no space is kept for them.
         _RepoLabel(r.label,
             key: ValueKey('prs-repo-${r.key}'),
-            loading: !_shown.contains(r.key) ||
-                (r.prs == null && r.error == null)),
-        // Rows that arrive slide in under their name; held ones wait.
+            loading: r.prs == null && r.error == null),
+        // A repo slower than the cut-off brings its rows in on its own,
+        // sliding in under its name.
         AnimatedSize(
           key: ValueKey('prs-block-${r.key}'),
           duration: still ? Duration.zero : const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
-          child: !_shown.contains(r.key)
-              ? const SizedBox(width: double.infinity)
-              : _FadeIn(
-                  key: ValueKey('prs-rows-${r.key}'),
-                  still: still,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [for (final p in m.visible(r)) _row(m, r, p)]),
-                ),
+          child: _FadeIn(
+            key: ValueKey('prs-rows-${r.key}'),
+            still: still,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final p in m.visible(r)) _row(m, r, p)]),
+          ),
         ),
-        if (!_shown.contains(r.key))
-          SizedBox.shrink(key: ValueKey('prs-wait-${r.key}'))
-        else if (r.error != null)
+        if (r.error != null)
           Padding(
             key: ValueKey('prs-failed-${r.key}'),
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
@@ -246,9 +189,10 @@ class _PrsListState extends State<PrsList> {
               busy: r.loadingMore, onTap: () => unawaited(m.more(r))),
       ],
     ];
-    return MouseRegion(
-      onEnter: (_) => _pointer = true,
-      onExit: (_) => _pointer = false,
+    // The whole list fades in once when it first has rows.
+    return _FadeIn(
+      key: ValueKey('prs-list-in-${m.filter}'),
+      still: still,
       // A plain list, so each repo keeps its own state (its loading sign's
       // delay, its rows' fade) when a repo above it comes or goes.
       child: ListView(
@@ -344,7 +288,7 @@ class _RepoLabel extends StatelessWidget {
                 DelayedSpinner(
                     size: 11,
                     color: Desk.secondText,
-                    delay: const Duration(milliseconds: 600)),
+                    delay: const Duration(milliseconds: 300)),
               ],
               const SizedBox(width: 12),
               Expanded(
