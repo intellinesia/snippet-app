@@ -141,7 +141,8 @@ void main() {
         ));
     await t.pumpAndSettle();
     expect(smallTargets(t), isEmpty);
-    final more = find.byTooltip('All tabs');
+    // Tabs that don't fit go under the arrow, which counts them.
+    final more = find.byKey(const ValueKey('tab-strip-more'));
     expect(hitReach(t, tapBox(t, more)), _big);
 
     await t.tap(more);

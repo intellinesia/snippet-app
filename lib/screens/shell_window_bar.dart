@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../desk/desk_faces.dart' show DeskFaces, DeskWorkingDot;
 import '../desk/desk_rail.dart' show deskFocusRing;
+import '../desk/desk_press.dart';
 import '../desk/desk_tip.dart';
 import '../desk_tokens.dart';
 import '../keyboard_moves.dart';
@@ -395,10 +396,13 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   }
 
   static const _gap = 4.0;
+
+  /// The narrowest a tab gets beside others: its mark and enough of its name
+  /// to read. Past that, tabs go under the arrow.
   static const _least = 112.0;
 
-  /// A tab squeezed to its mark and the first letters of its name.
-  static const _fewest = 64.0;
+  /// Room the arrow takes for its count beside it.
+  static const _countWidth = 22.0;
   final _own = ScrollController();
   ScrollController get _scroll => widget.controller ?? _own;
 
@@ -524,41 +528,60 @@ class _MainTabsStripState extends State<MainTabsStrip> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final tabs = widget.tabs;
-        final natural = [for (final t in tabs) _tabWidth(context, t)];
+        final all = widget.tabs;
+        final natural = {for (final t in all) t.key: _tabWidth(context, t)};
         final ends = 2 * (scaledChrome(context, 28) + 2);
-        final room = (box.maxWidth - ends).clamp(0.0, double.infinity);
-        final gaps = tabs.length * _gap;
-        final total = natural.fold<double>(0, (sum, w) => sum + w);
-        // The tab in front always shows in full; the others' names shorten
-        // to a point, and past it the row scrolls.
-        final front = tabs.indexWhere((t) => t == widget.activeTab);
-        final kept = front < 0 ? 0.0 : natural[front];
-        final rest = total - kept;
-        final scale = total + gaps <= room || rest <= 0
-            ? 1.0
-            : ((room - gaps - kept) / rest).clamp(0.0, 1.0);
-        // When even their shortest names don't leave the front tab room, the
-        // others give up more, down to their mark alone.
-        final others = front < 0 ? tabs.length : tabs.length - 1;
-        final share = others == 0 ? _least : (room - gaps - kept) / others;
-        final floor = share.clamp(_fewest, _least).toDouble();
-        final widths = {
-          for (final (i, t) in tabs.indexed)
-            t.key: i == front
-                ? natural[i]
-                : (natural[i] * scale).clamp(floor, natural[i]).toDouble(),
-        };
-        // A floor can take back what the scale gave; the others give it up
-        // again, evenly, as far as their shortest.
-        var over = widths.values.fold<double>(0, (a, w) => a + w) + gaps - room;
-        for (var pass = 0; pass < 3 && over > 0.5 && others > 0; pass++) {
-          final give = over / others;
-          for (final (i, t) in tabs.indexed) {
+        final count = scaledChrome(context, _countWidth);
+        final full = (box.maxWidth - ends).clamp(0.0, double.infinity);
+        // The tab in front always shows in full. The others keep a width
+        // their names can be read at; those that don't fit go under the
+        // arrow at the right, which counts them, so the row never scrolls.
+        final front = all.indexWhere((t) => t == widget.activeTab);
+        final frontW = front < 0
+            ? 0.0
+            : math.min(natural[all[front].key]!, math.max(0.0, full - _gap));
+        double least(ShellTab t) => math.min(natural[t.key]!, _least);
+        final picked = <int>{if (front >= 0) front};
+        var used = front < 0 ? 0.0 : frontW + _gap;
+        for (var pass = 0; pass < 2; pass++) {
+          picked.removeWhere((i) => i != front);
+          used = front < 0 ? 0.0 : frontW + _gap;
+          // A row with tabs left over gives the arrow room for its count.
+          final room = pass == 0 ? full : full - count;
+          for (final (i, t) in all.indexed) {
             if (i == front) continue;
+            final w = least(t) + _gap;
+            if (used + w > room + 0.5) break;
+            picked.add(i);
+            used += w;
+          }
+          if (picked.length == all.length) break;
+        }
+        final hidden = all.length - picked.length;
+        final room = hidden > 0 ? full - count : full;
+        final tabs = [
+          for (final (i, t) in all.indexed)
+            if (picked.contains(i)) t,
+        ];
+        // What room is left goes back to the shortened names, evenly, as far
+        // as each one's full length.
+        final widths = {
+          for (final t in tabs)
+            t.key: t == widget.activeTab ? frontW : least(t),
+        };
+        var spare = room - used;
+        for (var pass = 0; pass < 4 && spare > 0.5; pass++) {
+          final short = [
+            for (final t in tabs)
+              if (t != widget.activeTab && widths[t.key]! < natural[t.key]! - 0.5)
+                t,
+          ];
+          if (short.isEmpty) break;
+          final give = spare / short.length;
+          for (final t in short) {
             final w = widths[t.key]!;
-            final next = math.max(_fewest, w - give);
-            over -= w - next;
+            final next = math.min(natural[t.key]!, w + give);
+            spare -= next - w;
             widths[t.key] = next;
           }
         }
@@ -635,15 +658,56 @@ class _MainTabsStripState extends State<MainTabsStrip> {
           ),
           Center(
             child: Builder(
-              builder: (anchor) => IconBtn('chevron-down',
-                  size: 28,
-                  iconSize: 16,
-                  tooltip: 'All tabs',
-                  onTap: () => _openAll(anchor)),
+              builder: (anchor) => hidden == 0
+                  ? IconBtn('chevron-down',
+                      size: 28,
+                      iconSize: 16,
+                      tooltip: 'All tabs',
+                      onTap: () => _openAll(anchor))
+                  : _MoreTabs(
+                      key: const ValueKey('tab-strip-more'),
+                      count: hidden,
+                      onTap: () => _openAll(anchor)),
             ),
           ),
         ]);
       });
+}
+
+/// The arrow at the right end when some tabs don't fit: how many are under
+/// it, then the arrow. It opens the list of every tab.
+class _MoreTabs extends StatelessWidget {
+  const _MoreTabs({super.key, required this.count, required this.onTap});
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => DeskTip(
+        title: count == 1 ? '1 more tab' : '$count more tabs',
+        child: DeskPress(
+          onTap: onTap,
+          label: count == 1 ? '1 more tab' : '$count more tabs',
+          builder: (context, state) => Container(
+            height: scaledChrome(context, 28),
+            padding: const EdgeInsets.only(left: 8, right: 6),
+            decoration: BoxDecoration(
+              color: state.lit
+                  ? AppColors.fg1.withValues(alpha: 0.06)
+                  : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('$count',
+                  style: sans(12.5,
+                      weight: W.label,
+                      color: AppColors.fg2,
+                      tabular: true)),
+              const SizedBox(width: 3),
+              AppIcon('chevron-down', size: 16, color: AppColors.fg2),
+            ]),
+          ),
+        ),
+      );
 }
 
 /// A tab's slot: grows in when opened, shrinks out when closed.
