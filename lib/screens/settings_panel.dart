@@ -1927,7 +1927,12 @@ class SettingsSectionViewState extends State<SettingsSectionView>
         ),
       );
 
-  Widget _manageMachineBtn(Instance i, {required bool canConnect}) => Builder(
+  // Its words end on the page's right line, as the button above does; the
+  // hover reaches past them.
+  Widget _manageMachineBtn(Instance i, {required bool canConnect}) =>
+      Transform.translate(
+        offset: Offset(kMobile ? 0 : 9, 0),
+        child: Builder(
         builder: (anchor) => _machineGhostBtn(
           'Manage',
           () => _showMachineMenu(
@@ -1940,7 +1945,7 @@ class SettingsSectionViewState extends State<SettingsSectionView>
             onRemove: () => _confirmRemove(i),
           ),
         ),
-      );
+      ));
 
   Widget _activeMachineCard(Instance i) {
     final health = _health[i.url];

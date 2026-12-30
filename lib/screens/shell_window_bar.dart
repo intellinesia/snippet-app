@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -188,7 +189,10 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
         asks: widget.tab.isLead && widget.attentionCount > 0);
     final lead = _lead(mark);
     final group = tabGroupAgentIds(t);
-    final closable = widget.canClose && widget.onClose != null;
+    // A tab squeezed to its mark keeps no room for a close it doesn't show.
+    final closable = widget.canClose &&
+        widget.onClose != null &&
+        (active || widget.width >= 96);
     final showClose = closable && (active || keyFocus);
     final folder = widget.folder?.trim();
     final tip = folder != null && folder.isNotEmpty && !t.isLead
@@ -392,6 +396,9 @@ class _MainTabsStripState extends State<MainTabsStrip> {
 
   static const _gap = 4.0;
   static const _least = 112.0;
+
+  /// A tab squeezed to its mark and the first letters of its name.
+  static const _fewest = 64.0;
   final _own = ScrollController();
   ScrollController get _scroll => widget.controller ?? _own;
 
@@ -474,8 +481,12 @@ class _MainTabsStripState extends State<MainTabsStrip> {
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
     final extra = tabGroupAgentIds(t) == null ? 0 : _groupFaceWidth - 16;
-    // A little room for the close button, not a wide gap.
-    return (painter.width + 46 + extra).clamp(_least, 184.0).toDouble();
+    // The chip's own room: 10 before, its mark and 6 after it, and the
+    // close button, so a name that fits is never cut.
+    final chrome = 10 + scaledChrome(context, 16) + 6 + scaledChrome(context, 28);
+    return (painter.width + chrome + 2 + extra)
+        .clamp(_least, 200.0)
+        .toDouble();
   }
 
   /// Brings the tab in front into view when it or the room changes.
@@ -484,18 +495,31 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     if (now == _revealed) return;
     final first = _revealed == null;
     _revealed = now;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    void bring({required bool again}) {
       if (!mounted || !_scroll.hasClients) return;
       final at = _scroll.position;
       var x = at.pixels;
       if (to > x + at.viewportDimension) x = to - at.viewportDimension;
       if (from < x) x = from;
       x = x.clamp(at.minScrollExtent, at.maxScrollExtent);
-      if (x == at.pixels) return;
-      first || reduceMotion(context)
-          ? at.jumpTo(x)
-          : at.animateTo(x, duration: Motion.quick, curve: Curves.easeOut);
-    });
+      if (x != at.pixels) {
+        first || again || reduceMotion(context)
+            ? at.jumpTo(x)
+            : at.animateTo(x, duration: Motion.quick, curve: Curves.easeOut);
+      }
+    }
+
+    // A new tab grows in, so the row is short of its full length on the
+    // first frame: keep it in view on each frame while it grows.
+    void each(int left) {
+      if (!mounted || _revealed != now) return;
+      bring(again: left < 24);
+      if (left > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => each(left - 1));
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => each(24));
   }
 
   @override
@@ -506,13 +530,38 @@ class _MainTabsStripState extends State<MainTabsStrip> {
         final room = (box.maxWidth - ends).clamp(0.0, double.infinity);
         final gaps = tabs.length * _gap;
         final total = natural.fold<double>(0, (sum, w) => sum + w);
-        // Names shorten to a point; past it the row scrolls.
-        final scale =
-            total + gaps <= room ? 1.0 : ((room - gaps) / total).clamp(0.0, 1.0);
+        // The tab in front always shows in full; the others' names shorten
+        // to a point, and past it the row scrolls.
+        final front = tabs.indexWhere((t) => t == widget.activeTab);
+        final kept = front < 0 ? 0.0 : natural[front];
+        final rest = total - kept;
+        final scale = total + gaps <= room || rest <= 0
+            ? 1.0
+            : ((room - gaps - kept) / rest).clamp(0.0, 1.0);
+        // When even their shortest names don't leave the front tab room, the
+        // others give up more, down to their mark alone.
+        final others = front < 0 ? tabs.length : tabs.length - 1;
+        final share = others == 0 ? _least : (room - gaps - kept) / others;
+        final floor = share.clamp(_fewest, _least).toDouble();
         final widths = {
           for (final (i, t) in tabs.indexed)
-            t.key: (natural[i] * scale).clamp(_least, natural[i]).toDouble(),
+            t.key: i == front
+                ? natural[i]
+                : (natural[i] * scale).clamp(floor, natural[i]).toDouble(),
         };
+        // A floor can take back what the scale gave; the others give it up
+        // again, evenly, as far as their shortest.
+        var over = widths.values.fold<double>(0, (a, w) => a + w) + gaps - room;
+        for (var pass = 0; pass < 3 && over > 0.5 && others > 0; pass++) {
+          final give = over / others;
+          for (final (i, t) in tabs.indexed) {
+            if (i == front) continue;
+            final w = widths[t.key]!;
+            final next = math.max(_fewest, w - give);
+            over -= w - next;
+            widths[t.key] = next;
+          }
+        }
         var from = 0.0, to = 0.0, at = 0.0;
         for (final t in tabs) {
           final w = widths[t.key]!;
