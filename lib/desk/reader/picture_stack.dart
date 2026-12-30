@@ -321,7 +321,10 @@ class _PictureStackState extends State<PictureStack>
               angle: turn,
               child: Transform.scale(
                 scale: scale,
-                child: _card(idx, front: front, small: g > .5),
+                child: _card(idx,
+                    front: front,
+                    small: g > .5,
+                    depth: (leaving ? t * t * 3 : s.clamp(0, 3)) * (1 - g)),
               ),
             ),
           ),
@@ -332,10 +335,17 @@ class _PictureStackState extends State<PictureStack>
     return [for (final e in out) e.$2];
   }
 
-  Widget _card(int idx, {required bool front, required bool small}) {
+  Widget _card(int idx,
+      {required bool front, required bool small, double depth = 0}) {
     final item = _items[idx];
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final frame = dark ? const Color(0xFFE6E7EA) : Colors.white;
+    // A soft grey print in front; each one further back is dimmer, so the
+    // stack reads as depth and not as empty outlines.
+    final far = (depth / 2).clamp(0.0, 1.0);
+    final frame = dark
+        ? Color.lerp(const Color(0xFFB7B9BF), const Color(0xFF4A4C52), far)!
+        : Color.lerp(const Color(0xFFF7F7F8), const Color(0xFFCDCFD4), far)!;
+    final dim = Colors.black.withValues(alpha: (dark ? .5 : .18) * far);
     final pic = mediaKindOf(item.path) == MediaKind.image
         ? _Pic(
             key: ValueKey('pic ${item.path}'),
@@ -368,6 +378,13 @@ class _PictureStackState extends State<PictureStack>
             child: SizedBox.expand(child: pic)),
       ),
     );
+    if (far > 0) {
+      card = DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(color: dim, borderRadius: radius),
+        child: card,
+      );
+    }
     if (_spread != null || _grid) {
       return MouseRegion(
         cursor: SystemMouseCursors.click,
