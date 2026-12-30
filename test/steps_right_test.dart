@@ -65,7 +65,8 @@ void main() {
     t.view.physicalSize = const Size(1000, 800);
     addTearDown(t.view.reset);
     await t.pumpWidget(_app(const _Chat('Done.')));
-    expect(find.text('2 steps'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.byType(StepDot), findsNWidgets(1));
     expect(find.text('1 failed'), findsOneWidget);
     final words = t.getRect(find.text('Done.'));
     final tag = t.getRect(find.text('1 failed'));
@@ -92,7 +93,7 @@ void main() {
     await t.pumpWidget(_app(const _Chat('')));
     await t.pumpWidget(_app(_ChatLong(long)));
     final words = t.getRect(find.text(long));
-    final tag = t.getRect(find.text('2 steps'));
+    final tag = t.getRect(find.text('2'));
     expect(t.getSize(find.text(long)), alone);
     expect(tag.top, greaterThanOrEqualTo(words.bottom));
   });
@@ -104,12 +105,12 @@ void main() {
     addTearDown(t.view.reset);
     await t.pumpWidget(_app(const _Chat('Done.')));
     final before = t.getRect(find.text('Done.'));
-    await t.tap(find.text('2 steps'));
+    await t.tap(find.text('2'));
     await t.pump();
     final steps = t.getRect(find.byKey(const ValueKey('steps')));
     expect(steps.top, greaterThanOrEqualTo(before.bottom));
     expect(t.getRect(find.text('Done.')), before);
-    await t.tap(find.text('2 steps'));
+    await t.tap(find.text('2'));
     await t.pump();
     expect(find.byKey(const ValueKey('steps')), findsNothing);
   });

@@ -82,6 +82,9 @@ import '../desk/reader/work_log.dart'
         kGridIcon,
         kStepsRight,
         RunTag,
+        RunMotion,
+        StepsUnfold,
+        HoldPlace,
         WorkLog;
 import '../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
@@ -544,7 +547,7 @@ class _SessionScreenState extends State<SessionScreen>
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
   final _scroll = AnchoredScrollController();
-  final _runTags = <String, GlobalKey>{};
+  final _runMotion = <String, RunMotion>{};
 
   /// Owns the mobile end-drawer so the actions panel can close it directly.
   /// `Navigator.pop` does NOT close a drawer, so the closer must be this key.
@@ -2015,6 +2018,9 @@ class _SessionScreenState extends State<SessionScreen>
 
   @override
   void dispose() {
+    for (final m in _runMotion.values) {
+      m.dispose();
+    }
     DraftSink.unregister(this);
     _closed = true;
     Diag.crumb('session close ${widget.sessionId}');

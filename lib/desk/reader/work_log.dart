@@ -1,6 +1,9 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import '../../chat/anchored_scroll.dart' show AnchoredScrollPosition;
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
 
@@ -399,7 +402,15 @@ List<String> _readOutput(ToolStep s) {
 /// A run of tool steps as a flat record: one closed line per call.
 class WorkLog extends StatefulWidget {
   const WorkLog(
-      {super.key, required this.rows, this.live = false, this.stopped = false});
+      {super.key,
+      required this.rows,
+      this.live = false,
+      this.stopped = false,
+      this.motion});
+
+  /// The run's circles, when the rows open out of them: each row unfolds
+  /// in turn and its icon lands where its circle flew.
+  final RunMotion? motion;
 
   /// [DenseToolRow]s give steps; any other widget keeps its place among them.
   final List<Widget> rows;
@@ -515,10 +526,37 @@ class _WorkLogState extends State<WorkLog> {
     }
   }
 
+  /// One row, unfolding in its turn while the run opens.
+  Widget _unfold(int i, int n, Widget row) {
+    final m = widget.motion;
+    if (m == null || m.reduced) return row;
+    final q = m.rowProgress(i, n);
+    if (q >= 1) return row;
+    return ClipRect(
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: Curves.easeOutCubic.transform(math.min(1, q * 1.6)),
+        child: Opacity(
+            opacity: Curves.easeOut.transform(math.min(1, q * 1.4)),
+            child: row),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final m = widget.motion;
+    return m == null
+        ? _log(context)
+        : AnimatedBuilder(animation: m, builder: (context, _) => _log(context));
+  }
+
+  Widget _log(BuildContext context) {
     Theme.of(context);
     final rows = _rows;
+    final m = widget.motion;
+    final n = _items.length;
+    m?.landing.clear();
     final failed = _count(WorkState.failed);
     final busy = rows.any(
         (r) => r.state == WorkState.running || r.state == WorkState.waiting);
@@ -535,19 +573,26 @@ class _WorkLogState extends State<WorkLog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final item in _items)
+            for (final (i, item) in _items.indexed)
               if (item is WorkRow)
-                _RowView(
-                  key: ValueKey(item.id),
-                  row: item,
-                  node: _nodes[item.id]!,
-                  onMove: (by) => _move(item.id, by),
-                  onFocus: () {
-                    _at = item.id;
-                    // Flutter is still walking the nodes this would mark.
-                    scheduleMicrotask(_syncStop);
-                  },
-                )
+                _unfold(
+                    i,
+                    n,
+                    _RowView(
+                      key: m == null
+                          ? ValueKey(item.id)
+                          : m.landingKey(item.id, item.icon, i,
+                              failed: item.state == WorkState.failed),
+                      row: item,
+                      hideIcon: m != null && m.flying(i, n),
+                      node: _nodes[item.id]!,
+                      onMove: (by) => _move(item.id, by),
+                      onFocus: () {
+                        _at = item.id;
+                        // Flutter is still walking the nodes this would mark.
+                        scheduleMicrotask(_syncStop);
+                      },
+                    ))
               else
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -703,8 +748,11 @@ class _RowView extends StatefulWidget {
     required this.node,
     required this.onMove,
     required this.onFocus,
+    this.hideIcon = false,
   });
 
+  /// Its circle is still on its way to this row's icon.
+  final bool hideIcon;
   final WorkRow row;
   final FocusNode node;
   final void Function(int by) onMove;
@@ -891,18 +939,20 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     final joined = failed || skipped || stopped;
     final line = _Line(
       dim: skipped,
-      icon: running
-          ? Center(
-              child: AppIcon('working',
-                  size: kCompactTools ? 12 : 14, color: AppColors.fg2))
-          : Center(
-              child: AppIcon(row.icon,
-                  size: kCompactTools ? 12 : 14,
-                  color: failed
-                      ? AppColors.fault
-                      : row.state == WorkState.waiting
-                          ? Desk.amber
-                          : AppColors.fg3)),
+      icon: widget.hideIcon
+          ? const SizedBox()
+          : running
+              ? Center(
+                  child: AppIcon('working',
+                      size: kCompactTools ? 12 : 14, color: AppColors.fg2))
+              : Center(
+                  child: AppIcon(row.icon,
+                      size: kCompactTools ? 12 : 14,
+                      color: failed
+                          ? AppColors.fault
+                          : row.state == WorkState.waiting
+                              ? Desk.amber
+                              : AppColors.fg3)),
       verb: row.verb,
       strong: running,
       object: row.file != null
@@ -1226,6 +1276,7 @@ class WorkFold extends StatefulWidget {
     this.took,
     this.running = false,
     this.stopped = false,
+    this.run,
   });
 
   final List<ToolStep> steps;
@@ -1235,12 +1286,25 @@ class WorkFold extends StatefulWidget {
   final bool running;
   final bool stopped;
 
+  /// The run's key, so its circles glide to the message once it lands.
+  final String? run;
+
   @override
   State<WorkFold> createState() => _WorkFoldState();
 }
 
 class _WorkFoldState extends State<WorkFold> {
   bool _hover = false;
+  final _dots = GlobalKey();
+
+  /// Where the circles were, for the message that takes them over.
+  void _mark() {
+    final run = widget.run;
+    final box = _dots.currentContext?.findRenderObject();
+    if (run != null && box is RenderBox && box.attached && box.hasSize) {
+      RunGlide.mark(run, box.localToGlobal(box.size.centerRight(Offset.zero)));
+    }
+  }
 
   int? get _from {
     int? first;
@@ -1301,6 +1365,9 @@ class _WorkFoldState extends State<WorkFold> {
                   ? '$count · ${formatWorkDuration(took)}'
                   : count;
       if (!(running && anyRunning)) from = null;
+    }
+    if (kStepsRight && running && anyRunning) {
+      return _live(head2, from, quiet, failed);
     }
     final line = Semantics(
       button: true,
@@ -1386,6 +1453,84 @@ class _WorkFoldState extends State<WorkFold> {
             child: line)
         : line;
   }
+
+  /// The live line: the step under way with a soft ring around its tool,
+  /// its time, and at the right a circle for each kind used so far.
+  Widget _live(String text, int? from, TextStyle quiet, int failed) {
+    final steps = widget.steps;
+    final now = steps.lastWhere((s) => s.running, orElse: () => steps.last);
+    final kinds = runKinds(steps);
+    final shown = kinds.length > _maxDots
+        ? kinds.sublist(kinds.length - (_maxDots - 1))
+        : kinds;
+    final more = kinds.length - shown.length;
+    if (widget.run != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _mark());
+    }
+    return Semantics(
+      liveRegion: false,
+      label: [text, '${steps.length} steps', if (failed > 0) '$failed failed']
+          .join(', '),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
+        child: Row(children: [
+          SizedBox(
+            width: 16,
+            height: 20,
+            child: OverflowBox(
+                minWidth: StepDot.size,
+                minHeight: StepDot.size,
+                maxWidth: StepDot.size,
+                maxHeight: StepDot.size,
+                child: StepDot(toolKind(now), ring: true)),
+          ),
+          const SizedBox(width: kGridIconGap),
+          Expanded(
+            child: Row(children: [
+              Flexible(
+                child: Text(text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: quiet.copyWith(color: AppColors.fg2)),
+              ),
+              if (from != null) ...[
+                Text(' · ', style: quiet),
+                RunningClock(from: from, style: quiet, always: true),
+              ],
+            ]),
+          ),
+          const SizedBox(width: 12),
+          Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
+            if (more > 0) ...[_MoreDot(more), const SizedBox(width: 3)],
+            for (final (i, k) in shown.indexed) ...[
+              if (i > 0) const SizedBox(width: 3),
+              // Each kind appears as it is first used.
+              TweenAnimationBuilder<double>(
+                key: ValueKey(k.kind),
+                tween: Tween(begin: 0, end: 1),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, child) => Opacity(
+                    opacity: v,
+                    child: Transform.scale(scale: .6 + .4 * v, child: child)),
+                child: StepDot(k.kind, failed: k.failed),
+              ),
+            ],
+          ]),
+          const SizedBox(width: 8),
+          Text('${steps.length}', style: quiet),
+          if (failed > 0) ...[
+            Text(' · ', style: quiet),
+            Text('$failed failed',
+                style: quiet.copyWith(color: AppColors.danger)),
+          ],
+        ]),
+      ),
+    );
+  }
 }
 
 /// The steps of a run in one soft panel: a fill and no outline.
@@ -1430,40 +1575,331 @@ class GridNote extends StatelessWidget {
       );
 }
 
-/// A finished run at the right of the message it led to: a very quiet
-/// "9 steps", with "1 failed" in red. A click, Enter or Space opens the
-/// steps under the message; again closes them.
+/// The kind of tool a step is, by the icon its row shows.
+String toolKind(ToolStep s) => _iconOf(s.tool);
+
+String _kindName(String icon) => switch (icon) {
+      'terminal' => 'commands',
+      'edit' => 'edits',
+      'globe' => 'web',
+      'search' => 'searches',
+      'file-text' => 'reads',
+      _ => 'other steps',
+    };
+
+/// Each kind of tool in a run, in the order first used, and whether any
+/// step of that kind failed.
+List<({String kind, bool failed, int n})> runKinds(List<ToolStep> steps) {
+  final order = <String>[];
+  final failed = <String, bool>{};
+  final n = <String, int>{};
+  for (final s in steps) {
+    final k = toolKind(s);
+    if (!n.containsKey(k)) order.add(k);
+    n[k] = (n[k] ?? 0) + 1;
+    if (s.failed && !stepStopped(s)) failed[k] = true;
+  }
+  return [
+    for (final k in order) (kind: k, failed: failed[k] ?? false, n: n[k]!)
+  ];
+}
+
+/// One circle per step instead of one per kind, to compare.
+const bool _dotPerStep = String.fromEnvironment('DOTS') == 'step';
+
+/// How many circles a run shows before "+N".
+const int _maxDots = _dotPerStep ? 8 : 4;
+
+/// A small circle holding a tool's icon: quiet at rest, red when that
+/// kind of step failed.
+class StepDot extends StatelessWidget {
+  const StepDot(this.icon,
+      {super.key, this.failed = false, this.ring = false, this.fill = 1});
+  final String icon;
+  final bool failed;
+
+  /// The step under way: a soft ring turns around it.
+  final bool ring;
+
+  /// How much of the circle's fill shows: it fades as the circle lands.
+  final double fill;
+  static const double size = 18;
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = failed ? AppColors.danger : AppColors.fg1;
+    final dot = SizedBox.square(
+      dimension: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: tone.withValues(alpha: (failed ? .16 : .075) * fill),
+        ),
+        child: Center(
+          child: AppIcon(icon,
+              size: 11, color: failed ? AppColors.danger : AppColors.fg2),
+        ),
+      ),
+    );
+    if (!ring) return dot;
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(alignment: Alignment.center, children: [
+        dot,
+        SizedBox.square(
+          dimension: size,
+          child: CircularProgressIndicator(
+              strokeWidth: 1.4, color: AppColors.fg2.withValues(alpha: .55)),
+        ),
+      ]),
+    );
+  }
+}
+
+/// "+3": the kinds that did not get a circle of their own.
+class _MoreDot extends StatelessWidget {
+  const _MoreDot(this.n, {super.key});
+  final int n;
+  @override
+  Widget build(BuildContext context) => Container(
+        height: StepDot.size,
+        constraints: const BoxConstraints(minWidth: StepDot.size),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        decoration: BoxDecoration(
+            color: AppColors.fg1.withValues(alpha: .075),
+            borderRadius: BorderRadius.circular(StepDot.size / 2)),
+        alignment: Alignment.center,
+        child: Text('+$n',
+            style: sans(10.5, height: 1, color: AppColors.fg2, tabular: true)),
+      );
+}
+
+/// One run's opening: shared by its circles at the right of a message and
+/// the steps that unfold under it. Lives only as long as its chat.
+class RunMotion extends ChangeNotifier {
+  RunMotion({bool open = false})
+      : _open = open,
+        t = open ? 1 : 0;
+
+  bool _open;
+  bool get open => _open;
+
+  /// 0 shut, 1 open; between, the circles are on their way.
+  double t;
+
+  /// The user asked for less motion: a plain fade.
+  bool reduced = false;
+
+  /// Whether the clicked row is being held in place while the chat moves.
+  bool holding = false;
+
+  /// Where each circle sits at rest, by kind ('+' for "+N").
+  final dots = <String, GlobalKey>{};
+  final _rowKeys = <String, GlobalKey>{};
+
+  /// The rows that a circle lands on this frame: key, kind and order.
+  final landing = <({GlobalKey key, String kind, int i, bool failed})>[];
+
+  void toggle() {
+    _open = !_open;
+    holding = true;
+    notifyListeners();
+  }
+
+  void tick(double v) {
+    t = v;
+    notifyListeners();
+  }
+
+  /// Each row's own progress: rows open one after another, slightly.
+  double rowProgress(int i, int n) {
+    if (t >= 1) return 1;
+    if (t <= 0) return 0;
+    final start = n <= 1 ? 0.0 : .35 * i / (n - 1);
+    return ((t - start) / .65).clamp(0.0, 1.0);
+  }
+
+  bool flying(int i, int n) {
+    final q = rowProgress(i, n);
+    return !reduced && q > 0 && q < 1;
+  }
+
+  GlobalKey landingKey(String id, String kind, int i, {bool failed = false}) {
+    final key = _rowKeys.putIfAbsent(id, GlobalKey.new);
+    landing.add((key: key, kind: kind, i: i, failed: failed));
+    return key;
+  }
+}
+
+/// Where a run's circles sat on the live line, so they glide from there to
+/// the message once it lands.
+class RunGlide {
+  static final _at = <String, (Offset, DateTime)>{};
+  static void mark(String run, Offset at) {
+    _at[run] = (at, DateTime.now());
+    if (_at.length > 8) _at.remove(_at.keys.first);
+  }
+
+  static Offset? take(String run) {
+    final v = _at.remove(run);
+    if (v == null) return null;
+    return DateTime.now().difference(v.$2) < const Duration(seconds: 3)
+        ? v.$1
+        : null;
+  }
+}
+
+/// A finished run at the right of a message: a few small circles, one for
+/// each kind of tool it used, then its step count at the right edge, with
+/// the failures in red. A click, Enter or Space opens the steps under the
+/// message, the circles flying to the rows; again closes them.
 class RunTag extends StatefulWidget {
-  const RunTag(
-      {super.key,
-      required this.steps,
-      required this.open,
-      required this.onTap});
+  const RunTag({
+    super.key,
+    required this.steps,
+    required this.open,
+    required this.onTap,
+    this.motion,
+    this.run,
+    this.stopped = false,
+  });
   final List<ToolStep> steps;
   final bool open;
   final VoidCallback onTap;
+  final RunMotion? motion;
+
+  /// The run's key, to glide in from the live line.
+  final String? run;
+
+  /// The user stopped it: said after the count.
+  final bool stopped;
 
   @override
   State<RunTag> createState() => _RunTagState();
 }
 
-class _RunTagState extends State<RunTag> {
+class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
   bool _hover = false;
   bool _focus = false;
+  AnimationController? _glide;
+  Offset _from = Offset.zero;
+  final _dots = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    final run = widget.run;
+    final from = run == null ? null : RunGlide.take(run);
+    if (from == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final box = _dots.currentContext?.findRenderObject();
+      if (!mounted || box is! RenderBox || !box.attached) return;
+      if (MediaQuery.disableAnimationsOf(context)) return;
+      final now = box.localToGlobal(box.size.centerRight(Offset.zero));
+      final by = from - now;
+      if (by.distance < 1) return;
+      _from = by;
+      final c = _glide = AnimationController(
+          vsync: this, duration: const Duration(milliseconds: 280));
+      c.addListener(() => setState(() {}));
+      c.forward().whenComplete(() {
+        c.dispose();
+        if (mounted) setState(() => _glide = null);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _glide?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final m = widget.motion;
+    return m == null
+        ? _tag(context, widget.open ? 1 : 0)
+        : AnimatedBuilder(
+            animation: m, builder: (context, _) => _tag(context, m.t));
+  }
+
+  Widget _tag(BuildContext context, double t) {
     final steps = widget.steps;
     final failed = steps.where((s) => s.failed && !stepStopped(s)).length;
-    final lit = _hover || _focus || widget.open;
-    final count = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
+    final open = widget.motion?.open ?? widget.open;
+    final lit = _hover || _focus;
     final quiet = sans(12,
         height: 16 / 12, color: lit ? AppColors.fg2 : Desk.time, tabular: true);
-    final what = toolGroupSummary(steps, running: false, article: true);
+    final kinds = runKinds(steps);
+    final what = [
+      for (final k in kinds) '${k.n} ${_kindName(k.kind)}',
+    ].join(', ');
+    final count = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
+    final said = [
+      count,
+      if (failed > 0) '$failed failed',
+      if (widget.stopped) 'stopped',
+    ].join(', ');
+    final m = widget.motion;
+    final hidden = m != null && !m.reduced && t > 0;
+    // The circles: one per kind, or one per step to compare.
+    final shown = _dotPerStep
+        ? [
+            for (final s in steps)
+              (kind: toolKind(s), failed: s.failed && !stepStopped(s), n: 1)
+          ]
+        : kinds;
+    final more = shown.length > _maxDots ? shown.length - (_maxDots - 1) : 0;
+    final dots = more > 0 ? shown.take(_maxDots - 1).toList() : shown;
+    Widget dot(String kind, Widget child) {
+      final key = m?.dots.putIfAbsent(kind, GlobalKey.new);
+      return KeyedSubtree(key: _dotPerStep ? null : key, child: child);
+    }
+
+    final row = Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
+      for (final (i, k) in dots.indexed) ...[
+        if (i > 0) const SizedBox(width: 3),
+        dot(k.kind, StepDot(k.kind, failed: k.failed)),
+      ],
+      if (more > 0) ...[
+        const SizedBox(width: 3),
+        dot('+', _MoreDot(more)),
+      ],
+    ]);
+    Widget tag = Row(mainAxisSize: MainAxisSize.min, children: [
+      // Its room is kept at rest, so hovering never moves a thing.
+      Opacity(
+        opacity: lit ? 1 : 0,
+        child: DisclosureChevron(
+            open: open, down: true, size: 12, color: AppColors.fg2),
+      ),
+      const SizedBox(width: 4),
+      Opacity(
+        opacity: hidden ? 0 : 1 - (m?.reduced ?? false ? t : 0),
+        child: _glide == null
+            ? row
+            : Transform.translate(
+                offset:
+                    _from * (1 - Curves.easeOutCubic.transform(_glide!.value)),
+                child: row),
+      ),
+      const SizedBox(width: 8),
+      // The count stays where it is, open or shut.
+      Text('${steps.length}', style: quiet),
+      if (failed > 0) ...[
+        Text(' · ', style: quiet),
+        Text('$failed failed', style: quiet.copyWith(color: AppColors.danger)),
+      ],
+      if (widget.stopped) ...[
+        Text(' · ', style: quiet),
+        Text('stopped', style: quiet),
+      ],
+    ]);
     return Semantics(
       button: true,
-      expanded: widget.open,
-      label: [count, if (failed > 0) '$failed failed', what].join(', '),
+      expanded: open,
+      label: [said, what].where((e) => e.isNotEmpty).join(': '),
       excludeSemantics: true,
       child: Transform.translate(
         offset: const Offset(6, 0),
@@ -1479,41 +1915,194 @@ class _RunTagState extends State<RunTag> {
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             child: Tooltip(
-              message: what,
+              message: [
+                '${[count, if (failed > 0) '$failed failed'].join(', ')}',
+                if (what.isNotEmpty) what[0].toUpperCase() + what.substring(1),
+              ].join('\n'),
               waitDuration: const Duration(milliseconds: 500),
               child: Container(
-                // A proper click area around quiet words.
-                constraints: const BoxConstraints(minHeight: 22),
+                constraints: const BoxConstraints(minHeight: 24),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 decoration: BoxDecoration(
-                  color:
-                      lit && !widget.open ? Desk.hoverFill : Colors.transparent,
-                  borderRadius: BorderRadius.circular(6),
+                  color: lit ? Desk.hoverFill : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                foregroundDecoration: deskFocusRing(_focus, 6),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  // Its room is kept at rest, so hovering never moves a thing.
-                  Opacity(
-                    opacity: lit ? 1 : 0,
-                    child: DisclosureChevron(
-                        open: widget.open,
-                        down: true,
-                        size: 12,
-                        color: AppColors.fg2),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(count, style: quiet),
-                  if (failed > 0) ...[
-                    Text(' · ', style: quiet),
-                    Text('$failed failed',
-                        style: quiet.copyWith(color: AppColors.danger)),
-                  ],
-                ]),
+                foregroundDecoration: deskFocusRing(_focus, 12),
+                child: tag,
               ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// A run's steps under the message they led to. Shut, it is nothing at
+/// all; opening, its rows unfold one after another and the circles fly
+/// from the message's right to each row's icon. Backwards to close.
+class StepsUnfold extends StatefulWidget {
+  const StepsUnfold({super.key, required this.motion, required this.builder});
+  final RunMotion motion;
+
+  /// The panel, given the motion to pass to its [WorkLog].
+  final Widget Function(RunMotion motion) builder;
+
+  @override
+  State<StepsUnfold> createState() => _StepsUnfoldState();
+}
+
+class _StepsUnfoldState extends State<StepsUnfold>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _c;
+  late bool _target;
+  final _box = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _target = widget.motion.open;
+    widget.motion.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(StepsUnfold old) {
+    super.didUpdateWidget(old);
+    if (old.motion != widget.motion) {
+      old.motion.removeListener(_changed);
+      widget.motion.addListener(_changed);
+      _target = widget.motion.open;
+    }
+  }
+
+  void _changed() {
+    final m = widget.motion;
+    if (m.open == _target) return;
+    _target = m.open;
+    m.reduced = MediaQuery.disableAnimationsOf(context);
+    final c = _c ??= AnimationController(
+        vsync: this,
+        value: m.t,
+        duration: Duration(milliseconds: m.reduced ? 140 : 260))
+      ..addListener(() => m.tick(_c!.value))
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed || s == AnimationStatus.dismissed) {
+          m.holding = false;
+          // Nothing kept running once it has settled.
+          final done = _c;
+          _c = null;
+          WidgetsBinding.instance.addPostFrameCallback((_) => done?.dispose());
+          if (mounted) setState(() {});
+        }
+      });
+    if (m.open) {
+      c.forward();
+    } else {
+      c.reverse();
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.motion.removeListener(_changed);
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.motion;
+    return AnimatedBuilder(
+      animation: m,
+      builder: (context, _) {
+        if (m.t <= 0 && !m.open) return const SizedBox.shrink();
+        final panel = widget.builder(m);
+        if (m.reduced) {
+          return Opacity(opacity: m.t.clamp(0, 1), child: panel);
+        }
+        final moving = m.t > 0 && m.t < 1;
+        return Stack(key: _box, clipBehavior: Clip.none, children: [
+          panel,
+          if (moving) ..._flights(m),
+        ]);
+      },
+    );
+  }
+
+  /// Each row's circle on its way: from where it sat beside the message to
+  /// the row's icon, read from the last frame's layout.
+  List<Widget> _flights(RunMotion m) {
+    final me = _box.currentContext?.findRenderObject();
+    if (me is! RenderBox || !me.hasSize) return const [];
+    final n =
+        m.landing.isEmpty ? 0 : m.landing.map((l) => l.i).reduce(math.max) + 1;
+    final out = <Widget>[];
+    for (final l in m.landing) {
+      final from =
+          (m.dots[l.kind] ?? m.dots['+'])?.currentContext?.findRenderObject();
+      final to = l.key.currentContext?.findRenderObject();
+      if (from is! RenderBox || to is! RenderBox) continue;
+      if (!from.attached || !to.attached) continue;
+      final a =
+          me.globalToLocal(from.localToGlobal(from.size.center(Offset.zero)));
+      final b = me.globalToLocal(to.localToGlobal(const Offset(kGridIcon, 10)));
+      // A row below what the panel shows gets no circle.
+      if (b.dy > me.size.height || b.dy < 0) continue;
+      final q = m.rowProgress(l.i, n);
+      if (q <= 0 || q >= 1) continue;
+      final p = Curves.easeInOutCubic.transform(q);
+      final at = Offset.lerp(a, b, p)!;
+      out.add(Positioned(
+        left: at.dx - StepDot.size / 2,
+        top: at.dy - StepDot.size / 2,
+        child: IgnorePointer(
+            child: StepDot(l.kind, failed: l.failed, fill: 1 - p)),
+      ));
+    }
+    return out;
+  }
+}
+
+/// Keeps what sits above it still while it grows or shrinks inside a list
+/// held at its bottom: the chat below moves instead. Only while [motion]
+/// is opening or closing because of a click.
+class HoldPlace extends SingleChildRenderObjectWidget {
+  const HoldPlace({super.key, required this.motion, super.child});
+  final RunMotion motion;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderHoldPlace(motion, Scrollable.maybeOf(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderHoldPlace r) => r
+    ..motion = motion
+    ..scroll = Scrollable.maybeOf(context);
+}
+
+class _RenderHoldPlace extends RenderProxyBox {
+  _RenderHoldPlace(this.motion, this.scroll);
+  RunMotion motion;
+  ScrollableState? scroll;
+  double? _was;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final h = size.height;
+    final was = _was;
+    _was = h;
+    if (was == null || (h - was).abs() < .01 || !motion.holding) return;
+    final s = scroll;
+    if (s == null || s.axisDirection != AxisDirection.up) return;
+    final p = s.position;
+    // Above the bottom of a list held at its end, growth pushes up what
+    // is above; moving the list by as much keeps it where it was.
+    if (p is AnchoredScrollPosition) {
+      p.pending += h - was;
+    } else {
+      p.correctBy(h - was);
+    }
   }
 }

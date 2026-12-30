@@ -803,8 +803,11 @@ class ActivityFold extends StatelessWidget {
     required this.onTap,
     this.stopped = false,
     this.took,
+    this.run,
   });
 
+  /// The run's key: its circles glide from the live line to the message.
+  final String? run;
   final List<Widget> rows;
   final bool running;
   final bool stopped;
@@ -867,9 +870,9 @@ class ActivityFold extends StatelessWidget {
                 onTap: onTap,
                 took: took,
                 running: live,
-                stopped: stopped),
-            if (held.isNotEmpty && !open)
-              WorkLog(rows: held, live: running),
+                stopped: stopped,
+                run: run),
+            if (held.isNotEmpty && !open) WorkLog(rows: held, live: running),
             Reveal(
               show: open,
               child: ConstrainedBox(
@@ -1518,9 +1521,8 @@ class _WatchFiredState extends State<_WatchFired> {
           tone: tone,
           text: text,
           time: widget.time,
-          onTap: canExpand && !desk
-              ? () => setState(() => _open = !_open)
-              : null,
+          onTap:
+              canExpand && !desk ? () => setState(() => _open = !_open) : null,
         ),
         Reveal(
           show: (desk || _open) && canExpand,

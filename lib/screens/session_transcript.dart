@@ -32,17 +32,20 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     final ledTo = <String, ToolRunItem>{};
     if (!kMobile && kStepsRight) {
       final items = view.items;
+      bool said(TranscriptItem? m) =>
+          m is AgentReplyItem && !m.quiet && !ledTo.containsKey(m.key);
+      // First the message a run led to, then the one just before it.
       for (var i = 0; i + 1 < items.length; i++) {
         final r = items[i], m = items[i + 1];
+        if (r is ToolRunItem && _tagged(r) && said(m)) ledTo[m.key] = r;
+      }
+      final placed = {for (final r in ledTo.values) r.key};
+      for (var i = 1; i < items.length; i++) {
+        final r = items[i], m = items[i - 1];
         if (r is ToolRunItem &&
-            m is AgentReplyItem &&
-            !m.quiet &&
-            !r.live &&
-            !r.stopped &&
-            r.steps.isNotEmpty &&
-            !r.steps.any((s) =>
-                s.mark == StepMark.waiting ||
-                (s.args is Map && (s.args as Map)['to'] == 'human'))) {
+            _tagged(r) &&
+            !placed.contains(r.key) &&
+            said(m)) {
           ledTo[m.key] = r;
         }
       }
@@ -230,6 +233,17 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   }
 
   /// Desktop: your turns and the agent's answers read as chat messages.
+  /// A finished run that shows as circles and a count at the right: not
+  /// one under way, and not one that holds an ask.
+  bool _tagged(ToolRunItem r) =>
+      !kMobile &&
+      kStepsRight &&
+      !r.live &&
+      r.steps.isNotEmpty &&
+      !r.steps.any((s) =>
+          s.mark == StepMark.waiting ||
+          (s.args is Map && (s.args as Map)['to'] == 'human'));
+
   /// A session's own agent shows no face or name: it is the only one there.
   bool get _bare => kStepsRight && !_isLead;
 
@@ -372,65 +386,56 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       firstOfRun: firstOfRun,
       time: at == null ? null : wallClock(at),
       bare: !mine && _bare,
-      trailing: steps == null ? null : _runTag(steps),
-      below: steps == null || !(_toolRunOpen[steps.key] ?? false)
-          ? null
-          : _runSteps(steps),
+      trailing: steps == null ? null : _runTag(steps, stopped: steps.stopped),
+      below: steps == null ? null : _runSteps(steps),
       child: body,
     );
   }
 
-  void _toggleRun(ToolRunItem run) {
-    // The list is held at its bottom, so what opens under a row would push
-    // the row up. Hold the clicked row where it is: the chat moves instead.
-    final tag = _runTags[run.key]?.currentContext?.findRenderObject();
-    final was = tag is RenderBox && tag.attached
-        ? tag.localToGlobal(Offset.zero).dy
-        : null;
-    _setState(() {
-      _toolRunOpen[run.key] = !(_toolRunOpen[run.key] ?? false);
-      _transcriptDirty = true;
-    });
-    if (was == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final now = _runTags[run.key]?.currentContext?.findRenderObject();
-      if (!mounted || now is! RenderBox || !now.attached) return;
-      if (!_scroll.hasClients) return;
-      final moved = was - now.localToGlobal(Offset.zero).dy;
-      final p = _scroll.position;
-      if (moved.abs() > .5) {
-        _scroll.jumpTo(
-            (p.pixels + moved).clamp(p.minScrollExtent, p.maxScrollExtent));
-      }
-    });
-  }
+  RunMotion _motion(ToolRunItem run) => _runMotion.putIfAbsent(run.key, () {
+        final m = RunMotion(open: _toolRunOpen[run.key] ?? false);
+        m.addListener(() => _toolRunOpen[run.key] = m.open);
+        return m;
+      });
 
-  Widget _runTag(ToolRunItem run) => RunTag(
-      key: _runTags.putIfAbsent(run.key, GlobalKey.new),
+  Widget _runTag(ToolRunItem run, {bool stopped = false}) => RunTag(
       steps: run.steps,
       open: _toolRunOpen[run.key] ?? false,
-      onTap: () => _toggleRun(run));
+      motion: _motion(run),
+      run: run.key,
+      stopped: stopped,
+      onTap: () => _motion(run).toggle());
 
   /// The run's steps, full width on the grid, under the message it led to.
-  Widget _runSteps(ToolRunItem run) => Padding(
-        padding: const EdgeInsets.only(top: 3, bottom: 2),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 280),
-          child: SingleChildScrollView(
-            child: WorkLog(rows: [
-              for (final e in run.entries)
-                switch (e) {
-                  StepEntry(:final key, :final step) => _toolRow(key, step),
-                  WatchEntry w => SystemRow(
-                      key: ValueKey(w.key),
-                      step: w.step,
-                      reasoning: w.reasoning,
-                      time: formatEventTime(w.at)),
-                },
-            ]),
+  /// The clicked row holds still while they open; the chat moves instead.
+  Widget _runSteps(ToolRunItem run) {
+    final m = _motion(run);
+    return HoldPlace(
+      motion: m,
+      child: StepsUnfold(
+        motion: m,
+        builder: (m) => Padding(
+          padding: const EdgeInsets.only(top: 3, bottom: 2),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
+            child: SingleChildScrollView(
+              child: WorkLog(motion: m, rows: [
+                for (final e in run.entries)
+                  switch (e) {
+                    StepEntry(:final key, :final step) => _toolRow(key, step),
+                    WatchEntry w => SystemRow(
+                        key: ValueKey(w.key),
+                        step: w.step,
+                        reasoning: w.reasoning,
+                        time: formatEventTime(w.at)),
+                  },
+              ]),
+            ),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   void _showPost(String key) {
     int target() => _view.items.indexWhere((i) => i.key == key);
@@ -771,6 +776,20 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   }
 
   Widget _toolRun(ToolRunItem run) {
+    // With no message beside it, a finished run still keeps its circles
+    // and count at the right, on a line of its own.
+    if (_tagged(run)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+              alignment: Alignment.centerRight,
+              child: _runTag(run, stopped: run.stopped)),
+          _runSteps(run),
+        ],
+      );
+    }
     if (kMobile && run.steps.isNotEmpty) {
       final steps = run.steps;
       return ActivityPill(
@@ -800,6 +819,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       running: run.live,
       stopped: run.stopped,
       took: run.took,
+      run: run.key,
       open: _toolRunOpen[run.key] ?? false,
       onOpenChanged: (nextOpen) {
         if (!mounted) return;
@@ -1296,9 +1316,13 @@ class CollapsedActivity extends StatefulWidget {
   final bool open;
   final ValueChanged<bool>? onOpenChanged;
 
+  /// The run's key, for its circles to glide to the message.
+  final String? run;
+
   const CollapsedActivity(
     this.rows, {
     super.key,
+    this.run,
     this.running = false,
     this.stopped = false,
     this.took,
@@ -1331,6 +1355,7 @@ class _CollapsedActivityState extends State<CollapsedActivity> {
         stopped: widget.stopped,
         took: widget.took,
         open: _open,
+        run: widget.run,
         onTap: _toggle);
   }
 }

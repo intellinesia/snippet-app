@@ -189,7 +189,7 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
       SharedArtifactItem() => {'SharedArtifactLine'},
       SharedCanvasItem() => {'CanvasLinkCard'},
       ToolRunItem(:final steps) =>
-        phone && steps.isNotEmpty ? {'ActivityPill'} : {'CollapsedActivity'},
+        phone && steps.isNotEmpty ? {'ActivityPill'} : {'CollapsedActivity', 'RunTag'},
       EnvelopeItem(:final kind) => {
           switch (kind) {
             EnvelopeKind.mission => 'MissionEnvelopeCard',
@@ -395,21 +395,37 @@ void main() {
               sessionRunning: status == 'running'));
       // A finished run that led to a message sits at the message's right,
       // so it has no row of its own on desktop.
-      bool beside(int i) {
-        final r = view.items[i];
-        final m = i + 1 < view.items.length ? view.items[i + 1] : null;
-        return !phone &&
-            kStepsRight &&
-            r is ToolRunItem &&
-            m is AgentReplyItem &&
-            !m.quiet &&
-            !r.live &&
-            !r.stopped &&
-            r.steps.isNotEmpty &&
-            !r.steps.any((s) =>
-                s.mark == StepMark.waiting ||
-                (s.args is Map && (s.args as Map)['to'] == 'human'));
+      // It sits by the message it led to, or else the one before it.
+      bool tagged(TranscriptItem r) =>
+          !phone &&
+          kStepsRight &&
+          r is ToolRunItem &&
+          !r.live &&
+          r.steps.isNotEmpty &&
+          !r.steps.any((s) =>
+              s.mark == StepMark.waiting ||
+              (s.args is Map && (s.args as Map)['to'] == 'human'));
+      final host = <int, int>{}; // run index -> message index
+      final taken = <int>{};
+      bool said(int m) {
+        if (m < 0 || m >= view.items.length || taken.contains(m)) return false;
+        final it = view.items[m];
+        return it is AgentReplyItem && !it.quiet;
       }
+
+      for (var i = 0; i + 1 < view.items.length; i++) {
+        if (tagged(view.items[i]) && said(i + 1)) {
+          host[i] = i + 1;
+          taken.add(i + 1);
+        }
+      }
+      for (var i = 1; i < view.items.length; i++) {
+        if (tagged(view.items[i]) && !host.containsKey(i) && said(i - 1)) {
+          host[i] = i - 1;
+          taken.add(i - 1);
+        }
+      }
+      bool beside(int i) => host.containsKey(i);
 
       // The transcript list is reversed, newest at the bottom.
       expect(rendered.keys.toList().reversed.toList(), [
@@ -421,7 +437,7 @@ void main() {
         expect(
             find.descendant(
                 of: find.byElementPredicate(
-                    (e) => e == rendered[view.items[i + 1].key]),
+                    (e) => e == rendered[view.items[host[i]!].key]),
                 matching: find.byType(RunTag)),
             findsOneWidget);
       }
@@ -449,6 +465,11 @@ void main() {
             final c = tester.widget<CollapsedActivity>(collapsed.first);
             expect(c.rows.length, item.entries.length);
             expect(c.running, item.live);
+          } else if (!phone) {
+            final tag = tester.widget<RunTag>(find.descendant(
+                of: find.byElementPredicate((e) => e == w),
+                matching: find.byType(RunTag)));
+            expect(tag.steps.length, item.steps.length);
           } else {
             final p = tester.widget<ActivityPill>(find.descendant(
                 of: find.byElementPredicate((e) => e == w),
