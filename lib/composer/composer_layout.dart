@@ -1,3 +1,4 @@
+import '../desk/reader/density.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
@@ -81,7 +82,10 @@ class RenderComposerLayout extends RenderBox
     final attach = _attach, field = _field, controls = _controls;
     attach?.layout(loose, parentUsesSize: true);
     controls.layout(loose, parentUsesSize: true);
-    final left = attach == null ? _side : attach.size.width + 4;
+    // Tight: the text starts on the transcript's text line, + on its icon line.
+    final left = attach == null
+        ? (kTightChat ? kGridText - 6 : _side)
+        : attach.size.width + (kTightChat ? kGridText - 6 - attach.size.width : 4);
     final right = controls.size.width;
     final inline = math.max(0.0, width - left - _gap - right);
     final row = math.max(

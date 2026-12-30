@@ -1,3 +1,4 @@
+import 'desk/reader/density.dart';
 import 'package:flutter/material.dart';
 
 import 'file_icons.dart';
@@ -82,9 +83,12 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
           expanded: _open,
           onTap: () => setState(() => _open = !_open),
           child: SizedBox(
-            height: 28,
+            height: kTightChat ? 20 : 28,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+              // Tight: on the transcript's grid, the size of a tool line.
+              padding: kTightChat
+                  ? const EdgeInsets.only(left: kGridIconLeft)
+                  : const EdgeInsets.fromLTRB(12, 0, 8, 0),
               child: Row(children: [
                 SizedBox(
                   width: 16,
@@ -93,16 +97,16 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                     child: reverting
                         ? Spinner(size: 13, color: AppColors.fg2)
                         : AppIcon(reverted ? 'undo' : 'file-diff',
-                            size: 14, color: AppColors.fg3),
+                            size: kTightChat ? 12 : 14, color: AppColors.fg3),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: kTightChat ? kGridIconGap : 8),
                 Expanded(
                   child: Text(title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: sans(13,
-                          height: 20 / 13,
+                      style: sans(kTightChat ? 12 : 13,
+                          height: kTightChat ? 18 / 12 : 20 / 13,
                           color: reverting ? AppColors.fg1 : AppColors.fg2)),
                 ),
                 const SizedBox(width: 12),
@@ -117,7 +121,9 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
         Reveal(
           show: _open,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(36, 2, 8, 4),
+            padding: kTightChat
+                ? const EdgeInsets.fromLTRB(kGridText, 1, 0, 4)
+                : const EdgeInsets.fromLTRB(36, 2, 8, 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

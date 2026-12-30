@@ -5,8 +5,11 @@ class _QuestionRecord extends StatelessWidget {
   final String? answer;
   final String? agentId;
   final String? agentName;
+
+  /// The face and name lead a run of the agent's messages.
+  final bool firstOfRun;
   const _QuestionRecord(this.event,
-      {this.answer, this.agentId, this.agentName});
+      {this.answer, this.agentId, this.agentName, this.firstOfRun = true});
 
   static String _displayAnswer(String s) =>
       s == 'user skipped the question' ? 'Skipped' : s;
@@ -92,6 +95,7 @@ class _QuestionRecord extends StatelessWidget {
             ReaderBubble(
               mine: false,
               name: name,
+              firstOfRun: firstOfRun,
               faceId: agentId ?? 'snippet',
               child: SelectableText(asked,
                   style: sans(14, height: 21 / 14, color: AppColors.fg1)),
@@ -1032,6 +1036,102 @@ class QuestionBarState extends State<QuestionBar> {
       );
     }
 
+    // One question with answers to tap: the agent's question as its message,
+    // a line that it waits on you, and the answers. A tap sends; no card.
+    final plain = !_review &&
+        total == 1 &&
+        q != null &&
+        _kind(q) != 'multi_choice' &&
+        _kind(q) != 'free_text';
+    if (plain) {
+      final id = q['id']?.toString() ?? '';
+      final opts = _options(q);
+      final writing = _freeText.contains(id);
+      final failedNow = widget.failed && !_sent;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            margin: const EdgeInsets.only(left: kGridText - 12),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            decoration: BoxDecoration(
+                color: Desk.agentBubble,
+                borderRadius: BorderRadius.circular(18)),
+            child: Text(title,
+                style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+          ),
+          if (ctx != null && ctx.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: kGridText),
+              child: Text(ctx,
+                  style: sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
+            ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.only(left: kGridIconLeft),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: Center(
+                  child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                          color: Desk.needsLabel, shape: BoxShape.circle)),
+                ),
+              ),
+              const SizedBox(width: kGridIconGap),
+              Text(_sent ? 'Sending your answer' : 'Waiting for your answer',
+                  style: sans(12, height: 16 / 12, color: Desk.needsLabel)),
+            ]),
+          ),
+          const SizedBox(height: 4),
+          for (var i = 0; i < opts.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Padding(padding: const EdgeInsets.only(left: kGridText), child: AskChoiceRow(
+              label: opts[i].label,
+              description: opts[i].description,
+              keyHint: i < 9 ? '${i + 1}' : null,
+              recommended: opts[i].recommended,
+              selected: _choice[id] == opts[i].value && !writing,
+              disabled: _sent,
+              onTap: () {
+                _pick(q, opts[i]);
+                _submit();
+              },
+            )),
+          ],
+          const SizedBox(height: 4),
+          Padding(padding: const EdgeInsets.only(left: kGridText), child: AskChoiceRow(
+            label: writing ? 'Writing your own answer' : 'Or type your own answer',
+            custom: true,
+            selected: writing,
+            disabled: _sent,
+            onTap: _toggleFreeText,
+          )),
+          if (writing)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: kGridText),
+              child: AskTextInput(
+                controller: _controllerFor(id),
+                enabled: !_sent,
+                onSubmitted: (_) => _submit(),
+              ),
+            ),
+          if (failedNow)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, left: kGridText),
+              child: Semantics(
+                liveRegion: true,
+                child: Text("Couldn't send your answer. Tap it again.",
+                    style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+              ),
+            ),
+        ],
+      );
+    }
     final input = _review ? reviewRows() : questionInput();
     final failed = widget.failed && !_sent;
     final body = !failed

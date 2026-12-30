@@ -125,7 +125,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           : kBubbleTurnGap;
     }
     if (message(before) || message(item)) return kBubbleWorkGap;
-    return before is DayItem || item is DayItem ? transcriptGap : 4;
+    return before is DayItem || item is DayItem
+        ? transcriptGap
+        : kTightChat
+            ? kBubbleRunGap
+            : 4;
   }
 
   /// Desktop: your turns and the agent's answers read as chat messages.
@@ -154,6 +158,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
+      case QuestionRecordItem(:final event, :final answer) when kTightChat:
+        return _QuestionRecord(event,
+            answer: answer,
+            agentId: _isLead ? 'lead' : _sessionAgentId,
+            agentName: _isLead ? 'Lead' : _meAgentName,
+            firstOfRun: !(before is AgentReplyItem && !before.quiet));
       default:
         return _transcriptRow(item, events);
     }
@@ -547,7 +557,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         );
       case PresentedFilesItem(:final files):
         return Padding(
-          padding: EdgeInsets.symmetric(vertical: S.s6),
+          // Tight: a file or artifact starts on the text line.
+          padding: kTightChat && !kMobile
+              ? const EdgeInsets.fromLTRB(kGridText, 3, 0, 3)
+              : EdgeInsets.symmetric(vertical: S.s6),
           child: PhoneBubbleWidth(
             child: PresentedFiles(
               client: widget.client,
@@ -558,7 +571,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         );
       case ArtifactItem a:
         return Padding(
-          padding: EdgeInsets.symmetric(vertical: S.s6),
+          // Tight: a file or artifact starts on the text line.
+          padding: kTightChat && !kMobile
+              ? const EdgeInsets.fromLTRB(kGridText, 3, 0, 3)
+              : EdgeInsets.symmetric(vertical: S.s6),
           child: PhoneBubbleWidth(
             child: a.newest && artifactShowsInline(a.kind, a.display)
                 ? ArtifactInline(

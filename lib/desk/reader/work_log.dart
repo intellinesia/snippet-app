@@ -17,7 +17,10 @@ import '../../tool_views.dart';
 import '../../transcript.dart' show DenseToolRow;
 import '../../widgets.dart';
 import '../desk_rail.dart' show deskFocusRing;
+import 'density.dart';
 import 'step_page.dart';
+
+export 'density.dart';
 
 /// What a work log needs from the screen around it.
 class WorkLogScope extends InheritedWidget {
@@ -46,9 +49,6 @@ class WorkLogScope extends InheritedWidget {
       waitingAsk != old.waitingAsk;
 }
 
-/// Tool calls stay small so the chat keeps the room: one folded line per
-/// run, dense rows when opened. TOOLS=now draws the earlier, roomier look.
-const bool kCompactTools = String.fromEnvironment('TOOLS') != 'now';
 
 /// How a step ended, in the order the checks must run.
 enum WorkState { waiting, denied, stopped, skipped, running, unknown, failed, done }
@@ -626,12 +626,14 @@ class _Line extends StatelessWidget {
     // Large text gives the subject the full width and puts the facts under it.
     final below = scaler.scale(10) > 14;
     return Padding(
-      padding: c
-          ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
-          : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: kTightChat
+          ? const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1)
+          : c
+              ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
+              : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(width: 16, height: line, child: icon),
-        const SizedBox(width: 8),
+        const SizedBox(width: kTightChat ? kGridIconGap : 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -870,7 +872,10 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
           focusNode: widget.node,
           onKeyEvent: _onKey,
           child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: ask),
+              padding: kTightChat
+                  ? const EdgeInsets.only(top: 3, bottom: 3)
+                  : const EdgeInsets.fromLTRB(12, 4, 12, 6),
+              child: ask),
         );
       }
     }
@@ -995,7 +1000,9 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     final shown =
         lines.skip(from < 0 ? 0 : from).take(kCompactTools ? 3 : 6).toList();
     return Container(
-      margin: kCompactTools
+      margin: kTightChat
+          ? const EdgeInsets.fromLTRB(kGridText, 1, 0, 4)
+          : kCompactTools
           ? const EdgeInsets.fromLTRB(28, 1, 4, 4)
           : const EdgeInsets.fromLTRB(36, 2, 12, 6),
       padding: kCompactTools
@@ -1276,7 +1283,21 @@ class _WorkFoldState extends State<WorkFold> {
       }
       from = now.startMs ?? from;
     }
-    return Semantics(
+    // Tight: the line counts the steps; what they were shows on hover and
+    // when it opens.
+    final count = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
+    final anyRunning = steps.any((s) => s.running && s.mark != StepMark.waiting);
+    if (kTightChat) {
+      head2 = running && anyRunning
+          ? head2
+          : stopped
+              ? 'Stopped · $count'
+              : took != null && took.inSeconds > 0 && !running
+                  ? '$count · ${formatWorkDuration(took)}'
+                  : count;
+      if (!(running && anyRunning)) from = null;
+    }
+    final line = Semantics(
       button: true,
       expanded: widget.open,
       label: [
@@ -1293,7 +1314,8 @@ class _WorkFoldState extends State<WorkFold> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Padding(
-            padding: EdgeInsets.symmetric(vertical: kCompactTools ? 1 : 4),
+            padding: EdgeInsets.fromLTRB(kTightChat ? kGridIconLeft : 0,
+                kCompactTools ? 1 : 4, 0, kCompactTools ? 1 : 4),
             child: Row(children: [
               SizedBox(
                 width: 16,
@@ -1307,7 +1329,7 @@ class _WorkFoldState extends State<WorkFold> {
                         size: kCompactTools ? 12 : 14,
                         color: running ? AppColors.fg2 : AppColors.fg3)),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: kTightChat ? kGridIconGap : 8),
               Flexible(
                 flex: kCompactTools && running ? 1 : 0,
                 fit: FlexFit.loose,
@@ -1333,7 +1355,7 @@ class _WorkFoldState extends State<WorkFold> {
                 Text('$failed failed',
                     style: quiet.copyWith(color: AppColors.danger)),
               ],
-              if (!running && !stopped && what.isNotEmpty) ...[
+              if (!kTightChat && !running && !stopped && what.isNotEmpty) ...[
                 dot,
                 Flexible(
                     child: Text(what,
@@ -1352,6 +1374,12 @@ class _WorkFoldState extends State<WorkFold> {
         ),
       ),
     );
+    return kTightChat && what.isNotEmpty
+        ? Tooltip(
+            message: what[0].toUpperCase() + what.substring(1),
+            waitDuration: const Duration(milliseconds: 400),
+            child: line)
+        : line;
   }
 }
 
@@ -1367,5 +1395,32 @@ class WorkPanel extends StatelessWidget {
         decoration: BoxDecoration(
             color: Desk.cardFill, borderRadius: BorderRadius.circular(12)),
         child: child,
+      );
+}
+
+
+/// A quiet notice on the transcript's grid, the size of a tool line: an
+/// icon on the icon line, its words on the text line.
+class GridNote extends StatelessWidget {
+  const GridNote(this.text, {super.key, this.icon});
+  final String text;
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+              width: 16,
+              height: 18,
+              child: icon == null
+                  ? null
+                  : Center(child: AppIcon(icon!, size: 12, color: AppColors.fg3))),
+          const SizedBox(width: kGridIconGap),
+          Expanded(
+            child: Text(text,
+                style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+          ),
+        ]),
       );
 }

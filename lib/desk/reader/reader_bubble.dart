@@ -1,3 +1,4 @@
+import 'density.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -13,14 +14,14 @@ import 'reader_markdown.dart' show readerStrong;
 
 /// Above a message: from another sender, and from the same one.
 /// Between two speakers: a clear step more than inside one run.
-const double kBubbleTurnGap = 16;
-const double kBubbleRunGap = 4;
+const double kBubbleTurnGap = kTightChat ? 12 : 16;
+const double kBubbleRunGap = kTightChat ? 3 : 4;
 
 /// Between a message and the work beside it.
-const double kBubbleWorkGap = 8;
+const double kBubbleWorkGap = kTightChat ? 3 : 8;
 
 /// An agent's bubble never gets wider, so its lines stay readable.
-const double kAgentBubbleWidth = 640;
+const double kAgentBubbleWidth = kTightChat ? 700 : 640;
 
 /// Who wrote what follows, shown where the speaker changes.
 class ReaderSpeaker extends StatelessWidget {
@@ -90,7 +91,9 @@ class ReaderBubble extends StatelessWidget {
   final String? time;
 
   /// Room for the face beside an agent's bubble.
-  static const double faceColumn = 38;
+  // Tight: the face centres on the grid's icon line, the bubble's text
+  // starts on its text line.
+  static const double faceColumn = kTightChat ? kGridText - 12 : 38;
 
   /// Who wrote it, for screen readers, and for the eye with [speakerId].
   final String name;
@@ -149,7 +152,9 @@ class ReaderBubble extends StatelessWidget {
               border: found ? Border.all(color: Desk.working, width: 2) : null,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              padding: kTightChat
+                  ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+                  : const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               child: InBubble(child: body),
             ),
           )
@@ -193,7 +198,9 @@ class ReaderBubble extends StatelessWidget {
             width: faceColumn,
             child: firstOfRun
                 ? Padding(
-                    padding: const EdgeInsets.only(top: 22),
+                    // Centred on the bubble's first line.
+                    padding: EdgeInsets.only(
+                        top: 22, left: kTightChat ? kGridIcon - 14 : 0),
                     child: Align(
                         alignment: Alignment.topLeft,
                         child: AgentMochi(face, size: 28, tile: false)),
@@ -209,7 +216,9 @@ class ReaderBubble extends StatelessWidget {
                   SizedBox(width: box.maxWidth),
                   if (firstOfRun)
                     Padding(
-                      padding: const EdgeInsets.only(left: 2, bottom: 4),
+                      padding: kTightChat
+                          ? const EdgeInsets.only(left: 12, bottom: 2)
+                          : const EdgeInsets.only(left: 2, bottom: 4),
                       child: Row(children: [
                         Flexible(
                           child: Text(name,

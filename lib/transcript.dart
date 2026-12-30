@@ -830,6 +830,34 @@ class ActivityFold extends StatelessWidget {
           for (final r in rows)
             if (r is DenseToolRow && r.step.mark == StepMark.waiting) r
         ];
+        if (kSmallestTools && !live && held.isEmpty && !open) {
+          return SizedBox(
+            height: 0,
+            child: OverflowBox(
+              alignment: Alignment.bottomRight,
+              maxHeight: 20,
+              child: Transform.translate(
+                offset: const Offset(0, -6),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: IntrinsicWidth(
+                    child: WorkFold(
+                        steps: steps,
+                        open: open,
+                        onTap: onTap,
+                        took: took,
+                        running: live,
+                        stopped: stopped),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        // Tight: an ask on its own is just the ask, with no line above it.
+        if (kTightChat && held.isNotEmpty && held.length == steps.length) {
+          return WorkLog(rows: held, live: running);
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

@@ -1,3 +1,5 @@
+import '../desk/reader/density.dart';
+import '../platform.dart' show kMobile;
 import 'package:flutter/material.dart';
 
 import '../desk/desk_press.dart';
@@ -44,24 +46,36 @@ class EventLine extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     // In a bubble the line starts where the message's text does.
-    final side = InBubble.of(context) ? 0.0 : 12.0;
-    final lineHeight = MediaQuery.textScalerOf(context).scale(20);
+    final inBubble = InBubble.of(context);
+    final side = inBubble ? 0.0 : 12.0;
+    // Tight, in the transcript: the size of a tool line, on its grid.
+    final grid = kTightChat && !inBubble && !kMobile;
+    final lineHeight = MediaQuery.textScalerOf(context).scale(grid ? 18 : 20);
     final tap = onTap;
     Widget row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 26),
+      constraints: BoxConstraints(minHeight: grid ? 20 : 26),
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: side, vertical: 3),
+        padding: grid
+            ? const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1)
+            : EdgeInsets.symmetric(horizontal: side, vertical: 3),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: leadWidth, height: lineHeight, child: Center(child: lead)),
-          const SizedBox(width: 8),
+          SizedBox(
+              width: grid ? 16 : leadWidth,
+              height: lineHeight,
+              child: Center(child: grid ? Transform.scale(scale: 12 / 14, child: lead) : lead)),
+          SizedBox(width: grid ? kGridIconGap : 8),
           Expanded(
               child: Text.rich(TextSpan(children: words),
-                  style: eventInk(AppColors.fg2))),
+                  style: grid
+                      ? sans(12, height: 18 / 12, color: AppColors.fg3)
+                      : eventInk(AppColors.fg2))),
           if (time.isNotEmpty) ...[
             const SizedBox(width: 10),
             Text(time,
-                style: sans(13,
-                    height: 20 / 13, tabular: true, color: Desk.time)),
+                style: grid
+                    ? sans(12, height: 18 / 12, tabular: true, color: Desk.time)
+                    : sans(13,
+                        height: 20 / 13, tabular: true, color: Desk.time)),
           ],
           if (tap != null) ...[
             const SizedBox(width: 8),

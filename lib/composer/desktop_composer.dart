@@ -1,3 +1,4 @@
+import '../desk/reader/density.dart';
 import 'dart:async';
 
 import 'dart:math' as math;
@@ -552,13 +553,16 @@ class DeskComposerLine extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            margin: const EdgeInsets.only(right: 7),
+            // Tight: the words start on the transcript's text line.
+            margin: EdgeInsets.only(right: kTightChat ? kGridText - 18 - 6 : 7),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: meta.online ? AppColors.ok : Desk.time,
             ),
           ),
         ],
+        if (hasPlace && kTightChat && meta.machine.trim().isEmpty)
+          const SizedBox(width: kGridText - 18),
         if (hasPlace)
           Expanded(
             child: Text(parts.join('  \u203a  '),

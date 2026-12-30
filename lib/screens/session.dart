@@ -70,7 +70,15 @@ import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
-import '../desk/reader/work_log.dart' show WorkLogScope, kCompactTools;
+import '../desk/reader/work_log.dart'
+    show
+        WorkLogScope,
+        kCompactTools,
+        kTightChat,
+        GridNote,
+        kGridText,
+        kGridIconLeft,
+        kGridIconGap;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_link_card.dart';
 import '../canvas/canvas_nav.dart';
@@ -2130,7 +2138,7 @@ class _SessionScreenState extends State<SessionScreen>
                 _pendingApproval(events)
             ? ApprovalBar(
                 key: const ValueKey('desk-ask-approval'),
-                inStep: askInStep,
+                inStep: askInStep || kTightChat,
                 events: events,
                 onSend: _sendDecision,
                 agentId: _sessionAgentId,
@@ -2163,8 +2171,11 @@ class _SessionScreenState extends State<SessionScreen>
             KeyedSubtree(
               key: const ValueKey('desk-ask'),
               child: Padding(
-                padding: const EdgeInsets.only(
-                    left: ReaderBubble.faceColumn, top: 8, bottom: 6),
+                // Tight: the ask lays itself out on the transcript's grid.
+                padding: kTightChat
+                    ? const EdgeInsets.only(top: kBubbleWorkGap, bottom: 4)
+                    : const EdgeInsets.only(
+                        left: ReaderBubble.faceColumn, top: 8, bottom: 6),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: ConstrainedBox(

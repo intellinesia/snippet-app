@@ -1,3 +1,4 @@
+import 'reader/density.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -346,9 +347,83 @@ class _ApprovalCardState extends State<ApprovalCard>
     super.dispose();
   }
 
+  /// Tight, in its steps: one block on the transcript's grid. A dot on the
+  /// icon line and the reason in one line, then the command with Allow and
+  /// Deny beside it where there is room.
+  Widget _tight(ApprovalWords w) {
+    final say = w.reason.isNotEmpty ? w.reason.split('\n').first : w.title;
+    return Focus(
+      focusNode: widget.focusNode,
+      skipTraversal: true,
+      onFocusChange: focusChanged,
+      child: Semantics(
+        container: true,
+        label: 'Needs your approval',
+        child: Container(
+          foregroundDecoration: deskFocusRing(keyRing, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: kGridIconLeft),
+                child: Row(children: [
+                  SizedBox(
+                    width: 16,
+                    height: 18,
+                    child: Center(
+                      child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                              color: Desk.needsLabel, shape: BoxShape.circle)),
+                    ),
+                  ),
+                  const SizedBox(width: kGridIconGap),
+                  Expanded(
+                    child: Text(say,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(12, height: 18 / 12, color: AppColors.fg1)),
+                  ),
+                  if (w.count != null) ...[
+                    const SizedBox(width: 8),
+                    Text(w.count!,
+                        style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+                  ],
+                ]),
+              ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.only(left: kGridText),
+                child: LayoutBuilder(builder: (context, box) {
+                  final command = w.command.isEmpty
+                      ? const SizedBox.shrink()
+                      : ApprovalCommand(w.command);
+                  final footer = PageAction(child: widget.footer!);
+                  return box.maxWidth >= 460 && !w.command.contains('\n')
+                      ? Row(children: [
+                          Expanded(child: command),
+                          const SizedBox(width: 8),
+                          footer,
+                        ])
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [command, const SizedBox(height: 6), footer]);
+                }),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = widget.words;
+    if (kTightChat && widget.inStep && widget.footer != null) return _tight(w);
     final small = sans(12, height: 16 / 12, color: AppColors.fg3);
     final note = sans(13, height: 20 / 13, color: AppColors.fg2);
     final gone = widget.footer == null;
