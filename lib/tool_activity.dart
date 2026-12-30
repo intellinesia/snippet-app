@@ -339,6 +339,17 @@ String toolObject(ToolStep step) {
   return summary;
 }
 
+/// Whether a step page's [title] already gives the step's whole [input]
+/// (its command, file or pattern) on one short line, so the page says it
+/// once. The phone and the desktop step pages both go by this one rule.
+bool titleGivesInput(String title, String input) {
+  final i = input.trim();
+  return i.isNotEmpty &&
+      !i.contains('\n') &&
+      i.length <= 72 &&
+      title.trim().endsWith(i);
+}
+
 (String, String) toolSentenceParts(ToolStep step, {bool? running}) {
   if (step.skipped) return (skippedTitle(step), '');
   final isRunning = running ?? step.running;

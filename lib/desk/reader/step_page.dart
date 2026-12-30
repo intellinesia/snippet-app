@@ -141,17 +141,17 @@ class _StepPageState extends State<StepPage> {
       padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
       child: Row(children: [
         Expanded(child: text),
+        // The same button as the header's Copy, on the same right edge, so
+        // the two sit on one line.
         SizedBox(
-          width: 28,
+          width: 34,
           height: 18,
           child: OverflowBox(
-            minWidth: 28,
-            maxWidth: 28,
-            minHeight: 28,
-            maxHeight: 28,
+            minWidth: 34,
+            maxWidth: 34,
+            minHeight: 34,
+            maxHeight: 34,
             child: ReaderIconButton('copy',
-                size: 28,
-                iconSize: 14,
                 tooltip: 'Copy the error output',
                 onTap: () {
                   Clipboard.setData(ClipboardData(
@@ -192,10 +192,8 @@ class _StepPageState extends State<StepPage> {
 
   /// The title already gives the whole command: one short line.
   bool _titleIsCommand(String command) {
-    final (_, object) = toolSentenceParts(_step);
-    return !command.contains('\n') &&
-        command.length <= 72 &&
-        object.trim() == command.trim();
+    final (verb, object) = toolSentenceParts(_step);
+    return titleGivesInput('$verb $object', command);
   }
 
   Widget _header() {

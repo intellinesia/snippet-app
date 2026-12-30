@@ -1260,7 +1260,7 @@ class _DetailPage extends StatelessWidget {
     final asked = _stepInput(step);
     // A file read's title already names the whole path: say it once.
     final input =
-        asked != null && stepTitle(step).contains(asked) ? null : asked;
+        asked != null && titleGivesInput(stepTitle(step), asked) ? null : asked;
     final output = bash ? out : _stepOutput(step);
     final body = <Widget>[];
     if (label.isNotEmpty && bash) {
