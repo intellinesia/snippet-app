@@ -61,10 +61,12 @@ class DeskGlass extends StatelessWidget {
   /// Replaces the surface tint, for glass over the window's own ground.
   final Color? tint;
 
-  // See-through enough that the blurred page reads behind it.
+  // See-through enough that the blurred page reads behind it. In dark it
+  // is a deep, near-black smoke rather than a grey, so a menu stays dark
+  // and readable even over a bright page.
   static Color get surfaceTint => Desk.light
       ? const Color(0x99F7F7F8)
-      : const Color(0x8C3A3B3F);
+      : const Color(0xD918191C);
 
   @override
   Widget build(BuildContext context) {
