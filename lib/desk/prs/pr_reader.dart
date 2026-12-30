@@ -686,67 +686,59 @@ class _PrReaderState extends State<_PrReader> {
     if (pr.commits.isEmpty) return prMessage('No commits.');
     final commits = pr.commits.reversed.toList();
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
       itemCount: commits.length,
       itemBuilder: (_, i) => ChatMeasure(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-              border: i == 0
-                  ? null
-                  : Border(top: BorderSide(color: Desk.factsLine))),
-          child: Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : 1),
-              child: _commitRow(commits[i])),
-        ),
-      ),
+          child: SizedBox(
+              width: double.infinity, child: _commitRow(commits[i]))),
     );
   }
 
+  /// One dense line per commit, as a row in a Mac list: the headline,
+  /// who and when quiet after it, the short id at the right. Copy shows
+  /// on hover, and the row opens the commit.
   Widget _commitRow(PrCommit c) {
     final short = c.oid.length > 7 ? c.oid.substring(0, 7) : c.oid;
     final age = prAgo(c.date);
-    return Row(children: [
-      Expanded(
-        child: DeskPress(
-          key: ValueKey('pr-commit-${c.oid}'),
-          label: '${c.headline}, ${c.author}, $age, $short',
-          onTap: () => _openCommit(c),
-          builder: (context, state) => AnimatedContainer(
-            duration: deskFade(context),
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-            decoration: BoxDecoration(
-                color:
-                    AppColors.surface3.withValues(alpha: state.hover ? 0.5 : 0),
-                borderRadius: BorderRadius.circular(10)),
-            foregroundDecoration: deskFocusRing(state.focus, 10),
-            child: Row(children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(c.headline,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: deskRowTitle(AppColors.fg1)),
-                    Text([c.author, age].where((s) => s.isNotEmpty).join(', '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: deskRowSecond(Desk.time)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 16),
-              Text(short, style: codeMono(12.5, spacing: 0, color: Desk.time)),
-            ]),
+    return DeskPress(
+      key: ValueKey('pr-commit-${c.oid}'),
+      label: '${c.headline}, ${c.author}, $age, $short',
+      onTap: () => _openCommit(c),
+      builder: (context, state) => AnimatedContainer(
+        duration: deskFade(context),
+        constraints: const BoxConstraints(minHeight: 34),
+        padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
+        decoration: BoxDecoration(
+            color: AppColors.surface3.withValues(alpha: state.hover ? 0.5 : 0),
+            borderRadius: BorderRadius.circular(7)),
+        foregroundDecoration: deskFocusRing(state.focus, 7),
+        child: Row(children: [
+          AppIcon('git-commit', size: 13, color: Desk.readerIcon),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(c.headline,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(13, height: 18 / 13, color: AppColors.fg1)),
           ),
-        ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text([c.author, age].where((s) => s.isNotEmpty).join('  '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(12, height: 18 / 12, color: Desk.time)),
+          ),
+          const SizedBox(width: 12),
+          Text(short, style: codeMono(12, spacing: 0, color: Desk.time)),
+          const SizedBox(width: 2),
+          Opacity(
+            opacity: state.hover || state.focus ? 1 : 0,
+            child: ReaderIconButton('copy',
+                tooltip: 'Copy commit id', iconSize: 14, onTap: () => _copyId(c)),
+          ),
+        ]),
       ),
-      const SizedBox(width: 4),
-      ReaderIconButton('copy',
-          tooltip: 'Copy commit id', iconSize: 16, onTap: () => _copyId(c)),
-    ]);
+    );
   }
 
   void _copyId(PrCommit c) {

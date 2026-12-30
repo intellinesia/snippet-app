@@ -2091,12 +2091,13 @@ Future<bool> submitPrReviewFlow(
   final sheet = _ReviewSheet(pendingCount: pending.length, isAuthor: isAuthor);
   final result = !kMobile && anchor != null
       ? await showAnchoredPanel<(String, String)>(anchor,
-          alignRight: true, width: 520, maxHeight: 700,
+          alignRight: true, width: 440, maxHeight: 600,
           child: Padding(
-            padding: EdgeInsets.all(S.s8),
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Finish your review', style: TS.rowTitle(AppColors.fg1)),
-              SizedBox(height: S.s12),
+              Text('Finish your review',
+                  style: sans(13, height: 18 / 13, weight: W.label, color: AppColors.fg1)),
+              const SizedBox(height: 8),
               sheet,
             ]),
           ))
@@ -2169,8 +2170,112 @@ class _ReviewSheetState extends State<_ReviewSheet> {
     );
   }
 
+  void _submit() {
+    if (_canSubmit) Navigator.of(context).pop((_event, _body.text.trim()));
+  }
+
+  /// On the desktop: one small line per choice, the summary above them,
+  /// Submit at the bottom right with its shortcut.
+  Widget _deskOption(String event, String label, String detail,
+      {bool enabled = true}) {
+    final selected = _event == event;
+    return DeskPress(
+      key: ValueKey('pr-review-$event'),
+      label: label,
+      enabled: enabled,
+      onTap: () => setState(() => _event = event),
+      builder: (context, state) => Container(
+        constraints: const BoxConstraints(minHeight: 30),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+            color: selected
+                ? Desk.selectedFill
+                : state.hover && enabled
+                    ? AppColors.fg1.withValues(alpha: 0.05)
+                    : null,
+            borderRadius: BorderRadius.circular(7)),
+        foregroundDecoration: deskFocusRing(state.focus, 7),
+        child: Row(children: [
+          Container(
+            width: 13,
+            height: 13,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                  color: selected ? AppColors.fg1 : AppColors.fg3,
+                  width: selected ? 4 : 1.2),
+            ),
+          ),
+          const SizedBox(width: 9),
+          Text(label,
+              style: sans(13,
+                  height: 18 / 13,
+                  color: enabled ? AppColors.fg1 : AppColors.fgDisabled)),
+          const SizedBox(width: 8),
+          Flexible(
+              child: Text(detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(12, height: 18 / 12, color: Desk.time))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _desk() => CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.enter, meta: true): _submit,
+          const SingleActivator(LogicalKeyboardKey.enter, control: true):
+              _submit,
+        },
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PrMarkdownComposer(
+                controller: _body,
+                hint: 'Leave a summary',
+                onChanged: () => setState(() {}),
+              ),
+              const SizedBox(height: 10),
+              _deskOption('COMMENT', 'Comment', 'Feedback without approving'),
+              _deskOption(
+                  'APPROVE',
+                  'Approve',
+                  widget.isAuthor
+                      ? "You can't approve your own pull request"
+                      : 'Approve these changes',
+                  enabled: !widget.isAuthor),
+              _deskOption(
+                  'REQUEST_CHANGES',
+                  'Request changes',
+                  widget.isAuthor
+                      ? "You can't request changes on your own pull request"
+                      : 'Feedback that must be addressed',
+                  enabled: !widget.isAuthor),
+              const SizedBox(height: 10),
+              Row(children: [
+                if (widget.pendingCount > 0)
+                  Expanded(
+                      child: Text(
+                          '${widget.pendingCount} line comment${widget.pendingCount == 1 ? '' : 's'} go with it',
+                          style: sans(12, height: 18 / 12, color: Desk.time)))
+                else
+                  const Spacer(),
+                DeskTip(
+                  title: 'Submit review', state: '\u2318\u21a9',
+                  child: _PrButton('Submit review',
+                      key: const ValueKey('pr-review-submit'),
+                      primary: true,
+                      onTap: _canSubmit ? _submit : null),
+                ),
+              ]),
+            ]),
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (!kMobile) return _desk();
     return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
