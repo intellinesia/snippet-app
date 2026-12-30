@@ -529,55 +529,33 @@ class _DeskListState extends State<DeskList> {
     return (mine.take(shown).toList(), math.max(0, mine.length - shown));
   }
 
-  /// An agent's chat, with the sessions it runs under it.
+  /// An agent's chat, with the sessions it runs under it as branches.
   Widget _agentWithSessions(DeskItem agent) {
     final (sessions, more) = _nested(agent);
     if (sessions.isEmpty) return _row(agent);
+    final showMore = more > 0 && widget.onFace != null;
     return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _row(agent),
-          for (final s in sessions)
-            Padding(
+          for (final (n, s) in sessions.indexed)
+            DeskBranchRow(
               key: ValueKey('desk-nested-${s.key}'),
-              padding: const EdgeInsets.only(left: 22, top: 1),
-              child: DeskListRow(
-                item: s,
-                selected: s.key == widget.selectedKey,
-                draft: widget.draftIds.contains(s.session?.id),
-                lines: false,
-                face: SizedBox(
-                    width: 24,
-                    child: Center(
-                        child: AppIcon('sessions',
-                            size: 15, color: Desk.secondText))),
-                renameField: _rename(s),
-                focusNode: _node(s.key),
-                onOpen: () => widget.onOpen(s),
-                onOpenNew: () => widget.onOpenNew(s),
-                onMenu: (p) => widget.onMenu(s, p),
-              ),
+              item: s,
+              last: n == sessions.length - 1 && !showMore,
+              selected: s.key == widget.selectedKey,
+              renameField: _rename(s),
+              focusNode: _node(s.key),
+              onOpen: () => widget.onOpen(s),
+              onOpenNew: () => widget.onOpenNew(s),
+              onMenu: (p) => widget.onMenu(s, p),
             ),
-          if (more > 0 && widget.onFace != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 22),
-              child: DeskPress(
-                key: ValueKey('desk-more-${agent.key}'),
-                label: '$more more sessions from ${agent.title}',
-                onTap: () => widget.onFace!(agent.key),
-                builder: (context, state) => Container(
-                  height: 28,
-                  padding: const EdgeInsets.only(left: 45),
-                  alignment: Alignment.centerLeft,
-                  decoration: BoxDecoration(
-                      color: state.hover ? Desk.hoverFill : null,
-                      borderRadius: BorderRadius.circular(9)),
-                  foregroundDecoration: deskFocusRing(state.focus, 9),
-                  child: Text(
-                      more == 1 ? '1 more session' : '$more more sessions',
-                      style: sans(12.5, color: Desk.secondText)),
-                ),
-              ),
+          if (showMore)
+            DeskBranchRow.more(
+              key: ValueKey('desk-more-${agent.key}'),
+              label: more == 1 ? '1 more session' : '$more more sessions',
+              spoken: '$more more sessions from ${agent.title}',
+              onOpen: () => widget.onFace!(agent.key),
             ),
         ]);
   }
