@@ -814,3 +814,193 @@ class DeskCardButton extends StatelessWidget {
         ),
       );
 }
+
+
+/// A session under its agent in Agents: one compact line on a branch of a thin
+/// tree that runs down from the agent's face.
+class DeskBranchRow extends StatefulWidget {
+  const DeskBranchRow({
+    super.key,
+    required DeskItem this.item,
+    required this.last,
+    required this.onOpen,
+    this.onOpenNew,
+    this.onMenu,
+    this.selected = false,
+    this.renameField,
+    this.focusNode,
+  })  : label = null,
+        spoken = null;
+
+  /// The branch that shows the rest of the agent's sessions.
+  const DeskBranchRow.more({
+    super.key,
+    required String this.label,
+    required String this.spoken,
+    required this.onOpen,
+  })  : item = null,
+        last = true,
+        onOpenNew = null,
+        onMenu = null,
+        selected = false,
+        renameField = null,
+        focusNode = null;
+
+  final DeskItem? item;
+  final String? label;
+  final String? spoken;
+
+  /// The last branch: the tree's line ends here.
+  final bool last;
+  final VoidCallback onOpen;
+  final VoidCallback? onOpenNew;
+  final void Function(Offset point)? onMenu;
+  final bool selected;
+  final Widget? renameField;
+  final FocusNode? focusNode;
+
+  /// Where the tree's line runs: under the agent's face.
+  static const double trunk = 22;
+
+  @override
+  State<DeskBranchRow> createState() => _DeskBranchRowState();
+}
+
+class _DeskBranchRowState extends State<DeskBranchRow> {
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final selected = widget.selected;
+    final large = largeDesktopText(context);
+    final ink = selected
+        ? Desk.onSelected
+        : item == null
+            ? Desk.secondText
+            : item.settled
+                ? Desk.secondText
+                : (item.working || item.ask != null || item.unread)
+                    ? Desk.listTitleStrong
+                    : Desk.listTitle;
+    final second = selected ? Desk.rowSelectedSecond : Desk.secondText;
+    final title = item == null
+        ? Text(widget.label!, style: deskRowSecond(Desk.secondText))
+        : widget.renameField ??
+            _TitleWithTag(
+                title: Text(item.title,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13.5,
+                        height: 18 / 13.5,
+                        weight: item.working || item.ask != null
+                            ? W.label
+                            : null,
+                        color: ink)),
+                ask: item.ask);
+    final facts = item == null
+        ? const <Widget>[]
+        : [
+            if (item.working) ...[
+              DeskWorkingDot(color: selected ? Desk.onSelected : Desk.working),
+              const SizedBox(width: 6),
+            ],
+            Text(item.unread ? item.unreadWords : deskItemAge(item),
+                style: deskRowSecond(second)),
+          ];
+    return Stack(children: [
+      Positioned.fill(
+        child: CustomPaint(
+            painter: _Branch(
+                color: Desk.secondText.withValues(alpha: 0.4),
+                last: widget.last)),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(left: DeskBranchRow.trunk + 12),
+        child: Stack(children: [
+          if (widget.renameField == null)
+            Positioned.fill(
+              child: DeskPress(
+                label: widget.spoken ??
+                    (item == null ? widget.label! : deskItemSpoken(item)),
+                selected: item == null ? null : selected,
+                focusNode: widget.focusNode,
+                onTap: widget.onOpen,
+                onMiddle: widget.onOpenNew,
+                onMenu: widget.onMenu,
+                builder: (context, state) => DeskRaised(
+                  fill: selected
+                      ? Desk.rowSelected
+                      : state.hover
+                          ? Desk.hoverFill
+                          : Desk.hoverFill.withValues(alpha: 0),
+                  edge: selected ? Desk.rowSelectedEdge : null,
+                  shadow: const [],
+                  focus: state.focus,
+                ),
+              ),
+            ),
+          IgnorePointer(
+            ignoring: widget.renameField == null,
+            child: ExcludeSemantics(
+              excluding: widget.renameField == null,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: item == null ? 26 : 30),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 4, 10, 4),
+                  child: large
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                              title,
+                              if (facts.isNotEmpty) Row(children: facts),
+                            ])
+                      : Row(children: [
+                          Expanded(child: title),
+                          if (facts.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            ...facts
+                          ],
+                        ]),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+/// A line down from the agent, and a short one across to the branch.
+class _Branch extends CustomPainter {
+  _Branch({required this.color, required this.last});
+  final Color color;
+  final bool last;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+    const x = DeskBranchRow.trunk;
+    final mid = size.height / 2;
+    const r = 6.0;
+    final path = Path()..moveTo(x, 0);
+    if (last) {
+      path
+        ..lineTo(x, mid - r)
+        ..quadraticBezierTo(x, mid, x + r, mid);
+    } else {
+      path.lineTo(x, size.height);
+      path.moveTo(x, mid);
+      path.lineTo(x + r, mid);
+    }
+    path.lineTo(x + 10, mid);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(_Branch old) => old.color != color || old.last != last;
+}
