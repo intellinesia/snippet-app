@@ -804,6 +804,26 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     notchHUD?.setWindowHidden(false)
   }
 
+  /// SNIPPET_CLICK_LOG=1 in the environment logs each mouse press and the view
+  /// that AppKit hands it to, to tell a native catch from a Flutter one.
+  private static let logClicks =
+    ProcessInfo.processInfo.environment["SNIPPET_CLICK_LOG"] != nil
+
+  override func sendEvent(_ event: NSEvent) {
+    if MainFlutterWindow.logClicks,
+       event.type == .leftMouseDown || event.type == .leftMouseUp {
+      let root = contentView?.superview
+      let point = root?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+      let hit = root?.hitTest(point)
+      let name = hit.map { String(describing: type(of: $0)) } ?? "nothing"
+      NSLog("snippet click %@ at %@ goes to %@ (key %ld, main %ld)",
+            event.type == .leftMouseDown ? "down" : "up",
+            NSStringFromPoint(event.locationInWindow), name,
+            isKeyWindow ? 1 : 0, isMainWindow ? 1 : 0)
+    }
+    super.sendEvent(event)
+  }
+
   func windowDidBecomeKey(_ notification: Notification) {
     notchHUD?.setWindowHidden(false)
   }

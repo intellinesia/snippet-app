@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'click_log.dart';
 import 'drafts.dart';
 import 'pins.dart';
 import 'ambient/ambient_edge_glow.dart';
@@ -48,6 +49,7 @@ Widget _buildErrorWidget(FlutterErrorDetails details) {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  startClickLog();
   applyMemoryBudget();
   await Diag.init();
   // Keep a build failure inside a tool panel visible and dismissible instead of
