@@ -1358,7 +1358,8 @@ class _DesktopShellState extends State<DesktopShell>
         cmd('terminal', 'terminal', 'Terminal',
             () => _openTerminalTool(context),
             keywords: const ['shell'], action: 5),
-        cmd('settings', 'settings', 'Settings', _openShellSettings,
+        // The rail's own Settings icon.
+        cmd('settings', 'filter', 'Settings', _openShellSettings,
             shortcut: kMacOS ? '⌘ ,' : 'Ctrl+,',
             keywords: const ['preferences', 'options'],
             action: 6,
@@ -1434,7 +1435,11 @@ class _DesktopShellState extends State<DesktopShell>
           PaletteItem(
             id: 'tab:${t.key}',
             kind: PaletteKind.tab,
-            icon: t.isLead ? 'activity' : 'message-text',
+            // The tab's own icon, as the tab strip shows it.
+            icon: switch (tabIconKind(t)) {
+              'chat-thread' => 'message-text',
+              final icon => icon,
+            },
             title: t.title.isEmpty ? 'Untitled' : t.title,
             subtitle: kMobile ? '' : who(t.sessionId),
             run: () => _activateTabAt(t),
