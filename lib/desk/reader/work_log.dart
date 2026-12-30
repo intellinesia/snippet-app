@@ -2020,7 +2020,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
       ),
       const SizedBox(width: 4),
       Opacity(
-        opacity: _glass || hidden ? 0 : 1 - (m?.reduced ?? false ? t : 0),
+        opacity: hidden ? 0 : 1 - (m?.reduced ?? false ? t : 0),
         child: _glide == null
             ? row
             : Transform.translate(
