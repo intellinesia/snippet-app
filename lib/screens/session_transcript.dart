@@ -98,8 +98,46 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         beside.remove(g.first.key);
       }
     }
+    // Desktop: everything between two messages, runs and messages with
+    // other agents alike, is one line beside the message it led to.
+    final groupAt = <String, List<TranscriptItem>>{};
+    final groupAlone = <String, List<TranscriptItem>>{};
+    if (!kMobile && kStepsRight && kNotesRight) {
+      final items = view.items;
+      ledTo.clear();
+      notesAt.clear();
+      notesAlone.clear();
+      beside.clear();
+      for (final g in groupWork(items.length,
+          isWork: (i) =>
+              (items[i] is ToolRunItem && _tagged(items[i] as ToolRunItem)) ||
+              _noteOf(items[i]) != null,
+          canHost: (i) => items[i] is AgentReplyItem &&
+              !(items[i] as AgentReplyItem).quiet)) {
+        final held = [for (final i in g.items) items[i]];
+        final host = g.host;
+        if (host != null) {
+          groupAt[items[host].key] = held;
+          beside.addAll(held.map((e) => e.key));
+        } else {
+          groupAlone[held.first.key] = held;
+          beside.addAll(held.skip(1).map((e) => e.key));
+        }
+      }
+    }
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
+      if (groupAlone[item.key] case final group?) {
+        out.add(KeyedSubtree(
+          key: ValueKey(item.key),
+          child: Padding(
+              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              child: Align(
+                  alignment: Alignment.centerRight, child: _groupTag(group))),
+        ));
+        before = item;
+        continue;
+      }
       if (notesAlone[item.key] case final group?) {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
@@ -155,7 +193,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             before: _quietWork(before) ? said : before,
             run: talking,
             steps: ledTo[item.key],
-            notes: notesAt[item.key]);
+            notes: notesAt[item.key],
+            group: groupAt[item.key]);
         if (leads) row = _agentLead(row, at: eventTime(events[item.index]));
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
@@ -353,7 +392,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       {TranscriptItem? before,
       bool? run,
       ToolRunItem? steps,
-      List<AgentNote>? notes}) {
+      List<AgentNote>? notes,
+      List<TranscriptItem>? group}) {
     switch (item) {
       case UserTurnItem(:final text, :final attachments):
         if (_skipNextUserEnter.remove(_normEchoText(text))) {
@@ -377,6 +417,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               run != null ? !run : !(before is AgentReplyItem && !before.quiet),
           steps: steps,
           notes: notes,
+          group: group,
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
@@ -403,6 +444,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     bool firstOfRun = true,
     ToolRunItem? steps,
     List<AgentNote>? notes,
+    List<TranscriptItem>? group,
   }) {
     final found = _isLead && _search.open && _search.current == key;
     return KeyedSubtree(
@@ -455,6 +497,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               at: at,
               steps: steps,
               notes: notes,
+              group: group,
             ),
           )),
     );
@@ -471,6 +514,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     DateTime? at,
     ToolRunItem? steps,
     List<AgentNote>? notes,
+    List<TranscriptItem>? group,
   }) {
     final body = ChatMessageWithAttachments(
       client: widget.client,
@@ -495,7 +539,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       firstOfRun: firstOfRun,
       time: at == null ? null : wallClock(at),
       bare: !mine && _bare,
-      trailing: steps == null && notes == null
+      trailing: group != null
+          ? _groupTag(group)
+          : steps == null && notes == null
           ? null
           : Row(mainAxisSize: MainAxisSize.min, children: [
               if (notes != null) _noteTag(notes),
@@ -603,6 +649,39 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         m.addListener(() => _toolRunOpen[run.key] = m.open);
         return m;
       });
+
+  /// One line for everything between two messages: the faces of the agents
+  /// written to or from, the tool circles, and one count. A group of
+  /// messages alone keeps their own tag, and so does a run alone.
+  Widget _groupTag(List<TranscriptItem> group) {
+    final runs = group.whereType<ToolRunItem>().toList();
+    final notes = <(int, AgentNote)>[];
+    final steps = <ToolStep>[];
+    for (final item in group) {
+      if (item is ToolRunItem) {
+        steps.addAll(item.steps);
+      } else if (_noteOf(item) case final n?) {
+        notes.add((steps.length, n));
+      }
+    }
+    if (runs.isEmpty) return _noteTag([for (final (_, n) in notes) n]);
+    if (notes.isEmpty && runs.length == 1) {
+      return _runTag(runs.single, stopped: runs.single.stopped);
+    }
+    var took = Duration.zero;
+    for (final r in runs) {
+      took += r.took ?? Duration.zero;
+    }
+    return RunTag(
+        key: ValueKey('group-${group.first.key}'),
+        steps: steps,
+        notes: notes,
+        open: false,
+        run: runs.first.key,
+        stopped: runs.last.stopped,
+        took: took == Duration.zero ? null : took,
+        onTap: () {});
+  }
 
   Widget _runTag(ToolRunItem run, {bool stopped = false}) => RunTag(
       steps: run.steps,

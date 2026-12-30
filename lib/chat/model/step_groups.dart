@@ -19,6 +19,9 @@ class StepGroup {
   int get end => first + count;
   bool get folded => count > 1;
 
+  /// The same group, [by] steps further on: for a stretch of a longer list.
+  StepGroup shift(int by) => StepGroup._(kind, first + by, count);
+
   /// The group's place in the run, the same however the run grows: a fold
   /// that's open stays open as new steps arrive.
   String get key => '$first';
@@ -28,9 +31,13 @@ class StepGroup {
 /// row fold into one line once the run is longer than [kFoldAbove]. A failed
 /// step and the step under way are never folded: each keeps a line of its
 /// own, so it can't hide inside a count.
-List<StepGroup> foldSteps(List<ToolStep> steps, {bool live = false}) {
+///
+/// [fold] decides for a stretch of a longer list, which folds by its whole
+/// length.
+List<StepGroup> foldSteps(List<ToolStep> steps,
+    {bool live = false, bool? fold}) {
   final out = <StepGroup>[];
-  final fold = steps.length > kFoldAbove;
+  fold ??= steps.length > kFoldAbove;
   for (final (i, s) in steps.indexed) {
     final kind = _kinds[s] ??= stepKind(s);
     final alone = !fold || _alone(s, live);

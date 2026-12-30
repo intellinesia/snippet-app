@@ -24,6 +24,7 @@ import '../../transcript.dart' show DenseToolRow;
 import '../../widgets.dart';
 import '../../app_popover.dart' show DeskGlass;
 import '../desk_rail.dart' show deskFocusRing;
+import 'agent_notes.dart' show AgentNote, agentFace, agentNoteName;
 import 'density.dart';
 import 'step_page.dart';
 
@@ -1983,12 +1984,19 @@ class RunTag extends StatefulWidget {
     this.run,
     this.stopped = false,
     this.took,
+    this.notes = const [],
   });
   final List<ToolStep> steps;
   final bool open;
   final VoidCallback onTap;
   final RunMotion? motion;
   final Duration? took;
+
+  /// Messages with other agents between the same two chat messages, each
+  /// after the number of steps that came before it. The tag shows their
+  /// faces before the circles, and the glass lists both in the order they
+  /// happened.
+  final List<(int, AgentNote)> notes;
 
   /// The run's key, to glide in from the live line.
   final String? run;
@@ -2049,6 +2057,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin, On
         right: right,
         took: widget.took,
         atFailure: atFailure,
+        notes: widget.notes,
         steps: [for (final (i, s) in widget.steps.indexed) ('$i', s)]);
     if (mounted) setState(() => _glass = false);
   }
@@ -2079,12 +2088,23 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin, On
     final what = [
       for (final k in kinds) '${k.n} ${_kindName(k.kind)}',
     ].join(', ');
+    final notes = widget.notes;
     final count = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
+    final words = notes.isEmpty
+        ? count
+        : '${notes.length} ${notes.length == 1 ? 'message' : 'messages'}, '
+            '$count';
     final said = [
-      count,
+      words,
       if (failed > 0) '$failed failed',
       if (widget.stopped) 'stopped',
     ].join(', ');
+    // Who wrote: each agent once, in the order they first did.
+    final faces = <String>[
+      for (final (_, n) in notes)
+        if (!n.outbound) n.agentId,
+    ].toSet().toList();
+    if (faces.isEmpty && notes.isNotEmpty) faces.add(notes.first.$2.agentId);
     final m = widget.motion;
     final hidden = m != null && !m.reduced && t > 0;
     // The circles: one per kind, or one per step to compare.
@@ -2125,6 +2145,20 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin, On
             open: open, down: true, size: 12, color: AppColors.fg2),
       ),
       const SizedBox(width: 4),
+      if (faces.isNotEmpty) ...[
+        _Overlap(children: [
+          for (final id in faces.take(3))
+            SizedBox.square(
+                dimension: StepDot.size,
+                child: Center(child: agentFace(id, size: StepDot.size))),
+        ]),
+        if (kCountsApart) ...[
+          const SizedBox(width: 6),
+          Text('${notes.length}', style: quiet),
+          const SizedBox(width: 10),
+        ] else
+          const SizedBox(width: 3),
+      ],
       Opacity(
         opacity: hidden ? 0 : 1 - (m?.reduced ?? false ? t : 0),
         child: _glide == null
@@ -2135,8 +2169,10 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin, On
                 child: row),
       ),
       const SizedBox(width: 8),
-      // The count stays where it is, open or shut.
-      Text('${steps.length}', style: quiet),
+      // The count stays where it is, open or shut: everything between the
+      // two messages, or the steps alone when the faces keep their own.
+      Text('${kCountsApart ? steps.length : steps.length + notes.length}',
+          style: quiet),
       if (failed > 0) ...[
         Text(' · ', style: quiet),
         // The failure count opens the steps at the first failure.
@@ -2172,7 +2208,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin, On
             onTap: _tap,
             child: Tooltip(
               message: [
-                '${[count, if (failed > 0) '$failed failed'].join(', ')}',
+                '${[words, if (failed > 0) '$failed failed'].join(', ')}',
                 if (what.isNotEmpty) what[0].toUpperCase() + what.substring(1),
               ].join('\n'),
               waitDuration: const Duration(milliseconds: 500),
@@ -2627,6 +2663,7 @@ Future<void> showStepsGlass(
   double? right,
   ValueListenable<List<ToolStep>>? live,
   bool atFailure = false,
+  List<(int, AgentNote)> notes = const [],
 }) =>
     Navigator.of(context).push(_GlassRoute(
       from: from,
@@ -2636,6 +2673,7 @@ Future<void> showStepsGlass(
           took: took,
           appear: appear,
           live: live,
+          notes: notes,
           atFailure: atFailure),
     ));
 
@@ -2839,10 +2877,15 @@ class _StepsGlass extends StatefulWidget {
       this.took,
       required this.appear,
       this.live,
+      this.notes = const [],
       this.atFailure = false});
   final List<(String, ToolStep)> steps;
   final Duration? took;
   final Animation<double> appear;
+
+  /// Messages with other agents among the steps, each after the number of
+  /// steps that came before it.
+  final List<(int, AgentNote)> notes;
 
   /// A run still going: its steps as they come. The glass opens at the
   /// newest and follows it, unless the user has scrolled up.
@@ -2856,7 +2899,12 @@ class _StepsGlass extends StatefulWidget {
 }
 
 /// One line of the open list: a step's row, or a folded group of steps.
-typedef _GlassLine = ({WorkRow? row, StepGroup? group, bool inner});
+typedef _GlassLine = ({
+  WorkRow? row,
+  StepGroup? group,
+  bool inner,
+  List<AgentNote>? notes,
+});
 
 class _StepsGlassState extends State<_StepsGlass> {
   String? _open;
@@ -2940,19 +2988,56 @@ class _StepsGlassState extends State<_StepsGlass> {
     if (key == _builtFrom) return _lines;
     _builtFrom = key;
     final out = <_GlassLine>[];
-    for (final g in foldSteps([for (final (_, s) in steps) s], live: live)) {
-      final rows = [
-        for (var i = g.first; i < g.end; i++) ..._rowsFor(steps[i], live),
-      ];
-      if (!g.folded) {
-        out.addAll([for (final r in rows) (row: r, group: null, inner: false)]);
-        continue;
-      }
-      out.add((row: null, group: g, inner: false));
-      if (_unfolded.contains(g.key)) {
-        out.addAll([for (final r in rows) (row: r, group: null, inner: true)]);
+    // Messages split the steps into stretches; each stretch folds on its
+    // own, so a message never hides inside "Read 12 files".
+    final notes = widget.notes;
+    var next = 0;
+    void notesUpTo(int at) {
+      while (next < notes.length && notes[next].$1 <= at) {
+        // One writer's messages in a row read under one name.
+        final run = <AgentNote>[notes[next].$2];
+        next++;
+        while (next < notes.length &&
+            notes[next].$1 == notes[next - 1].$1 &&
+            notes[next].$2.agentId == run.first.agentId &&
+            notes[next].$2.outbound == run.first.outbound) {
+          run.add(notes[next].$2);
+          next++;
+        }
+        out.add((row: null, group: null, inner: false, notes: run));
       }
     }
+    final cuts = {0, steps.length, for (final (at, _) in notes) at};
+    final bounds = cuts.where((c) => c >= 0 && c <= steps.length).toList()
+      ..sort();
+    for (var b = 0; b < bounds.length; b++) {
+      final from = bounds[b];
+      notesUpTo(from);
+      if (b + 1 >= bounds.length) break;
+      final to = bounds[b + 1];
+      final stretch = [for (var i = from; i < to; i++) steps[i].$2];
+      for (final g0 in foldSteps(stretch,
+          live: live, fold: steps.length > kFoldAbove)) {
+        final g = g0.shift(from);
+        final rows = [
+          for (var i = g.first; i < g.end; i++) ..._rowsFor(steps[i], live),
+        ];
+        if (!g.folded) {
+          out.addAll([
+            for (final r in rows)
+              (row: r, group: null, inner: false, notes: null)
+          ]);
+          continue;
+        }
+        out.add((row: null, group: g, inner: false, notes: null));
+        if (_unfolded.contains(g.key)) {
+          out.addAll([
+            for (final r in rows) (row: r, group: null, inner: true, notes: null)
+          ]);
+        }
+      }
+    }
+    notesUpTo(steps.length);
     return _lines = out;
   }
 
@@ -2971,6 +3056,7 @@ class _StepsGlassState extends State<_StepsGlass> {
 
   Widget _line(BuildContext context, int i) {
     final l = _lines[i];
+    if (l.notes case final notes?) return _GlassNotes(notes);
     final g = l.group;
     if (g != null) {
       final steps = [
@@ -3048,6 +3134,64 @@ class _StepsGlassState extends State<_StepsGlass> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Messages and steps counted apart on a run's tag ("face 3, tools 12"),
+/// to compare with one total. COUNTS=apart draws it.
+const bool kCountsApart = String.fromEnvironment('COUNTS') == 'apart';
+
+/// One writer's messages among the steps: their face in the circles' place,
+/// their name, then the words, all on the steps' text line. A message this
+/// agent sent names who it went to, with an arrow in place of a face.
+class _GlassNotes extends StatelessWidget {
+  const _GlassNotes(this.notes);
+  final List<AgentNote> notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = notes.first;
+    final out = first.outbound;
+    final name = agentNoteName(first.agentId);
+    return Semantics(
+      label: '${out ? 'To $name' : 'From $name'}: '
+          '${notes.map((n) => n.body.trim()).join(' ')}',
+      excludeSemantics: true,
+      child: Padding(
+        // A step row's own padding, so the face sits where a circle does.
+        padding: const EdgeInsets.fromLTRB(8, 7, 10, 7),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: StepDot.size,
+            height: 20,
+            child: Center(
+              child: out
+                  ? AppIcon('arrow-right', size: 13, color: AppColors.fg3)
+                  : agentFace(first.agentId, size: StepDot.size),
+            ),
+          ),
+          // A step row's gap after its circle, so the words share its line.
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(out ? 'To $name' : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(13,
+                      height: 20 / 13,
+                      weight: W.label,
+                      color: out ? AppColors.fg2 : AppColors.fg1)),
+              for (final n in notes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(n.body.trim(),
+                      style: sans(13, height: 19 / 13, color: AppColors.fg1)),
+                ),
+            ]),
+          ),
+        ]),
       ),
     );
   }

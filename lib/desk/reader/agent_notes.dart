@@ -114,7 +114,7 @@ class FaceDot extends StatelessWidget {
       );
 }
 
-String _name(String id) =>
+String agentNoteName(String id) =>
     agentDisplayName(knownAgentId(id) ?? id, agentNames.value);
 
 /// Messages with other agents at the right of a message: one face per
@@ -182,7 +182,7 @@ class _NoteTagState extends State<NoteTag> with OneLit {
     final said = [
       '${notes.length} ${notes.length == 1 ? 'message' : 'messages'}',
       allOut ? 'to' : 'with',
-      who.map(_name).join(', '),
+      who.map(agentNoteName).join(', '),
     ].join(' ');
     final hidden = !m.reduced && m.t > 0;
     return Semantics(
@@ -373,7 +373,7 @@ class _NoteBubbleState extends State<_NoteBubble> with OneLit {
     final note = widget.note;
     final open = widget.open;
     final lit = this.lit(_hover, _focus);
-    final who = _name(note.agentId);
+    final who = agentNoteName(note.agentId);
     final lead = note.outbound ? 'To $who' : who;
     final first = note.body.trim().split('\n').first;
     // A tone that is neither yours nor this chat's agent: a faint violet.
@@ -495,7 +495,7 @@ class NotesGlass extends StatelessWidget {
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
-      label: 'Messages with ${who.map(_name).join(', ')}',
+      label: 'Messages with ${who.map(agentNoteName).join(', ')}',
       child: DeskGlass(
         radius: 14,
         child: ConstrainedBox(
@@ -538,7 +538,7 @@ class _GlassGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final first = notes.first;
     final out = first.outbound;
-    final name = _name(first.agentId);
+    final name = agentNoteName(first.agentId);
     final words = sans(14, height: 20 / 14, color: AppColors.fg1);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(mainAxisSize: MainAxisSize.min, children: [

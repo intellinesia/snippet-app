@@ -34,6 +34,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../chat/model/classify_session.dart';
 import '../chat/model/envelopes.dart' show EnvelopeKind;
+import '../chat/model/work_groups.dart';
 import '../chat/activity_dock.dart';
 import '../chat/run_glass.dart'
     show PhoneRunTag, PhoneMarkedReply, phoneRunTagWidth;
