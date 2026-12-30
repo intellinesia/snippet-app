@@ -194,7 +194,7 @@ class DeskAct extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
               color: state.hover
-                  ? (primary ? fill.withValues(alpha: 0.88) : AppColors.surface3)
+                  ? (primary ? fill.fade(0.88) : AppColors.surface3)
                   : fill,
               borderRadius: BorderRadius.circular(7)),
           foregroundDecoration:

@@ -550,7 +550,7 @@ class DeskNeedsButton extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: tall ? 13 : 11),
               decoration: BoxDecoration(
                   color: primary && on && state.hover
-                      ? fill.withValues(alpha: 0.88)
+                      ? fill.fade(0.88)
                       : fill,
                   borderRadius: BorderRadius.circular(tall ? 9 : 8)),
               foregroundDecoration:

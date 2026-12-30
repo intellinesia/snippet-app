@@ -265,8 +265,7 @@ class _FoldCardState extends State<FoldCard> {
         duration: desk ? deskFade(context) : Duration.zero,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: _fill.withValues(
-              alpha: (lit || desk && widget.tonal) && !flat ? 1 : 0),
+          color: _fill.fade( (lit || desk && widget.tonal) && !flat ? 1 : 0),
           borderRadius: radius,
         ),
         foregroundDecoration: BoxDecoration(
@@ -743,8 +742,7 @@ class CardRowPress extends StatelessWidget {
           builder: (context, s) => AnimatedContainer(
             duration: deskFade(context),
             decoration: BoxDecoration(
-              color: Desk.cardFill
-                  .withValues(alpha: !kMobile && s.hover ? 1 : 0),
+              color: Desk.cardFill.fade( !kMobile && s.hover ? 1 : 0),
               borderRadius: BorderRadius.circular(kCardRadius),
             ),
             foregroundDecoration: BoxDecoration(
