@@ -839,8 +839,9 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
         icon: diff ? null : toolIcon(row.step.tool),
         title: diff
             ? fileNameOf(row.object)
+            // The command names its panel, never a label like "Output".
             : row.isCommand
-                ? 'Output'
+                ? (row.subject.isEmpty ? row.verb : row.subject)
                 : row.verb,
         builder: (_, close) => diff
             ? FileChangesScreen(steps: [row.step], onOpenFile: openFile)

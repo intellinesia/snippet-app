@@ -317,10 +317,18 @@ void main() {
     await pump(t, [step]);
     await t.tap(find.text('make'));
     await t.pumpAndSettle();
-    for (final text in ['Command', 'Output', 'Error', 'boom', 'Failed, exit 2']) {
+    for (final text in ['make', 'built', 'boom', 'Failed, exit 2']) {
+      expect(
+          find.descendant(
+              of: find.byType(StepPage), matching: find.textContaining(text)),
+          findsWidgets,
+          reason: text);
+    }
+    // No headings over the parts: the error output is told apart by colour.
+    for (final text in ['Command', 'Output', 'Error']) {
       expect(
           find.descendant(of: find.byType(StepPage), matching: find.text(text)),
-          findsOneWidget,
+          findsNothing,
           reason: text);
     }
     expect(find.textContaining('Showing 3 of 90 lines'), findsOneWidget);

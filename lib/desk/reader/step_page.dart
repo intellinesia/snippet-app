@@ -41,12 +41,12 @@ class _StepPageState extends State<StepPage> {
   late ToolStep _step = widget.live.value.step;
 
   /// Output then error, each under its heading.
-  late List<({String text, bool heading})> _lines = _read();
+  late List<({String text, bool heading, bool error})> _lines = _read();
   late int _from = _opensAt();
   late int _longest = _longestLine();
   String _find = '';
 
-  List<({String text, bool heading})> _read() {
+  List<({String text, bool heading, bool error})> _read() {
     if (!widget.command) return const [];
     final out = shownLines(_step.stdout);
     var err = shownLines(_step.data?['stderr']);
@@ -57,12 +57,14 @@ class _StepPageState extends State<StepPage> {
       final e = r is Map ? r['error'] : null;
       err = shownLines(e is Map ? e['message'] : e);
     }
+    // No headings: what came back, then the error output in red after a
+    // gap that carries its Copy.
     return [
-      for (final (label, lines) in [('Output', out), ('Error', err)])
-        if (lines.isNotEmpty) ...[
-          (text: label, heading: true),
-          for (final l in lines) (text: l, heading: false),
-        ],
+      for (final l in out) (text: l, heading: false, error: false),
+      if (err.isNotEmpty) ...[
+        if (out.isNotEmpty) (text: '', heading: true, error: true),
+        for (final l in err) (text: l, heading: false, error: true),
+      ],
     ];
   }
 
@@ -110,11 +112,18 @@ class _StepPageState extends State<StepPage> {
   static TextStyle _mono(Color color) =>
       codeMono(12, height: 18 / 12, color: color);
 
-  Widget _heading(String text) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-        child: Text(text,
-            style: sans(12,
-                height: 16 / 12, weight: W.label, color: AppColors.fg2)),
+  /// The gap before the error output, with its Copy at the right.
+  Widget _gap() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 8, 0),
+        child: Row(children: [
+          const Spacer(),
+          ReaderIconButton('copy', tooltip: 'Copy the error output', onTap: () {
+            Clipboard.setData(ClipboardData(
+                text: [for (final l in _lines) if (l.error && !l.heading) l.text]
+                    .join('\n')));
+            toast(context, 'Copied');
+          }),
+        ]),
       );
 
   /// Columns [text] takes: wide scripts and emoji fill two.
@@ -135,13 +144,13 @@ class _StepPageState extends State<StepPage> {
     if (_across.hasClients) _across.jumpTo(0);
   }
 
-  Widget _line(({String text, bool heading}) l) => l.heading
-      ? _heading(l.text)
+  Widget _line(({String text, bool heading, bool error}) l) => l.heading
+      ? _gap()
       : Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(l.text.isEmpty ? ' ' : l.text,
               softWrap: _columns(l.text) > _widest,
-              style: _mono(AppColors.fg2)),
+              style: _mono(l.error ? AppColors.fault : AppColors.fg2)),
         );
 
   /// As wide as the longest line, so columns hold and the view scrolls across.
@@ -211,7 +220,7 @@ class _StepPageState extends State<StepPage> {
         ],
         const SizedBox(width: 8),
         if (_lines.isNotEmpty)
-          ReaderIconButton('copy', tooltip: 'Copy output', onTap: () {
+          ReaderIconButton('copy', tooltip: 'Copy what came back', onTap: () {
             Clipboard.setData(
                 ClipboardData(text: stepOutput(_step).join('\n')));
             toast(context, 'Copied');
@@ -323,21 +332,41 @@ class _StepPageState extends State<StepPage> {
                   ),
                 )
               else ...[
-                if (command.isNotEmpty) ...[
-                  _heading('Command'),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(context).height / 4),
-                    child: SingleChildScrollView(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: SelectableText(command,
-                            style: _mono(AppColors.fg1)),
-                      ),
-                    ),
+                if (command.isNotEmpty)
+                  // The command as one quiet line with its icon and Copy.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 2),
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: AppIcon('terminal',
+                                size: 13, color: AppColors.fg3),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxHeight:
+                                      MediaQuery.sizeOf(context).height / 4),
+                              child: SingleChildScrollView(
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: SelectableText(command,
+                                      style: _mono(AppColors.fg1)),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ReaderIconButton('copy',
+                              tooltip: 'Copy the command', onTap: () {
+                            Clipboard.setData(ClipboardData(text: command));
+                            toast(context, 'Copied');
+                          }),
+                        ]),
                   ),
-                ],
                 if (_lines.length > 12)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),

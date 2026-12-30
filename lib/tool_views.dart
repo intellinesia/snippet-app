@@ -674,12 +674,9 @@ String scriptFirstLine(String code) {
 /// How many tool calls a script made, from its result.
 int? scriptCalls(Map? d) => (d?['calls'] as num?)?.toInt();
 
-Widget _section(String label) => Padding(
-      padding: EdgeInsets.only(top: S.s4, bottom: S.s4),
-      child: Text(label,
-          style: sans(kMobile ? 13 : 12,
-              weight: W.label, color: AppColors.fg2)),
-    );
+// A script is told from what it returned and logged by form alone: a gap
+// and no label.
+Widget _section(String label) => SizedBox(height: S.s4);
 
 /// A script: its code with line numbers, then what it returned and logged.
 List<Widget> _codeRunView(Map? a, Map? d, {required bool running}) {
@@ -1032,60 +1029,25 @@ String? _jsonTail(dynamic value) {
 }
 
 List<Widget> _simpleFallback(Map? a, Map? d) {
-  final bits = <String>[];
-  void take(dynamic v) {
-    if (v is String && v.trim().isNotEmpty) bits.add(v.trim());
-  }
-
-  if (a != null) {
-    for (final k in const [
-      'title',
-      'id',
-      'name',
-      'path',
-      'query',
-      'content',
-      'text'
-    ]) {
-      take(a[k]);
+  // The step page already shows what was asked on its own line, so this is
+  // only what came back, as text, with no args or result labels.
+  String? said;
+  for (final k in const ['text', 'content', 'message', 'output']) {
+    final t = (d?[k] ?? '').toString();
+    if (t.trim().isNotEmpty) {
+      said = t;
+      break;
     }
   }
-  if (d != null) {
-    for (final k in const [
-      'title',
-      'id',
-      'name',
-      'path',
-      'content',
-      'text',
-      'message'
-    ]) {
-      take(d[k]);
-    }
+  final tail = _jsonTail(d);
+  if (said != null) {
+    return [
+      Text(_displayText(said).trimRight(),
+          style: sans(_bodySize, height: 1.45, color: AppColors.fg1))
+    ];
   }
-  final rows = <Widget>[];
-  if (bits.isNotEmpty) {
-    rows.add(Text(_displayText(bits.first).trimRight(),
-        style: sans(_bodySize, height: 1.45, color: AppColors.fg2)));
-  }
-  final argTail = _jsonTail(a);
-  final resultTail = _jsonTail(d);
-  void jsonRow(String label, String tail) {
-    rows.add(Padding(
-      padding: EdgeInsets.only(top: rows.isEmpty ? 0 : S.s6),
-      child: Text('$label $tail',
-          style: codeMono(11.5, height: 1.5, color: AppColors.fg3)),
-    ));
-  }
-
-  if (argTail != null) jsonRow('args', argTail);
-  if (resultTail != null && resultTail != argTail) {
-    jsonRow('result', resultTail);
-  }
-  if (rows.isEmpty) {
-    rows.add(Text('Done', style: sans(_bodySize, color: AppColors.fg3)));
-  }
-  return rows;
+  if (tail != null) return [Text(tail, style: _code())];
+  return [Text('Done', style: sans(_bodySize, color: AppColors.fg3))];
 }
 
 // ---- shared pieces ----
