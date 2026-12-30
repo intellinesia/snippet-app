@@ -226,7 +226,7 @@ void main() {
   });
 
   testWidgets(
-      'a finished run shows every step closed, one line each',
+      'a finished run is one tag; its steps open in the glass, one line each',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -253,17 +253,16 @@ void main() {
     ));
     await tester.pump();
 
-    // Finished, it folds to one line; a click opens every step.
-    expect(find.byType(WorkFold), findsOneWidget);
-    await tester.tap(find.byType(WorkFold));
+    // Finished, it is its circles and count; a click opens every step in
+    // the glass panel, one line each, and no rows open under it.
+    expect(find.byType(RunTag), findsOneWidget);
+    expect(find.byType(WorkLog), findsNothing);
+    await tester.tap(find.text('2'));
     await tester.pumpAndSettle();
-    expect(find.byType(WorkLog), findsOneWidget);
-    expect(find.text('Edited'), findsOneWidget);
-    expect(find.text('lib/a.dart'), findsOneWidget);
-    expect(find.text('+ b'), findsNothing);
-    expect(find.text('echo hi'), findsOneWidget);
-    // The fold line's chevron is the only one: no step has its own.
-    expect(find.byType(DisclosureChevron), findsOneWidget);
+    expect(find.bySemanticsLabel('Steps'), findsOneWidget);
+    expect(find.byType(WorkLog), findsNothing);
+    expect(find.textContaining('a.dart'), findsOneWidget);
+    expect(find.textContaining('echo hi'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 

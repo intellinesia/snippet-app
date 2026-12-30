@@ -1269,6 +1269,100 @@ class RunningClockState extends State<RunningClock> {
   }
 }
 
+/// Programs whose second word says what they do: "git checkout".
+const _withSub = {
+  'git', 'gh', 'flutter', 'dart', 'npm', 'pnpm', 'yarn', 'cargo', 'go',
+  'docker', 'kubectl', 'make', 'brew', 'pip', 'pip3', 'uv', 'bun', 'deno',
+  'systemctl', 'journalctl', 'apt', 'apt-get', 'gcloud', 'aws',
+};
+
+final _quotes = RegExp('^[\'"]|[\'"]\$');
+
+/// A shell command as a few words to read at a glance: each part's program,
+/// its sub-command where it has one, and the file it acts on by name, with
+/// variables, flags, hashes and quoting left out. "C=61da…; git checkout -q
+/// --detach $C && git rev-parse HEAD" reads "git checkout, git rev-parse".
+/// Empty when nothing readable is left, so the caller keeps its own words.
+String readableCommand(String command) {
+  final parts = command
+      .split(RegExp(r'\n|;|&&|\|\||\|'))
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty);
+  final said = <String>[];
+  for (final part in parts) {
+    final words =
+        part.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    var i = 0;
+    // Leading assignments and wrappers say nothing about what runs.
+    while (i < words.length &&
+        (RegExp(r'^[A-Za-z_][A-Za-z0-9_]*=').hasMatch(words[i]) ||
+            const {'sudo', 'env', 'time', 'exec', 'nohup', 'timeout'}
+                .contains(words[i]) ||
+            RegExp(r'^\d+[smh]?$').hasMatch(words[i]))) {
+      i++;
+    }
+    if (i >= words.length) continue;
+    final prog = words[i].split('/').last;
+    if (prog.isEmpty || prog.startsWith(r'$') || prog.startsWith('-')) {
+      continue;
+    }
+    // Moving about, and plumbing after the first part, add nothing to read.
+    if (prog == 'cd' ||
+        said.isNotEmpty &&
+            const {'echo', 'true', 'false', 'set', 'export', 'tail', 'head'}
+                .contains(prog)) {
+      continue;
+    }
+    String? arg(int from) {
+      for (var k = from; k < words.length; k++) {
+        final w = words[k];
+        if (w.startsWith('-') ||
+            w.startsWith(r'$') ||
+            w.contains('=') ||
+            w.startsWith('<') ||
+            w.startsWith('>') ||
+            w.startsWith('2>')) {
+          continue;
+        }
+        return w.replaceAll(_quotes, '');
+      }
+      return null;
+    }
+
+    var said1 = prog;
+    if (_withSub.contains(prog)) {
+      final sub = arg(i + 1);
+      if (sub != null) said1 = '$prog $sub';
+    } else {
+      final target = arg(i + 1);
+      if (target != null &&
+          (target.contains('/') || RegExp(r'\.\w{1,6}$').hasMatch(target))) {
+        final name = target.split('/').where((x) => x.isNotEmpty).lastOrNull;
+        if (name != null && name.length <= 32) said1 = '$prog $name';
+      }
+    }
+    if (!said.contains(said1)) said.add(said1);
+    if (said.length == 3) break;
+  }
+  return said.join(', ');
+}
+
+/// The ask a step of a run holds up, as the screen draws it, on the grid.
+class HeldAsk extends StatelessWidget {
+  const HeldAsk({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ask = WorkLogScope.maybeOf(context)?.waitingAsk;
+    if (ask == null) return const SizedBox.shrink();
+    return Padding(
+        padding: kTightChat
+            ? const EdgeInsets.only(top: 3, bottom: 3)
+            : const EdgeInsets.fromLTRB(12, 4, 12, 6),
+        child: ask);
+  }
+}
+
 /// A run as one quiet line that opens to its steps: "Working · 0:14 ·
 /// 1 failed" while it runs, "Worked for 2m 10s · read a file, ran a command"
 /// when it is done, "Stopped after 12s" when it was stopped.
@@ -1380,7 +1474,11 @@ class _WorkFoldState extends State<WorkFold> {
     if (kCompactTools && running) {
       final now = steps.lastWhere((s) => s.running, orElse: () => steps.last);
       final row = workRows([('now', now)], live: true).firstOrNull;
-      if (row != null) {
+      final cmd = now.args is Map ? (now.args as Map)['command'] : null;
+      final short = cmd is String ? readableCommand(cmd) : '';
+      if (short.isNotEmpty) {
+        head2 = 'Running $short';
+      } else if (row != null) {
         head2 = row.subject.isEmpty ? row.verb : '${row.verb} ${row.subject}';
       }
       from = now.startMs ?? from;
@@ -1506,7 +1604,13 @@ class _WorkFoldState extends State<WorkFold> {
       label: [text, '${steps.length} steps', if (failed > 0) '$failed failed']
           .join(', '),
       excludeSemantics: true,
-      child: Padding(
+      // The whole line opens the steps so far, not only its circles.
+      child: MouseRegion(
+       cursor: kGlassSteps ? SystemMouseCursors.click : MouseCursor.defer,
+       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: kGlassSteps ? _openLive : null,
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
         child: Row(children: [
           SizedBox(
@@ -1575,6 +1679,8 @@ class _WorkFoldState extends State<WorkFold> {
           ],
           ],
         ]),
+      ),
+      ),
       ),
     );
   }

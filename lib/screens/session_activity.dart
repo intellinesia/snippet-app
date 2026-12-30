@@ -49,9 +49,23 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
             style: sans(11.5, weight: FontWeight.w500, color: AppColors.fg3)),
       );
 
+  // Desktop: each run is the chat's own line, which opens its steps in the
+  // glass panel; no list of rows. The phone keeps its rows.
   Widget _log(ToolRunItem run) => WorkLogScope(
         onOpenFile: widget.onOpenFile,
-        child: WorkLog(
+        child: !kMobile
+            ? ActivityFold(
+                rows: [
+                  for (final e in run.entries)
+                    if (e is StepEntry)
+                      DenseToolRow(e.step, key: ValueKey(e.key)),
+                ],
+                running: run.live,
+                stopped: run.stopped,
+                took: run.took,
+                open: false,
+                onTap: () {})
+            : WorkLog(
           rows: [
             for (final e in run.entries)
               if (e is StepEntry) DenseToolRow(e.step, key: ValueKey(e.key)),

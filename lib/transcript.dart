@@ -789,9 +789,6 @@ class _StepDetailState extends State<_StepDetail> {
   }
 }
 
-/// A step that sends you a message or shares something with you.
-bool _toYou(ToolStep s) => s.args is Map && (s.args as Map)['to'] == 'human';
-
 /// A finished run folds into one line that opens into its steps; a run still
 /// working shows its rows directly. Shared by the transcript and [ToolRun].
 class ActivityFold extends StatelessWidget {
@@ -819,93 +816,41 @@ class ActivityFold extends StatelessWidget {
   Widget build(BuildContext context) {
     final steps = [for (final r in rows.whereType<DenseToolRow>()) r.step];
     if (!kMobile && steps.isNotEmpty) {
-      final log = WorkLog(rows: rows, live: running, stopped: stopped);
-      // Desktop: a run is one quiet line that opens to its steps in a soft
-      // panel. A run under way shows them until it is folded, and folds by
-      // itself when it ends. One finished step stays a row of its own, and
-      // so does a run that says something to you: its message reads as seen.
-      // A run held up by an ask stays open on it, as one under way does.
-      final live = running || steps.any((s) => s.mark == StepMark.waiting);
-      if (kCompactTools && !steps.any(_toYou)) {
-        // One small line per run, folded in every state. An ask is the one
-        // thing that opens by itself, and only its own step shows.
-        final held = [
-          for (final r in rows)
-            if (r is DenseToolRow && r.step.mark == StepMark.waiting) r
-        ];
-        if (kSmallestTools && !live && held.isEmpty && !open) {
-          return SizedBox(
-            height: 0,
-            child: OverflowBox(
-              alignment: Alignment.bottomRight,
-              maxHeight: 20,
-              child: Transform.translate(
-                offset: const Offset(0, -6),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: IntrinsicWidth(
-                    child: WorkFold(
-                        steps: steps,
-                        open: open,
-                        onTap: onTap,
-                        took: took,
-                        running: live,
-                        stopped: stopped),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-        // Tight: an ask on its own is just the ask, with no line above it.
-        if (kTightChat && held.isNotEmpty && held.length == steps.length) {
-          return WorkLog(rows: held, live: running);
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            WorkFold(
-                steps: steps,
-                open: open,
-                onTap: onTap,
-                took: took,
-                running: live,
-                stopped: stopped,
-                run: run),
-            if (held.isNotEmpty && !open) WorkLog(rows: held, live: running),
-            Reveal(
-              show: open,
-              child: ConstrainedBox(
-                // A long run scrolls inside a few lines' height.
-                constraints: const BoxConstraints(maxHeight: 280),
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 2, bottom: 4),
-                    child: log,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      }
-      if (!live && !stopped && (steps.length < 2 || steps.any(_toYou))) {
-        return log;
-      }
-      if (live && steps.any(_toYou)) return log;
-      final shown = live ? !open : open;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          WorkFold(
+      // Desktop: a run is one line, live or done: what it is doing now, the
+      // time and the count while it works, the count when it is done. A
+      // click opens its steps in the glass panel, which follows a live run.
+      // No list of rows ever opens under the line. An ask a step holds up
+      // is the one thing shown with it, as the ask itself.
+      final held = steps.any((s) => s.mark == StepMark.waiting && s.running);
+      final working =
+          running && steps.any((s) => s.running && s.mark != StepMark.waiting);
+      final Widget line = working
+          ? WorkFold(
               steps: steps,
-              open: shown,
+              open: false,
               onTap: onTap,
               took: took,
-              running: live,
-              stopped: stopped),
-          Reveal(show: shown, child: WorkPanel(child: log)),
-        ],
+              running: true,
+              stopped: stopped,
+              run: run)
+          // Done, stopped or waiting on an ask: its circles and count at the
+          // right, as every finished run's.
+          : Align(
+              alignment: Alignment.centerRight,
+              child: RunTag(
+                  steps: steps,
+                  open: false,
+                  onTap: onTap,
+                  took: took,
+                  stopped: stopped,
+                  run: run));
+      if (!held) return line;
+      if (kTightChat && steps.every((s) => s.mark == StepMark.waiting)) {
+        return const HeldAsk();
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [line, const HeldAsk()],
       );
     }
     // Phone: a run of two or more steps folds into one summary line, as on

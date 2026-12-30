@@ -92,8 +92,6 @@ void main() {
     for (final text in [
       'Snippet',
       'Agent message',
-      '2 steps',
-      'Ran',
       'Lead denied a push',
       'changed',
       'Push the branch',
@@ -105,7 +103,9 @@ void main() {
     // The face and every row's icon centre on the icon line.
     double cx(Finder f) => t.getCenter(f.first).dx - left;
     expect(cx(find.byType(AgentMochi)), kGridIcon, reason: 'face');
-    for (final icon in ['layers', 'info', 'file-diff']) {
+    // A run is its circles and count at the right edge; no rows open under it.
+    expect(t.getTopRight(find.byType(RunTag)).dx - left, 720, reason: 'run tag');
+    for (final icon in ['info', 'file-diff']) {
       final f = find.byWidgetPredicate(
           (w) => w is AppIcon && w.name == icon);
       expect(f, findsWidgets, reason: icon);
