@@ -89,13 +89,15 @@ void main() {
     }
   });
 
-  test('desktop palettes are graphite and the phone pair is untouched',
+  test('desktop palettes are graphite and phones share them',
       () async {
     await launch(chose('quiet'), Brightness.dark);
     expect(currentTheme.bg, const Color(0xFF0D0E10));
     await tm.setName('quiet-light');
     expect(currentTheme.bg, const Color(0xFFEBECEC));
+    // Phones use the same cool light set, so the message box, the panels
+    // and the ask read as one family.
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    expect(currentTheme.bg, const Color(0xFFFAFAF8));
+    expect(currentTheme.bg, const Color(0xFFEBECEC));
   });
 }
