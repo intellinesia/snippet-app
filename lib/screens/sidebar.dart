@@ -694,7 +694,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     return ok;
   }
 
-  /// Sessions, Agents and Needs you. Each brings its list up, whatever page
+  /// Agents, Sessions and Needs you. Each brings its list up, whatever page
   /// is open, and starts it afresh.
   List<DeskRailTool> _railSections(DeskNavHost desk,
       [AgentsSidebarPanelState? panel]) {
@@ -710,12 +710,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
       desk.onInbox();
     }
 
+    // Agents first: the people you work with, then what they're working on.
     return [
+      DeskRailTool('agents', 'agents', 'Agents', (_) => show(DeskFilter.chats),
+          selected: on(DeskFilter.chats)),
       DeskRailTool('sessions', 'sessions', 'Sessions',
           (_) => show(DeskFilter.all),
           selected: on(DeskFilter.all)),
-      DeskRailTool('agents', 'agents', 'Agents', (_) => show(DeskFilter.chats),
-          selected: on(DeskFilter.chats)),
       DeskRailTool('needs', 'hand', 'Needs you',
           (_) => show(DeskFilter.needsYou),
           selected: on(DeskFilter.needsYou), count: needs),

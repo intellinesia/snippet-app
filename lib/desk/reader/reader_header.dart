@@ -251,9 +251,9 @@ class ReaderTextButton extends StatelessWidget {
       child: Stack(children: [
         if (primary) const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
         ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32),
+          constraints: const BoxConstraints(minHeight: 28),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(label,
                   maxLines: 1,

@@ -223,12 +223,12 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
             ].join(', '),
             child: SizedBox(
             key: widget.chipKey,
-            height: scaledChrome(context, 32),
+            height: scaledChrome(context, 30),
             width: widget.width,
             // Pill: the active tab is a filled plate, others are bare text.
             child: Center(
               child: Container(
-                height: scaledChrome(context, 32),
+                height: scaledChrome(context, 28),
                 decoration: BoxDecoration(
                   color: active
                       ? PaneRow.tabPlate
@@ -474,7 +474,8 @@ class _MainTabsStripState extends State<MainTabsStrip> {
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
     final extra = tabGroupAgentIds(t) == null ? 0 : _groupFaceWidth - 16;
-    return (painter.width + 62 + extra).clamp(_least, 200.0).toDouble();
+    // A little room for the close button, not a wide gap.
+    return (painter.width + 46 + extra).clamp(_least, 184.0).toDouble();
   }
 
   /// Brings the tab in front into view when it or the room changes.

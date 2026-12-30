@@ -1609,8 +1609,13 @@ double _tracking(double size) {
 /// The smallest interface text on desktop.
 const kDeskSmallest = 12.0;
 
-double _atLeast(double size) =>
-    kMobile || size >= kDeskSmallest ? size : kDeskSmallest;
+/// One step denser on desktop and web: every size there is drawn this much
+/// smaller, never under [kDeskSmallest]. Phones keep their sizes.
+const kDeskDensity = 0.94;
+
+double _atLeast(double size) => kMobile
+    ? size
+    : math.max(kDeskSmallest, size <= kDeskSmallest ? size : size * kDeskDensity);
 
 /// Keeps the line as tall as [size] made it, so rows do not grow.
 double _sameLine(double size, double height) =>
@@ -1640,7 +1645,7 @@ TextStyle display(double size,
         {FontWeight? weight, Color? color, double? height}) =>
     TextStyle(
       fontFamily: kSansFamily,
-      fontSize: size,
+      fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.title),
       height: height ?? 1.15,
       letterSpacing: _tracking(size),

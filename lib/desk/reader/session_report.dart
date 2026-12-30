@@ -96,8 +96,9 @@ class SessionReaderHeader extends StatelessWidget {
           actions: [
             ...extra,
             if (onOpenSession != null)
+              // A quiet button: in the tab row a white one outweighed the page.
               ReaderTextButton('Open session',
-                  icon: 'open-out', primary: true, onTap: onOpenSession!),
+                  icon: 'open-out', onTap: onOpenSession!),
             if (onOpenReport != null)
               ReaderTextButton('Open report',
                   icon: 'file-text', onTap: onOpenReport!),
@@ -213,7 +214,7 @@ class SessionReportView extends StatelessWidget {
               header: true,
               child: Text(title,
                   style:
-                      readerStrong(28, height: 35 / 28, spacing: -0.028 * 28)),
+                      readerStrong(24, height: 31 / 24, spacing: -0.024 * 24)),
             ),
             const SizedBox(height: 22),
             if (facts.isNotEmpty) ...[
