@@ -772,10 +772,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         ));
       }
       if (folded) {
-        children.add(_MoreRow('Show ${tasks.length - deskTaskKeep} more',
+        children.add(DeskMoreButton('Show ${tasks.length - deskTaskKeep} more',
             onTap: () => _set(() => _unfolded.add(section))));
       } else if (section.statuses.any(_feed.hasMore)) {
-        children.add(_MoreRow('Load older',
+        children.add(DeskMoreButton('Load older',
             onTap: () => unawaited(Future.wait([
                   for (final s in section.statuses)
                     if (_feed.hasMore(s)) _feed.loadMore(s),
@@ -914,29 +914,3 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
 }
 
 /// "Show 97 more", in line with the titles above it.
-class _MoreRow extends StatelessWidget {
-  const _MoreRow(this.label, {required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => DeskPress(
-        label: label,
-        onTap: onTap,
-        builder: (context, state) => AnimatedContainer(
-          duration: deskFade(context),
-          constraints: const BoxConstraints(minHeight: 32),
-          margin: const EdgeInsets.only(top: 1),
-          padding: const EdgeInsets.fromLTRB(45, 6, 10, 6),
-          decoration: BoxDecoration(
-              color: state.hover
-                  ? Desk.hoverFill
-                  : Desk.hoverFill.fade( 0),
-              borderRadius: BorderRadius.circular(9)),
-          foregroundDecoration: deskFocusRing(state.focus, 9),
-          child: Text(label,
-              style: sans(13.5,
-                  height: 20 / 13.5, weight: W.label, color: Desk.railText)),
-        ),
-      );
-}

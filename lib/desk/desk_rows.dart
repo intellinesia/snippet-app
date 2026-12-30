@@ -143,6 +143,65 @@ class DeskSectionLabel extends StatelessWidget {
       );
 }
 
+/// "Show 12 more" and the like at the end of a list: a quiet button the
+/// width of the rows, its words centred, with a little room above and below.
+class DeskMoreButton extends StatefulWidget {
+  const DeskMoreButton(this.label,
+      {super.key, required this.onTap, this.busy = false});
+  final String label;
+  final VoidCallback? onTap;
+
+  /// Loading what it asked for: the words say so and it takes no press.
+  final bool busy;
+
+  @override
+  State<DeskMoreButton> createState() => _DeskMoreButtonState();
+}
+
+class _DeskMoreButtonState extends State<DeskMoreButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.onTap != null && !widget.busy;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 8),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _down = true),
+        onPointerUp: (_) => setState(() => _down = false),
+        onPointerCancel: (_) => setState(() => _down = false),
+        child: DeskPress(
+          label: widget.busy ? 'Loading' : widget.label,
+          enabled: on,
+          onTap: on ? widget.onTap! : () {},
+          builder: (context, state) => AnimatedContainer(
+            duration: deskFade(context),
+            constraints: const BoxConstraints(minHeight: 30),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+                color: AppColors.fg1.withValues(
+                    alpha: !on
+                        ? 0.03
+                        : _down && state.hover
+                            ? 0.11
+                            : state.hover
+                                ? 0.075
+                                : 0.045),
+                borderRadius: BorderRadius.circular(_radius - 2)),
+            foregroundDecoration: deskFocusRing(state.focus, _radius - 2),
+            child: Text(widget.busy ? 'Loading' : widget.label,
+                textAlign: TextAlign.center,
+                style: sans(13,
+                    height: 18 / 13,
+                    color: on && state.hover ? AppColors.fg1 : AppColors.fg2)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A fill with a 1px light along its top edge.
 class DeskRaised extends StatelessWidget {
   const DeskRaised(
