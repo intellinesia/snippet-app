@@ -683,7 +683,12 @@ class DeskNew extends StatelessWidget {
             duration: deskFade(context),
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             decoration: BoxDecoration(
-                color: state.hover ? Desk.hoverFill : AppColors.windowChrome,
+                // No fill at rest: on the glass a solid square read as a patch.
+                color: state.hover
+                        ? Desk.raisedFill
+                        : (Desk.glass
+                            ? Colors.transparent
+                            : AppColors.windowChrome),
                 borderRadius: BorderRadius.circular(10)),
             foregroundDecoration: deskFocusRing(state.focus, 10),
             child: Center(
@@ -740,7 +745,7 @@ class DeskFilterChip extends StatelessWidget {
                 ? Desk.selectedFill
                 : state.hover
                     ? Desk.hoverFill
-                    : AppColors.windowChrome,
+                    : (Desk.glass ? Colors.transparent : AppColors.windowChrome),
             borderRadius: BorderRadius.circular(9)),
         foregroundDecoration: deskFocusRing(state.focus, 9),
         child: Center(

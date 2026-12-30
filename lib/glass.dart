@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'theme.dart';
 import 'mobile_kit.dart' show MkThreadCap;
@@ -228,7 +229,17 @@ class _ScrolledTopFadeMaskState extends State<ScrolledTopFadeMask> {
     final above =
         m.axisDirection == AxisDirection.up ? m.extentAfter : m.extentBefore;
     final hidden = m.hasContentDimensions && above > 0.5;
-    if (hidden != _hidden && mounted) setState(() => _hidden = hidden);
+    if (hidden == _hidden || !mounted) return false;
+    // Metrics can change mid-layout (a list growing under a taller composer);
+    // a rebuild then waits for the frame to finish.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _hidden != hidden) setState(() => _hidden = hidden);
+      });
+    } else {
+      setState(() => _hidden = hidden);
+    }
     return false;
   }
 

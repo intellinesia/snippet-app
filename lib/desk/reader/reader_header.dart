@@ -207,7 +207,7 @@ class _ReaderIconButtonState extends State<ReaderIconButton> {
       onTap: widget.onTap,
       radius: 10,
       fill: widget.selected ? Desk.selectedFill : null,
-      hoverFill: widget.selected ? Desk.selectedFill : AppColors.surface3,
+      hoverFill: widget.selected ? Desk.selectedFill : Desk.raisedHover,
       child: SizedBox.square(
         dimension: scaledChrome(context, widget.size),
         child: Center(
@@ -238,7 +238,7 @@ class ReaderTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ink = primary ? AppColors.accentFg : AppColors.fg1;
-    final fill = primary ? AppColors.accent : AppColors.surface2;
+    final fill = primary ? AppColors.accent : Desk.raisedFill;
     return ReaderPressable(
       label: label,
       onTap: onTap,
@@ -247,7 +247,7 @@ class ReaderTextButton extends StatelessWidget {
       outlined: !primary,
       hoverFill: primary
           ? AppColors.accent.withValues(alpha: 0.88)
-          : AppColors.surface3,
+          : Desk.raisedHover,
       child: Stack(children: [
         if (primary) const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
         ConstrainedBox(
