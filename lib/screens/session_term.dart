@@ -175,15 +175,23 @@ class _ChurningStatusState extends State<_ChurningStatus> {
     final thought = widget.thinking.trim();
     if (!kMobile) {
       // Desktop: "Churning 1m 42s" on one quiet line.
+      // Tight: on the transcript's grid. In a session the agent is the only
+      // one there, so a quiet mark stands in for its face.
+      final bare = kStepsRight && widget.agentId != 'lead';
       return Padding(
-        padding: const EdgeInsets.only(top: 2, bottom: 6),
+        padding: kTightChat
+            ? const EdgeInsets.only(left: kGridIconLeft, top: 2, bottom: 6)
+            : const EdgeInsets.only(top: 2, bottom: 6),
         child: Row(children: [
           SizedBox(
-              width: 20,
+              width: kTightChat ? 16 : 20,
               child: Center(
-                  child: AgentMochi(widget.agentId,
-                      size: 18, state: AgentCharacterState.working))),
-          const SizedBox(width: 8),
+                  child: bare
+                      ? AppIcon('working', size: 12, color: AppColors.fg2)
+                      : AgentMochi(widget.agentId,
+                          size: kTightChat ? 16 : 18,
+                          state: AgentCharacterState.working))),
+          SizedBox(width: kTightChat ? kGridText - kGridIconLeft - 16 : 8),
           SwapText(_verb, maxLines: 1, style: sans(12.5, color: AppColors.fg2)),
           const SizedBox(width: 8),
           Text(_elapsed,

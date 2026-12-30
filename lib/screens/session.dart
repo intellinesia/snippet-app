@@ -79,7 +79,10 @@ import '../desk/reader/work_log.dart'
         kGridText,
         kGridIconLeft,
         kGridIconGap,
-        kGridIcon;
+        kGridIcon,
+        kStepsRight,
+        RunTag,
+        WorkLog;
 import '../desk/reader/reader_markdown.dart' show readerStrong;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_link_card.dart';
@@ -540,6 +543,7 @@ class _SessionScreenState extends State<SessionScreen>
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
   final _scroll = AnchoredScrollController();
+  final _runTags = <String, GlobalKey>{};
 
   /// Owns the mobile end-drawer so the actions panel can close it directly.
   /// `Navigator.pop` does NOT close a drawer, so the closer must be this key.

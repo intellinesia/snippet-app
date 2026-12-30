@@ -11,6 +11,7 @@ import 'package:snippet/chat/activity_dock.dart'
 import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/chat/model/envelopes.dart';
 import 'package:snippet/chat/model/step.dart';
+import 'package:snippet/desk/reader/work_log.dart' show RunTag, kStepsRight;
 import 'package:snippet/screens/artifact_viewer.dart' show artifactShowsInline;
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -392,11 +393,43 @@ void main() {
               sessionId: session,
               phone: phone,
               sessionRunning: status == 'running'));
-      // The transcript list is reversed, newest at the bottom.
-      expect(rendered.keys.toList().reversed.toList(),
-          [for (final i in view.items) i.key]);
+      // A finished run that led to a message sits at the message's right,
+      // so it has no row of its own on desktop.
+      bool beside(int i) {
+        final r = view.items[i];
+        final m = i + 1 < view.items.length ? view.items[i + 1] : null;
+        return !phone &&
+            kStepsRight &&
+            r is ToolRunItem &&
+            m is AgentReplyItem &&
+            !m.quiet &&
+            !r.live &&
+            !r.stopped &&
+            r.steps.isNotEmpty &&
+            !r.steps.any((s) =>
+                s.mark == StepMark.waiting ||
+                (s.args is Map && (s.args as Map)['to'] == 'human'));
+      }
 
-      for (final item in view.items) {
+      // The transcript list is reversed, newest at the bottom.
+      expect(rendered.keys.toList().reversed.toList(), [
+        for (var i = 0; i < view.items.length; i++)
+          if (!beside(i)) view.items[i].key
+      ]);
+      for (var i = 0; i < view.items.length; i++) {
+        if (!beside(i)) continue;
+        expect(
+            find.descendant(
+                of: find.byElementPredicate(
+                    (e) => e == rendered[view.items[i + 1].key]),
+                matching: find.byType(RunTag)),
+            findsOneWidget);
+      }
+
+      for (final item in [
+        for (var i = 0; i < view.items.length; i++)
+          if (!beside(i)) view.items[i]
+      ]) {
         final names = <String>{};
         void visit(Element e) {
           names.add(e.widget.runtimeType.toString());

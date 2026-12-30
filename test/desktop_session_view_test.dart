@@ -393,12 +393,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       if (desktop) {
-        // The finished run folds to one line, and so does the live one.
-        expect(find.byType(WorkFold), findsNWidgets(2));
+        // The finished run folds to one line, or sits at the right of the
+        // message it led to; the live one is its own line.
+        expect(find.byType(WorkFold), findsNWidgets(kStepsRight ? 1 : 2));
+        expect(find.byType(RunTag), findsNWidgets(kStepsRight ? 1 : 0));
         // The live run's line names the step under way.
         expect(find.textContaining('flutter analyze'), findsOneWidget);
-        await tester.tap(
-            find.byWidgetPredicate((w) => w is WorkFold && !w.running));
+        await tester.tap(kStepsRight
+            ? find.byType(RunTag)
+            : find.byWidgetPredicate((w) => w is WorkFold && !w.running));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         // The finished run opens; the live one stays one folded line.

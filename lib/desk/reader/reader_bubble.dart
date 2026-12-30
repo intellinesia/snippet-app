@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../chat/open_cards.dart' show InBubble;
 import '../../desk_tokens.dart';
@@ -76,7 +77,22 @@ class ReaderBubble extends StatelessWidget {
     this.faceId,
     this.firstOfRun = true,
     this.time,
+    this.bare = false,
+    this.trailing,
+    this.below,
   });
+
+  /// The chat's own agent in a session: no face and no name, its column
+  /// kept so the grid holds.
+  final bool bare;
+
+  /// At the right edge, level with the bubble's last line, or under it when
+  /// the bubble leaves no room: the steps that led to this message.
+  final Widget? trailing;
+
+  /// Full width under the row, on the transcript's own grid: what
+  /// [trailing] opens.
+  final Widget? below;
 
   /// An agent's face, beside its bubble, so every agent message says who
   /// wrote it at a glance. Shown on the first message of a run; the rest
@@ -125,6 +141,14 @@ class ReaderBubble extends StatelessWidget {
   /// level with the bubble.
   final Widget Function(Widget line)? decorate;
 
+  Widget _withBelow(Widget row) => below == null
+      ? row
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [row, below!],
+        );
+
   @override
   Widget build(BuildContext context) {
     final speaker = speakerId;
@@ -132,9 +156,8 @@ class ReaderBubble extends StatelessWidget {
     final quiet = sans(12, height: 16 / 12, color: Desk.time);
     final answered = quote;
     // Your answer: what it answers stands above your bubble, on its own.
-    final above = mine && boxed && answered is ReaderQuote
-        ? answered.standing()
-        : null;
+    final above =
+        mine && boxed && answered is ReaderQuote ? answered.standing() : null;
     final body = answered == null || above != null
         ? child
         : Column(
@@ -162,13 +185,13 @@ class ReaderBubble extends StatelessWidget {
     final beside = sending
         ? _Sending(style: quiet)
         : about.isEmpty || speaker != null || (faceId != null && !mine)
-        ? null
-        : Padding(
-            padding: EdgeInsets.only(
-                left: mine ? 0 : 8, right: mine ? 8 : 0, bottom: 4),
-            child: Text(about, style: quiet),
-          );
-    Widget line(BoxConstraints box) => Row(
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(
+                    left: mine ? 0 : 8, right: mine ? 8 : 0, bottom: 4),
+                child: Text(about, style: quiet),
+              );
+    Widget Function(BoxConstraints) line = (BoxConstraints box) => Row(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -188,15 +211,22 @@ class ReaderBubble extends StatelessWidget {
           ],
         );
     final face = faceId;
+    final side = trailing;
+    if (side != null) {
+      final plain = line;
+      line = (box) => _Beside(line: plain(box), trailing: side);
+    }
+    final first = firstOfRun && !bare;
     if (face != null && !mine) {
       return Semantics(
         container: true,
         explicitChildNodes: true,
         label: name,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: _withBelow(
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
             width: faceColumn,
-            child: firstOfRun
+            child: first
                 ? Padding(
                     // Centred on the bubble's first line.
                     padding: EdgeInsets.only(
@@ -214,7 +244,7 @@ class ReaderBubble extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(width: box.maxWidth),
-                  if (firstOfRun)
+                  if (first)
                     Padding(
                       padding: kTightChat
                           ? const EdgeInsets.only(left: 12, bottom: 2)
@@ -241,7 +271,7 @@ class ReaderBubble extends StatelessWidget {
               ),
             ),
           ),
-        ]),
+        ])),
       );
     }
     return Semantics(
@@ -290,8 +320,8 @@ class _SendingState extends State<_Sending> {
   @override
   void initState() {
     super.initState();
-    _wait = Timer(
-        const Duration(seconds: 1), () => setState(() => _late = true));
+    _wait =
+        Timer(const Duration(seconds: 1), () => setState(() => _late = true));
   }
 
   @override
@@ -331,8 +361,7 @@ class ReaderQuote extends StatelessWidget {
         key: const ValueKey('reader-quote-above'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: AppColors.tint1
-              .withValues(alpha: AppColors.tint1.a * 0.75),
+          color: AppColors.tint1.withValues(alpha: AppColors.tint1.a * 0.75),
           borderRadius: BorderRadius.circular(12),
         ),
         foregroundDecoration: deskFocusRing(focus, 12),
@@ -345,8 +374,8 @@ class ReaderQuote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = author;
-    Widget line(String text, TextStyle style) => Text(text,
-        maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+    Widget line(String text, TextStyle style) =>
+        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     Widget block(bool focus) => Container(
           constraints:
               BoxConstraints(minHeight: onTap == null ? 0 : 28, maxWidth: 360),
@@ -381,4 +410,56 @@ class ReaderQuote extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A message's line with what sits at its right: beside its last line when
+/// there is room, else just under it at the right, so the message never
+/// wraps differently or sits under it.
+class _Beside extends MultiChildRenderObjectWidget {
+  _Beside({required Widget line, required Widget trailing})
+      : super(children: [line, trailing]);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderBeside();
+}
+
+class _BesideData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderBeside extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _BesideData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _BesideData> {
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _BesideData) child.parentData = _BesideData();
+  }
+
+  @override
+  void performLayout() {
+    final line = firstChild!, side = childAfter(line)!;
+    final width = constraints.maxWidth;
+    line.layout(constraints.loosen(), parentUsesSize: true);
+    side.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
+    final beside = line.size.width + 16 + side.size.width <= width;
+    (line.parentData! as _BesideData).offset = Offset.zero;
+    final sd = side.parentData! as _BesideData;
+    if (beside) {
+      // Centred on the bubble's last line.
+      final y = math.max(0.0, line.size.height - 16 - side.size.height / 2);
+      sd.offset = Offset(width - side.size.width, y);
+      size = constraints.constrain(Size(width, line.size.height));
+    } else {
+      sd.offset = Offset(width - side.size.width, line.size.height + 2);
+      size = constraints
+          .constrain(Size(width, line.size.height + 2 + side.size.height));
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }

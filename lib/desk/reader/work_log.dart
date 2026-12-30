@@ -49,9 +49,17 @@ class WorkLogScope extends InheritedWidget {
       waitingAsk != old.waitingAsk;
 }
 
-
 /// How a step ended, in the order the checks must run.
-enum WorkState { waiting, denied, stopped, skipped, running, unknown, failed, done }
+enum WorkState {
+  waiting,
+  denied,
+  stopped,
+  skipped,
+  running,
+  unknown,
+  failed,
+  done
+}
 
 WorkState workState(ToolStep s, {required bool live}) {
   if (s.mark == StepMark.waiting && s.running) return WorkState.waiting;
@@ -120,12 +128,7 @@ String? stepTook(ToolStep s) {
 }
 
 const _readTools = {'read_file', 'view_file', 'view_image', 'list_dir'};
-const _searchTools = {
-  'search_content',
-  'grep_search',
-  'find_by_name',
-  'glob'
-};
+const _searchTools = {'search_content', 'grep_search', 'find_by_name', 'glob'};
 
 String? _readPath(ToolStep s) {
   final a = s.args;
@@ -139,14 +142,16 @@ int? _readLines(ToolStep s) {
   final total = s.data?['total_lines'] ?? s.data?['line_count'];
   if (total is num && total > 0) return total.toInt();
   final text = s.data?['content'];
-  if (text is String && text.isNotEmpty) return '\n'.allMatches(text).length + 1;
+  if (text is String && text.isNotEmpty)
+    return '\n'.allMatches(text).length + 1;
   return null;
 }
 
 String? _readRange(ToolStep s) {
   final a = s.args as Map;
-  int? at(String a1, String a2) =>
-      ((a[a1] ?? a[a2]) as Object?) is num ? ((a[a1] ?? a[a2]) as num).toInt() : null;
+  int? at(String a1, String a2) => ((a[a1] ?? a[a2]) as Object?) is num
+      ? ((a[a1] ?? a[a2]) as num).toInt()
+      : null;
   final from = at('offset', 'start_line');
   final limit = at('limit', '');
   final to = at('end_line', 'EndLine') ??
@@ -290,8 +295,7 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
         }
         if (took != null) facts.add(took);
       }
-      final found =
-          _searchTools.contains(name) ? searchMatchCount(s) : null;
+      final found = _searchTools.contains(name) ? searchMatchCount(s) : null;
       if (found != null) {
         facts.add('$found ${found == 1 ? 'result' : 'results'}');
       }
@@ -319,10 +323,12 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
 
   var n = 0;
   for (final MapEntry(key: path, value: changes) in paths.entries) {
-    final one = ToolStep(
-        tool: s.tool, args: {'changes': changes}, result: s.result);
+    final one =
+        ToolStep(tool: s.tool, args: {'changes': changes}, result: s.result);
     final said = switch (state) {
-      WorkState.done || WorkState.running || WorkState.failed =>
+      WorkState.done ||
+      WorkState.running ||
+      WorkState.failed =>
         toolSentenceParts(one).$1,
       _ => verb,
     };
@@ -351,8 +357,8 @@ Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
 }
 
 /// Where output stops being routine: the first line worth reading.
-final outputFailureLine = RegExp(
-    r'^\s*(Expected|Actual)\s*:|\[E\]\s*$|^\s*[✗✖×]\s');
+final outputFailureLine =
+    RegExp(r'^\s*(Expected|Actual)\s*:|\[E\]\s*$|^\s*[✗✖×]\s');
 bool isFailureLine(String l) =>
     outputFailureLine.hasMatch(l) || errorLineMarker.hasMatch(l);
 
@@ -381,8 +387,7 @@ List<String> _readOutput(ToolStep s) {
   final kept = <ChangeLine>[];
   for (final c in changes) {
     final lines = changeLines(c);
-    bool changed(int i) =>
-        i >= 0 && i < lines.length && lines[i].sign != ' ';
+    bool changed(int i) => i >= 0 && i < lines.length && lines[i].sign != ' ';
     for (var i = 0; i < lines.length; i++) {
       if (changed(i - 1) || changed(i) || changed(i + 1)) kept.add(lines[i]);
     }
@@ -515,8 +520,8 @@ class _WorkLogState extends State<WorkLog> {
     Theme.of(context);
     final rows = _rows;
     final failed = _count(WorkState.failed);
-    final busy = rows.any((r) =>
-        r.state == WorkState.running || r.state == WorkState.waiting);
+    final busy = rows.any(
+        (r) => r.state == WorkState.running || r.state == WorkState.waiting);
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -618,11 +623,10 @@ class _Line extends StatelessWidget {
             spacing: 12,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              for (final f in facts)
-                SizedBox(
-                    height: line,
-                    child: Center(widthFactor: 1, child: f)),
-            ]);
+                for (final f in facts)
+                  SizedBox(
+                      height: line, child: Center(widthFactor: 1, child: f)),
+              ]);
     // Large text gives the subject the full width and puts the facts under it.
     final below = scaler.scale(10) > 14;
     return Padding(
@@ -788,8 +792,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
                 : row.verb,
         builder: (_, close) => diff
             ? FileChangesScreen(steps: [row.step], onOpenFile: openFile)
-            : StepPage(
-                live: shown, command: row.isCommand, onClose: close));
+            : StepPage(live: shown, command: row.isCommand, onClose: close));
     if (mounted) widget.node.requestFocus();
   }
 
@@ -829,13 +832,13 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     return KeyEventResult.handled;
   }
 
-  TextStyle _words({bool link = false, bool dim = false}) => sans(
-          kCompactTools ? 12 : 13,
-          height: kCompactTools ? 18 / 12 : 20 / 13,
-          color: dim ? AppColors.fg3 : AppColors.fg2)
-      .copyWith(
-          decoration: link ? TextDecoration.underline : null,
-          decorationColor: Desk.linkUnderline);
+  TextStyle _words({bool link = false, bool dim = false}) =>
+      sans(kCompactTools ? 12 : 13,
+              height: kCompactTools ? 18 / 12 : 20 / 13,
+              color: dim ? AppColors.fg3 : AppColors.fg2)
+          .copyWith(
+              decoration: link ? TextDecoration.underline : null,
+              decorationColor: Desk.linkUnderline);
 
   TextStyle _code({bool link = false}) => codeMono(kCompactTools ? 11.5 : 12,
           height: kCompactTools ? 18 / 11.5 : 20 / 12, color: AppColors.fg2)
@@ -919,19 +922,19 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
                   style: failed ? fact.copyWith(color: AppColors.fault) : fact),
             ]
           : [
-        for (final (i, f) in row.facts.indexed)
-          Text(f,
-              style: failed && i == 0
-                  ? fact.copyWith(color: AppColors.fault)
-                  // An edit's counts take the diff colours, as in its panel.
-                  : row.changes.isNotEmpty && _added.hasMatch(f)
-                      ? fact.copyWith(color: AppColors.diffAddFg)
-                      : row.changes.isNotEmpty && _removed.hasMatch(f)
-                          ? fact.copyWith(color: AppColors.diffDelFg)
-                          : fact),
-        if (running && row.step.startMs != null)
-          RunningClock(from: row.step.startMs!, style: fact),
-      ],
+              for (final (i, f) in row.facts.indexed)
+                Text(f,
+                    style: failed && i == 0
+                        ? fact.copyWith(color: AppColors.fault)
+                        // An edit's counts take the diff colours, as in its panel.
+                        : row.changes.isNotEmpty && _added.hasMatch(f)
+                            ? fact.copyWith(color: AppColors.diffAddFg)
+                            : row.changes.isNotEmpty && _removed.hasMatch(f)
+                                ? fact.copyWith(color: AppColors.diffDelFg)
+                                : fact),
+              if (running && row.step.startMs != null)
+                RunningClock(from: row.step.startMs!, style: fact),
+            ],
     );
     final reads = row.file != null;
     final opens = _opens;
@@ -981,7 +984,8 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
           if (_peek && inset != null)
             Container(
                 margin: const EdgeInsets.fromLTRB(36, 2, 12, 8),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                     color: AppColors.surface2,
                     borderRadius: BorderRadius.circular(6)),
@@ -1003,8 +1007,8 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
       margin: kTightChat
           ? const EdgeInsets.fromLTRB(kGridText, 1, 0, 4)
           : kCompactTools
-          ? const EdgeInsets.fromLTRB(28, 1, 4, 4)
-          : const EdgeInsets.fromLTRB(36, 2, 12, 6),
+              ? const EdgeInsets.fromLTRB(28, 1, 4, 4)
+              : const EdgeInsets.fromLTRB(36, 2, 12, 6),
       padding: kCompactTools
           ? const EdgeInsets.fromLTRB(10, 4, 10, 4)
           : const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -1093,8 +1097,7 @@ class _DiffPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    bool filled(int i) =>
-        i >= 0 && i < lines.length && lines[i].sign != ' ';
+    bool filled(int i) => i >= 0 && i < lines.length && lines[i].sign != ' ';
     const r = Radius.circular(6);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1165,7 +1168,10 @@ class _LinkState extends State<_Link> {
 /// Time so far, from the third second on. It alone redraws each second.
 class RunningClock extends StatefulWidget {
   const RunningClock(
-      {super.key, required this.from, required this.style, this.always = false});
+      {super.key,
+      required this.from,
+      required this.style,
+      this.always = false});
   final int from;
   final TextStyle style;
 
@@ -1207,7 +1213,6 @@ class RunningClockState extends State<RunningClock> {
         : Text(_clock(d), style: widget.style);
   }
 }
-
 
 /// A run as one quiet line that opens to its steps: "Working · 0:14 ·
 /// 1 failed" while it runs, "Worked for 2m 10s · read a file, ran a command"
@@ -1252,9 +1257,8 @@ class _WorkFoldState extends State<WorkFold> {
     final running = widget.running;
     final stopped = widget.stopped && !running;
     final summary = toolGroupSummary(steps, running: false, article: true);
-    final what = summary.isEmpty
-        ? ''
-        : summary[0].toLowerCase() + summary.substring(1);
+    final what =
+        summary.isEmpty ? '' : summary[0].toLowerCase() + summary.substring(1);
     // A step cut off by a stop did not fail.
     final failed = steps.where((s) => s.failed && !stepStopped(s)).length;
     final took = widget.took;
@@ -1286,7 +1290,8 @@ class _WorkFoldState extends State<WorkFold> {
     // Tight: the line counts the steps; what they were shows on hover and
     // when it opens.
     final count = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
-    final anyRunning = steps.any((s) => s.running && s.mark != StepMark.waiting);
+    final anyRunning =
+        steps.any((s) => s.running && s.mark != StepMark.waiting);
     if (kTightChat) {
       head2 = running && anyRunning
           ? head2
@@ -1338,13 +1343,13 @@ class _WorkFoldState extends State<WorkFold> {
                     overflow: TextOverflow.ellipsis,
                     style: kCompactTools
                         ? quiet.copyWith(
-                            color: lit || running
-                                ? AppColors.fg2
-                                : AppColors.fg3)
+                            color:
+                                lit || running ? AppColors.fg2 : AppColors.fg3)
                         : sans(13,
                             height: 20 / 13,
-                            color:
-                                lit || running ? AppColors.fg1 : AppColors.fg2)),
+                            color: lit || running
+                                ? AppColors.fg1
+                                : AppColors.fg2)),
               ),
               if (running && from != null) ...[
                 dot,
@@ -1398,7 +1403,6 @@ class WorkPanel extends StatelessWidget {
       );
 }
 
-
 /// A quiet notice on the transcript's grid, the size of a tool line: an
 /// icon on the icon line, its words on the text line.
 class GridNote extends StatelessWidget {
@@ -1415,7 +1419,8 @@ class GridNote extends StatelessWidget {
               height: 18,
               child: icon == null
                   ? null
-                  : Center(child: AppIcon(icon!, size: 12, color: AppColors.fg3))),
+                  : Center(
+                      child: AppIcon(icon!, size: 12, color: AppColors.fg3))),
           const SizedBox(width: kGridIconGap),
           Expanded(
             child: Text(text,
@@ -1423,4 +1428,92 @@ class GridNote extends StatelessWidget {
           ),
         ]),
       );
+}
+
+/// A finished run at the right of the message it led to: a very quiet
+/// "9 steps", with "1 failed" in red. A click, Enter or Space opens the
+/// steps under the message; again closes them.
+class RunTag extends StatefulWidget {
+  const RunTag(
+      {super.key,
+      required this.steps,
+      required this.open,
+      required this.onTap});
+  final List<ToolStep> steps;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  State<RunTag> createState() => _RunTagState();
+}
+
+class _RunTagState extends State<RunTag> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = widget.steps;
+    final failed = steps.where((s) => s.failed && !stepStopped(s)).length;
+    final lit = _hover || _focus || widget.open;
+    final count = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
+    final quiet = sans(12,
+        height: 16 / 12, color: lit ? AppColors.fg2 : Desk.time, tabular: true);
+    final what = toolGroupSummary(steps, running: false, article: true);
+    return Semantics(
+      button: true,
+      expanded: widget.open,
+      label: [count, if (failed > 0) '$failed failed', what].join(', '),
+      excludeSemantics: true,
+      child: Transform.translate(
+        offset: const Offset(6, 0),
+        child: FocusableActionDetector(
+          onShowFocusHighlight: (v) => setState(() => _focus = v),
+          onShowHoverHighlight: (v) => setState(() => _hover = v),
+          mouseCursor: SystemMouseCursors.click,
+          actions: {
+            ActivateIntent:
+                CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: Tooltip(
+              message: what,
+              waitDuration: const Duration(milliseconds: 500),
+              child: Container(
+                // A proper click area around quiet words.
+                constraints: const BoxConstraints(minHeight: 22),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color:
+                      lit && !widget.open ? Desk.hoverFill : Colors.transparent,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                foregroundDecoration: deskFocusRing(_focus, 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  // Its room is kept at rest, so hovering never moves a thing.
+                  Opacity(
+                    opacity: lit ? 1 : 0,
+                    child: DisclosureChevron(
+                        open: widget.open,
+                        down: true,
+                        size: 12,
+                        color: AppColors.fg2),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(count, style: quiet),
+                  if (failed > 0) ...[
+                    Text(' · ', style: quiet),
+                    Text('$failed failed',
+                        style: quiet.copyWith(color: AppColors.danger)),
+                  ],
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

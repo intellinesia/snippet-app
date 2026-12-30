@@ -28,7 +28,28 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     TranscriptItem? said;
     // Tight: whether the agent holds the floor, so its name shows once.
     var talking = false;
+    // A finished run sits at the right of the message it led to.
+    final ledTo = <String, ToolRunItem>{};
+    if (!kMobile && kStepsRight) {
+      final items = view.items;
+      for (var i = 0; i + 1 < items.length; i++) {
+        final r = items[i], m = items[i + 1];
+        if (r is ToolRunItem &&
+            m is AgentReplyItem &&
+            !m.quiet &&
+            !r.live &&
+            !r.stopped &&
+            r.steps.isNotEmpty &&
+            !r.steps.any((s) =>
+                s.mark == StepMark.waiting ||
+                (s.args is Map && (s.args as Map)['to'] == 'human'))) {
+          ledTo[m.key] = r;
+        }
+      }
+    }
+    final beside = {for (final r in ledTo.values) r.key};
     for (final item in view.items) {
+      if (beside.contains(item.key)) continue;
       if (item is AgentEventItem) {
         out.add(_agentEventRow(item.event, item.order));
         continue;
@@ -36,9 +57,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       if (!kMobile && kTightChat) {
         // Who is talking: a turn the agent starts with work leads with its
         // name, and the messages after stay in that run.
-        final leads = _quietWork(item) && !talking;
+        final leads = _quietWork(item) && !talking && !_bare;
         Widget row = _deskRow(item, events,
-            before: _quietWork(before) ? said : before, run: talking);
+            before: _quietWork(before) ? said : before,
+            run: talking,
+            steps: ledTo[item.key]);
         if (leads) row = _agentLead(row, at: eventTime(events[item.index]));
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
@@ -189,9 +212,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       final you = item is UserTurnItem;
       // An answered question ends with your answer.
       final wasYou = before is UserTurnItem || before is QuestionRecordItem;
-      return you == wasYou && (you || talking)
-          ? kBubbleRunGap
-          : kBubbleTurnGap;
+      return you == wasYou && (you || talking) ? kBubbleRunGap : kBubbleTurnGap;
     }
     bool message(TranscriptItem i) =>
         i is UserTurnItem || (i is AgentReplyItem && !i.quiet);
@@ -209,8 +230,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
   }
 
   /// Desktop: your turns and the agent's answers read as chat messages.
+  /// A session's own agent shows no face or name: it is the only one there.
+  bool get _bare => kStepsRight && !_isLead;
+
   Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
-      {TranscriptItem? before, bool? run}) {
+      {TranscriptItem? before, bool? run, ToolRunItem? steps}) {
     switch (item) {
       case UserTurnItem(:final text, :final attachments):
         if (_skipNextUserEnter.remove(_normEchoText(text))) {
@@ -230,9 +254,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           mine: false,
           at: eventTime(events[item.index]),
           // The face and name lead a run: after your turn or other work.
-          firstOfRun: run != null
-              ? !run
-              : !(before is AgentReplyItem && !before.quiet),
+          firstOfRun:
+              run != null ? !run : !(before is AgentReplyItem && !before.quiet),
+          steps: steps,
         );
       case DayItem day:
         return ChatDayDivider(chatDayLabel(day.when));
@@ -241,6 +265,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             answer: answer,
             agentId: _isLead ? 'lead' : _sessionAgentId,
             agentName: _isLead ? 'Lead' : _meAgentName,
+            bare: _bare,
             firstOfRun: run != null
                 ? !run
                 : !(before is AgentReplyItem && !before.quiet));
@@ -256,6 +281,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     DateTime? at,
     Object? attachments,
     bool firstOfRun = true,
+    ToolRunItem? steps,
   }) {
     final found = _isLead && _search.open && _search.current == key;
     return KeyedSubtree(
@@ -263,16 +289,14 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       child: CardJump(
           jump: found ? 'search' : null,
           child: MessageBubbleInteractive(
-        text: text,
-        mine: mine,
-        at: at,
-        onQuote: (words) {
-          final anchor = kMobile ? null : DeskReplyAnchor.take();
-          if (anchor != null) {
-            openDeskReplyBox(context,
-                anchor: anchor,
-                quote: words,
-                onSend: (text) {
+            text: text,
+            mine: mine,
+            at: at,
+            onQuote: (words) {
+              final anchor = kMobile ? null : DeskReplyAnchor.take();
+              if (anchor != null) {
+                openDeskReplyBox(context, anchor: anchor, quote: words,
+                    onSend: (text) {
                   if (!mounted) return;
                   final draft = _input.text;
                   _input.text = '${quoteWords(words)}\n\n$text';
@@ -283,8 +307,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                       _input.text = draft;
                     }
                   }));
-                },
-                onClose: (text) {
+                }, onClose: (text) {
                   if (!mounted || text.trim().isEmpty) return;
                   final all = '${quoteWords(words)}\n\n$text';
                   _input.value = TextEditingValue(
@@ -292,25 +315,26 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                       selection: TextSelection.collapsed(offset: all.length));
                   _inputFocus.requestFocus();
                 });
-            return;
-          }
-          final own = _input.text;
-          final all = '${quoteWords(words)}\n\n$own';
-          _input.value = TextEditingValue(
-              text: all,
-              selection: TextSelection.collapsed(offset: all.length));
-          _inputFocus.requestFocus();
-        },
-        builder: (_, __, bubbleKey) => _deskMessage(
-          key: bubbleKey,
-          text: text,
-          mine: mine,
-          attachments: attachments,
-          found: found,
-          firstOfRun: firstOfRun,
-          at: at,
-        ),
-      )),
+                return;
+              }
+              final own = _input.text;
+              final all = '${quoteWords(words)}\n\n$own';
+              _input.value = TextEditingValue(
+                  text: all,
+                  selection: TextSelection.collapsed(offset: all.length));
+              _inputFocus.requestFocus();
+            },
+            builder: (_, __, bubbleKey) => _deskMessage(
+              key: bubbleKey,
+              text: text,
+              mine: mine,
+              attachments: attachments,
+              found: found,
+              firstOfRun: firstOfRun,
+              at: at,
+              steps: steps,
+            ),
+          )),
     );
   }
 
@@ -323,6 +347,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     bool found = false,
     bool firstOfRun = true,
     DateTime? at,
+    ToolRunItem? steps,
   }) {
     final body = ChatMessageWithAttachments(
       client: widget.client,
@@ -346,9 +371,66 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       faceId: mine ? null : (_isLead ? 'lead' : (_sessionAgentId ?? 'snippet')),
       firstOfRun: firstOfRun,
       time: at == null ? null : wallClock(at),
+      bare: !mine && _bare,
+      trailing: steps == null ? null : _runTag(steps),
+      below: steps == null || !(_toolRunOpen[steps.key] ?? false)
+          ? null
+          : _runSteps(steps),
       child: body,
     );
   }
+
+  void _toggleRun(ToolRunItem run) {
+    // The list is held at its bottom, so what opens under a row would push
+    // the row up. Hold the clicked row where it is: the chat moves instead.
+    final tag = _runTags[run.key]?.currentContext?.findRenderObject();
+    final was = tag is RenderBox && tag.attached
+        ? tag.localToGlobal(Offset.zero).dy
+        : null;
+    _setState(() {
+      _toolRunOpen[run.key] = !(_toolRunOpen[run.key] ?? false);
+      _transcriptDirty = true;
+    });
+    if (was == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final now = _runTags[run.key]?.currentContext?.findRenderObject();
+      if (!mounted || now is! RenderBox || !now.attached) return;
+      if (!_scroll.hasClients) return;
+      final moved = was - now.localToGlobal(Offset.zero).dy;
+      final p = _scroll.position;
+      if (moved.abs() > .5) {
+        _scroll.jumpTo(
+            (p.pixels + moved).clamp(p.minScrollExtent, p.maxScrollExtent));
+      }
+    });
+  }
+
+  Widget _runTag(ToolRunItem run) => RunTag(
+      key: _runTags.putIfAbsent(run.key, GlobalKey.new),
+      steps: run.steps,
+      open: _toolRunOpen[run.key] ?? false,
+      onTap: () => _toggleRun(run));
+
+  /// The run's steps, full width on the grid, under the message it led to.
+  Widget _runSteps(ToolRunItem run) => Padding(
+        padding: const EdgeInsets.only(top: 3, bottom: 2),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 280),
+          child: SingleChildScrollView(
+            child: WorkLog(rows: [
+              for (final e in run.entries)
+                switch (e) {
+                  StepEntry(:final key, :final step) => _toolRow(key, step),
+                  WatchEntry w => SystemRow(
+                      key: ValueKey(w.key),
+                      step: w.step,
+                      reasoning: w.reasoning,
+                      time: formatEventTime(w.at)),
+                },
+            ]),
+          ),
+        ),
+      );
 
   void _showPost(String key) {
     int target() => _view.items.indexWhere((i) => i.key == key);
@@ -1310,8 +1392,7 @@ class _PhoneDayLine extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Center(
-        child: Text(day,
-            style: sans(12, color: AppColors.fg3, tabular: true)),
+        child: Text(day, style: sans(12, color: AppColors.fg3, tabular: true)),
       ),
     );
   }

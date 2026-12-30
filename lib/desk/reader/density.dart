@@ -23,3 +23,8 @@ const double kGridIconGap = kGridText - kGridIconLeft - 16;
 /// Drawing only (TOOLS=smallest): a finished run takes no height; its line
 /// sits at the right of the message before it.
 const bool kSmallestTools = _tools == 'smallest';
+
+/// A finished run sits at the right of the message it led to, and a
+/// session's own agent shows no face or name. TOOLS=tight draws the step
+/// before it.
+const bool kStepsRight = kTightChat && _tools != 'tight' && _tools != 'smallest';

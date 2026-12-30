@@ -8,8 +8,15 @@ class _QuestionRecord extends StatelessWidget {
 
   /// The face and name lead a run of the agent's messages.
   final bool firstOfRun;
+
+  /// A session's own agent: no face or name.
+  final bool bare;
   const _QuestionRecord(this.event,
-      {this.answer, this.agentId, this.agentName, this.firstOfRun = true});
+      {this.answer,
+      this.agentId,
+      this.agentName,
+      this.firstOfRun = true,
+      this.bare = false});
 
   static String _displayAnswer(String s) =>
       s == 'user skipped the question' ? 'Skipped' : s;
@@ -96,6 +103,7 @@ class _QuestionRecord extends StatelessWidget {
               mine: false,
               name: name,
               firstOfRun: firstOfRun,
+              bare: bare,
               faceId: agentId ?? 'snippet',
               child: SelectableText(asked,
                   // The same size and weight as every message.
