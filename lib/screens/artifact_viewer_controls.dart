@@ -5,9 +5,10 @@ import '../desk_tokens.dart';
 import '../theme.dart';
 import '../tap_detector.dart';
 import '../snippet_icons.dart';
+import '../mobile_kit/controls.dart' show MkSegments;
 
-/// Preview and Source toggle. Each segment is a [kTapTarget] tall hit area
-/// around a 28 high visual on phones; desktop uses the 28 pt pane pill itself.
+/// Preview and Source toggle: the shared compact [MkSegments] on phones;
+/// desktop uses the 28 pt pane pill itself.
 class ArtifactSourceToggle extends StatelessWidget {
   const ArtifactSourceToggle(
       {super.key, required this.source, required this.onChanged});
@@ -17,6 +18,14 @@ class ArtifactSourceToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kMobile) {
+      return MkSegments<bool>(
+        key: const ValueKey('artifact-source-toggle'),
+        items: const [(false, 'Preview', null), (true, 'Source', null)],
+        selected: source,
+        onSelect: onChanged,
+      );
+    }
     final hit = kMobile ? kTapTarget : PaneRow.pill;
     return Container(
       decoration: BoxDecoration(

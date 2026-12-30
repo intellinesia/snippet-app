@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 
 import 'plain_error.dart';
 import 'page_action.dart';
+import 'mobile_kit/controls.dart' show MkSegments;
 import 'platform.dart';
 import 'shell_panel.dart' show openSessionInTab;
 import 'package:flutter/gestures.dart'
@@ -106,57 +107,16 @@ class Pills<T> extends StatelessWidget {
     );
   }
 
-  Widget _segmented() => Container(
-    padding: EdgeInsets.all(S.s4),
-    decoration: BoxDecoration(
-      color: AppColors.surface1,
-      borderRadius: BorderRadius.circular(R.of(22)),
-      boxShadow: [
-        BoxShadow(
-          color: AppColors.fg1.withValues(alpha: 0.08),
-          spreadRadius: 1,
+  // Phones: the shared compact switch, scrolling sideways when the
+  // choices outgrow the row.
+  Widget _segmented() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: MkSegments<T>(
+          items: [for (final (val, label) in items) (val, label, null)],
+          selected: selected,
+          onSelect: onSelect,
         ),
-      ],
-    ),
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (val, label) in items)
-            TapDetector(
-              onTap: onSelect == null
-                  ? null
-                  : () {
-                      HapticFeedback.selectionClick();
-                      onSelect!(val);
-                    },
-              child: AnimatedContainer(
-                duration: Motion.quick,
-                padding: EdgeInsets.symmetric(
-                  horizontal: S.of(13),
-                  vertical: S.s8,
-                ),
-                decoration: BoxDecoration(
-                  color: selected == val
-                      ? AppColors.surface3
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(R.of(18)),
-                ),
-                child: _label(
-                  val,
-                  label,
-                  sans(
-                    14,
-                    color: selected == val ? AppColors.fg1 : AppColors.fg3,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
+      );
 
   @override
   Widget build(BuildContext context) => kMobile

@@ -362,12 +362,16 @@ void viewerControlTests() {
         ),
       ));
       final sizes = {
-        'Preview': tester.getSize(find
-            .ancestor(of: find.text('Preview'), matching: find.byType(SizedBox))
-            .first),
-        'Source': tester.getSize(find
-            .ancestor(of: find.text('Source'), matching: find.byType(SizedBox))
-            .first),
+        // The button around the word, not the plate it sits on.
+        'Preview': tester.getSize(find.byWidgetPredicate((w) =>
+            w is Semantics &&
+            w.properties.button == true &&
+            w.properties.label == 'Preview')),
+        // The button around the word, not the plate it sits on.
+        'Source': tester.getSize(find.byWidgetPredicate((w) =>
+            w is Semantics &&
+            w.properties.button == true &&
+            w.properties.label == 'Source')),
         'Version': tester.getSize(find.byType(ArtifactVersionLine)),
         'Open in browser': tester.getSize(find.byType(TextButton)),
       };
