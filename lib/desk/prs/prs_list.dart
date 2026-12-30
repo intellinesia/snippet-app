@@ -13,9 +13,9 @@ import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_lights.dart' show deskTopClear;
 import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
-import '../desk_note.dart';
 import '../desk_press.dart';
 import '../desk_rail.dart' show deskFocusRing;
+import '../desk_note.dart';
 import '../desk_rows.dart';
 import '../desk_seam.dart';
 import '../desk_search_field.dart';
@@ -37,8 +37,66 @@ class PrsList extends StatefulWidget {
 class _PrsListState extends State<PrsList> {
   final _nodes = <PrRef, FocusNode>{};
 
+  /// Repos whose rows are on screen. Rows already loaded show at once;
+  /// rows that arrive are held a moment so near arrivals come in together,
+  /// and while the pointer is over the list, so rows don't move under it.
+  final _shown = <String>{};
+  bool _seeded = false;
+  bool _pointer = false;
+  Timer? _bring;
+  int _waited = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.model.addListener(_arrivals);
+    _arrivals();
+  }
+
+  @override
+  void didUpdateWidget(PrsList old) {
+    super.didUpdateWidget(old);
+    if (old.model != widget.model) {
+      old.model.removeListener(_arrivals);
+      widget.model.addListener(_arrivals);
+    }
+  }
+
+  void _arrivals() {
+    final ready = {
+      for (final r in widget.model.repos)
+        if (r.prs != null || r.error != null) r.key
+    };
+    if (!_seeded) {
+      _seeded = true;
+      _shown.addAll(ready);
+      return;
+    }
+    if (ready.difference(_shown).isEmpty) return;
+    _bring ??= Timer(const Duration(milliseconds: 180), _bringIn);
+  }
+
+  void _bringIn() {
+    _bring = null;
+    if (!mounted) return;
+    // Hold while the pointer is over the list, for a second at most.
+    if (_pointer && _waited < 5) {
+      _waited++;
+      _bring = Timer(const Duration(milliseconds: 240), _bringIn);
+      return;
+    }
+    _waited = 0;
+    setState(() {
+      for (final r in widget.model.repos) {
+        if (r.prs != null || r.error != null) _shown.add(r.key);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    widget.model.removeListener(_arrivals);
+    _bring?.cancel();
     for (final n in _nodes.values) {
       n.dispose();
     }
@@ -145,15 +203,36 @@ class _PrsListState extends State<PrsList> {
         icon: m.query.trim().isNotEmpty ? 'search' : 'git-pull-request-arrow',
       );
     }
+    final still = reduceMotion(context);
     final entries = <Widget>[
       for (final r in shown) ...[
-        DeskSectionLabel(r.label, key: ValueKey('prs-repo-${r.key}')),
-        if (r.prs == null && r.error == null)
-          const SizedBox(
-              height: 54, child: Center(child: DelayedSpinner(size: 16))),
-        for (final p in m.visible(r)) _row(m, r, p),
-        if (r.error != null)
+        // Names sit close together from the start; a small sign beside one
+        // only when its rows are slow, and no space is kept for them.
+        _RepoLabel(r.label,
+            key: ValueKey('prs-repo-${r.key}'),
+            loading: !_shown.contains(r.key) ||
+                (r.prs == null && r.error == null)),
+        // Rows that arrive slide in under their name; held ones wait.
+        AnimatedSize(
+          key: ValueKey('prs-block-${r.key}'),
+          duration: still ? Duration.zero : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_shown.contains(r.key)
+              ? const SizedBox(width: double.infinity)
+              : _FadeIn(
+                  key: ValueKey('prs-rows-${r.key}'),
+                  still: still,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [for (final p in m.visible(r)) _row(m, r, p)]),
+                ),
+        ),
+        if (!_shown.contains(r.key))
+          SizedBox.shrink(key: ValueKey('prs-wait-${r.key}'))
+        else if (r.error != null)
           Padding(
+            key: ValueKey('prs-failed-${r.key}'),
             padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
             child: Row(children: [
               Expanded(
@@ -163,14 +242,21 @@ class _PrsListState extends State<PrsList> {
             ]),
           )
         else if (r.next != null)
-          _More(busy: r.loadingMore, onTap: () => unawaited(m.more(r))),
+          _More(
+              key: ValueKey('prs-more-${r.key}'),
+              busy: r.loadingMore, onTap: () => unawaited(m.more(r))),
       ],
     ];
-    return ListView.builder(
-      key: ValueKey('prs-list-${m.filter}'),
-      padding: const EdgeInsets.fromLTRB(16, 0, 10, 12),
-      itemCount: entries.length,
-      itemBuilder: (_, i) => entries[i],
+    return MouseRegion(
+      onEnter: (_) => _pointer = true,
+      onExit: (_) => _pointer = false,
+      // A plain list, so each repo keeps its own state (its loading sign's
+      // delay, its rows' fade) when a repo above it comes or goes.
+      child: ListView(
+        key: ValueKey('prs-list-${m.filter}'),
+        padding: const EdgeInsets.fromLTRB(16, 0, 10, 12),
+        children: entries,
+      ),
     );
   }
 
@@ -234,8 +320,74 @@ class _PrsListState extends State<PrsList> {
   }
 }
 
+/// A repo's name over its rows, set as the desktop's section labels are,
+/// with a small loading sign beside the name only while its rows are slow.
+class _RepoLabel extends StatelessWidget {
+  const _RepoLabel(this.label, {super.key, required this.loading});
+  final String label;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        label: loading ? '$label, loading' : label,
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 28),
+            child: Row(children: [
+              Text(label,
+                  style: sans(12.5, color: Desk.secondText)
+                      .copyWith(fontWeight: FontWeight.w500)),
+              if (loading) ...[
+                const SizedBox(width: 8),
+                DelayedSpinner(
+                    size: 11,
+                    color: Desk.secondText,
+                    delay: const Duration(milliseconds: 600)),
+              ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: SizedBox(
+                    height: 1, child: ColoredBox(color: Desk.sectionLine)),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Fades its child in once, when it first appears.
+class _FadeIn extends StatefulWidget {
+  const _FadeIn({super.key, required this.child, required this.still});
+  final Widget child;
+  final bool still;
+
+  @override
+  State<_FadeIn> createState() => _FadeInState();
+}
+
+class _FadeInState extends State<_FadeIn> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 220))
+    ..value = widget.still ? 1 : 0
+    ..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+      opacity: CurvedAnimation(parent: _c, curve: Curves.easeOut),
+      child: widget.child);
+}
+
 class _More extends StatelessWidget {
-  const _More({required this.busy, required this.onTap});
+  const _More({super.key, required this.busy, required this.onTap});
   final bool busy;
   final VoidCallback onTap;
 
