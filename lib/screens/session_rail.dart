@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../desk/desk_frame.dart' show DeskReaderSurface;
 import '../desk/desk_lines.dart';
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_tip.dart' show DeskTip;
 import '../menu_widgets.dart' show appMenuNote, appMenuRow, showAppMenu;
 import '../desk/desk_seam.dart';

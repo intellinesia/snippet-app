@@ -217,12 +217,16 @@ void main() {
     }
 
     await show(null);
-    expect(find.text('Cold resume'), findsOneWidget);
-    expect(find.text('Auto-settle'), findsNothing);
+    expect(find.text('Resume: Ask'), findsOneWidget);
+    expect(find.byKey(const ValueKey('set-up-settle')), findsNothing);
 
+    // The chip opens its choices; Off asks for the change.
     await show(true);
-    await tester.tap(find.text('Auto-settle'));
-    await tester.pump();
+    expect(find.text('Settle after 12h'), findsOneWidget);
+    await tester.tap(find.text('Settle after 12h'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Off').last);
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     expect(find.text("Couldn't change Auto-settle."), findsOneWidget);
 
