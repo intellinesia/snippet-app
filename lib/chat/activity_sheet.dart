@@ -489,11 +489,11 @@ class _RailGroup extends StatelessWidget {
                           if (said.added > 0)
                             TextSpan(
                                 text: '  +${said.added}',
-                                style: TextStyle(color: AppColors.ok)),
+                                style: TextStyle(color: AppColors.diffAddFg)),
                           if (said.removed > 0)
                             TextSpan(
                                 text: '  −${said.removed}',
-                                style: TextStyle(color: AppColors.danger)),
+                                style: TextStyle(color: AppColors.diffDelFg)),
                         ]),
                         style: sans(15, height: 1.43, tabular: true)),
                   const Spacer(),
@@ -598,13 +598,13 @@ class _RailStep extends StatelessWidget {
                                       if (added > 0)
                                         TextSpan(
                                             text: '  +$added',
-                                            style:
-                                                TextStyle(color: AppColors.ok)),
+                                            style: TextStyle(
+                                                color: AppColors.diffAddFg)),
                                       if (removed > 0)
                                         TextSpan(
                                             text: '  −$removed',
                                             style: TextStyle(
-                                                color: AppColors.danger)),
+                                                color: AppColors.diffDelFg)),
                                     ]),
                                     style:
                                         sans(15, height: 1.43, tabular: true)),
@@ -900,7 +900,7 @@ class _StepRow extends StatelessWidget {
 
 Widget _diffStat(int added, int removed) => Text.rich(
     TextSpan(children: [
-      TextSpan(text: '+$added', style: TextStyle(color: AppColors.ok)),
+      TextSpan(text: '+$added', style: TextStyle(color: AppColors.diffAddFg)),
       TextSpan(text: ' −$removed', style: TextStyle(color: AppColors.fg2)),
     ]),
     style: sans(13, tabular: true));

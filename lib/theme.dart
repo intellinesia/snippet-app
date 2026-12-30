@@ -1060,9 +1060,8 @@ class ThemeManager extends ChangeNotifier {
 /// Convenience accessor — same as `ThemeManager.instance.current`.
 ThemePreset get currentTheme {
   final t = ThemeManager.instance.current;
-  // Phones share the desktop's darker cool set in dark; light keeps its
-  // own pair.
-  if (kMobile) return t.name == 'quiet' ? _quietDesk : t;
+  // Phones share the desktop's cool sets, dark and light, so the message
+  // box, the panels and the ask read as one family.
   return switch (t.name) {
     'quiet' => _quietDesk,
     'quiet-light' => _quietDeskLight,
