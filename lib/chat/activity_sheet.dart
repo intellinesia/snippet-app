@@ -23,6 +23,7 @@ import '../tool_views.dart';
 import '../transcript.dart' show TerminalBlock, isLookupStep, isSearchStep;
 import '../widgets.dart';
 import 'tool_call_row.dart';
+import 'tool_output_sheet.dart' show StepInputLine, StepOutBlock;
 import '../mobile_kit/controls.dart' show MkIconButton;
 import '../mobile_kit/chrome.dart' show MkPage;
 import '../mobile_kit/lists.dart' show MkGroupRow;
@@ -1115,83 +1116,6 @@ String? _stepOutput(ToolStep s) {
   return null;
 }
 
-/// The step's input as one quiet line with its icon, and Copy at the right.
-class _InputLine extends StatelessWidget {
-  const _InputLine(
-      {required this.icon, required this.text, required this.onCopy});
-  final String icon;
-  final String text;
-  final VoidCallback onCopy;
-
-  @override
-  Widget build(BuildContext context) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: AppIcon(icon, size: 16, color: AppColors.fg3),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: SelectableText(text,
-                  style: codeMono(13.5, height: 1.5, color: AppColors.fg2)),
-            ),
-          ),
-          _CopyButton(onTap: onCopy, label: 'Copy'),
-        ],
-      );
-}
-
-/// What came back, in a plain frame with its own Copy in the corner.
-class _OutBlock extends StatelessWidget {
-  const _OutBlock({required this.child, this.onCopy});
-  final Widget child;
-  final VoidCallback? onCopy;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Stack(children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(14, 12, onCopy == null ? 14 : 44, 12),
-            child: child,
-          ),
-          if (onCopy != null)
-            Positioned(
-                top: 0, right: 0, child: _CopyButton(onTap: onCopy!, label: 'Copy output')),
-        ]),
-      );
-}
-
-class _CopyButton extends StatelessWidget {
-  const _CopyButton({required this.onTap, required this.label});
-  final VoidCallback onTap;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Center(child: AppIcon('copy', size: 16, color: AppColors.fg3)),
-          ),
-        ),
-      );
-}
-
 class _DetailPage extends StatelessWidget {
   const _DetailPage({
     super.key,
@@ -1333,7 +1257,10 @@ class _DetailPage extends StatelessWidget {
     // No headings: what was asked reads as one quiet line with the step's
     // icon, what came back sits under it in a framed block, and each has
     // its own Copy at its right edge.
-    final input = _stepInput(step);
+    final asked = _stepInput(step);
+    // A file read's title already names the whole path: say it once.
+    final input =
+        asked != null && stepTitle(step).contains(asked) ? null : asked;
     final output = bash ? out : _stepOutput(step);
     final body = <Widget>[];
     if (label.isNotEmpty && bash) {
@@ -1345,7 +1272,7 @@ class _DetailPage extends StatelessWidget {
     if (input != null) {
       body.add(Padding(
         padding: const EdgeInsets.only(top: 10),
-        child: _InputLine(
+        child: StepInputLine(
             icon: _railIcon(step),
             text: input,
             onCopy: () => copy(input)),
@@ -1355,7 +1282,7 @@ class _DetailPage extends StatelessWidget {
       if (out.isNotEmpty || !step.running) {
         body.add(Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: _OutBlock(
+          child: StepOutBlock(
             onCopy: out.isEmpty ? null : () => copy(out),
             child: _capped(out.isEmpty ? 'No output' : out, 40),
           ),
@@ -1372,7 +1299,7 @@ class _DetailPage extends StatelessWidget {
       body.add(Padding(
         padding: EdgeInsets.only(top: input == null ? 14 : 8),
         child: framed
-            ? _OutBlock(
+            ? StepOutBlock(
                 onCopy: output == null || output.trim().isEmpty
                     ? null
                     : () => copy(output),

@@ -110,24 +110,26 @@ void main() {
   });
 
   testWidgets(
-      'tool output sheet uses input output error tabs and a 36-high copy button',
+      'tool output sheet shows the command, output and errors with no tabs',
       (tester) async {
     usePhone();
     await tester.pumpWidget(
         wrap(const ToolOutputSheet(input: 'cmd', output: 'out', error: 'err')));
     await tester.pump();
 
-    expect(find.text('Input'), findsOneWidget);
-    expect(find.text('Output'), findsOneWidget);
-    expect(find.text('Error'), findsOneWidget);
-    expect(
-        tester
-            .getSize(find
-                .ancestor(
-                    of: find.text('Copy'), matching: find.byType(Container))
-                .first)
-            .height,
-        closeTo(36, 1));
+    expect(find.text('Input'), findsNothing);
+    expect(find.text('Output'), findsNothing);
+    expect(find.text('Error'), findsNothing);
+    expect(find.text('cmd'), findsOneWidget);
+    expect(find.text('out'), findsOneWidget);
+    expect(find.text('err'), findsOneWidget);
+    // One Copy each, all on one vertical line.
+    final copies = find.byType(StepCopyButton);
+    expect(copies, findsNWidgets(3));
+    final rights = {
+      for (var i = 0; i < 3; i++) tester.getRect(copies.at(i)).right
+    };
+    expect(rights.length, 1);
     resetPlatform();
   });
 
@@ -152,13 +154,15 @@ void main() {
       ));
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      final copy = tester.getRect(find
-          .ancestor(of: find.text('Copy'), matching: find.byType(Container))
-          .first);
-      // iPhone: card inset 34 + 8, card pad 14, sheet pad 12. Android: 34 + 12.
-      expect(844 - copy.bottom, ios ? 68 : 46);
-      // Short output sizes the sheet to its content, not a fixed 260 body.
-      expect(copy.top, greaterThan(844 - 260));
+      final body =
+          tester.getRect(find.byKey(const ValueKey('tool-output-body')));
+      final frame = tester.getRect(find.byType(StepOutBlock).last);
+      // The inset is cleared once: by the body's own padding on Android, by
+      // the card on iPhone, never by both.
+      expect(844 - body.bottom, ios ? 56 : 0);
+      expect(body.bottom - frame.bottom, ios ? 12 : 46);
+      // Short output sizes the sheet to its content.
+      expect(frame.top, greaterThan(844 - 260));
       resetPlatform();
     });
   }
