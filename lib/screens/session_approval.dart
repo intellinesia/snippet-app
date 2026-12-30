@@ -908,6 +908,113 @@ class QuestionBarState extends State<QuestionBar> {
         ],
       ];
 
+  /// Tight: the question in the approval's form. A dot on the icon line
+  /// with the question beside it, then each answer as a faint panel like the
+  /// command an approval shows, its number at the left. A click sends.
+  Widget _tightQuestion(Map<String, dynamic> q, String title, String? ctx,
+      List<_QOption> opts, bool writing, bool failedNow) {
+    final id = q['id']?.toString() ?? '';
+    return Semantics(
+      container: true,
+      label: 'Needs your answer',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: kGridIconLeft),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                width: 16,
+                height: 18,
+                child: Center(
+                  child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                          color: Desk.needsLabel, shape: BoxShape.circle)),
+                ),
+              ),
+              const SizedBox(width: kGridIconGap),
+              Expanded(
+                child: Text(_sent ? 'Sending your answer' : title,
+                    style: sans(12, height: 18 / 12, color: AppColors.fg1)),
+              ),
+            ]),
+          ),
+          if (ctx != null && ctx.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2, left: kGridText),
+              child: Text(ctx,
+                  style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+            ),
+          const SizedBox(height: 4),
+          for (var i = 0; i < opts.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.only(left: kGridText),
+              child: _TightChoice(
+                number: i < 9 ? '${i + 1}' : null,
+                label: opts[i].label,
+                description: opts[i].description,
+                recommended: opts[i].recommended,
+                selected: _choice[id] == opts[i].value && !writing,
+                disabled: _sent,
+                onTap: () {
+                  _pick(q, opts[i]);
+                  _submit();
+                },
+              ),
+            ),
+          ],
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.only(left: kGridText),
+            child: writing
+                ? Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                      child: AskTextInput(
+                        controller: _controllerFor(id),
+                        enabled: !_sent,
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AskButton('Send',
+                        variant: AskButtonVariant.primary,
+                        busy: _sent,
+                        shortcut: '↵',
+                        onTap: (_ready && !_sent) ? _submit : null),
+                  ])
+                : _TightChoice(
+                    label: 'Type your own answer',
+                    quiet: true,
+                    selected: false,
+                    disabled: _sent,
+                    onTap: _toggleFreeText,
+                  ),
+          ),
+          if (failedNow)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: kGridText),
+              child: Row(children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text("Couldn't send your answer. It is still here.",
+                        style: sans(12, height: 18 / 12, color: AppColors.fg1)),
+                  ),
+                ),
+                AskButton('Retry',
+                    variant: AskButtonVariant.primary,
+                    onTap: _ready ? _submit : null),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _deskCard({
     required Map<String, dynamic>? q,
     required String? ctx,
@@ -1068,6 +1175,9 @@ class QuestionBarState extends State<QuestionBar> {
       final opts = _options(q);
       final writing = _freeText.contains(id);
       final failedNow = widget.failed && !_sent;
+      if (kTightChat) {
+        return _tightQuestion(q, title, ctx, opts, writing, failedNow);
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -2164,4 +2274,116 @@ class SessionShortcutTile extends StatelessWidget {
           ),
         ),
       );
+}
+
+
+/// An answer to a question, in the form of an approval's command: a faint
+/// panel, its number, the answer and what it means on one line.
+class _TightChoice extends StatefulWidget {
+  const _TightChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.number,
+    this.description,
+    this.recommended = false,
+    this.quiet = false,
+    this.disabled = false,
+  });
+  final String label;
+  final String? number;
+  final String? description;
+  final bool recommended;
+  final bool selected;
+  final bool quiet;
+  final bool disabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_TightChoice> createState() => _TightChoiceState();
+}
+
+class _TightChoiceState extends State<_TightChoice> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = !widget.disabled;
+    final lit = on && (_hover || _focus);
+    final desc = widget.description?.trim() ?? '';
+    final fill = AppColors.fg1.withValues(
+        alpha: widget.selected
+            ? .12
+            : lit
+                ? .08
+                : .05);
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        selected: widget.selected,
+        enabled: on,
+        child: FocusableActionDetector(
+          enabled: on,
+          onShowFocusHighlight: (v) => setState(() => _focus = v),
+          onShowHoverHighlight: (v) => setState(() => _hover = v),
+          mouseCursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          actions: {
+            ActivateIntent:
+                CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: on ? widget.onTap : null,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              decoration: BoxDecoration(
+                  color: fill, borderRadius: BorderRadius.circular(9)),
+              foregroundDecoration: deskFocusRing(_focus, 9),
+              child: Row(children: [
+                if (widget.number != null) ...[
+                  SizedBox(
+                    width: 12,
+                    child: Text(widget.number!,
+                        style: sans(12,
+                            height: 18 / 12,
+                            color: AppColors.fg3,
+                            tabular: true)),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Flexible(
+                  flex: 0,
+                  child: Text(widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(13,
+                          height: 20 / 13,
+                          color:
+                              widget.quiet ? AppColors.fg3 : AppColors.fg1)),
+                ),
+                if (desc.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(desc,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            sans(12, height: 18 / 12, color: AppColors.fg3)),
+                  ),
+                ] else
+                  const Spacer(),
+                if (widget.recommended) ...[
+                  const SizedBox(width: 10),
+                  Text('Suggested',
+                      style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

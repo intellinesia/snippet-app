@@ -91,24 +91,32 @@ void main() {
   testWidgets('digits typed into a free answer do not pick a choice',
       (tester) async {
     useLinux();
+    final sent = <Object?>[];
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: QuestionBar(question: question(), onSend: (_) {}),
+        body: QuestionBar(question: question(), onSend: sent.add),
       ),
     ));
     await tester.pump();
     await tester.tap(find.text(
-        kTightChat ? 'Or type your own answer' : 'Write your own answer…'));
+        kTightChat ? 'Type your own answer' : 'Write your own answer…'));
     await tester.pump();
     await tester.tap(find.byType(TextField));
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.pump();
 
-    final beta = tester
-        .widgetList<AskChoiceRow>(find.byType(AskChoiceRow))
-        .firstWhere((p) => p.label == 'Beta');
-    expect(beta.selected, isFalse);
+    if (kTightChat) {
+      // A pick sends at once on the tight grid: nothing went, and the box
+      // is still there.
+      expect(sent, isEmpty);
+      expect(find.byType(TextField), findsOneWidget);
+    } else {
+      final beta = tester
+          .widgetList<AskChoiceRow>(find.byType(AskChoiceRow))
+          .firstWhere((p) => p.label == 'Beta');
+      expect(beta.selected, isFalse);
+    }
     debugDefaultTargetPlatformOverride = null;
   });
 
