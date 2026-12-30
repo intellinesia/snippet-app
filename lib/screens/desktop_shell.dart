@@ -26,6 +26,7 @@ import '../desk/desk_layout.dart';
 import '../desk/desk_lines.dart' show fileLineIcon;
 import '../desk/desk_list_model.dart' show DeskFilter;
 import '../desk/desk_nav.dart';
+import '../desk/desk_lights.dart' show DeskLift;
 import '../desk/desk_seam.dart';
 import '../desk/escape_closes.dart';
 import '../desk/settings/desk_settings.dart';

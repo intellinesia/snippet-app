@@ -1058,7 +1058,11 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         final onDesk = desk != null &&
             desk.id != 'lead' &&
             agentWorkView.value.contains(desk.id);
-        final shown = tabs.length >= 2 || onDesk;
+        // Beside the window buttons the row is there anyway, so even one tab
+        // shows, and the page's header joins it instead of taking a row of
+        // its own in the card.
+        final shown =
+            tabs.length >= 2 || onDesk || DeskLift.of(context) != null;
         final seam = DeskSeam.instance;
         if (seam.stripOn.value != shown) {
           WidgetsBinding.instance.addPostFrameCallback((_) {

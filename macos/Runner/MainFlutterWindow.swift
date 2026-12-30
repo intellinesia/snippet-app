@@ -418,6 +418,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private var notchHUD: NotchHUDController?
   private var notchHome: NotchHomeController?
   private var notchChannel: FlutterMethodChannel?
+  private var systemChannel: FlutterMethodChannel?
   private var aecEngine: MacosVoiceProcessingEngine?
   private var menuMochiTimer: Timer?
   private var hotKeyRef: EventHotKeyRef?
@@ -496,6 +497,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       name: "snippet/macos_system",
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
+    self.systemChannel = macSystemChannel
     macSystemChannel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else {
         result(nil)
@@ -514,6 +516,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         }
         self.recentreTrafficLightsAfterRelayout()
         result(nil)
+      case "isFullScreen":
+        result(self.styleMask.contains(.fullScreen))
       case "uses24HourClock":
         result(self.systemUses24HourClock())
       case "setTitlebarHeight":
@@ -808,6 +812,16 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     notchHUD?.setWindowHidden(true)
     NSApp.setActivationPolicy(.accessory)
     return false
+  }
+
+  // Full screen hides the window buttons, so the tabs beside them can start
+  // at the window's edge.
+  func windowDidEnterFullScreen(_ notification: Notification) {
+    systemChannel?.invokeMethod("fullScreen", arguments: ["on": true])
+  }
+
+  func windowDidExitFullScreen(_ notification: Notification) {
+    systemChannel?.invokeMethod("fullScreen", arguments: ["on": false])
   }
 
   func windowDidMiniaturize(_ notification: Notification) {
