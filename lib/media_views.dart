@@ -407,7 +407,8 @@ class _ImageThumbContentState extends State<_ImageThumbContent> {
   Widget _error() {
     // Tight desktop chat: a picture that would not load shrinks to one
     // quiet line on the text line, not a box the size of the picture.
-    if (kTightChat && !kMobile && !_failed) {
+    // Only a picture shown on its own; a gallery's tiles keep their place.
+    if (kTightChat && !kMobile && !_failed && widget.width >= 240) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => _failed = true);
       });
