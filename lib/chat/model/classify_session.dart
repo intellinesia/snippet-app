@@ -9,6 +9,7 @@ import '../../notification_text.dart'
     show ApprovalSummary, fullApprovalCommand;
 import '../../screens/lead/lead_state.dart';
 import '../../screens/session_coordination_cards.dart' show LaneNote;
+import '../../platform.dart' show kMobile;
 import '../../tool_activity.dart';
 import 'envelopes.dart';
 import 'session_view.dart';
@@ -445,8 +446,16 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
             ],
             settled: settled));
       case 'invalid_tool_call':
-        // A bad call the agent then got past is not worth a row.
-        if (agentActsAfter(events, idx)) break;
+        // A bad call the agent then got past is one quiet line on desktop;
+        // the phone leaves it out.
+        if (agentActsAfter(events, idx)) {
+          if (!kMobile) {
+            add(NoticeItem(key, idx, NoticeKind.invalidCall,
+                'A tool call came back malformed and was tried again',
+                icon: 'code'));
+          }
+          break;
+        }
         add(NoticeItem(key, idx, NoticeKind.invalidCall, _s(e['error']),
             error: true, label: 'Invalid call · ${_s(e['tool_name'])}'));
       case 'system_decision':

@@ -817,15 +817,26 @@ class ActivityFold extends StatelessWidget {
     final steps = [for (final r in rows.whereType<DenseToolRow>()) r.step];
     if (!kMobile && steps.isNotEmpty) {
       final log = WorkLog(rows: rows, live: running, stopped: stopped);
-      // Desktop: a finished run of two or more steps folds into one line
-      // that opens into the log. A run under way stays open to watch, and so
-      // does one that says something to you: its message is read as seen.
-      if (running || steps.length < 2 || steps.any(_toYou)) return log;
+      // Desktop: a run is one quiet line that opens to its steps in a soft
+      // panel. A run under way shows them until it is folded, and folds by
+      // itself when it ends. One finished step stays a row of its own, and
+      // so does a run that says something to you: its message reads as seen.
+      if (!running && !stopped && (steps.length < 2 || steps.any(_toYou))) {
+        return log;
+      }
+      if (running && steps.any(_toYou)) return log;
+      final shown = running ? !open : open;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          WorkFold(steps: steps, open: open, onTap: onTap, took: took),
-          Reveal(show: open, child: log),
+          WorkFold(
+              steps: steps,
+              open: shown,
+              onTap: onTap,
+              took: took,
+              running: running,
+              stopped: stopped),
+          Reveal(show: shown, child: WorkPanel(child: log)),
         ],
       );
     }
