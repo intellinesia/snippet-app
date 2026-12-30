@@ -8,6 +8,7 @@ import '../../desk_tokens.dart';
 import '../../mochi.dart' show AgentMochi;
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../keyboard_moves.dart' show OneLit;
 import '../desk_rail.dart' show deskFocusRing;
 import 'density.dart';
 import '../../app_popover.dart' show DeskGlass;
@@ -133,7 +134,7 @@ class NoteTag extends StatefulWidget {
   State<NoteTag> createState() => _NoteTagState();
 }
 
-class _NoteTagState extends State<NoteTag> {
+class _NoteTagState extends State<NoteTag> with OneLit {
   bool _hover = false;
   bool _focus = false;
   bool _glass = false;
@@ -174,7 +175,7 @@ class _NoteTagState extends State<NoteTag> {
       if (!who.contains(n.agentId)) who.add(n.agentId);
     }
     final shown = who.take(3).toList();
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final quiet = sans(12,
         height: 16 / 12, color: lit ? AppColors.fg2 : Desk.time, tabular: true);
     final allOut = notes.every((n) => n.outbound);
@@ -212,7 +213,7 @@ class _NoteTagState extends State<NoteTag> {
                   color: lit ? Desk.hoverFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                foregroundDecoration: deskFocusRing(_focus, 12),
+                foregroundDecoration: deskFocusRing(keyed(_focus), 12),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Opacity(
                     // The faces stay while the panel is open, so the row never shows a
@@ -363,7 +364,7 @@ class _NoteBubble extends StatefulWidget {
   State<_NoteBubble> createState() => _NoteBubbleState();
 }
 
-class _NoteBubbleState extends State<_NoteBubble> {
+class _NoteBubbleState extends State<_NoteBubble> with OneLit {
   bool _hover = false;
   bool _focus = false;
 
@@ -371,7 +372,7 @@ class _NoteBubbleState extends State<_NoteBubble> {
   Widget build(BuildContext context) {
     final note = widget.note;
     final open = widget.open;
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final who = _name(note.agentId);
     final lead = note.outbound ? 'To $who' : who;
     final first = note.body.trim().split('\n').first;
@@ -419,7 +420,7 @@ class _NoteBubbleState extends State<_NoteBubble> {
             : const EdgeInsets.fromLTRB(6, 3, 12, 3),
         decoration:
             BoxDecoration(color: fill, borderRadius: BorderRadius.circular(12)),
-        foregroundDecoration: deskFocusRing(_focus, 12),
+        foregroundDecoration: deskFocusRing(keyed(_focus), 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,

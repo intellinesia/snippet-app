@@ -256,14 +256,14 @@ class _RailItem extends StatelessWidget {
 }
 
 /// A 2px ring just inside the target's edge, or 2px clear of it.
+/// What keyboard focus lays over a target: a soft fill in its own shape. It
+/// shows only while focus moves by key (see [movingByKeyboard]); a click
+/// never draws it. [outside] is kept for callers and no longer changes it.
 BoxDecoration? deskFocusRing(bool on, double radius, {bool outside = false}) =>
     on
         ? BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-                color: Desk.focusRing,
-                width: 2,
-                strokeAlign: outside ? 3 : BorderSide.strokeAlignInside))
+            color: Desk.focusFill)
         : null;
 
 class DeskToolButton extends StatelessWidget {

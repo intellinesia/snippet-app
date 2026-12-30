@@ -1894,7 +1894,7 @@ class RunTag extends StatefulWidget {
   State<RunTag> createState() => _RunTagState();
 }
 
-class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
+class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin, OneLit {
   bool _hover = false;
   bool _focus = false;
   AnimationController? _glide;
@@ -1966,7 +1966,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
     final steps = widget.steps;
     final failed = steps.where((s) => s.failed && !stepStopped(s)).length;
     final open = widget.motion?.open ?? widget.open;
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final quiet = sans(12,
         height: 16 / 12, color: lit ? AppColors.fg2 : Desk.time, tabular: true);
     final kinds = runKinds(steps);
@@ -2077,7 +2077,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
                   color: lit ? Desk.hoverFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                foregroundDecoration: deskFocusRing(_focus, 12),
+                foregroundDecoration: deskFocusRing(keyed(_focus), 12),
                 child: tag,
               ),
             ),
@@ -2358,7 +2358,7 @@ class _StepBubble extends StatefulWidget {
   State<_StepBubble> createState() => _StepBubbleState();
 }
 
-class _StepBubbleState extends State<_StepBubble> {
+class _StepBubbleState extends State<_StepBubble> with OneLit {
   bool _hover = false;
   bool _focus = false;
 
@@ -2381,7 +2381,7 @@ class _StepBubbleState extends State<_StepBubble> {
     final r = widget.row;
     final failed = r.state == WorkState.failed;
     final open = widget.open;
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final tone = failed ? AppColors.danger : AppColors.fg1;
     final fill =
         tone.withValues(alpha: failed ? (lit ? .2 : .14) : (lit ? .11 : .065));
@@ -2444,7 +2444,7 @@ class _StepBubbleState extends State<_StepBubble> {
           color: fill,
           borderRadius: BorderRadius.circular(open ? 12 : 12),
         ),
-        foregroundDecoration: deskFocusRing(_focus, 12),
+        foregroundDecoration: deskFocusRing(keyed(_focus), 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2966,14 +2966,14 @@ class _GlassGroup extends StatefulWidget {
   State<_GlassGroup> createState() => _GlassGroupState();
 }
 
-class _GlassGroupState extends State<_GlassGroup> {
+class _GlassGroupState extends State<_GlassGroup> with OneLit {
   bool _hover = false;
   bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
     final said = foldedSentence(widget.group.kind, widget.steps);
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final figures = sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
     return Semantics(
       button: true,
@@ -2999,12 +2999,12 @@ class _GlassGroupState extends State<_GlassGroup> {
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 1),
             decoration: BoxDecoration(
-              color: lit || widget.open
+              color: lit
                   ? AppColors.fg1.withValues(alpha: Desk.light ? .06 : .07)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            foregroundDecoration: deskFocusRing(_focus, 10),
+            foregroundDecoration: deskFocusRing(keyed(_focus), 10),
             padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
             child: Row(children: [
               // One circle with a second peeking out behind it: several
@@ -3071,7 +3071,7 @@ class _GlassRow extends StatefulWidget {
   State<_GlassRow> createState() => _GlassRowState();
 }
 
-class _GlassRowState extends State<_GlassRow> {
+class _GlassRowState extends State<_GlassRow> with OneLit {
   bool _hover = false;
   bool _focus = false;
 
@@ -3079,7 +3079,7 @@ class _GlassRowState extends State<_GlassRow> {
   Widget build(BuildContext context) {
     final r = widget.row;
     final failed = r.state == WorkState.failed;
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final words = r.subject.isEmpty ? r.verb : '${r.verb} ${r.subject}';
     // Lines added and taken out read as one figure, "+2 −1".
     final fs = r.facts.where((f) => !failed || f != 'Failed').toList();
@@ -3108,12 +3108,12 @@ class _GlassRowState extends State<_GlassRow> {
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 1),
             decoration: BoxDecoration(
-              color: lit || widget.open
+              color: lit
                   ? AppColors.fg1.withValues(alpha: Desk.light ? .06 : .07)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            foregroundDecoration: deskFocusRing(_focus, 10),
+            foregroundDecoration: deskFocusRing(keyed(_focus), 10),
             padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,

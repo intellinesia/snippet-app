@@ -1597,7 +1597,7 @@ class _HoverSurfaceState extends State<HoverSurface>
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(widget.radius + 2),
-                    border: Border.all(color: Desk.focusRing, width: 2),
+                    color: Desk.focusFill,
                   ),
                 ),
               ),

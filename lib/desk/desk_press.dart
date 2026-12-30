@@ -111,7 +111,11 @@ class _DeskPressState extends State<DeskPress>
         child: ExcludeSemantics(
           excluding: widget.label != null,
           child: widget.builder(
-              context, DeskPressState(hover: _hover, focus: keyRing)),
+              context,
+              // Hover and key focus share a fill, so only the one last used
+              // shows.
+              DeskPressState(
+                  hover: _hover && !movingByKeyboard.value, focus: keyRing)),
         ),
       ),
     );

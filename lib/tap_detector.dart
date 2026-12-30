@@ -128,7 +128,7 @@ class _KeyFocusState extends State<_KeyFocus>
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Desk.focusRing, width: 2),
+                  color: Desk.focusFill,
                 ),
               ),
             ),

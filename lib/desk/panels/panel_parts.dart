@@ -516,15 +516,13 @@ class DeskPanelFill extends StatelessWidget {
           child: child,
         ),
         if (focus)
-          Positioned(
-            left: 0,
-            top: 5,
-            bottom: 5,
-            width: 2,
-            child: DecoratedBox(
-                decoration: BoxDecoration(
-                    color: Desk.focusRing,
-                    borderRadius: BorderRadius.circular(1))),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      color: Desk.focusFill,
+                      borderRadius: BorderRadius.circular(8))),
+            ),
           ),
       ]);
 }

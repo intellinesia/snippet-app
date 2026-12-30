@@ -108,8 +108,7 @@ void main() {
         .widgetList<Container>(find.descendant(
             of: find.byType(DeskSearchField), matching: find.byType(Container)))
         .any((c) => switch (c.foregroundDecoration) {
-              BoxDecoration(border: final Border b) =>
-                b.top.color == Desk.focusRing,
+              BoxDecoration(color: final Color c) => c == Desk.focusFill,
               _ => false,
             });
     await t.tap(find.byType(TextField));
@@ -154,7 +153,7 @@ void main() {
     final ring = find.byWidgetPredicate((w) =>
         w is DecoratedBox &&
         w.decoration is BoxDecoration &&
-        (w.decoration as BoxDecoration).border?.top.color == Desk.focusRing);
+        (w.decoration as BoxDecoration).color == Desk.focusFill);
     second.requestFocus();
     await t.pump();
     expect(ring, findsNothing);
@@ -171,8 +170,7 @@ void main() {
       .byWidgetPredicate((w) =>
           w is DecoratedBox &&
           w.decoration is BoxDecoration &&
-          ((w.decoration as BoxDecoration).border as Border?)?.top.color ==
-              Desk.focusRing)
+          (w.decoration as BoxDecoration).color == Desk.focusFill)
       .evaluate()
       .length;
 

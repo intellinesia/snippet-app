@@ -416,10 +416,7 @@ class _FoldCardState extends State<FoldCard> {
   Widget _ring(bool on, [Widget? child]) => DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(kCardRadius),
-          border: on
-              ? Border.all(
-                  width: 2, color: kMobile ? AppColors.fg3 : Desk.focusRing)
-              : null,
+          color: on ? Desk.focusFill : null,
         ),
         child: child,
       );
@@ -747,10 +744,7 @@ class CardRowPress extends StatelessWidget {
             ),
             foregroundDecoration: BoxDecoration(
               borderRadius: BorderRadius.circular(kCardRadius),
-              border: s.focus
-                  ? Border.all(
-                      width: 2, color: kMobile ? AppColors.fg3 : Desk.focusRing)
-                  : null,
+              color: s.focus ? Desk.focusFill : null,
             ),
             child: child,
           ),
