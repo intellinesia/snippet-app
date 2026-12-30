@@ -18,6 +18,13 @@ class _QuestionRecord extends StatelessWidget {
       this.firstOfRun = true,
       this.bare = false});
 
+  /// Tight: plain text in the same selection as every message, so the
+  /// bubble is the height of the others; a text field's line is taller.
+  static Widget _selectable(bool tight, String text, {TextStyle? style}) =>
+      tight
+          ? MessageSelectionArea(child: Text(text, style: style))
+          : SelectableText(text, style: style);
+
   static String _displayAnswer(String s) =>
       s == 'user skipped the question' ? 'Skipped' : s;
 
@@ -105,10 +112,10 @@ class _QuestionRecord extends StatelessWidget {
               firstOfRun: firstOfRun,
               bare: bare,
               faceId: agentId ?? 'snippet',
-              child: SelectableText(asked,
+              child: _selectable(kTightChat, asked,
                   // The same size and weight as every message.
                   style: kTightChat
-                      ? chatText(mine: false)
+                      ? readerBody(bubble: true)
                       : sans(14, height: 21 / 14, color: AppColors.fg1)),
             ),
           if (said.isNotEmpty) ...[
@@ -116,9 +123,9 @@ class _QuestionRecord extends StatelessWidget {
             ReaderBubble(
               mine: true,
               name: 'You',
-              child: SelectableText(said,
+              child: _selectable(kTightChat, said,
                   style: kTightChat
-                      ? chatText(mine: true)
+                      ? readerBody(bubble: true)
                       : sans(14, height: 21 / 14, color: AppColors.fg1)),
             ),
           ],

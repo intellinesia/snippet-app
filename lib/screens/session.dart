@@ -9,7 +9,7 @@ import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/chat_style.dart'
-    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords, chatText;
+    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
 import '../chat/unread_divider.dart' show JumpToLatest;
 import '../chat/state_card.dart';
 import '../chat/event_line.dart' show EventLine;
@@ -83,7 +83,7 @@ import '../desk/reader/work_log.dart'
         kStepsRight,
         RunTag,
         WorkLog;
-import '../desk/reader/reader_markdown.dart' show readerStrong;
+import '../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
 import '../canvas/canvas_link_card.dart';
 import '../canvas/canvas_nav.dart';
@@ -113,7 +113,8 @@ import '../settings_form.dart';
 import 'session_actions_page.dart';
 import '../share_inbound.dart';
 import '../session_seen.dart';
-import '../message_reactions.dart' show MessageBubbleInteractive;
+import '../message_reactions.dart'
+    show MessageBubbleInteractive, MessageSelectionArea;
 import '../widgets.dart';
 import '../wire_frames.dart';
 import '../session_disk_cache.dart';
