@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../../chat/anchored_scroll.dart' show AnchoredScrollPosition;
@@ -10,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import '../../app_activity.dart';
 import '../../chat/model/step.dart';
+import '../../chat/model/step_groups.dart';
 import '../../chat/tool_call_row.dart' show toolGroupSummary;
 import '../../desk_tokens.dart';
 import '../../keyboard_moves.dart';
@@ -1299,6 +1301,35 @@ class _WorkFoldState extends State<WorkFold> {
   bool _hover = false;
   final _dots = GlobalKey();
 
+  /// The steps so far, for a glass opened on the live line.
+  ValueNotifier<List<ToolStep>>? _liveSteps;
+
+  Future<void> _openLive() async {
+    final box = _dots.currentContext?.findRenderObject();
+    final me = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || _liveSteps != null) return;
+    final at = box.localToGlobal(Offset.zero) & box.size;
+    final right = me is RenderBox
+        ? me.localToGlobal(Offset(me.size.width, 0)).dx
+        : at.right;
+    final live = _liveSteps = ValueNotifier(widget.steps);
+    await showStepsGlass(context,
+        from: at.inflate(3), right: right, steps: const [], live: live);
+    _liveSteps = null;
+    live.dispose();
+  }
+
+  @override
+  void didUpdateWidget(WorkFold old) {
+    super.didUpdateWidget(old);
+    final live = _liveSteps;
+    if (live != null && !identical(old.steps, widget.steps)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (identical(live, _liveSteps)) live.value = widget.steps;
+      });
+    }
+  }
+
   /// Where the circles were, for the message that takes them over.
   void _mark() {
     final run = widget.run;
@@ -1503,6 +1534,18 @@ class _WorkFoldState extends State<WorkFold> {
             ]),
           ),
           const SizedBox(width: 12),
+          if (kGlassSteps)
+            _liveTap(Row(mainAxisSize: MainAxisSize.min, children: [
+              _liveDots(more, shown),
+              const SizedBox(width: 8),
+              Text('${steps.length}', style: quiet),
+              if (failed > 0) ...[
+                Text(' · ', style: quiet),
+                Text('$failed failed',
+                    style: quiet.copyWith(color: AppColors.danger)),
+              ],
+            ]))
+          else ...[
           Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
             if (more > 0) ...[_MoreDot(more), const SizedBox(width: 3)],
             for (final (i, k) in shown.indexed) ...[
@@ -1529,10 +1572,31 @@ class _WorkFoldState extends State<WorkFold> {
             Text('$failed failed',
                 style: quiet.copyWith(color: AppColors.danger)),
           ],
+          ],
         ]),
       ),
     );
   }
+
+  /// A click on the live line's circles opens the steps so far in glass.
+  Widget _liveTap(Widget child) => Semantics(
+        button: true,
+        label: 'Show the steps so far',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _openLive,
+            child: Opacity(opacity: _liveSteps == null ? 1 : 0, child: child),
+          ),
+        ),
+      );
+
+  Widget _liveDots(int more, List<({String kind, bool failed, int n})> shown) =>
+      _Overlap(key: _dots, children: [
+        for (final k in shown) StepDot(k.kind, failed: k.failed, ringed: true),
+        if (more > 0) _MoreDot(more, ringed: true),
+      ]);
 }
 
 /// The steps of a run in one soft panel: a fill and no outline.
@@ -1863,7 +1927,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
   bool _glass = false;
 
   /// Glass: the circles grow into the bubble; otherwise as the chat says.
-  Future<void> _tap() async {
+  Future<void> _tap({bool atFailure = false}) async {
     if (!kGlassSteps) return widget.onTap();
     final box = _dots.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.attached || _glass) return;
@@ -1877,6 +1941,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
         from: at.inflate(3),
         right: right,
         took: widget.took,
+        atFailure: atFailure,
         steps: [for (final (i, s) in widget.steps.indexed) ('$i', s)]);
     if (mounted) setState(() => _glass = false);
   }
@@ -1967,7 +2032,13 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
       Text('${steps.length}', style: quiet),
       if (failed > 0) ...[
         Text(' · ', style: quiet),
-        Text('$failed failed', style: quiet.copyWith(color: AppColors.danger)),
+        // The failure count opens the steps at the first failure.
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: kGlassSteps ? () => _tap(atFailure: true) : null,
+          child: Text('$failed failed',
+              style: quiet.copyWith(color: AppColors.danger)),
+        ),
       ],
       if (widget.stopped) ...[
         Text(' · ', style: quiet),
@@ -2447,12 +2518,18 @@ Future<void> showStepsGlass(
   required List<(String, ToolStep)> steps,
   Duration? took,
   double? right,
+  ValueListenable<List<ToolStep>>? live,
+  bool atFailure = false,
 }) =>
     Navigator.of(context).push(_GlassRoute(
       from: from,
       right: right,
-      builder: (appear) =>
-          _StepsGlass(steps: steps, took: took, appear: appear),
+      builder: (appear) => _StepsGlass(
+          steps: steps,
+          took: took,
+          appear: appear,
+          live: live,
+          atFailure: atFailure),
     ));
 
 /// Any floating glass grown out of a small cluster at [from]: tool steps,
@@ -2650,24 +2727,173 @@ class _RenderMorph extends RenderProxyBox {
 }
 
 class _StepsGlass extends StatefulWidget {
-  const _StepsGlass({required this.steps, this.took, required this.appear});
+  const _StepsGlass(
+      {required this.steps,
+      this.took,
+      required this.appear,
+      this.live,
+      this.atFailure = false});
   final List<(String, ToolStep)> steps;
   final Duration? took;
   final Animation<double> appear;
+
+  /// A run still going: its steps as they come. The glass opens at the
+  /// newest and follows it, unless the user has scrolled up.
+  final ValueListenable<List<ToolStep>>? live;
+
+  /// Open scrolled to the first failure.
+  final bool atFailure;
 
   @override
   State<_StepsGlass> createState() => _StepsGlassState();
 }
 
+/// One line of the open list: a step's row, or a folded group of steps.
+typedef _GlassLine = ({WorkRow? row, StepGroup? group, bool inner});
+
 class _StepsGlassState extends State<_StepsGlass> {
   String? _open;
+  final _unfolded = <String>{};
+  final _scroll = ScrollController();
+  List<_GlassLine> _lines = const [];
+  Object? _builtFrom;
+
+  /// Past this many lines only those in view are built.
+  static const _lazyAbove = 16;
+
+  /// A shut line's height: a row is 32 with 1 above and below.
+  static const _lineHeight = 34.0;
+
+  List<(String, ToolStep)> get _steps {
+    final live = widget.live;
+    if (live == null) return widget.steps;
+    return [for (final (i, s) in live.value.indexed) ('$i', s)];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.live?.addListener(_grew);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToStart());
+  }
+
+  @override
+  void dispose() {
+    widget.live?.removeListener(_grew);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool get _atEnd =>
+      !_scroll.hasClients ||
+      _scroll.position.pixels >= _scroll.position.maxScrollExtent - 40;
+
+  void _grew() {
+    final follow = _atEnd;
+    setState(() {});
+    if (follow) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _toEnd());
+    }
+  }
+
+  /// A lazy list only guesses its length until the end is built, so the
+  /// jump to the newest step is checked again on the next frames.
+  void _toEnd([int tries = 3]) {
+    if (!mounted) return;
+    if (_scroll.hasClients) {
+      final p = _scroll.position;
+      if (p.pixels < p.maxScrollExtent) p.jumpTo(p.maxScrollExtent);
+    }
+    if (tries <= 1) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _toEnd(tries - 1));
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _jumpToStart() {
+    if (!mounted) return;
+    if (widget.live != null) return _toEnd(6);
+    if (!_scroll.hasClients) return;
+    if (!widget.atFailure) return;
+    final at = _lines.indexWhere((l) => l.row?.state == WorkState.failed);
+    if (at <= 0) return;
+    // A little of what led to it shows above.
+    _scroll.jumpTo(((at - 1) * _lineHeight)
+        .clamp(0, _scroll.position.maxScrollExtent)
+        .toDouble());
+  }
+
+  List<_GlassLine> _build() {
+    final steps = _steps;
+    final live = widget.live != null;
+    final key = (
+      identityHashCode(widget.live?.value ?? widget.steps),
+      steps.length,
+      Object.hashAll(_unfolded),
+    );
+    if (key == _builtFrom) return _lines;
+    _builtFrom = key;
+    final out = <_GlassLine>[];
+    for (final g in foldSteps([for (final (_, s) in steps) s], live: live)) {
+      final rows = [
+        for (var i = g.first; i < g.end; i++) ..._rowsFor(steps[i], live),
+      ];
+      if (!g.folded) {
+        out.addAll([for (final r in rows) (row: r, group: null, inner: false)]);
+        continue;
+      }
+      out.add((row: null, group: g, inner: false));
+      if (_unfolded.contains(g.key)) {
+        out.addAll([for (final r in rows) (row: r, group: null, inner: true)]);
+      }
+    }
+    return _lines = out;
+  }
+
+  /// A finished step's rows never change, so each is worked out once.
+  static final _rowCache = Expando<(String, List<WorkRow>)>();
+
+  static List<WorkRow> _rowsFor((String, ToolStep) step, bool live) {
+    final (id, s) = step;
+    if (s.running) return workRows([step], live: live);
+    final hit = _rowCache[s];
+    if (hit != null && hit.$1 == id) return hit.$2;
+    final rows = workRows([step], live: live);
+    _rowCache[s] = (id, rows);
+    return rows;
+  }
+
+  Widget _line(BuildContext context, int i) {
+    final l = _lines[i];
+    final g = l.group;
+    if (g != null) {
+      final steps = [
+        for (var k = g.first; k < g.end; k++) _steps[k].$2,
+      ];
+      return _GlassGroup(
+        group: g,
+        steps: steps,
+        open: _unfolded.contains(g.key),
+        autofocus: i == 0,
+        onTap: () => setState(() =>
+            _unfolded.contains(g.key) ? _unfolded.remove(g.key) : _unfolded.add(g.key)),
+      );
+    }
+    final r = l.row!;
+    final row = _GlassRow(
+      row: r,
+      open: _open == r.id,
+      autofocus: i == 0,
+      onTap: () => setState(() => _open = _open == r.id ? null : r.id),
+    );
+    return l.inner
+        ? Padding(padding: const EdgeInsets.only(left: 14), child: row)
+        : row;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final rows = workRows(widget.steps, live: false);
-    final failed = rows.where((r) => r.state == WorkState.failed).length;
-    final took = widget.took;
-    final head = sans(12, height: 16 / 12, color: AppColors.fg2, tabular: true);
+    final lines = _build();
+    final lazy = lines.length > _lazyAbove;
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
@@ -2684,32 +2910,144 @@ class _StepsGlassState extends State<_StepsGlass> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-                    child: AnimatedSize(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 260),
-                      curve: const _Settle(),
-                      alignment: Alignment.topCenter,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (i, r) in rows.indexed)
-                            _GlassRow(
-                              row: r,
-                              open: _open == r.id,
-                              autofocus: i == 0,
-                              onTap: () => setState(
-                                  () => _open = _open == r.id ? null : r.id),
+                  child: lazy
+                      // A long run builds only the lines in view.
+                      ? ListView.builder(
+                          controller: _scroll,
+                          padding: const EdgeInsets.all(6),
+                          itemCount: lines.length,
+                          itemBuilder: _line,
+                        )
+                      : SingleChildScrollView(
+                          controller: _scroll,
+                          padding: const EdgeInsets.all(6),
+                          child: AnimatedSize(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 260),
+                            curve: const _Settle(),
+                            alignment: Alignment.topCenter,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < lines.length; i++)
+                                  _line(context, i),
+                              ],
                             ),
-                        ],
-                      ),
-                    ),
-                  ),
+                          ),
+                        ),
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Neighbouring steps of one kind as one line: "Read 24 files". A click
+/// unfolds the steps under it, in place.
+class _GlassGroup extends StatefulWidget {
+  const _GlassGroup(
+      {required this.group,
+      required this.steps,
+      required this.open,
+      required this.onTap,
+      this.autofocus = false});
+  final StepGroup group;
+  final List<ToolStep> steps;
+  final bool open;
+  final VoidCallback onTap;
+  final bool autofocus;
+
+  @override
+  State<_GlassGroup> createState() => _GlassGroupState();
+}
+
+class _GlassGroupState extends State<_GlassGroup> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final said = foldedSentence(widget.group.kind, widget.steps);
+    final lit = _hover || _focus;
+    final figures = sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
+    return Semantics(
+      button: true,
+      expanded: widget.open,
+      label: [
+        said.words,
+        if (said.added > 0) '${said.added} lines added',
+        if (said.removed > 0) '${said.removed} taken out',
+      ].join(', '),
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        autofocus: widget.autofocus,
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        mouseCursor: SystemMouseCursors.click,
+        actions: {
+          ActivateIntent:
+              CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 1),
+            decoration: BoxDecoration(
+              color: lit || widget.open
+                  ? AppColors.fg1.withValues(alpha: Desk.light ? .06 : .07)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            foregroundDecoration: deskFocusRing(_focus, 10),
+            padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
+            child: Row(children: [
+              // One circle with a second peeking out behind it: several
+              // steps, and the words still start where a single step's do.
+              SizedBox(
+                width: StepDot.size + 3,
+                height: StepDot.size,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Positioned(
+                      left: 3,
+                      child: Opacity(
+                          opacity: .55,
+                          child: StepDot(toolKind(widget.steps.first)))),
+                  StepDot(toolKind(widget.steps.first), ringed: true),
+                ]),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(said.words,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+              ),
+              if (said.added > 0 || said.removed > 0) ...[
+                const SizedBox(width: 10),
+                Text.rich(
+                    TextSpan(children: [
+                      TextSpan(
+                          text: '+${said.added}',
+                          style: TextStyle(color: AppColors.diffAddFg)),
+                      const TextSpan(text: ' '),
+                      TextSpan(
+                          text: '−${said.removed}',
+                          style: TextStyle(color: AppColors.diffDelFg)),
+                    ]),
+                    style: figures),
+              ],
+              const SizedBox(width: 6),
+              DisclosureChevron(
+                  open: widget.open,
+                  down: true,
+                  size: 12,
+                  color: lit ? AppColors.fg2 : AppColors.fg3),
+            ]),
           ),
         ),
       ),
