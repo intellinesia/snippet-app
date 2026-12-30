@@ -70,6 +70,11 @@ void main() {
     await t.tap(find.text('Update with rebase').last);
     await t.pumpAndSettle();
     expect(client.ran, isEmpty);
+    // The toast that says the pull request changed sits over the top of
+    // this bare page, where the Update branch button now is; let it go.
+    expect(find.textContaining('This pull request changed'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+    await t.pumpAndSettle();
 
     await pickRebase();
     await t.tap(find.text('Update with rebase').last);
