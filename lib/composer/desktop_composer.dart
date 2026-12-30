@@ -544,29 +544,28 @@ class DeskComposerLine extends StatelessWidget {
     // very narrow.
     return Padding(
       key: const ValueKey('desk-composer-line'),
-      // The dot sits under the + and the model's edge under send's.
+      // The model's edge sits under send's.
       padding: const EdgeInsets.fromLTRB(18, 6, 0, 0),
       child: LayoutBuilder(
           builder: (context, box) => Row(children: [
         if (!hasPlace) const Spacer(),
-        if (hasPlace && meta.machine.trim().isNotEmpty) ...[
-          Container(
-            width: 6,
-            height: 6,
-            // Tight: the words start on the transcript's text line.
-            margin: EdgeInsets.only(right: kTightChat ? kGridText - 18 - 6 : 7),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: meta.online ? AppColors.ok : Desk.time,
-            ),
-          ),
-        ],
-        if (hasPlace && kTightChat && meta.machine.trim().isEmpty)
-          const SizedBox(width: kGridText - 18),
+        // No mark in the margin: the words start on the transcript's text
+        // line, and the line only speaks up when the machine can't be
+        // reached.
+        if (hasPlace && kTightChat) const SizedBox(width: kGridText - 18),
         if (hasPlace)
           Expanded(
-            child: Text(parts.join('  \u203a  '),
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+            child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: parts.join('  \u203a  ')),
+                  if (!meta.online && meta.machine.trim().isNotEmpty)
+                    TextSpan(
+                        text: '  \u00b7  Offline',
+                        style: TextStyle(color: AppColors.danger)),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style),
           ),
         if (model != null) ...[
           const SizedBox(width: 8),
