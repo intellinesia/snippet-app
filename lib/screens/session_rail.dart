@@ -492,7 +492,7 @@ class _SessionRailState extends State<SessionRail> {
         // Its own card, the full height of the reader beside the chat's.
         final body = SizedBox(
           width: outer,
-          child: _PanelSpot(child: _PanelCard(child: inner)),
+          child: _PanelSpot(child: SessionPanelCard(child: inner)),
         );
         return ClipRect(
           child: AnimatedSize(
@@ -593,33 +593,46 @@ class _PanelSpotState extends State<_PanelSpot> {
 /// The side panel as a card of its own, from the reader's top to its bottom,
 /// so the tab row stays over the chat's card. It floats in the overlay over
 /// the room the chat leaves for it; a tab that is not on show keeps it hidden.
-class _PanelCard extends StatefulWidget {
-  const _PanelCard({required this.child});
+/// The side panel's own card, floating beside the chat's, drawn in the
+/// window's overlay while its tab is on show.
+@visibleForTesting
+class SessionPanelCard extends StatefulWidget {
+  const SessionPanelCard({super.key, required this.child});
   final Widget child;
 
   @override
-  State<_PanelCard> createState() => _PanelCardState();
+  State<SessionPanelCard> createState() => _PanelCardState();
 }
 
-class _PanelCardState extends State<_PanelCard> {
+class _PanelCardState extends State<SessionPanelCard> {
   final _portal = OverlayPortalController();
+
+  bool _shown = false;
+  bool _shownNow() => _shown;
 
   @override
   Widget build(BuildContext context) {
     final seam = DeskSeam.instance;
-    final shown = TabShown.of(context) &&
+    final shown = _shown = TabShown.of(context) &&
         TickerMode.valuesOf(context).enabled &&
         seam.stage.value != null &&
         Overlay.maybeOf(context) != null;
     if (!shown) {
-      if (_portal.isShowing) _portal.hide();
+      // Never hide the overlay in the middle of a build: Flutter refuses it.
+      // It goes once the frame is done, if it still should.
+      if (_portal.isShowing) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_portal.isShowing || _shownNow()) return;
+          _portal.hide();
+        });
+      }
       return Padding(
           padding: const EdgeInsets.only(left: DeskReaderSurface.gap),
           child: widget.child);
     }
     if (!_portal.isShowing) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_portal.isShowing) _portal.show();
+        if (mounted && _shown && !_portal.isShowing) _portal.show();
       });
     }
     return OverlayPortal(
