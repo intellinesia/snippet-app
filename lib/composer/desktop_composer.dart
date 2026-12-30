@@ -428,7 +428,15 @@ class DeskComposerCard extends StatelessWidget {
   /// Flat: no outline and no shadow, the fill alone sets it apart.
   static BoxDecoration get surface => BoxDecoration(
         // On a light page a white box needs an outline; a grey one does not.
-        color: Desk.light ? Desk.secondaryFill : AppColors.surface2,
+        // Over the Mac's glass the pill sits darker than the card behind it
+        // (white in light), so it reads by fill alone.
+        color: Desk.glass
+            ? (Desk.light
+                ? const Color(0xF7FFFFFF)
+                : AppColors.windowChrome.withValues(alpha: 0.92))
+            : Desk.light
+                ? Desk.secondaryFill
+                : AppColors.surface2,
         borderRadius: BorderRadius.circular(radius),
       );
 
@@ -508,8 +516,48 @@ class DeskComposerCard extends StatelessWidget {
             ],
           ),
         ),
+        const DeskComposerLine(),
       ],
     ));
+  }
+}
+
+/// One quiet line under the composer, outside it: where the session works,
+/// as computer, folder and branch. Only what the session really has; nothing
+/// in chats that have no such place.
+class DeskComposerLine extends StatelessWidget {
+  const DeskComposerLine({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = DeskComposerMeta.maybeOf(context);
+    if (meta == null || !meta.hasParts) return const SizedBox.shrink();
+    final parts = [
+      for (final p in [meta.machine, meta.project, meta.branch])
+        if (p.trim().isNotEmpty) p.trim(),
+    ];
+    final style = sans(12, height: 16 / 12, color: Desk.time);
+    return Padding(
+      key: const ValueKey('desk-composer-line'),
+      padding: const EdgeInsets.fromLTRB(14, 7, 14, 0),
+      child: Row(children: [
+        if (meta.machine.trim().isNotEmpty) ...[
+          Container(
+            width: 6,
+            height: 6,
+            margin: const EdgeInsets.only(right: 7),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: meta.online ? AppColors.ok : Desk.time,
+            ),
+          ),
+        ],
+        Flexible(
+          child: Text(parts.join('  \u203a  '),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+        ),
+      ]),
+    );
   }
 }
 
