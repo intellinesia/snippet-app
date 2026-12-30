@@ -516,11 +516,13 @@ class _GlassMessage extends StatelessWidget {
       constraints: const BoxConstraints(maxWidth: 320),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
-        // Sent by this chat's agent, not by you: a quiet fill of its own.
-        color: out ? Desk.raisedFill : Desk.agentBubble,
-        border: out
-            ? Border.all(color: AppColors.fg1.withValues(alpha: .08))
-            : null,
+        // Sent by this chat's agent, not by you: a quiet fill of its own, a
+        // faint violet in the grey, with no outline.
+        color: out
+            ? Color.alphaBlend(
+                const Color(0xFF8B7CF6).withValues(alpha: Desk.light ? .12 : .16),
+                Desk.agentBubble)
+            : Desk.agentBubble,
         borderRadius: BorderRadius.circular(16),
       ),
       child: SelectableText(note.body.trim(),
