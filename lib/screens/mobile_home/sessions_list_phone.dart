@@ -286,6 +286,7 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
               none: all.isEmpty,
               filter: _filter,
               onNew: widget.onNew,
+              onShowAll: () => setState(() => _filter = SessionsFilter.all),
             );
     } else if (_filter == SessionsFilter.all) {
       // All: needs-you first, then working, then the day buckets.
@@ -701,10 +702,15 @@ class SpinnerGlyph extends StatelessWidget {
 }
 
 class _Empty extends StatelessWidget {
-  const _Empty({required this.none, required this.filter, this.onNew});
+  const _Empty(
+      {required this.none,
+      required this.filter,
+      this.onNew,
+      required this.onShowAll});
   final bool none;
   final SessionsFilter filter;
   final VoidCallback? onNew;
+  final VoidCallback onShowAll;
 
   @override
   Widget build(BuildContext context) {
@@ -730,8 +736,14 @@ class _Empty extends StatelessWidget {
       mood: none ? EmptyMood.fresh : EmptyMood.resting,
       character: none ? '01' : '14',
       body: sub,
-      actionLabel: none && onNew != null ? 'Start a session' : null,
-      onAction: onNew,
+      actionLabel: none
+          ? (onNew != null ? 'Start a session' : null)
+          : filter == SessionsFilter.all
+              ? null
+              : 'Show all',
+      actionKey: none ? null : const ValueKey('empty-show-all'),
+      quiet: !none,
+      onAction: none ? onNew : onShowAll,
     );
   }
 }

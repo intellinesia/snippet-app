@@ -1171,13 +1171,16 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
     return Padding(
       padding: EdgeInsets.fromLTRB(
           kMobile ? M.gutter : S.s16, S.s4, kMobile ? M.gutter : S.s16, S.s4),
-      child: Row(children: [
-        if (_hasSource) ...[_sourceSeg(), SizedBox(width: S.s12)],
-        Expanded(
-          child:
-              Align(alignment: Alignment.centerRight, child: _versionLabel()),
-        ),
-      ]),
+      // The switch on the left, the version on the right; when large text
+      // leaves no room for both, the version drops to its own line.
+      child: _hasSource
+          ? Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: S.s12,
+              children: [_sourceSeg(), _versionLabel()],
+            )
+          : Align(alignment: Alignment.centerRight, child: _versionLabel()),
     );
   }
 

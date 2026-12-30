@@ -19,6 +19,7 @@ import 'pull_request_detail.dart' show PrSidebarList;
 import 'shell_nav.dart';
 import '../pull_refresh.dart';
 import '../settings_form.dart';
+import '../mobile_kit/controls.dart' show MkSegments;
 
 /// Git Diff sidebar panel.
 ///
@@ -266,8 +267,19 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
             : BoxDecoration(
                 border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
         child: Row(children: [
-          _tabChip('changes', files.isEmpty ? 'Changes' : 'Changes  ${files.length}'),
-          _tabChip('prs', 'Pull requests'),
+          if (kMobile)
+            MkSegments<String>(
+                items: [
+                  ('changes', 'Changes',
+                      files.isEmpty ? null : '${files.length}'),
+                  ('prs', 'Pull requests', null),
+                ],
+                selected: widget.tab == 'prs' ? 'prs' : 'changes',
+                onSelect: (k) => widget.onTab?.call(k))
+          else ...[
+            _tabChip('changes', files.isEmpty ? 'Changes' : 'Changes  ${files.length}'),
+            _tabChip('prs', 'Pull requests'),
+          ],
         ]),
       ),
       Expanded(

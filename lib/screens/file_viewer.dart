@@ -31,6 +31,7 @@ import '../media_views.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'editor.dart';
+import '../mobile_kit/controls.dart' show MkSegments;
 
 /// The surface a phone can show. `onOpenFile` opens the file as a shell TAB,
 /// which is a desktop concept: the phone shell renders `_activeTab`, and a file
@@ -280,6 +281,22 @@ class _FileViewerState extends State<FileViewer> {
   bool get _isMarkdown => const {'md', 'markdown', 'mdx'}.contains(_ext);
   bool _source = false;
 
+  /// Preview and Source: the shared compact switch on phones, the pane
+  /// pills on desktop.
+  List<Widget> _modeTabs() => kMobile
+      ? [
+          MkSegments<bool>(
+              items: const [(false, 'Preview', null), (true, 'Source', null)],
+              selected: _source,
+              hit: false,
+              onSelect: (v) => setState(() => _source = v)),
+        ]
+      : [
+          _modeTab('Preview', !_source, () => setState(() => _source = false)),
+          SizedBox(width: S.s4),
+          _modeTab('Source', _source, () => setState(() => _source = true)),
+        ];
+
   Widget _modeTab(String label, bool on, VoidCallback onTap) => InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(kMobile ? R.md : PaneRow.radius),
@@ -395,9 +412,7 @@ class _FileViewerState extends State<FileViewer> {
       modified: _dirty || (marks != null && !marks.isEmpty),
       leading: [
         if (text && _isMarkdown) ...[
-          _modeTab('Preview', !_source, () => setState(() => _source = false)),
-          SizedBox(width: S.s4),
-          _modeTab('Source', _source, () => setState(() => _source = true)),
+          ..._modeTabs(),
           SizedBox(width: S.s8),
         ],
       ],
@@ -526,11 +541,7 @@ class _FileViewerState extends State<FileViewer> {
               leading: [
                 if (f != null && !f.binary && !_isMedia && _isMarkdown) ...[
                   SizedBox(width: S.s8),
-                  _modeTab('Preview', !_source,
-                      () => setState(() => _source = false)),
-                  SizedBox(width: S.s4),
-                  _modeTab('Source', _source,
-                      () => setState(() => _source = true)),
+                  ..._modeTabs(),
                 ],
               ],
               tools: [
@@ -690,11 +701,7 @@ class _FileViewerState extends State<FileViewer> {
               _FileToolbar(
                 leading: [
                   if (_isMarkdown) ...[
-                    _modeTab('Preview', !_source,
-                        () => setState(() => _source = false)),
-                    SizedBox(width: S.s4),
-                    _modeTab('Source', _source,
-                        () => setState(() => _source = true)),
+                    ..._modeTabs(),
                   ],
                 ],
                 meta: widget.embedded ? meta : null,
