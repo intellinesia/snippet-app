@@ -121,8 +121,10 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
         Reveal(
           show: _open,
           child: Padding(
+            // Tight: each file's icon on the header's icon line, its name
+            // where "16 files changed" starts, its counts on the header's.
             padding: kTightChat
-                ? const EdgeInsets.fromLTRB(kGridText, 1, 0, 4)
+                ? const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 4)
                 : const EdgeInsets.fromLTRB(36, 2, 8, 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -138,10 +140,16 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                               ? null
                               : () => widget.onOpenFile!(f.path),
                           child: SizedBox(
-                            height: 26,
+                            height: kTightChat ? 24 : 26,
                             child: Row(children: [
-                              FileGlyph(f.path.split('/').last, size: 14),
-                              const SizedBox(width: 8),
+                              SizedBox(
+                                width: 16,
+                                child: Center(
+                                    child: FileGlyph(f.path.split('/').last,
+                                        size: kTightChat ? 13 : 14)),
+                              ),
+                              const SizedBox(
+                                  width: kTightChat ? kGridIconGap : 8),
                               Expanded(
                                 child: Text(f.path,
                                     maxLines: 1,
@@ -161,8 +169,10 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                   ),
                 ),
                 if (hidden > 0 || files.length > shown.length)
-                  SizedBox(
+                  Container(
                     height: 24,
+                    padding: EdgeInsets.only(
+                        left: kTightChat ? kGridText - kGridIconLeft : 0),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
@@ -171,7 +181,8 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                     ),
                   ),
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: EdgeInsets.only(
+                      top: 6, left: kTightChat ? kGridText - kGridIconLeft : 0),
                   child: Row(children: [
                     if (reverted)
                       Text('Reverted', style: sans(12, color: AppColors.fg3))

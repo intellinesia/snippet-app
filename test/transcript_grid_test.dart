@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/composer/composer_wait_line.dart';
+import 'package:snippet/file_icons.dart' show FileGlyph;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/chat/chat_style.dart' show chatText;
 import 'package:snippet/chat/event_line.dart';
@@ -111,6 +113,12 @@ void main() {
       expect(f, findsWidgets, reason: icon);
       expect(cx(f), kGridIcon, reason: '$icon icon off the icon line');
     }
+    // Open, a changed file's icon sits on the icon line and its name on the
+    // text line, under "1 file changed".
+    await t.tap(find.textContaining('changed'));
+    await t.pumpAndSettle();
+    expect(cx(find.byType(FileGlyph)), kGridIcon, reason: 'file icon');
+    expect(x(find.text('lib/a.dart')), kGridText, reason: 'file name');
     final command = find.text('git push');
     expect(x(command), greaterThanOrEqualTo(kGridText), reason: 'command box');
     debugDefaultTargetPlatformOverride = null;
@@ -145,6 +153,33 @@ void main() {
     final b = t.widget<Text>(find.text('Yours')).style!;
     expect(a.fontSize, b.fontSize);
     expect(a.fontWeight, b.fontWeight);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a wake-up line sits on the chat grid', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    SharedPreferences.setMockInitialValues({});
+    final origin = GlobalKey();
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            key: origin,
+            width: 720,
+            child: ComposerWaitLine(
+                icon: 'clock',
+                text: 'Wake-up due since Dec 30, 4:22 pm',
+                onTap: () {}),
+          ),
+        ),
+      ),
+    ));
+    final left = t.getTopLeft(find.byKey(origin)).dx;
+    expect(t.getCenter(find.byType(AppIcon).first).dx - left, kGridIcon);
+    expect(t.getTopLeft(find.textContaining('Wake-up', findRichText: true)).dx - left,
+        kGridText);
     debugDefaultTargetPlatformOverride = null;
   });
 }
