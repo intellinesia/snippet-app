@@ -662,12 +662,11 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
     super.awakeFromNib()
 
-    // Glass: the desktop shows through, blurred, under the sidebar and around
-    // the chat's card. Flutter paints a tint over it, so text stays readable.
-    self.isOpaque = false
-    self.backgroundColor = .clear
-    flutterViewController.backgroundColor = .clear
-    installGlass(under: flutterViewController.view)
+    // The window stays opaque. A see-through window with a blur view added
+    // straight into its frame view took every click on some Macs while hover
+    // and keys still worked; the glass comes back inside the content view.
+    self.isOpaque = true
+    self.backgroundColor = MainFlutterWindow.windowFill
 
     centreTrafficLights()
     appearanceWatch = observe(\.effectiveAppearance, options: [.new]) { window, _ in
@@ -933,20 +932,6 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   /// Left edge of the close button.
   private let trafficLightInset: CGFloat = 9
-
-  /// The window's blurred ground, behind the Flutter view.
-  private var glass: NSVisualEffectView?
-
-  private func installGlass(under content: NSView) {
-    guard glass == nil, let frame = content.superview else { return }
-    let view = NSVisualEffectView(frame: content.frame)
-    view.material = .underWindowBackground
-    view.blendingMode = .behindWindow
-    view.state = .followsWindowActiveState
-    view.autoresizingMask = [.width, .height]
-    frame.addSubview(view, positioned: .below, relativeTo: content)
-    glass = view
-  }
 
   private func centreTrafficLights() {
     guard !styleMask.contains(.fullScreen),

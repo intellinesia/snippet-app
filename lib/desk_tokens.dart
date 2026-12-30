@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'platform.dart' show kMacOS;
 import 'theme.dart';
 
 /// Desktop graphite shell tokens, on top of the palette in [AppColors].
@@ -15,11 +14,9 @@ abstract final class Desk {
   /// reader's own edge against the list, so both sides read alike.
   static Color get panelEdge => readerRing;
 
-  /// The window's ground: on a Mac a tint over the blurred desktop, so the
-  /// sidebar and the space around the cards read as glass.
-  static Color get ground => kMacOS
-      ? AppColors.windowChrome.withValues(alpha: light ? 0.62 : 0.74)
-      : AppColors.windowChrome;
+  /// The window's ground. Solid for now: the Mac window is opaque again
+  /// until its glass sits inside the content view.
+  static Color get ground => AppColors.windowChrome;
 
   /// Rail, search and filter text.
   static Color get railText => _c(0xFFB8B9BB, 0xFF555658);
