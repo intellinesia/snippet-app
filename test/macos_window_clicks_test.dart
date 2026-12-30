@@ -7,11 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 // it) left hover and keys working but sent no click to the app.
 
 void main() {
-  final src = File('macos/Runner/MainFlutterWindow.swift').readAsStringSync();
+  // Windows checks the file out with CRLF line ends.
+  final src = File('macos/Runner/MainFlutterWindow.swift')
+      .readAsStringSync()
+      .replaceAll('\r\n', '\n');
   final start = src.indexOf('override func awakeFromNib()');
-  final body = src.substring(start, src.indexOf('\n  }\n', start));
+  final end = start < 0 ? -1 : src.indexOf('\n  }\n', start);
+  final body = start < 0 || end < 0 ? src : src.substring(start, end);
 
   test('the main window stays opaque', () {
+    expect(start, isNonNegative);
     expect(body, isNot(contains('self.isOpaque = false')));
     expect(body, isNot(contains('self.backgroundColor = .clear')));
   });
