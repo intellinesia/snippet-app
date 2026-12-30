@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +10,7 @@ import '../desk/desk_lines.dart';
 import '../desk/desk_tip.dart' show DeskTip;
 import '../menu_widgets.dart' show appMenuNote, appMenuRow, showAppMenu;
 import '../desk/desk_seam.dart';
+import '../motion.dart' show TabShown;
 import '../desk/desk_regions.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/resize_band.dart';
@@ -454,20 +457,11 @@ class _SessionRailState extends State<SessionRail> {
         // The panel's width eases out to nothing while it fades and slides.
         final column = widget.columnWidth;
         final outer = column == null ? null : sessionRailOuterWidth(column);
-        // Its own card: the reader leaves a gap down its left edge.
-        final open = SizedBox(
-          width: outer,
-          child: _PanelSpot(
-            child: Padding(
-              padding: const EdgeInsets.only(left: DeskReaderSurface.gap),
-              child: DeskRegion(DeskPlace.panel, child: _pane()),
-            ),
-          ),
-        );
-        final body = outer == null
-            ? open
+        final pane = DeskRegion(DeskPlace.panel, child: _pane());
+        final inner = outer == null
+            ? pane
             : Stack(children: [
-                open,
+                Positioned.fill(child: pane),
                 Positioned(
                   left: 0,
                   top: 0,
@@ -493,6 +487,11 @@ class _SessionRailState extends State<SessionRail> {
                   ),
                 ),
               ]);
+        // Its own card, the full height of the reader beside the chat's.
+        final body = SizedBox(
+          width: outer,
+          child: _PanelSpot(child: _PanelCard(child: inner)),
+        );
         return ClipRect(
           child: AnimatedSize(
             // Near-instant while dragging; a zero duration relayouts mid-layout.
@@ -586,5 +585,72 @@ class _PanelSpotState extends State<_PanelSpot> {
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _tell());
     return widget.child;
+  }
+}
+
+/// The side panel as a card of its own, from the reader's top to its bottom,
+/// so the tab row stays over the chat's card. It floats in the overlay over
+/// the room the chat leaves for it; a tab that is not on show keeps it hidden.
+class _PanelCard extends StatefulWidget {
+  const _PanelCard({required this.child});
+  final Widget child;
+
+  @override
+  State<_PanelCard> createState() => _PanelCardState();
+}
+
+class _PanelCardState extends State<_PanelCard> {
+  final _portal = OverlayPortalController();
+
+  @override
+  Widget build(BuildContext context) {
+    final seam = DeskSeam.instance;
+    final shown = TabShown.of(context) &&
+        TickerMode.valuesOf(context).enabled &&
+        seam.stage.value != null &&
+        Overlay.maybeOf(context) != null;
+    if (!shown) {
+      if (_portal.isShowing) _portal.hide();
+      return Padding(
+          padding: const EdgeInsets.only(left: DeskReaderSurface.gap),
+          child: widget.child);
+    }
+    if (!_portal.isShowing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_portal.isShowing) _portal.show();
+      });
+    }
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (context) => ListenableBuilder(
+        listenable: Listenable.merge([seam.panel, seam.stage]),
+        builder: (context, _) {
+          final spot = seam.panel.value;
+          final reader = seam.stage.value?.reader;
+          if (spot == null || reader == null) return const SizedBox.shrink();
+          return Positioned(
+            left: spot.left + DeskReaderSurface.gap,
+            top: reader.top,
+            width: math.max(0, spot.width - DeskReaderSurface.gap),
+            height: reader.height,
+            child: DecoratedBox(
+              key: const ValueKey('session-panel-card'),
+              decoration: BoxDecoration(
+                color: AppColors.surface1,
+                borderRadius: BorderRadius.circular(DeskReaderSurface.radius),
+                border: Border.all(color: Desk.readerRing),
+              ),
+              child: ClipRRect(
+                borderRadius:
+                    BorderRadius.circular(DeskReaderSurface.radius - 1),
+                child: Material(
+                    type: MaterialType.transparency, child: widget.child),
+              ),
+            ),
+          );
+        },
+      ),
+      child: const SizedBox.expand(),
+    );
   }
 }

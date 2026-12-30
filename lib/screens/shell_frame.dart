@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_seam.dart';
 import '../desk_tokens.dart';
 import '../text_size.dart';
 
@@ -25,6 +26,26 @@ class ShellTabStripFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    // A side panel is a card of its own beside the chat's: the strip stays
+    // over the chat.
+    return ListenableBuilder(
+      listenable:
+          Listenable.merge([DeskSeam.instance.panel, DeskSeam.instance.stage]),
+      builder: (context, _) {
+        final panel = DeskSeam.instance.panel.value;
+        final reader = DeskSeam.instance.stage.value?.reader;
+        final cut = panel == null ||
+                reader == null ||
+                (panel.right - reader.right).abs() > 2
+            ? 0.0
+            : (reader.right - panel.left).clamp(0.0, reader.width / 2);
+        return Padding(
+            padding: EdgeInsets.only(right: cut), child: _strip(context));
+      },
+    );
+  }
+
+  Widget _strip(BuildContext context) {
     return Container(
       key: const ValueKey('shell-tab-strip'),
       height: scaledChrome(

@@ -251,19 +251,24 @@ class _DeskListState extends State<DeskList> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // The section's name and New on top, as the mockup has them, then
+          // search under them.
           Padding(
-            padding: EdgeInsets.fromLTRB(16 + deskTopClear(context), kDeskTopInset, 10, 0),
-            child: Row(children: [
-              Expanded(child: DeskSearch(onTap: widget.onSearch)),
-              const SizedBox(width: 4),
-              DeskNew(onTap: widget.onNew),
-            ]),
+            padding: EdgeInsets.fromLTRB(
+                16 + deskTopClear(context), kDeskTopInset, 10, 0),
+            child: picking?.bar ??
+                Row(children: [
+                  Expanded(child: _heading()),
+                  const SizedBox(width: 4),
+                  DeskNew(onTap: widget.onNew),
+                ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+            child: DeskSearch(onTap: widget.onSearch),
           ),
           if (widget.offline) _Offline(onRetry: widget.onRetry),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
-            child: picking?.bar ?? _heading(),
-          ),
+          const SizedBox(height: 4),
           Expanded(
             child: MouseRegion(
               onEnter: (_) => _hold(pointed: true),
@@ -305,13 +310,18 @@ class _DeskListState extends State<DeskList> {
         : widget.items.where((i) => i.key == widget.face).firstOrNull;
     final title = Text(_title,
         key: const ValueKey('desk-list-title'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: sans(15, weight: W.label, color: Desk.listTitleStrong)
             .copyWith(fontWeight: FontWeight.w700));
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 30),
       child: Row(children: [
-        if (sessions)
-          Builder(
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: sessions
+                ? Builder(
             builder: (anchor) => DeskPress(
               key: const ValueKey('desk-filter-sessions'),
               label: [_title, if (_narrowed != null) _narrowed!, 'Change which sessions show']
@@ -324,10 +334,15 @@ class _DeskListState extends State<DeskList> {
                     borderRadius: BorderRadius.circular(7)),
                 foregroundDecoration: deskFocusRing(state.focus, 7),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  title,
+                  Flexible(child: title),
                   if (_narrowed case final n?) ...[
                     const SizedBox(width: 6),
-                    Text(n, style: sans(13, color: Desk.secondText)),
+                    Flexible(
+                      child: Text(n,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(13, color: Desk.secondText)),
+                    ),
                   ],
                   const SizedBox(width: 3),
                   AppIcon('down', size: 13, color: Desk.secondText),
@@ -335,9 +350,10 @@ class _DeskListState extends State<DeskList> {
               ),
             ),
           )
-        else
-          Padding(padding: const EdgeInsets.only(left: 6), child: title),
-        const Spacer(),
+                : Padding(
+                    padding: const EdgeInsets.only(left: 6), child: title),
+          ),
+        ),
         if (face != null)
           DeskPress(
             key: const ValueKey('desk-face-chip'),
