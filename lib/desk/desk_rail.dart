@@ -87,10 +87,37 @@ class DeskRail extends StatelessWidget {
   /// Offered while the list is hidden.
   final VoidCallback? onShowList;
 
+  /// Kept at the foot of the strip; the other tools sit under the sections.
+  static const _foot = {'terminal', 'settings'};
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
     final compact = MediaQuery.sizeOf(context).height < 810;
+    final upTop = sections.isEmpty
+        ? const <DeskRailTool>[]
+        : [
+            for (final t in tools)
+              if (!_foot.contains(t.id)) t
+          ];
+    final foot = sections.isEmpty
+        ? tools
+        : [
+            for (final t in tools)
+              if (_foot.contains(t.id)) t
+          ];
+    Widget tool(DeskRailTool t) => SizedBox(
+          width: 36,
+          height: compact ? 32 : 36,
+          child: DeskToolButton(
+            key: ValueKey('desk-tool-${t.id}'),
+            icon: t.icon,
+            label: t.label,
+            shortcut: t.shortcut,
+            selected: t.selected,
+            onTap: t.onTap,
+          ),
+        );
     return Column(children: [
       Expanded(
         child: ScrollConfiguration(
@@ -128,6 +155,10 @@ class DeskRail extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (upTop.isNotEmpty) ...[
+                const _StripLine(),
+                for (final t in upTop) Center(child: tool(t)),
+              ],
               for (final (i, f) in faces.indexed) ...[
                 if (i > 0)
                   faces[i - 1].group && !f.group
@@ -139,21 +170,9 @@ class DeskRail extends StatelessWidget {
           ),
         ),
       ),
-      if (tools.isNotEmpty) ...[
-        const _StripLine(),
-        for (final t in tools)
-          SizedBox(
-            width: 36,
-            height: compact ? 32 : 36,
-            child: DeskToolButton(
-              key: ValueKey('desk-tool-${t.id}'),
-              icon: t.icon,
-              label: t.label,
-              shortcut: t.shortcut,
-              selected: t.selected,
-              onTap: t.onTap,
-            ),
-          ),
+      if (foot.isNotEmpty) ...[
+        if (sections.isEmpty) const _StripLine(),
+        for (final t in foot) tool(t),
         const SizedBox(height: 8),
       ],
     ]);

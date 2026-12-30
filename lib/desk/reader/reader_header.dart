@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app_activity.dart';
 import '../../desk_tokens.dart';
 import '../../keyboard_moves.dart';
+import '../../motion.dart' show TabShown;
 import '../../platform.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
@@ -14,9 +15,22 @@ import '../desk_seam.dart';
 import '../desk_tip.dart';
 import 'reader_markdown.dart' show readerStrong;
 
+/// Marks the main reader, whose tabs are in the window's strip.
+class ReaderInStrip extends InheritedWidget {
+  const ReaderInStrip({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ReaderInStrip>() != null;
+
+  @override
+  bool updateShouldNotify(ReaderInStrip old) => false;
+}
+
 /// The band at the top of the desktop reader: 56 high with a line under it.
-/// At large text it grows instead of clipping.
-class ReaderHeader extends StatelessWidget {
+/// At large text it grows instead of clipping. While the tab strip shows, its
+/// buttons move into the strip and the band itself goes, so the tabs and the
+/// header share one row; the tab already names the page.
+class ReaderHeader extends StatefulWidget {
   const ReaderHeader({
     super.key,
     this.leading = const [],
@@ -41,26 +55,78 @@ class ReaderHeader extends StatelessWidget {
   final Widget? child;
 
   @override
+  State<ReaderHeader> createState() => _ReaderHeaderState();
+}
+
+class _ReaderHeaderState extends State<ReaderHeader> {
+  final _owner = Object();
+
+  void _hand(List<Widget>? leading) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final seam = DeskSeam.instance;
+      if (leading == null) {
+        if (seam.header.value?.owner == _owner) seam.header.value = null;
+        return;
+      }
+      if (!mounted) return;
+      seam.header.value =
+          (owner: _owner, leading: leading, actions: widget.actions);
+    });
+  }
+
+  @override
+  void dispose() {
+    final seam = DeskSeam.instance;
+    final owner = _owner;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (seam.header.value?.owner == owner) seam.header.value = null;
+    });
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => ValueListenableBuilder(
       valueListenable: DeskSeam.instance.stage,
-      builder: (context, stage, _) => _band(context, [
-            // Outside the desktop shell there is no list to hide.
-            if (stage != null && DeskSeam.instance.toggleList != null)
-              ReaderIconButton(
-                'panel-left',
-                key: const ValueKey('reader-list-toggle'),
-                tooltip: stage.listShown ? 'Hide list' : 'Show list',
-                shortcut: kMacOS ? '⌘ B' : 'Ctrl+B',
-                onTap: () => DeskSeam.instance.toggleList?.call(),
-              ),
-            ...leading,
-          ]));
+      builder: (context, stage, _) {
+        final leading = [
+          // Outside the desktop shell there is no list to hide.
+          if (stage != null && DeskSeam.instance.toggleList != null)
+            ReaderIconButton(
+              'panel-left',
+              key: const ValueKey('reader-list-toggle'),
+              tooltip: stage.listShown ? 'Hide list' : 'Show list',
+              shortcut: kMacOS ? '⌘ B' : 'Ctrl+B',
+              onTap: () => DeskSeam.instance.toggleList?.call(),
+            ),
+          ...widget.leading,
+        ];
+        return ValueListenableBuilder<bool>(
+          valueListenable: DeskSeam.instance.stripOn,
+          builder: (context, stripOn, _) {
+            final merged = stripOn &&
+                stage != null &&
+                widget.child == null &&
+                ReaderInStrip.of(context) &&
+                TabShown.of(context);
+            _hand(merged ? leading : null);
+            if (merged) {
+              return const SizedBox.shrink(key: ValueKey('reader-header'));
+            }
+            return _band(context, leading);
+          },
+        );
+      });
 
   Widget _band(BuildContext context, List<Widget> leading) {
+    final title = widget.title;
+    final detail = widget.detail;
+    final status = widget.status;
+    final actions = widget.actions;
+    final child = widget.child;
     Theme.of(context);
     return Container(
       key: const ValueKey('reader-header'),
-      constraints: const BoxConstraints(minHeight: height),
+      constraints: const BoxConstraints(minHeight: ReaderHeader.height),
       padding: EdgeInsets.only(left: leading.isEmpty ? 24 : 12, right: 12),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: AppColors.border)),
@@ -78,7 +144,7 @@ class ReaderHeader extends StatelessWidget {
                   Flexible(
                     child: Semantics(
                       header: true,
-                      child: Text(title!,
+                      child: Text(title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: readerStrong(15.5,
@@ -95,7 +161,7 @@ class ReaderHeader extends StatelessWidget {
                             height: 20 / 13.5, color: Desk.readerHeaderText)),
                   ),
                 ],
-                if (status != null) ...[const SizedBox(width: 12), status!],
+                if (status != null) ...[const SizedBox(width: 12), status],
               ]),
             ),
             for (final w in actions) ...[const SizedBox(width: 10), w],

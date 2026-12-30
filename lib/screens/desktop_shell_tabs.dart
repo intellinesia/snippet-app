@@ -1053,15 +1053,26 @@ extension _DesktopShellTabsExt on _DesktopShellState {
     final tabs = _stripTabs;
     final desk = _activeAgent;
     return ListenableBuilder(
-      listenable: agentWorkView,
+      listenable: Listenable.merge([agentWorkView, DeskSeam.instance.header]),
       builder: (context, _) {
         final onDesk = desk != null &&
             desk.id != 'lead' &&
             agentWorkView.value.contains(desk.id);
-        if (tabs.length < 2 && !onDesk) return const SizedBox.shrink();
+        final shown = tabs.length >= 2 || onDesk;
+        final seam = DeskSeam.instance;
+        if (seam.stripOn.value != shown) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) seam.stripOn.value = shown;
+          });
+        }
+        if (!shown) return const SizedBox.shrink();
+        // The page header's buttons ride in the strip: one row, not two.
+        final header = seam.header.value;
         return ShellTabStripFrame(
           tabs: _mainTabsRow(tabs, onDragStarted, onDragEnd),
+          leading: header?.leading ?? const [],
           trailing: [
+            ...?header?.actions,
             if (onDesk)
               _DeskWorkChip(onClose: () => setAgentWorkView(desk.id, false)),
           ],

@@ -362,6 +362,8 @@ class _ShellSplitViewState extends State<ShellSplitView>
     if (!kMobile && p == ShellPane.right) {
       content = SidePaneHead(title: head, child: content);
     }
+    // The left pane's tabs are in the window strip, so its header can join it.
+    if (!kMobile && p == ShellPane.left) content = ReaderInStrip(child: content);
 
     return Listener(
       behavior: HitTestBehavior.translucent,
