@@ -1039,6 +1039,159 @@ String _copyText(ToolStep s) {
   return toolSentence(s);
 }
 
+/// A long output's last [cap] lines, said so above them.
+Widget _capped(String text, int cap) {
+  final ls = text.split('\n');
+  final cut = ls.length > cap;
+  final shown = cut ? ls.sublist(ls.length - cap).join('\n') : text;
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    if (cut)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text('Last $cap lines', style: sans(12.5, color: AppColors.fg3)),
+      ),
+    SelectableText(shown, style: codeMono(13, height: 1.5, color: AppColors.fg1)),
+  ]);
+}
+
+/// What a step was given, in a line: the command, the file, the pattern,
+/// the page. Null when the title already says all of it.
+String? _stepInput(ToolStep s) {
+  final a = s.args is Map ? s.args as Map : const {};
+  String v(String k) => (a[k] ?? '').toString().trim();
+  switch (toolBaseName(s.tool)) {
+    case 'bash':
+      final c = v('command');
+      return c.isEmpty ? '(no command)' : c;
+    case 'read_file':
+    case 'view_file':
+      return v('path').isEmpty ? null : v('path');
+    case 'search_content':
+    case 'grep_search':
+      final q = v('pattern').isNotEmpty ? v('pattern') : v('query');
+      final where = v('path');
+      if (q.isEmpty) return null;
+      return where.isEmpty ? q : '$q  in $where';
+    case 'web_search':
+      return v('query').isEmpty ? null : v('query');
+    case 'web_read':
+    case 'web_fetch':
+      return v('url').isEmpty ? null : v('url');
+    case 'change_files':
+    case 'view_image':
+    case 'present_file':
+      return null;
+  }
+  final parts = <String>[];
+  for (final e in a.entries) {
+    final val = e.value;
+    if (val is String && val.trim().isNotEmpty && val.length <= 200) {
+      parts.add('${e.key}: ${val.trim()}');
+    } else if (val is num || val is bool) {
+      parts.add('${e.key}: $val');
+    }
+  }
+  return parts.isEmpty ? null : parts.join('\n');
+}
+
+/// What a step gave back, as plain text to copy.
+String? _stepOutput(ToolStep s) {
+  final d = s.data;
+  if (d == null) return s.skipped ? s.skippedMessage : null;
+  for (final k in const ['content', 'output', 'text', 'stdout', 'message']) {
+    final t = (d[k] ?? '').toString();
+    if (t.trim().isNotEmpty) return t;
+  }
+  final m = d['matches'];
+  if (m is List && m.isNotEmpty) {
+    return [
+      for (final x in m)
+        if (x is Map)
+          [x['path'], x['line'], x['text']]
+              .where((p) => p != null && '$p'.isNotEmpty)
+              .join(':')
+    ].join('\n');
+  }
+  return null;
+}
+
+/// The step's input as one quiet line with its icon, and Copy at the right.
+class _InputLine extends StatelessWidget {
+  const _InputLine(
+      {required this.icon, required this.text, required this.onCopy});
+  final String icon;
+  final String text;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: AppIcon(icon, size: 16, color: AppColors.fg3),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: SelectableText(text,
+                  style: codeMono(13.5, height: 1.5, color: AppColors.fg2)),
+            ),
+          ),
+          _CopyButton(onTap: onCopy, label: 'Copy'),
+        ],
+      );
+}
+
+/// What came back, in a plain frame with its own Copy in the corner.
+class _OutBlock extends StatelessWidget {
+  const _OutBlock({required this.child, this.onCopy});
+  final Widget child;
+  final VoidCallback? onCopy;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Stack(children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(14, 12, onCopy == null ? 14 : 44, 12),
+            child: child,
+          ),
+          if (onCopy != null)
+            Positioned(
+                top: 0, right: 0, child: _CopyButton(onTap: onCopy!, label: 'Copy output')),
+        ]),
+      );
+}
+
+class _CopyButton extends StatelessWidget {
+  const _CopyButton({required this.onTap, required this.label});
+  final VoidCallback onTap;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: TapDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(child: AppIcon('copy', size: 16, color: AppColors.fg3)),
+          ),
+        ),
+      );
+}
+
 class _DetailPage extends StatelessWidget {
   const _DetailPage({
     super.key,
@@ -1156,21 +1309,17 @@ class _DetailPage extends StatelessWidget {
     ].join(' · ');
     final bash = toolBaseName(step.tool) == 'bash';
     final a = step.args is Map ? step.args as Map : const {};
-    final command = (a['command'] ?? '').toString().trim();
     final label = (a['label'] ?? '').toString().trim();
     final out = [step.stdout, (step.data?['stderr'] ?? '').toString()]
         .where((p) => p.trim().isNotEmpty)
         .join('\n')
         .trimRight();
-    Widget heading(String text, {Widget? trailing}) => Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 8),
-          child: Row(children: [
-            Expanded(
-                child: Text(text,
-                    style: sans(14.5, weight: W.label, color: AppColors.fg3))),
-            if (trailing != null) trailing,
-          ]),
-        );
+    void copy(String text) {
+      HapticFeedback.selectionClick();
+      Clipboard.setData(ClipboardData(text: text));
+      toast(context, 'Copied');
+    }
+
     Widget link(String text, VoidCallback onTap) => TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
@@ -1180,73 +1329,57 @@ class _DetailPage extends StatelessWidget {
                 style: sans(13.5, weight: W.label, color: AppColors.fg3)),
           ),
         );
-    Widget block(String text, {int? cap}) {
-      var shown = text;
-      var cut = false;
-      if (cap != null) {
-        final ls = text.split('\n');
-        if (ls.length > cap) {
-          shown = ls.sublist(ls.length - cap).join('\n');
-          cut = true;
+
+    // No headings: what was asked reads as one quiet line with the step's
+    // icon, what came back sits under it in a framed block, and each has
+    // its own Copy at its right edge.
+    final input = _stepInput(step);
+    final output = bash ? out : _stepOutput(step);
+    final body = <Widget>[];
+    if (label.isNotEmpty && bash) {
+      body.add(Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Text(label, style: sans(15, height: 1.4, color: AppColors.fg2)),
+      ));
+    }
+    if (input != null) {
+      body.add(Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: _InputLine(
+            icon: _railIcon(step),
+            text: input,
+            onCopy: () => copy(input)),
+      ));
+    }
+    if (bash) {
+      if (out.isNotEmpty || !step.running) {
+        body.add(Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: _OutBlock(
+            onCopy: out.isEmpty ? null : () => copy(out),
+            child: _capped(out.isEmpty ? 'No output' : out, 40),
+          ),
+        ));
+        if (out.split('\n').length > 40) {
+          body.add(Align(
+              alignment: Alignment.centerLeft,
+              child: link('Show all', () => _openFull(context, step))));
         }
       }
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (cut)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text('Last $cap lines',
-                  style: sans(12.5, color: AppColors.fg3)),
-            ),
-          SelectableText(shown,
-              style: codeMono(13, height: 1.5, color: AppColors.fg1)),
-        ]),
-      );
-    }
-
-    final body = <Widget>[];
-    if (bash) {
-      body
-        ..add(heading('Request',
-            trailing: link('Copy', () {
-              HapticFeedback.selectionClick();
-              Clipboard.setData(ClipboardData(text: command));
-              toast(context, 'Copied');
-            })))
-        ..add(block(command.isEmpty ? '(no command)' : command));
-      if (label.isNotEmpty) {
-        body.add(Padding(
-          padding: const EdgeInsets.only(top: 18),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-                width: 112,
-                child: Text('Description',
-                    style: sans(14.5, weight: W.label, color: AppColors.fg3))),
-            Expanded(
-                child: Text(label,
-                    style: sans(15, height: 1.4, color: AppColors.fg1))),
-          ]),
-        ));
-      }
-      if (out.isNotEmpty || !step.running) {
-        body
-          ..add(heading('Response',
-              trailing: out.split('\n').length > 40
-                  ? link('Show all', () => _openFull(context, step))
-                  : null))
-          ..add(block(out.isEmpty ? 'No output' : out, cap: 40));
-      }
     } else {
-      body
-        ..add(const SizedBox(height: 8))
-        ..add(_body(context, step));
+      final framed = !const {'change_files', 'view_image', 'present_file'}
+          .contains(toolBaseName(step.tool));
+      body.add(Padding(
+        padding: EdgeInsets.only(top: input == null ? 14 : 8),
+        child: framed
+            ? _OutBlock(
+                onCopy: output == null || output.trim().isEmpty
+                    ? null
+                    : () => copy(output),
+                child: _body(context, step),
+              )
+            : _body(context, step),
+      ));
       if (file != null) {
         body.add(Padding(
           padding: const EdgeInsets.only(top: 12),
