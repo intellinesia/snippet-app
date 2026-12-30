@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/desk/prs/pr_checks_ring.dart';
 import 'package:snippet/github_models.dart';
 import 'package:snippet/screens/pull_requests.dart';
 import 'package:snippet/theme.dart';
@@ -103,10 +104,14 @@ void main() {
   testWidgets('a phone list row says its state on one line, failures in red',
       (t) async {
     await _open(t);
+    // No boxed labels and no "Checks passed": a failed check is named, in red,
+    // and the ring around the row's mark says the rest, read aloud too.
     expect(find.text('Checks failing'), findsNothing);
-    expect(find.text('#362 · Checks failed'), findsOneWidget);
-    final style = t.widget<Text>(find.text('#362 · Checks failed')).style!;
+    expect(find.text('#362 · test failed'), findsOneWidget);
+    final style = t.widget<Text>(find.text('#362 · test failed')).style!;
     expect(style.color, AppColors.danger);
+    final ring = t.widget<PrChecksRing>(find.byType(PrChecksRing));
+    expect(prChecksLabel(ring.checks), '1 of 1 check failed: test failed');
     await _done(t);
   });
 
@@ -124,6 +129,8 @@ void main() {
     await t.tap(find.byKey(const ValueKey('pr-status-line')));
     await _settle(t);
     expect(find.byKey(const ValueKey('pr-status-sheet')), findsOneWidget);
+    // The status line names no passing checks in words.
+    expect(find.textContaining('of 1 check', findRichText: true), findsNothing);
     await _done(t);
   });
 

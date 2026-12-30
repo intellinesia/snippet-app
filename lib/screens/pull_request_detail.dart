@@ -24,6 +24,7 @@ import '../desk/desk_tip.dart';
 import '../desk/prs/pr_facts.dart';
 import '../desk/prs/prs_list.dart';
 import '../desk/prs/prs_model.dart';
+import '../desk/prs/pr_checks_ring.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_markdown.dart';
 import '../desk/resize_band.dart';
@@ -1415,18 +1416,9 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
         _ => ('Checking for conflicts', false),
       });
     }
-    final checks = s.checks;
-    if (checks.isNotEmpty) {
-      final failed = checks.where((c) => c.state == ChecksState.failing).length;
-      final running = checks.where((c) => c.state == ChecksState.pending).length;
-      final n = checks.length;
-      final word = n == 1 ? 'check' : 'checks';
-      parts.add(failed > 0
-          ? ('$failed of $n $word failed', true)
-          : running > 0
-              ? ('$running of $n $word running', false)
-              : ('$n of $n $word', false));
-    }
+    // Checks are the ring around the line's mark; only a failure is said.
+    final failed = s.state == 'OPEN' ? prChecksWords(s.checks) : null;
+    if (failed != null) parts.add((failed, true));
     return (parts: parts, face: face, warn: parts.any((p) => p.$2));
   }
 
@@ -1450,7 +1442,7 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     ]));
     return Semantics(
       button: true,
-      label: '${st.parts.map((p) => p.$1).join(', ')}. Opens the status',
+      label: '${[...st.parts.map((p) => p.$1), if (pr.summary.checks.isNotEmpty) prChecksLabel(pr.summary.checks)].join(', ')}. Opens the status',
       excludeSemantics: true,
       child: InkWell(
         key: const ValueKey('pr-status-line'),
@@ -1464,14 +1456,20 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                   bottom: BorderSide(color: AppColors.border, width: 0.5))),
           child: Row(children: [
             SizedBox(
-              width: 34,
+              width: 40,
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: st.face != null
-                    ? prAvatar(st.face!, size: 24)
-                    : AppIcon(st.warn ? 'alert-triangle' : 'check',
-                        size: 16,
-                        color: st.warn ? AppColors.danger : AppColors.fg3),
+                child: PrChecksRing(
+                  key: const ValueKey('pr-status-ring'),
+                  checks: pr.summary.state == 'OPEN' ? pr.summary.checks : const [],
+                  size: 30,
+                  stroke: 2,
+                  child: st.face != null
+                      ? prAvatar(st.face!, size: 22)
+                      : AppIcon(st.warn ? 'alert-triangle' : 'git-pull-request-arrow',
+                          size: 14,
+                          color: st.warn ? AppColors.danger : AppColors.fg2),
+                ),
               ),
             ),
             Expanded(child: words),
@@ -1492,9 +1490,13 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     final note = phoneMergeNote(pr, widget.status);
     final checks = pr.summary.checks;
     final reviews = prReviewStates(pr);
+    final passed = [for (final c in checks) if (c.state == ChecksState.passing) c];
+    final passedOpen = ValueNotifier(false);
+    late void Function(VoidCallback) set;
     Widget line(Widget lead, String label,
-            {String detail = '', Color? ink, VoidCallback? onTap}) =>
+            {String detail = '', Color? ink, VoidCallback? onTap, Key? key, Widget? trailing}) =>
         InkWell(
+          key: key,
           onTap: onTap,
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
@@ -1508,13 +1510,18 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                     Text(detail, style: sans(13.5, height: 1.35, color: AppColors.fg3)),
                 ]),
               ),
-              if (onTap != null) AppIcon('external-link', size: 14, color: AppColors.fg3),
+              if (trailing != null)
+                trailing
+              else if (onTap != null)
+                AppIcon('external-link', size: 14, color: AppColors.fg3),
             ]),
           ),
         );
     return showAppSheet<void>(context,
         title: 'Status',
-        child: Column(
+        child: StatefulBuilder(builder: (context, setSheet) {
+          set = setSheet;
+          return Column(
             key: const ValueKey('pr-status-sheet'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1526,7 +1533,13 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                       .where((t) => t.isNotEmpty)
                       .join(' '),
                   ink: warn ? AppColors.danger : null),
-              for (final c in checks)
+              // Failed checks first, then running ones; passed ones fold into
+              // one quiet line that opens them.
+              for (final c in [
+                ...checks.where((c) => c.state == ChecksState.failing),
+                ...checks.where((c) => c.state == ChecksState.pending),
+                if (passedOpen.value || passed.length < 2) ...passed,
+              ])
                 line(
                     AppIcon(
                         switch (c.state) {
@@ -1551,11 +1564,20 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
                         ? null
                         : () => launchUrl(Uri.parse(c.url),
                             mode: LaunchMode.externalApplication)),
+              if (passed.length >= 2 && !passedOpen.value)
+                line(
+                    PrChecksRing(checks: passed, size: 18, stroke: 1.75),
+                    '${passed.length} checks passed',
+                    ink: AppColors.fg2,
+                    key: const ValueKey('pr-passed-checks'),
+                    onTap: () => set(() => passedOpen.value = true),
+                    trailing: AppIcon('chevron-down', size: 14, color: AppColors.fg3)),
               for (final (who, state) in reviews)
                 line(prAvatar(who, size: 24), who,
                     detail: state == 'Waiting' ? 'Review requested' : state,
                     ink: state == 'Changes requested' ? AppColors.danger : null),
-            ]));
+            ]);
+        }));
   }
 
   /// A row of the page's two lists, files and commits, with its count.

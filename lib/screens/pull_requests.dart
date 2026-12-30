@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../github_models.dart';
+import '../desk/prs/pr_checks_ring.dart' show PrChecksRing;
 import '../desk/prs/prs_model.dart'
-    show appendPrs, prFilters, prRowFailed, prRowState;
+    show appendPrs, prFilters, prRowState, prRowWarn;
 import '../mobile_kit.dart';
 import '../panel.dart';
 import '../plain_error.dart';
@@ -179,34 +180,27 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
         _ => ('git-pull-request-arrow', pr.draft ? AppColors.fg3 : AppColors.fg2),
       };
 
-  // One line under the title, as on desktop: the number, then the state in
-  // words, in the danger colour with a warning sign when checks failed or
-  // changes were asked for; the time sits at the right.
+  // One line under the title, as on desktop: the number, then only what
+  // needs attention, in the danger colour when something is wrong. The
+  // checks are a ring around the row's mark; the time sits at the right.
   Widget _row(PrSummary pr) {
     final (icon, ink) = _stateIcon(pr);
     final a = kAndroidLook;
     final state = prRowState(pr);
-    final bad = prRowFailed(pr) ||
-        (pr.state == 'OPEN' && pr.reviewDecision == 'CHANGES_REQUESTED');
+    final bad = prRowWarn(pr);
+    final d = a ? 40.0 : 32.0;
     return MkGroupRow(
       key: ValueKey('pr-${pr.number}'),
       label: pr.title,
       labelLines: 2,
       subtitle: state.isEmpty ? '#${pr.number}' : '#${pr.number} · $state',
       subtitleTone: bad ? AppColors.danger : null,
-      subtitleLead: bad
-          ? AppIcon('alert-triangle', size: 13, color: AppColors.danger)
-          : null,
       value: _ago(pr.updatedAt),
-      leading: Container(
-        width: a ? 40 : 30,
-        height: a ? 40 : 30,
-        decoration: BoxDecoration(
-          color: AppColors.surface3,
-          shape: a ? BoxShape.circle : BoxShape.rectangle,
-          borderRadius: a ? null : BorderRadius.circular(9),
-        ),
-        child: Center(child: AppIcon(icon, size: a ? 19 : 17, color: ink)),
+      leading: PrChecksRing(
+        checks: pr.state == 'OPEN' ? pr.checks : const [],
+        size: d,
+        stroke: 2.25,
+        child: AppIcon(icon, size: a ? 18 : 16, color: ink),
       ),
       chevron: false,
       onTap: () => _open(pr),

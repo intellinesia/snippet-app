@@ -19,6 +19,7 @@ import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
 import '../desk_seam.dart';
 import '../desk_search_field.dart';
+import 'pr_checks_ring.dart';
 import 'prs_model.dart';
 
 int _seconds(String iso) =>
@@ -177,7 +178,7 @@ class _PrsListState extends State<PrsList> {
     final ref = PrRef(repo.key, pr.number);
     final selected = m.selected == ref;
     final state = prRowState(pr);
-    final failed = prRowFailed(pr);
+    final failed = prRowWarn(pr);
     final at = _seconds(pr.updatedAt);
     final age = relativeTime(at);
     return Padding(
@@ -190,11 +191,17 @@ class _PrsListState extends State<PrsList> {
         spoken: [pr.title, '#${pr.number}', state, age]
             .where((s) => s.isNotEmpty)
             .join(', '),
+        // The checks as a ring around the mark: no words unless one failed.
         face: SizedBox(
           width: scaledChrome(context, 24),
           child: Center(
-            child: AppIcon('pull-request',
-                size: 20, color: selected ? Desk.onSelected : Desk.listTitle),
+            child: PrChecksRing(
+              checks: pr.state == 'OPEN' ? pr.checks : const [],
+              size: scaledChrome(context, 24),
+              stroke: 1.75,
+              child: AppIcon('pull-request',
+                  size: 13, color: selected ? Desk.onSelected : Desk.listTitle),
+            ),
           ),
         ),
         second: (context, color, lit) {
@@ -202,10 +209,6 @@ class _PrsListState extends State<PrsList> {
           final said = Row(children: [
             Text('#${pr.number}', style: style),
             const SizedBox(width: 8),
-            if (failed) ...[
-              AppIcon('alert-triangle', size: 13, color: AppColors.danger),
-              const SizedBox(width: 5),
-            ],
             Expanded(
                 child: DeskSecondStatus(state,
                     style: failed ? deskRowSecond(AppColors.danger) : style)),

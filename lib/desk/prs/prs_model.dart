@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../api.dart';
 import '../../github_models.dart';
+import 'pr_checks_ring.dart' show prChecksWords;
 import '../../models.dart';
 
 const prFilters = [
@@ -36,29 +37,37 @@ List<SessionInfo> prSources(List<SessionInfo> sessions, {String? origin}) {
   ];
 }
 
-/// The row's second line after the number: "Draft, checks passed".
+/// The row's second line after the number: only what needs attention, in
+/// words. "Draft", "Changes requested, test failed". Checks that pass or
+/// run say nothing here; the ring around the row's mark shows them.
 String prRowState(PrSummary pr) {
   final parts = [
     if (pr.state == 'MERGED')
-      'merged'
+      'Merged'
     else if (pr.state == 'CLOSED')
-      'closed'
+      'Closed'
     else ...[
-      if (pr.draft) 'draft',
-      if (pr.reviewDecision == 'APPROVED') 'approved',
-      if (pr.reviewDecision == 'CHANGES_REQUESTED') 'changes requested',
-      ...switch (rollup(pr.checks)) {
-        ChecksState.passing => const ['checks passed'],
-        ChecksState.failing => const ['checks failed'],
-        ChecksState.pending => const ['checks running'],
-        ChecksState.none => const <String>[],
-      },
+      if (pr.draft) 'Draft',
+      if (pr.reviewDecision == 'APPROVED') 'Approved',
+      if (pr.reviewDecision == 'CHANGES_REQUESTED') 'Changes requested',
     ],
   ];
-  if (parts.isEmpty) return pr.author.isEmpty ? '' : 'by ${pr.author}';
-  final line = parts.join(', ');
-  return line[0].toUpperCase() + line.substring(1);
+  // A check keeps its own name as written, so it is never capitalised.
+  final failed = pr.state == 'OPEN' ? prChecksWords(pr.checks) : null;
+  if (parts.isEmpty && failed == null) {
+    return pr.author.isEmpty ? '' : 'by ${pr.author}';
+  }
+  return [
+    for (final (i, p) in parts.indexed) i == 0 ? p : p.toLowerCase(),
+    if (failed != null) failed,
+  ].join(', ');
 }
+
+/// The row's words need the danger colour: a check failed or changes were
+/// asked for on a pull request that can still be acted on.
+bool prRowWarn(PrSummary pr) =>
+    prRowFailed(pr) ||
+    (pr.state == 'OPEN' && pr.reviewDecision == 'CHANGES_REQUESTED');
 
 /// Checks failed on a pull request that can still be acted on.
 bool prRowFailed(PrSummary pr) =>
