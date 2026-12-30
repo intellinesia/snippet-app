@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
-import 'package:snippet/chat/activity_dock.dart';
+import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
 import 'package:stream_channel/stream_channel.dart';
@@ -80,9 +80,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
 
-    // One merged pill for the whole run, not one per tool call.
-    // One merged pill for the whole run, not one per tool call.
-    expect(find.byType(ActivityPill), findsOneWidget);
+    // One set of circles for the whole run, under the message it led to,
+    // not one per tool call.
+    expect(find.byType(PhoneRunTag), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
     // Singleton rows would read "Ran echo one"/"Ran echo two"; merged they don't.
     expect(find.textContaining('Ran echo one'), findsNothing);
     expect(find.textContaining('Ran echo two'), findsNothing);

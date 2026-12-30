@@ -9,7 +9,7 @@ import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/screens/session_rail.dart'
     show sessionRailCollapsed, sessionRailFloating;
 import 'package:snippet/chat/activity_dock.dart';
-import 'package:snippet/chat/activity_sheet.dart' show SheetTitleBar;
+import 'package:snippet/chat/run_glass.dart' show PhoneRunTag, PhoneStepsGlass;
 import 'package:snippet/desk/reader/work_log.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/chat_composer.dart';
@@ -414,12 +414,11 @@ void main() {
         expect(find.textContaining('flutter analyze'), findsOneWidget);
         expect(find.byType(DenseToolRow), findsNothing);
       } else {
-        // Phone: the finished run is one pill, the live run is a quiet
-        // full-width 'Working' meta line rather than embedding the command
-        // line from the superseded CH-12 bar.
+        // Phone: the finished run is one set of circles on the chat's right
+        // edge, the live run a quiet full-width 'Working' meta line.
         expect(find.byType(WorkLine), findsNothing);
         expect(find.byType(DenseToolRow), findsNothing);
-        expect(find.byType(ActivityPill), findsOneWidget);
+        expect(find.byType(PhoneRunTag), findsOneWidget);
         expect(find.byType(ActivityDock), findsOneWidget);
         final dock = tester.getRect(find.byType(ActivityDock));
         expect(dock.height, 44);
@@ -430,11 +429,11 @@ void main() {
                 matching: find.textContaining('Working', findRichText: true)),
             findsOneWidget);
 
-        await tester.tap(find.byType(ActivityPill));
+        await tester.tap(find.byKey(const ValueKey('run-marks')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 800));
-        // Phone fold opens the steps sheet: a centred title over the steps.
-        expect(find.byType(SheetTitleBar), findsOneWidget);
+        // The circles grow into the steps' glass, over the chat.
+        expect(find.byType(PhoneStepsGlass), findsOneWidget);
         expect(find.textContaining('a.dart', findRichText: true),
             findsWidgets);
       }

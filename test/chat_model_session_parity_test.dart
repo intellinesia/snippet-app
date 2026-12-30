@@ -12,6 +12,7 @@ import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/chat/model/envelopes.dart';
 import 'package:snippet/chat/model/step.dart';
 import 'package:snippet/desk/reader/work_log.dart' show RunTag, kStepsRight;
+import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
 import 'package:snippet/screens/artifact_viewer.dart' show artifactShowsInline;
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -188,8 +189,13 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
       SpeakItem() => {'SpeakCard'},
       SharedArtifactItem() => {'SharedArtifactLine'},
       SharedCanvasItem() => {'CanvasLinkCard'},
-      ToolRunItem(:final steps) =>
-        phone && steps.isNotEmpty ? {'ActivityPill'} : {'CollapsedActivity', 'RunTag'},
+      // Phone: circles on their own line, or nothing when the run only
+      // holds a step waiting on your answer, which the ask itself shows.
+      ToolRunItem(:final steps) => phone && steps.isNotEmpty
+          ? steps.every((s) => s.running)
+              ? {'SizedBox'}
+              : {'ActivityPill', 'PhoneRunTag'}
+          : {'CollapsedActivity', 'RunTag'},
       EnvelopeItem(:final kind) => {
           switch (kind) {
             EnvelopeKind.mission => 'MissionEnvelopeCard',
@@ -397,10 +403,10 @@ void main() {
       // so it has no row of its own on desktop.
       // It sits by the message it led to, or else the one before it.
       bool tagged(TranscriptItem r) =>
-          !phone &&
           kStepsRight &&
           r is ToolRunItem &&
           !r.live &&
+          !r.docked &&
           r.steps.isNotEmpty &&
           !r.steps.any((s) =>
               s.mark == StepMark.waiting ||
@@ -429,8 +435,7 @@ void main() {
       // only a group with no message beside it keeps a row of its own.
       bool note(int i) {
         final it = view.items[i];
-        return !phone &&
-            kStepsRight &&
+        return kStepsRight &&
             ((it is AgentMessageItem && !it.agentId.startsWith('lane ')) ||
                 (it is EnvelopeItem &&
                     (it.kind == EnvelopeKind.board ||
@@ -453,7 +458,7 @@ void main() {
             find.descendant(
                 of: find.byElementPredicate(
                     (e) => e == rendered[view.items[host[i]!].key]),
-                matching: find.byType(RunTag)),
+                matching: find.byType(phone ? PhoneRunTag : RunTag)),
             findsOneWidget);
       }
 
@@ -469,7 +474,10 @@ void main() {
 
         rendered[item.key]!.visitChildren(visit);
         // Words between agents may stand alone as their faces at the right.
-        if (!phone && kStepsRight && names.contains('NoteTag')) continue;
+        if (kStepsRight &&
+            names.contains(phone ? 'PhoneRunTag' : 'NoteTag')) {
+          continue;
+        }
         expect(names.intersection(_widgetsFor(item, phone: phone)), isNotEmpty,
             reason: '${item.key} (${item.runtimeType}) rendered as none of '
                 '${_widgetsFor(item, phone: phone)}');
@@ -488,10 +496,18 @@ void main() {
                 matching: find.byType(RunTag)));
             expect(tag.steps.length, item.steps.length);
           } else {
-            final p = tester.widget<ActivityPill>(find.descendant(
+            final within = find.descendant(
                 of: find.byElementPredicate((e) => e == w),
-                matching: find.byType(ActivityPill)));
-            expect(p.steps.length, item.steps.length);
+                matching: find.byType(PhoneRunTag));
+            if (within.evaluate().isNotEmpty) {
+              expect(tester.widget<PhoneRunTag>(within).steps.length,
+                  item.steps.length);
+            } else if (!item.steps.every((s) => s.running)) {
+              final p = tester.widget<ActivityPill>(find.descendant(
+                  of: find.byElementPredicate((e) => e == w),
+                  matching: find.byType(ActivityPill)));
+              expect(p.steps.length, item.steps.length);
+            }
           }
         }
       }

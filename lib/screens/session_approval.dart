@@ -473,11 +473,11 @@ class ApprovalBarState extends State<ApprovalBar> {
       return Padding(
         padding: const EdgeInsets.fromLTRB(0, 2, 0, 6),
         child: PhoneAskRow(
-          say: reason.isNotEmpty ? reason.split('\n').first : headline,
+          say: title ?? (reason.isNotEmpty ? reason.split('\n').first : headline),
+          note: title != null && reason.isNotEmpty ? reason : null,
           command: detail,
           count: total > 1 ? '$index of $total' : null,
           busy: _sent,
-          alwaysLabel: ruleLabel != null ? 'Always allow $ruleLabel' : 'Always allow',
           onApprove: () => _decide({'kind': 'approve'}),
           onDeny: () => _decide({'kind': 'deny'}),
           onAlways: always,
@@ -2433,6 +2433,7 @@ class PhoneAskRow extends StatelessWidget {
   const PhoneAskRow({
     super.key,
     required this.say,
+    this.note,
     required this.command,
     required this.onApprove,
     required this.onDeny,
@@ -2442,6 +2443,9 @@ class PhoneAskRow extends StatelessWidget {
     this.busy = false,
   });
   final String say;
+
+  /// Why, under a titled ask.
+  final String? note;
   final String command;
   final String? count;
   final bool busy;
@@ -2529,8 +2533,16 @@ class PhoneAskRow extends StatelessWidget {
                 Text(count!, style: sans(13, height: 20 / 13, color: AppColors.fg3)),
               ],
             ]),
+            if (note != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 17, top: 2),
+                child: Text(note!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13.5, height: 18 / 13.5, color: AppColors.fg2)),
+              ),
             const SizedBox(height: 8),
-            LayoutBuilder(builder: (context, c) {
+            Flexible(child: LayoutBuilder(builder: (context, c) {
               // A short command shares its line with the two buttons.
               final p = TextPainter(
                   text: TextSpan(text: command, style: code),
@@ -2554,7 +2566,9 @@ class PhoneAskRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (box != null) box,
+                  // A long command scrolls; the buttons always show.
+                  if (box != null)
+                    Flexible(child: SingleChildScrollView(child: box)),
                   const SizedBox(height: 8),
                   Row(children: [
                     if (onAlways != null)
@@ -2583,7 +2597,7 @@ class PhoneAskRow extends StatelessWidget {
                   ]),
                 ],
               );
-            }),
+            })),
           ],
         ),
       ),
