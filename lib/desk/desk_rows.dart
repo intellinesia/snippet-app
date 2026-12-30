@@ -327,7 +327,7 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                       : widget.checked ?? false
                           ? Desk.hoverFill
                           // Clear, so the row above keeps its shadow.
-                          : Desk.hoverFill.withValues(alpha: 0),
+                          : Desk.hoverFill.fade( 0),
                   edge: selected ? Desk.rowSelectedEdge : null,
                   shadow: selected ? Desk.rowSelectedShadow : const [],
                   focus: state.focus,
@@ -715,7 +715,7 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
                 ? Desk.rowSelected
                 : state.hover
                     ? Desk.hoverFill
-                    : Desk.hoverFill.withValues(alpha: 0),
+                    : Desk.hoverFill.fade( 0),
             edge: selected ? Desk.rowSelectedEdge : null,
             shadow: selected ? Desk.rowSelectedShadow : const [],
             focus: state.focus,
@@ -932,7 +932,7 @@ class _DeskBranchRowState extends State<DeskBranchRow> {
                       ? Desk.rowSelected
                       : state.hover
                           ? Desk.hoverFill
-                          : Desk.hoverFill.withValues(alpha: 0),
+                          : Desk.hoverFill.fade( 0),
                   edge: selected ? Desk.rowSelectedEdge : null,
                   shadow: const [],
                   focus: state.focus,

@@ -225,3 +225,10 @@ abstract final class Desk {
             color: Color(0x14000000), offset: Offset(0, 8), blurRadius: 22),
       ];
 }
+
+
+/// Fades a fill by [t] of its own opacity. A see-through wash stays
+/// see-through: setting its alpha outright would turn a 7% wash solid.
+extension DeskAlpha on Color {
+  Color fade(double t) => withValues(alpha: a * t);
+}

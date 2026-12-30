@@ -180,7 +180,7 @@ class _WakesListState extends State<WakesList> {
             radius: 10,
             fill: selected
                 ? Desk.rowSelected
-                : Desk.hoverFill.withValues(alpha: state.hover ? 1 : 0),
+                : Desk.hoverFill.fade( state.hover ? 1 : 0),
             shadow: selected ? Desk.rowSelectedShadow : const [],
             focus: state.focus,
           ),

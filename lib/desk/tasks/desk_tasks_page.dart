@@ -706,7 +706,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                     ? Desk.selectedFill
                     : state.hover
                         ? Desk.hoverFill
-                        : Desk.hoverFill.withValues(alpha: 0),
+                        : Desk.hoverFill.fade( 0),
                 borderRadius: BorderRadius.circular(9)),
             foregroundDecoration: deskFocusRing(state.focus, 9),
             child: Center(
@@ -933,7 +933,7 @@ class _MoreRow extends StatelessWidget {
           decoration: BoxDecoration(
               color: state.hover
                   ? Desk.hoverFill
-                  : Desk.hoverFill.withValues(alpha: 0),
+                  : Desk.hoverFill.fade( 0),
               borderRadius: BorderRadius.circular(9)),
           foregroundDecoration: deskFocusRing(state.focus, 9),
           child: Text(label,
