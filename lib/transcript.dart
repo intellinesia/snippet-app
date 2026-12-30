@@ -823,6 +823,41 @@ class ActivityFold extends StatelessWidget {
       // so does a run that says something to you: its message reads as seen.
       // A run held up by an ask stays open on it, as one under way does.
       final live = running || steps.any((s) => s.mark == StepMark.waiting);
+      if (kCompactTools && !steps.any(_toYou)) {
+        // One small line per run, folded in every state. An ask is the one
+        // thing that opens by itself, and only its own step shows.
+        final held = [
+          for (final r in rows)
+            if (r is DenseToolRow && r.step.mark == StepMark.waiting) r
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            WorkFold(
+                steps: steps,
+                open: open,
+                onTap: onTap,
+                took: took,
+                running: live,
+                stopped: stopped),
+            if (held.isNotEmpty && !open)
+              WorkLog(rows: held, live: running),
+            Reveal(
+              show: open,
+              child: ConstrainedBox(
+                // A long run scrolls inside a few lines' height.
+                constraints: const BoxConstraints(maxHeight: 280),
+                child: SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2, bottom: 4),
+                    child: log,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      }
       if (!live && !stopped && (steps.length < 2 || steps.any(_toYou))) {
         return log;
       }

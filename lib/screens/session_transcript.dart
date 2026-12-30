@@ -23,6 +23,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
     final out = <Widget>[];
     TranscriptItem? before;
+    // The last message or other row that is not quiet work, so a tool line
+    // between two of the agent's messages keeps them one run.
+    TranscriptItem? said;
     for (final item in view.items) {
       if (item is AgentEventItem) {
         out.add(_agentEventRow(item.event, item.order));
@@ -35,9 +38,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               padding: EdgeInsets.only(
                   top: _deskGap(before, item),
                   bottom: identical(item, view.items.last) ? 5 : 0),
-              child: _deskRow(item, events, before: before)),
+              child: _deskRow(item, events,
+                  before: kCompactTools && _quietWork(before) ? said : before)),
         ));
         before = item;
+        if (!_quietWork(item)) said = item;
         continue;
       }
       out.add(KeyedSubtree(
@@ -102,6 +107,14 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   /// A change of speaker stands apart, one speaker's messages sit close, and
   /// work keeps its own gap.
+  /// Work and notices that sit quietly between messages.
+  static bool _quietWork(TranscriptItem? i) =>
+      i is ToolRunItem ||
+      i is NoticeItem ||
+      i is SystemLineItem ||
+      i is TurnChangesItem ||
+      i is QuietWakesItem;
+
   double _deskGap(TranscriptItem? before, TranscriptItem item) {
     if (before == null) return _rowGap(item) / 2;
     bool message(TranscriptItem i) =>

@@ -339,7 +339,8 @@ final _quietDeskLight = _palette(
   ok: const Color(0xFF36363C),
   run: const Color(0xFF754700),
   danger: const Color(0xFFA8382A),
-  diffAddFg: const Color(0xFF36363C),
+  // Added lines read green in light too.
+  diffAddFg: const Color(0xFF1D6B3E),
   diffDelFg: const Color(0xFFA8382A),
   diffAddBg: const Color(0xFFEEEFF2),
   diffDelBg: const Color(0xFFFBE9E5),

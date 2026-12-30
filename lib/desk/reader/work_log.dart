@@ -46,6 +46,10 @@ class WorkLogScope extends InheritedWidget {
       waitingAsk != old.waitingAsk;
 }
 
+/// Tool calls stay small so the chat keeps the room: one folded line per
+/// run, dense rows when opened. TOOLS=now draws the earlier, roomier look.
+const bool kCompactTools = String.fromEnvironment('TOOLS') != 'now';
+
 /// How a step ended, in the order the checks must run.
 enum WorkState { waiting, denied, stopped, skipped, running, unknown, failed, done }
 
@@ -597,10 +601,11 @@ class _Line extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
-    final line = scaler.scale(20);
+    final c = kCompactTools;
+    final line = scaler.scale(c ? 18 : 20);
     final words = Text(verb,
-        style: sans(13,
-            height: 20 / 13,
+        style: sans(c ? 12 : 13,
+            height: c ? 18 / 12 : 20 / 13,
             color: strong
                 ? AppColors.fg1
                 : dim
@@ -621,7 +626,9 @@ class _Line extends StatelessWidget {
     // Large text gives the subject the full width and puts the facts under it.
     final below = scaler.scale(10) > 14;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: c
+          ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
+          : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(width: 16, height: line, child: icon),
         const SizedBox(width: 8),
@@ -820,14 +827,16 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     return KeyEventResult.handled;
   }
 
-  TextStyle _words({bool link = false, bool dim = false}) => sans(13,
-          height: 20 / 13, color: dim ? AppColors.fg3 : AppColors.fg1)
+  TextStyle _words({bool link = false, bool dim = false}) => sans(
+          kCompactTools ? 12 : 13,
+          height: kCompactTools ? 18 / 12 : 20 / 13,
+          color: dim ? AppColors.fg3 : AppColors.fg2)
       .copyWith(
           decoration: link ? TextDecoration.underline : null,
           decorationColor: Desk.linkUnderline);
 
-  TextStyle _code({bool link = false}) => codeMono(12,
-          height: 20 / 12, color: AppColors.fg1)
+  TextStyle _code({bool link = false}) => codeMono(kCompactTools ? 11.5 : 12,
+          height: kCompactTools ? 18 / 11.5 : 20 / 12, color: AppColors.fg2)
       .copyWith(
           decoration: link ? TextDecoration.underline : null,
           decorationColor: Desk.linkUnderline);
@@ -876,10 +885,11 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
       dim: skipped,
       icon: running
           ? Center(
-              child: AppIcon('working', size: 14, color: AppColors.fg2))
+              child: AppIcon('working',
+                  size: kCompactTools ? 12 : 14, color: AppColors.fg2))
           : Center(
               child: AppIcon(row.icon,
-                  size: 14,
+                  size: kCompactTools ? 12 : 14,
                   color: failed
                       ? AppColors.fault
                       : row.state == WorkState.waiting
@@ -982,12 +992,17 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
     final lines = stepOutput(_row.step);
     if (lines.isEmpty) return null;
     final from = lines.indexWhere(isFailureLine);
-    final shown = lines.skip(from < 0 ? 0 : from).take(6).toList();
+    final shown =
+        lines.skip(from < 0 ? 0 : from).take(kCompactTools ? 3 : 6).toList();
     return Container(
-      margin: const EdgeInsets.fromLTRB(36, 2, 12, 6),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      margin: kCompactTools
+          ? const EdgeInsets.fromLTRB(28, 1, 4, 4)
+          : const EdgeInsets.fromLTRB(36, 2, 12, 6),
+      padding: kCompactTools
+          ? const EdgeInsets.fromLTRB(10, 4, 10, 4)
+          : const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
-        color: Desk.cardFill,
+        color: Desk.light ? AppColors.surface1 : Desk.cardFill,
         borderRadius: BorderRadius.circular(8),
         border: Border(left: BorderSide(color: AppColors.fault, width: 2)),
       ),
@@ -1237,7 +1252,9 @@ class _WorkFoldState extends State<WorkFold> {
     final failed = steps.where((s) => s.failed && !stepStopped(s)).length;
     final took = widget.took;
     final lit = _hover || widget.open;
-    final quiet = sans(13, height: 20 / 13, color: AppColors.fg3, tabular: true);
+    final quiet = kCompactTools
+        ? sans(12, height: 18 / 12, color: AppColors.fg3, tabular: true)
+        : sans(13, height: 20 / 13, color: AppColors.fg3, tabular: true);
     final head = running
         ? 'Working'
         : stopped
@@ -1247,8 +1264,18 @@ class _WorkFoldState extends State<WorkFold> {
             : took != null && took.inSeconds > 0
                 ? 'Worked for ${formatWorkDuration(took)}'
                 : 'Worked';
-    final dot = Text('  ·  ', style: quiet);
-    final from = _from;
+    final dot = Text(kCompactTools ? ' · ' : '  ·  ', style: quiet);
+    var from = _from;
+    // Compact: while it runs, the line names the step under way and its time.
+    var head2 = head;
+    if (kCompactTools && running) {
+      final now = steps.lastWhere((s) => s.running, orElse: () => steps.last);
+      final row = workRows([('now', now)], live: true).firstOrNull;
+      if (row != null) {
+        head2 = row.subject.isEmpty ? row.verb : '${row.verb} ${row.subject}';
+      }
+      from = now.startMs ?? from;
+    }
     return Semantics(
       button: true,
       expanded: widget.open,
@@ -1266,7 +1293,7 @@ class _WorkFoldState extends State<WorkFold> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: EdgeInsets.symmetric(vertical: kCompactTools ? 1 : 4),
             child: Row(children: [
               SizedBox(
                 width: 16,
@@ -1277,14 +1304,26 @@ class _WorkFoldState extends State<WorkFold> {
                             : stopped
                                 ? 'stop'
                                 : 'layers',
-                        size: 14,
+                        size: kCompactTools ? 12 : 14,
                         color: running ? AppColors.fg2 : AppColors.fg3)),
               ),
               const SizedBox(width: 8),
-              Text(head,
-                  style: sans(13,
-                      height: 20 / 13,
-                      color: lit || running ? AppColors.fg1 : AppColors.fg2)),
+              Flexible(
+                flex: kCompactTools && running ? 1 : 0,
+                fit: FlexFit.loose,
+                child: Text(head2,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kCompactTools
+                        ? quiet.copyWith(
+                            color: lit || running
+                                ? AppColors.fg2
+                                : AppColors.fg3)
+                        : sans(13,
+                            height: 20 / 13,
+                            color:
+                                lit || running ? AppColors.fg1 : AppColors.fg2)),
+              ),
               if (running && from != null) ...[
                 dot,
                 RunningClock(from: from, style: quiet, always: true),
