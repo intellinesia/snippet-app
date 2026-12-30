@@ -10,6 +10,10 @@ abstract final class Desk {
   static bool get light => currentTheme.bg.computeLuminance() > 0.18;
   static Color _c(int dark, int lit) => Color(light ? lit : dark);
 
+  /// Drawing the proposed colours (PALETTE=cool or warm).
+  static const bool _proposed =
+      String.fromEnvironment('PALETTE') != '';
+
   static Color get listText => _c(0xFFF2F2F3, 0xFF1C1D1E);
 
   /// The edge between a page and the panel beside it: the same line as the
@@ -71,8 +75,11 @@ abstract final class Desk {
 
   /// Rail, search and filter text.
   // On the glass a touch stronger, so it reads over a bright desktop too.
-  static Color get railText =>
-      glass ? _c(0xFFC6C7C9, 0xFF37383A) : _c(0xFFB8B9BB, 0xFF555658);
+  static Color get railText => _proposed
+      ? Color.lerp(AppColors.fg2, AppColors.fg3, 0.5)!
+      : glass
+          ? _c(0xFFC6C7C9, 0xFF37383A)
+          : _c(0xFFB8B9BB, 0xFF555658);
 
   /// Title of a row that is working or needs the user.
   static Color get listTitleStrong => _c(0xFFF2F2F3, 0xFF171718);
@@ -101,8 +108,11 @@ abstract final class Desk {
   static Color get tipEdge => _c(0xFF4A4B4F, 0xFFD0D0D2);
 
   /// List second line and section label.
-  static Color get secondText =>
-      glass ? _c(0xFFBCBDC0, 0xFF3D3E40) : _c(0xFFABACAF, 0xFF5E5F61);
+  static Color get secondText => _proposed
+      ? AppColors.fg3
+      : glass
+          ? _c(0xFFBCBDC0, 0xFF3D3E40)
+          : _c(0xFFABACAF, 0xFF5E5F61);
 
   /// Selected face or filter fill.
   static Color get selectedFill => _c(0xFF37383B, 0xFFD6D7D9);
@@ -128,16 +138,21 @@ abstract final class Desk {
   static Color get working => _c(0xFFE4E4E8, 0xFF1D1D21);
   static Color get uploadTrack => _c(0xFF434448, 0xFFD0D0D2);
   static Color get uploadFill => _c(0xFFF2F2F3, 0xFF1D1D21);
-  static Color get linesAdded => _c(0xFFDCDCE0, 0xFF36363C);
-  static Color get linesRemoved => _c(0xFFEDAFA3, 0xFFA8382A);
+  static Color get linesAdded =>
+      _proposed ? AppColors.ok : _c(0xFFDCDCE0, 0xFF36363C);
+  static Color get linesRemoved =>
+      _proposed ? AppColors.danger : _c(0xFFEDAFA3, 0xFFA8382A);
   static Color get readerRing => _c(0xFF2E2F30, 0xFFD0D0D2);
 
   /// Reader header text beside the title.
   static Color get readerHeaderText => _c(0xFFB0B1B3, 0xFF626264);
 
   /// Times and placeholders.
-  static Color get time =>
-      glass ? _c(0xFFB9BABC, 0xFF404143) : _c(0xFFADAEB0, 0xFF636365);
+  static Color get time => _proposed
+      ? AppColors.fg3
+      : glass
+          ? _c(0xFFB9BABC, 0xFF404143)
+          : _c(0xFFADAEB0, 0xFF636365);
   static Color get readerIcon => _c(0xFFC3C4C6, 0xFF474849);
   static Color get messageBody => _c(0xFFE3E4E5, 0xFF242526);
   static Color get yourFill => _c(0xFF2F3032, 0xFFF3F3F4);

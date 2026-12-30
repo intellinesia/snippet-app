@@ -293,7 +293,7 @@ final _quiet = _palette(
 
 // Desktop graphite, dark and light. They keep the Quiet ids so saved choices
 // and every Quiet rule still hold; phones keep the warm Quiet pair.
-final _quietDesk = _palette(
+final _quietDeskNow = _palette(
   name: 'quiet',
   label: 'Dark',
   bg: const Color(0xFF161718),
@@ -318,7 +318,7 @@ final _quietDesk = _palette(
   diffDelBg: const Color(0xFF3A2624),
 );
 
-final _quietDeskLight = _palette(
+final _quietDeskLightNow = _palette(
   name: 'quiet-light',
   label: 'Light',
   bg: const Color(0xFFEBECEC),
@@ -341,6 +341,124 @@ final _quietDeskLight = _palette(
   diffDelFg: const Color(0xFFA8382A),
   diffAddBg: const Color(0xFFEEEFF2),
   diffDelBg: const Color(0xFFFBE9E5),
+);
+
+
+/// Proposed desktop colours, drawn with --dart-define=PALETTE=cool or warm.
+const _proposal = String.fromEnvironment('PALETTE');
+
+ThemePreset get _quietDesk => switch (_proposal) {
+      'cool' => _coolDark,
+      'warm' => _warmDark,
+      _ => _quietDeskNow,
+    };
+ThemePreset get _quietDeskLight => switch (_proposal) {
+      'cool' => _coolLight,
+      'warm' => _warmLight,
+      _ => _quietDeskLightNow,
+    };
+
+// Cool graphite: four surface steps you can tell apart, three text levels,
+// a dimmer disabled, and real but calm green, red and amber.
+final _coolDark = _palette(
+  name: 'quiet',
+  label: 'Dark',
+  bg: const Color(0xFF131416),
+  canvas: const Color(0xFF1C1D20),
+  surface1: const Color(0xFF1C1D20),
+  surface2: const Color(0xFF26272B),
+  surface3: const Color(0xFF323338),
+  border: const Color(0xFF2C2D31),
+  border2: const Color(0xFF3F4045),
+  accent: const Color(0xFFF2F2F4),
+  accentFg: const Color(0xFF141417),
+  fg1: const Color(0xFFF2F2F4),
+  fg2: const Color(0xFFC6C8CC),
+  fg3: const Color(0xFF9FA2A8),
+  fg4: const Color(0xFF73767C),
+  ok: const Color(0xFF86CFA0),
+  run: const Color(0xFFF2BA55),
+  danger: const Color(0xFFF2978D),
+  diffAddFg: const Color(0xFF86CFA0),
+  diffDelFg: const Color(0xFFF2978D),
+  diffAddBg: const Color(0xFF17281F),
+  diffDelBg: const Color(0xFF2E1C1B),
+);
+
+final _coolLight = _palette(
+  name: 'quiet-light',
+  label: 'Light',
+  bg: const Color(0xFFE8E9EC),
+  canvas: const Color(0xFFFFFFFF),
+  surface1: const Color(0xFFFFFFFF),
+  surface2: const Color(0xFFF3F4F6),
+  surface3: const Color(0xFFE3E4E8),
+  border: const Color(0xFFE3E4E7),
+  border2: const Color(0xFFD3D4D8),
+  accent: const Color(0xFF1B1C20),
+  accentFg: const Color(0xFFFFFFFF),
+  fg1: const Color(0xFF17181B),
+  fg2: const Color(0xFF43464B),
+  fg3: const Color(0xFF63666C),
+  fg4: const Color(0xFF9A9DA3),
+  ok: const Color(0xFF1D6B3E),
+  run: const Color(0xFF8A5600),
+  danger: const Color(0xFFB0372A),
+  diffAddFg: const Color(0xFF1D6B3E),
+  diffDelFg: const Color(0xFFB0372A),
+  diffAddBg: const Color(0xFFE5F3EA),
+  diffDelBg: const Color(0xFFFBE8E5),
+);
+
+// Warm graphite: the same steps with a faint warm cast, as on the phones.
+final _warmDark = _palette(
+  name: 'quiet',
+  label: 'Dark',
+  bg: const Color(0xFF141413),
+  canvas: const Color(0xFF1D1D1B),
+  surface1: const Color(0xFF1D1D1B),
+  surface2: const Color(0xFF272724),
+  surface3: const Color(0xFF33332F),
+  border: const Color(0xFF2D2D2A),
+  border2: const Color(0xFF40403C),
+  accent: const Color(0xFFF2F2EE),
+  accentFg: const Color(0xFF151513),
+  fg1: const Color(0xFFF2F2EE),
+  fg2: const Color(0xFFC9C8C2),
+  fg3: const Color(0xFFA3A29A),
+  fg4: const Color(0xFF77766F),
+  ok: const Color(0xFF8ACB9C),
+  run: const Color(0xFFF0B651),
+  danger: const Color(0xFFF0968A),
+  diffAddFg: const Color(0xFF8ACB9C),
+  diffDelFg: const Color(0xFFF0968A),
+  diffAddBg: const Color(0xFF1A271E),
+  diffDelBg: const Color(0xFF2E1D1A),
+);
+
+final _warmLight = _palette(
+  name: 'quiet-light',
+  label: 'Light',
+  bg: const Color(0xFFEBEAE6),
+  canvas: const Color(0xFFFFFFFE),
+  surface1: const Color(0xFFFFFFFE),
+  surface2: const Color(0xFFF5F4F1),
+  surface3: const Color(0xFFE6E5E0),
+  border: const Color(0xFFE5E4DF),
+  border2: const Color(0xFFD5D4CE),
+  accent: const Color(0xFF1C1C19),
+  accentFg: const Color(0xFFFFFFFF),
+  fg1: const Color(0xFF191917),
+  fg2: const Color(0xFF46453F),
+  fg3: const Color(0xFF66655E),
+  fg4: const Color(0xFF9D9C95),
+  ok: const Color(0xFF246A3E),
+  run: const Color(0xFF8A5600),
+  danger: const Color(0xFFAE3A2B),
+  diffAddFg: const Color(0xFF246A3E),
+  diffDelFg: const Color(0xFFAE3A2B),
+  diffAddBg: const Color(0xFFE7F2E9),
+  diffDelBg: const Color(0xFFF9E9E5),
 );
 
 /// The two desktop palettes, for their previews in Settings.
