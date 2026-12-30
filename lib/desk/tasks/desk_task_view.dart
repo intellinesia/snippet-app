@@ -560,6 +560,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
   Widget _deskReview(TaskItem t) {
     final held = t.checklistCompletionHold != null;
     final open = t.checklistTotal - t.checklistDone;
+    if (kTightChat) return _tightReview(held, open);
     final words = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
           padding: const EdgeInsets.only(top: 2),
@@ -610,6 +611,73 @@ extension _DeskTaskView on _TaskDetailScreenState {
         ),
       ]);
     });
+  }
+
+  /// Tight: the review in the approval's form. An amber dot with the ask
+  /// and what each answer does on one line, the two buttons at the right.
+  /// No card around it.
+  Widget _tightReview(bool held, int open) {
+    final hint = !held
+        ? 'Approve closes the task. Send back returns it with your note.'
+        : open == 1
+            ? '1 checklist item is still open.'
+            : '$open checklist items are still open.';
+    // The words start on the page's text line, like the title above; the
+    // dot sits in the margin to their left, as in the chats.
+    final words = Stack(clipBehavior: Clip.none, children: [
+      Positioned(
+        left: -19,
+        top: 6.5,
+        child: Container(
+            width: 7,
+            height: 7,
+            decoration:
+                BoxDecoration(color: Desk.needsLabel, shape: BoxShape.circle)),
+      ),
+      Text.rich(
+        TextSpan(children: [
+          TextSpan(
+              text: 'Ready for your review',
+              style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+          const TextSpan(text: '  '),
+          TextSpan(
+              text: hint,
+              style: sans(12, height: 20 / 12, color: AppColors.fg3)),
+        ]),
+      ),
+    ]);
+    // Approve first, as an approval in the chat does.
+    final buttons = Row(mainAxisSize: MainAxisSize.min, children: [
+      DeskNeedsButton('Approve',
+          primary: true,
+          tall: true,
+          ink: true,
+          onTap: busy || held ? null : () => _setStatus(TaskStatus.done)),
+      const SizedBox(width: 8),
+      DeskNeedsButton('Send back',
+          tall: true,
+          ink: true,
+          onTap:
+              busy ? null : () => _setStatus(TaskStatus.todo, sendBack: true)),
+    ]);
+    return LayoutBuilder(
+      key: const ValueKey('task-review'),
+      builder: (context, box) {
+        final beside =
+            box.maxWidth >= MediaQuery.textScalerOf(context).scale(560);
+        return beside
+            ? Row(children: [
+                Expanded(child: words),
+                const SizedBox(width: 12),
+                buttons,
+              ])
+            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                words,
+                const SizedBox(height: 8),
+                buttons,
+              ]);
+      },
+    );
   }
 
   // Updates ----------------------------------------------------------------

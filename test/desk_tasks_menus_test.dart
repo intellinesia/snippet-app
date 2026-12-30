@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:snippet/desk/approval_card.dart' show DeskNeedsButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -240,10 +241,18 @@ void main() {
     await _open(t, _Fake());
     await t.tap(find.text('A review').first, warnIfMissed: false);
     await _settle(t);
-    DeskCardButton approve() => t.widget(find.byWidgetPredicate(
-        (w) => w is DeskCardButton && w.label == 'Approve'));
-    expect(approve().onTap, isNull);
-    expect(find.text('2 checklist items are still open.'), findsOneWidget);
+    final approve = t.widget(find.byWidgetPredicate((w) =>
+        (w is DeskCardButton && w.label == 'Approve') ||
+        (w is DeskNeedsButton && w.label == 'Approve')));
+    expect(
+        approve is DeskCardButton
+            ? approve.onTap
+            : (approve as DeskNeedsButton).onTap,
+        isNull);
+    expect(
+        find.textContaining('2 checklist items are still open.',
+            findRichText: true),
+        findsOneWidget);
     await _close(t);
   });
 }

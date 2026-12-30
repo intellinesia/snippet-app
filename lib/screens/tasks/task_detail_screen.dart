@@ -1,4 +1,6 @@
 import '../../error_text.dart';
+import '../../desk/approval_card.dart' show DeskNeedsButton;
+import '../../desk/reader/density.dart' show kTightChat;
 import '../../composer/desk_plus_menu.dart' show DeskRoundPlus;
 import '../../plain_error.dart';
 import '../session_list_row.dart' show diffLabel;
