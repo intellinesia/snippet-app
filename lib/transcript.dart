@@ -789,6 +789,9 @@ class _StepDetailState extends State<_StepDetail> {
   }
 }
 
+/// A step that sends you a message or shares something with you.
+bool _toYou(ToolStep s) => s.args is Map && (s.args as Map)['to'] == 'human';
+
 /// A finished run folds into one line that opens into its steps; a run still
 /// working shows its rows directly. Shared by the transcript and [ToolRun].
 class ActivityFold extends StatelessWidget {
@@ -822,6 +825,33 @@ class ActivityFold extends StatelessWidget {
       // No list of rows ever opens under the line. An ask a step holds up
       // is the one thing shown with it, as the ask itself.
       final held = steps.any((s) => s.mark == StepMark.waiting && s.running);
+      // A step that sends you a message or shares something with you is
+      // that message, so it shows as itself; the rest of the run folds.
+      final toYou = [
+        for (final r in rows)
+          if (r is DenseToolRow && _toYou(r.step)) r
+      ];
+      if (toYou.isNotEmpty) {
+        final rest = [
+          for (final r in rows)
+            if (r is DenseToolRow && !_toYou(r.step)) r
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (rest.isNotEmpty)
+              ActivityFold(
+                  rows: rest,
+                  running: running,
+                  stopped: stopped,
+                  took: took,
+                  open: false,
+                  onTap: onTap,
+                  run: run),
+            WorkLog(rows: toYou, live: running, stopped: stopped),
+          ],
+        );
+      }
       final working =
           running && steps.any((s) => s.running && s.mark != StepMark.waiting);
       final Widget line = working
