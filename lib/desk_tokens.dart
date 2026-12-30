@@ -152,8 +152,10 @@ abstract final class Desk {
   static Color get working => _c(0xFFE4E4E8, 0xFF1D1D21);
   static Color get uploadTrack => _c(0xFF434448, 0xFFD0D0D2);
   static Color get uploadFill => _c(0xFFF2F2F3, 0xFF1D1D21);
-  static Color get linesAdded => _c(0xFFDCDCE0, 0xFF36363C);
-  static Color get linesRemoved => _c(0xFFEDAFA3, 0xFFA8382A);
+  /// Lines added read green and lines taken out red, everywhere: the
+  /// theme's own diff colours, which clear 4.5:1 on every surface.
+  static Color get linesAdded => AppColors.diffAddFg;
+  static Color get linesRemoved => AppColors.diffDelFg;
   static Color get readerRing => _c(0xFF2E2F30, 0xFFD0D0D2);
 
   /// Reader header text beside the title.

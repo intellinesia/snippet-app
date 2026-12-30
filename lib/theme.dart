@@ -342,7 +342,8 @@ final _quietDeskLight = _palette(
   // Added lines read green in light too.
   diffAddFg: const Color(0xFF1D6B3E),
   diffDelFg: const Color(0xFFA8382A),
-  diffAddBg: const Color(0xFFEEEFF2),
+  // A soft green behind added lines, as red sits behind lines taken out.
+  diffAddBg: const Color(0xFFE6F3EA),
   diffDelBg: const Color(0xFFFBE9E5),
 );
 
