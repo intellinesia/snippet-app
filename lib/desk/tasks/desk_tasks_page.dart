@@ -834,11 +834,9 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         final live = selected ? Desk.onSelected : Desk.working;
         Widget line(String text, Color ink) =>
             DeskSecondStatus(text, style: deskRowSecond(ink));
+        // No icon before the words: every second line starts on the same
+        // edge, and the section is already headed Needs you.
         final said = Row(children: [
-          if (needs) ...[
-            AppIcon('hand', size: 13, color: Desk.needsLabel),
-            const SizedBox(width: 5),
-          ],
           if (working) ...[
             Text(state, style: deskRowSecond(live, strong: true)),
             const SizedBox(width: 8),
