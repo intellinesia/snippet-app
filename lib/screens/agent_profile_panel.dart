@@ -316,7 +316,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
           Expanded(
               child: Text(text,
                   style:
-                      sans(13, weight: FontWeight.w600, color: AppColors.fg1))),
+                      sans(13, weight: FontWeight.w500, color: AppColors.fg1))),
         ]),
       );
 

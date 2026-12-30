@@ -278,7 +278,7 @@ class MobileMissionBar extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: android
                 ? sans(18, weight: W.label, color: AppColors.fg1)
-                : sans(15, weight: FontWeight.w600, color: AppColors.fg1)),
+                : sans(15, weight: FontWeight.w500, color: AppColors.fg1)),
       ),
     ]);
     final chip = Semantics(

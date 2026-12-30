@@ -1379,7 +1379,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                 textAlign: a ? TextAlign.start : TextAlign.center,
                 style: a
                     ? sans(22, weight: W.label, color: AppColors.fg1)
-                    : sans(17, weight: FontWeight.w600, color: AppColors.fg1)),
+                    : sans(17, weight: FontWeight.w500, color: AppColors.fg1)),
           ),
           start,
           if (a) const SizedBox(width: 12),

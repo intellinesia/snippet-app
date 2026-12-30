@@ -1075,7 +1075,7 @@ class WorkspaceChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(R.of(3)),
         ),
         child: Text(initials(folder),
-            style: sans(8, weight: FontWeight.w600, color: tint)),
+            style: sans(8, weight: FontWeight.w500, color: tint)),
       ),
       const SizedBox(width: 4),
       Flexible(

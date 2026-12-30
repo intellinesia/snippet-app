@@ -236,7 +236,7 @@ class MkUnreadBadge extends StatelessWidget {
           maxLines: 1,
           style: mono(12,
               height: 16 / 12,
-              weight: FontWeight.w600,
+              weight: FontWeight.w500,
               color: AppColors.accentFg),
         ),
       );

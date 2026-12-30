@@ -234,7 +234,7 @@ class _MkPageState extends State<MkPage> {
                             ? sans(22, weight: W.label, color: AppColors.fg1)
                             : sans(
                                 16.5,
-                                weight: FontWeight.w600,
+                                weight: FontWeight.w500,
                                 color: AppColors.fg1,
                               ),
                       ),
@@ -710,7 +710,7 @@ class MkChatHeader extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: a
               ? sans(18, weight: W.label, color: AppColors.fg1)
-              : sans(15, weight: FontWeight.w600, color: AppColors.fg1),
+              : sans(15, weight: FontWeight.w500, color: AppColors.fg1),
         ),
         if (subtitle != null && subtitle!.isNotEmpty)
           Text(
@@ -1264,7 +1264,7 @@ class MkSheetHeader extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(17, weight: FontWeight.w600, color: AppColors.fg1),
+                style: sans(17, weight: FontWeight.w500, color: AppColors.fg1),
               ),
               if (subtitle != null && subtitle!.isNotEmpty)
                 Text(

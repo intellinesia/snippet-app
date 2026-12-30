@@ -115,7 +115,7 @@ class StageHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: sans(compact ? 13 : 15,
-                      weight: FontWeight.w600, color: AppColors.fg1)),
+                      weight: FontWeight.w500, color: AppColors.fg1)),
             ),
             if (onTap != null) ...[
               SizedBox(width: S.s4),

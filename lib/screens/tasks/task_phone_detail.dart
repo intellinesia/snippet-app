@@ -365,7 +365,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: display(26,
-                  weight: kAndroidLook ? FontWeight.w500 : FontWeight.w600,
+                  weight: kAndroidLook ? FontWeight.w500 : FontWeight.w500,
                   height: 1.25,
                   color: AppColors.fg1)),
         ),

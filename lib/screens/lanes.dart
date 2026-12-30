@@ -531,7 +531,7 @@ class _RetryPillState extends State<_RetryPill> {
                   borderRadius: BorderRadius.circular(kMobile ? 22 : R.sm)),
               child: Text('Retry',
                   style: sans(kMobile ? 15 : 12,
-                      weight: kMobile ? FontWeight.w600 : FontWeight.w500,
+                      weight: kMobile ? FontWeight.w500 : FontWeight.w500,
                       color: !kMobile && _busy ? AppColors.fg2 : AppColors.accentFg)),
             ),
           ),
@@ -1251,7 +1251,7 @@ class LaneTranscriptScreen extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style:
-                      sans(13, weight: FontWeight.w600, color: AppColors.fg1),
+                      sans(13, weight: FontWeight.w500, color: AppColors.fg1),
                 ),
               ),
               if (onClose != null)

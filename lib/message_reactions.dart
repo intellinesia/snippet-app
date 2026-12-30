@@ -278,7 +278,7 @@ class QuotedReplyLine extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: sans(12.5,
                                       height: 16 / 12.5,
-                                      weight: FontWeight.w600,
+                                      weight: FontWeight.w500,
                                       color: AppColors.fg2),
                                 ),
                               ),

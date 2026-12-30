@@ -94,7 +94,7 @@ class MK {
 /// Large page title: 32 semibold on iPhone, 34 on Android, tracked -2%.
 TextStyle mkLargeTitle() {
   final size = kAndroidLook ? 34.0 : 32.0;
-  return display(size, weight: FontWeight.w600, color: AppColors.fg1)
+  return display(size, weight: FontWeight.w500, color: AppColors.fg1)
       .copyWith(letterSpacing: -0.02 * size);
 }
 
@@ -103,7 +103,7 @@ TextStyle mkLargeTitle() {
 TextStyle mkCompactTitle({Color? color}) => TextStyle(
       fontFamily: kSansFamily,
       fontSize: 20,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w500,
       height: 26 / 20,
       letterSpacing: -0.02 * 20,
       color: color ?? AppColors.fg1,

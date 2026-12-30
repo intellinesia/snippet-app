@@ -1012,7 +1012,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                   children: [
                     Text(title,
                         style: sans(16,
-                            weight: FontWeight.w600, color: AppColors.fg1)),
+                            weight: FontWeight.w500, color: AppColors.fg1)),
                     const SizedBox(height: 4),
                     Text(
                         'What you left open with your agents, and what they chased back.',

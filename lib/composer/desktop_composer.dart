@@ -968,7 +968,7 @@ class DeskPinTitle extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title,
-                style: sans(14, weight: FontWeight.w600, color: AppColors.fg1)),
+                style: sans(14, weight: FontWeight.w500, color: AppColors.fg1)),
             if (why != null && why!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -1042,7 +1042,7 @@ class DeskTextButton extends StatelessWidget {
         if (busy) ...[Spinner(size: 12, color: ink), const SizedBox(width: 6)],
         Text(label,
             style: sans(12.5,
-                weight: primary ? FontWeight.w600 : null, color: ink)),
+                weight: primary ? FontWeight.w500 : null, color: ink)),
         if (kbd != null) ...[
           const SizedBox(width: 6),
           DeskKbd(kbd!, color: primary ? AppColors.fg3 : null),

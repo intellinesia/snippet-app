@@ -196,7 +196,7 @@ class _Tip extends StatelessWidget {
           children: [
             Text(title,
                 style: sans(13.5, height: 19 / 13.5, color: Desk.onSelected)
-                    .copyWith(fontWeight: FontWeight.w600)),
+                    .copyWith(fontWeight: FontWeight.w500)),
             if (state != null)
               Text(state!,
                   maxLines: 6,

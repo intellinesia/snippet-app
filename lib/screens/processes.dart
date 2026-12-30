@@ -263,7 +263,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
               child: Row(children: [
                 Text('Processes',
                     style: sans(kMobile ? 20 : 16,
-                        weight: FontWeight.w600, color: AppColors.fg1)),
+                        weight: FontWeight.w500, color: AppColors.fg1)),
                 const SizedBox(width: 8),
                 if (procs.isNotEmpty)
                   Text('${procs.length}',

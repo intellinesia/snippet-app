@@ -46,7 +46,7 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
   Widget _label(String t) => Padding(
         padding: EdgeInsets.only(bottom: S.s8),
         child: Text(t,
-            style: sans(11.5, weight: FontWeight.w600, color: AppColors.fg3)),
+            style: sans(11.5, weight: FontWeight.w500, color: AppColors.fg3)),
       );
 
   Widget _log(ToolRunItem run) => WorkLogScope(
@@ -79,7 +79,7 @@ class _SessionActivityPanelState extends State<SessionActivityPanel> {
               child: Row(children: [
                 Text('Activity',
                     style: sans(kMobile ? 20 : 16,
-                        weight: FontWeight.w600, color: AppColors.fg1)),
+                        weight: FontWeight.w500, color: AppColors.fg1)),
                 const Spacer(),
                 IconBtn('x',
                     size: 28,

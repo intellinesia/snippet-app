@@ -55,7 +55,7 @@ class DeskNote extends StatelessWidget {
               child: Text(title,
                   textAlign: TextAlign.center,
                   style: sans(15.5, height: 22 / 15.5, color: Desk.listText)
-                      .copyWith(fontWeight: FontWeight.w600)),
+                      .copyWith(fontWeight: FontWeight.w500)),
             ),
             if (body != null) ...[
               const SizedBox(height: 3),

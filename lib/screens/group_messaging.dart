@@ -453,7 +453,7 @@ class GroupRow extends StatelessWidget {
                       ),
                       child: Text('+${agents.length - 2}',
                           style: sans(8,
-                              weight: FontWeight.w600, color: AppColors.fg2)),
+                              weight: FontWeight.w500, color: AppColors.fg2)),
                     ),
                   ),
               ]),

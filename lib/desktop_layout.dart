@@ -507,7 +507,7 @@ class SettingsIdentityStrip extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: sans(14.5,
-                            weight: FontWeight.w600, color: AppColors.fg1)),
+                            weight: FontWeight.w500, color: AppColors.fg1)),
                     if (badge != null) badge!,
                   ],
                 ),
@@ -710,7 +710,7 @@ class SettingsHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: kMobile
-                      ? sans(24, weight: FontWeight.w600, color: AppColors.fg1)
+                      ? sans(24, weight: FontWeight.w500, color: AppColors.fg1)
                       : sans(16,
                           weight: FontWeight.w500,
                           height: 1.3,

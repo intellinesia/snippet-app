@@ -27,7 +27,7 @@ const double _radius = 11;
 TextStyle deskRowTitle(Color color, {bool strong = false}) {
   final style = sans(14.5,
       weight: W.label, height: 18 / 14.5, spacing: -0.012 * 14.5, color: color);
-  return strong ? style.copyWith(fontWeight: FontWeight.w600) : style;
+  return strong ? style.copyWith(fontWeight: FontWeight.w500) : style;
 }
 
 TextStyle deskRowSecond(Color color, {bool strong = false}) =>
@@ -131,7 +131,7 @@ class DeskSectionLabel extends StatelessWidget {
             child: Row(children: [
               Text(label,
                   style: sans(12.5, color: Desk.secondText)
-                      .copyWith(fontWeight: FontWeight.w600)),
+                      .copyWith(fontWeight: FontWeight.w500)),
               const SizedBox(width: 12),
               Expanded(
                 child: SizedBox(
@@ -808,7 +808,7 @@ class DeskCardButton extends StatelessWidget {
                               : primary
                                   ? Desk.amberInk
                                   : Desk.denyText)
-                      .copyWith(fontWeight: FontWeight.w600)),
+                      .copyWith(fontWeight: FontWeight.w500)),
             ),
           ),
         ),

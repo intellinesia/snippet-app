@@ -399,7 +399,7 @@ class NewTaskPinned extends StatelessWidget {
                     ],
                     Text(label,
                         style: sans(16,
-                            weight: kAndroidLook ? W.label : FontWeight.w600,
+                            weight: kAndroidLook ? W.label : FontWeight.w500,
                             color: on || ctrl.busy
                                 ? AppColors.bg
                                 : AppColors.fg3)),

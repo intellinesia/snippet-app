@@ -32,6 +32,11 @@ Map<String, TextStyle> resolveHighlightTheme() {
   final merged = <String, TextStyle>{
     for (final e in atomOneDarkTheme.entries)
       e.key: e.value.copyWith(
+          // Nothing in the app is heavier than 500, the package's bold too.
+          fontWeight: e.value.fontWeight == null ||
+                  e.value.fontWeight!.value <= FontWeight.w500.value
+              ? e.value.fontWeight
+              : FontWeight.w500,
           color: overrides[e.key] ??
               switch (e.key) {
                 'root' => AppColors.fg1,

@@ -3126,7 +3126,7 @@ class DeskTabHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: sans(
                       16,
-                      weight: FontWeight.w600,
+                      weight: FontWeight.w500,
                       color: AppColors.fg1,
                     ),
                   ),

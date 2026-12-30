@@ -853,7 +853,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           Expanded(
               child: Text(text,
                   style: kMobile
-                      ? sans(13, weight: FontWeight.w600, color: AppColors.fg1)
+                      ? sans(13, weight: FontWeight.w500, color: AppColors.fg1)
                       : sans(13.5, weight: W.label, color: AppColors.fg1))),
           if (trailing != null) trailing,
         ]),
@@ -1566,7 +1566,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s6),
           child: Text('Recent events',
               style: sans(12,
-                  weight: FontWeight.w600,
+                  weight: FontWeight.w500,
                   color: kMobile ? AppColors.fg3 : AppColors.fg2)),
         ),
         if (_loading)
@@ -1596,7 +1596,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
             padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s6),
             child: Text('Script',
                 style: sans(12,
-                  weight: FontWeight.w600,
+                  weight: FontWeight.w500,
                   color: kMobile ? AppColors.fg3 : AppColors.fg2)),
           ),
           if (w.scriptPath.isNotEmpty)

@@ -436,7 +436,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: sans(17,
-                                weight: FontWeight.w600, color: AppColors.fg1)),
+                                weight: FontWeight.w500, color: AppColors.fg1)),
                         const SizedBox(height: 3),
                         Row(
                           mainAxisSize: MainAxisSize.min,

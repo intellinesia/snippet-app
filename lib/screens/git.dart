@@ -631,7 +631,7 @@ class _GitScreenState extends State<GitScreen> {
           decoration:
               BoxDecoration(color: AppColors.surface3, shape: BoxShape.circle),
           child: Text(code == '?' ? 'U' : code,
-              style: mono(12, weight: FontWeight.w600, color: fg)),
+              style: mono(12, weight: FontWeight.w500, color: fg)),
         ),
         title: Text(name,
             maxLines: 1,
@@ -1011,7 +1011,7 @@ class _GitScreenState extends State<GitScreen> {
                     borderRadius: BorderRadius.circular(R.sm),
                   ),
                   child: Text(code == '?' ? 'U' : code,
-                      style: mono(11, weight: FontWeight.w600, color: fg)),
+                      style: mono(11, weight: FontWeight.w500, color: fg)),
                 ),
                 SizedBox(width: S.of(10)),
                 Expanded(

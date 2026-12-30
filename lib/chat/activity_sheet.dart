@@ -353,7 +353,7 @@ class SheetTitleBar extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: sans(17,
                         height: 1.3,
-                        weight: FontWeight.w600,
+                        weight: FontWeight.w500,
                         color: AppColors.fg1)),
                 if (subtitle != null && subtitle!.isNotEmpty)
                   Padding(

@@ -1739,7 +1739,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
                     textScaler: TextScaler.noScaling,
                     style: panelNote(
                         size: 12,
-                        weight: FontWeight.w600,
+                        weight: FontWeight.w500,
                         color: AppColors.fg1)),
               ),
         name: _name(m.id, m.kind),

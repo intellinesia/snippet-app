@@ -10,7 +10,7 @@ import '../../theme.dart';
 /// [sans] stops at 500; the approved reader sets its titles and names in 600.
 TextStyle readerStrong(double size, {double? height, double? spacing}) =>
     sans(size, height: height, spacing: spacing, color: AppColors.fg1)
-        .copyWith(fontWeight: FontWeight.w600);
+        .copyWith(fontWeight: FontWeight.w500);
 
 /// Reading text on desktop: 15.5 on a 25 line, or 15 on 20 in a [bubble].
 TextStyle readerBody(
@@ -36,7 +36,7 @@ MarkdownStyleSheet readerMarkdown(MarkdownStyleSheet base,
   return base.copyWith(
     p: p,
     pPadding: EdgeInsets.zero,
-    strong: p.copyWith(fontWeight: FontWeight.w600, color: AppColors.fg1),
+    strong: p.copyWith(fontWeight: FontWeight.w500, color: AppColors.fg1),
     em: p.copyWith(fontStyle: FontStyle.italic),
     a: p.copyWith(
         color: Desk.working,

@@ -598,7 +598,7 @@ class DeskNeedsButton extends StatelessWidget {
                                 : primary
                                     ? (ink ? AppColors.bg : Desk.amberInk)
                                     : AppColors.fg1)
-                        .copyWith(fontWeight: FontWeight.w600)),
+                        .copyWith(fontWeight: FontWeight.w500)),
               ]),
             );
           },

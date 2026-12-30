@@ -629,7 +629,7 @@ class PanelBar extends StatelessWidget {
             ] else
               const SizedBox(width: kPanelSide - 12),
             Expanded(
-              child: Text(title, style: panelText(weight: FontWeight.w600)),
+              child: Text(title, style: panelText(weight: FontWeight.w500)),
             ),
             ...actions,
           ]),

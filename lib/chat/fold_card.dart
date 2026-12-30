@@ -315,7 +315,7 @@ class _FoldCardState extends State<FoldCard> {
     ].where((s) => s.isNotEmpty).join('. ').replaceAllMapped(RegExp(r'([.!?:])\. '), (m) => '${m[1]} ');
     final parts = <(String, TextStyle)>[
       if (w.name.isNotEmpty)
-        (w.name, eventInk(AppColors.fg1, weight: FontWeight.w600)),
+        (w.name, eventInk(AppColors.fg1, weight: FontWeight.w500)),
       if (w.kind.isNotEmpty) (w.kind, eventInk(Desk.time)),
       if (w.status.isNotEmpty)
         (
@@ -450,8 +450,8 @@ class _FoldCardState extends State<FoldCard> {
     final voice = w.top != null;
     final size = desk ? 14.0 : 14.5;
     final strong = sans(size, height: 20 / size, color: AppColors.fg1)
-        .copyWith(fontWeight: weightFor(FontWeight.w600));
-    final name = desk ? strong.copyWith(fontWeight: FontWeight.w600) : strong;
+        .copyWith(fontWeight: weightFor(FontWeight.w500));
+    final name = desk ? strong.copyWith(fontWeight: FontWeight.w500) : strong;
     final quiet = sans(13.5, height: 20 / 13.5, color: _quiet, tabular: true);
     final status = sans(13.5,
         height: 20 / 13.5,

@@ -408,7 +408,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
                         style: a
                             ? sans(22, weight: W.label, color: AppColors.fg1)
                             : sans(16.5,
-                                weight: FontWeight.w600, color: AppColors.fg1)),
+                                weight: FontWeight.w500, color: AppColors.fg1)),
                   ),
                   const SizedBox(width: 44),
                 ]),
@@ -439,7 +439,7 @@ class _AddInstanceScreenState extends State<AddInstanceScreen>
             header: true,
             child: Text('Connect a machine',
                 textAlign: TextAlign.center,
-                style: display(26, weight: FontWeight.w600, color: AppColors.fg1)),
+                style: display(26, weight: FontWeight.w500, color: AppColors.fg1)),
           ),
           const SizedBox(height: 10),
           Text('Run this on your computer, then scan the code it shows.',

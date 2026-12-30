@@ -464,7 +464,7 @@ class MkBigButton extends StatelessWidget {
                 ],
                 Text(label,
                     style: sans(16,
-                        weight: kAndroidLook ? W.label : FontWeight.w600,
+                        weight: kAndroidLook ? W.label : FontWeight.w500,
                         color: fg)),
               ],
             ),

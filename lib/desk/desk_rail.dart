@@ -350,7 +350,7 @@ class _Count extends StatelessWidget {
             style: TextStyle(
                 fontSize: 10,
                 height: 1,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w500,
                 color: Desk.amberInk)),
       );
 }

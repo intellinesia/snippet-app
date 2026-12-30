@@ -313,7 +313,7 @@ class _DeskListState extends State<DeskList> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: sans(15, weight: W.label, color: Desk.listTitleStrong)
-            .copyWith(fontWeight: FontWeight.w700));
+            .copyWith(fontWeight: FontWeight.w500));
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 30),
       child: Row(children: [
