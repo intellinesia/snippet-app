@@ -57,14 +57,12 @@ class _StepPageState extends State<StepPage> {
       final e = r is Map ? r['error'] : null;
       err = shownLines(e is Map ? e['message'] : e);
     }
-    // No headings: what came back, then the error output in red after a
-    // gap that carries its Copy.
+    // No headings: what came back, then the error output in red.
+    // The first error line carries the error output's Copy (heading true).
     return [
       for (final l in out) (text: l, heading: false, error: false),
-      if (err.isNotEmpty) ...[
-        if (out.isNotEmpty) (text: '', heading: true, error: true),
-        for (final l in err) (text: l, heading: false, error: true),
-      ],
+      for (final (i, l) in err.indexed)
+        (text: l, heading: i == 0 && out.isNotEmpty, error: true),
     ];
   }
 
@@ -72,7 +70,7 @@ class _StepPageState extends State<StepPage> {
   int _opensAt() {
     if (_lines.length <= _short) return 0;
     final error = _step.failed || verifyOutputFailed(_step)
-        ? _lines.indexWhere((l) => !l.heading && isFailureLine(l.text))
+        ? _lines.indexWhere((l) => isFailureLine(l.text))
         : -1;
     return error >= 0 ? error : _lines.length - _short;
   }
@@ -112,20 +110,6 @@ class _StepPageState extends State<StepPage> {
   static TextStyle _mono(Color color) =>
       codeMono(12, height: 18 / 12, color: color);
 
-  /// The gap before the error output, with its Copy at the right.
-  Widget _gap() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 2, 8, 0),
-        child: Row(children: [
-          const Spacer(),
-          ReaderIconButton('copy', tooltip: 'Copy the error output', onTap: () {
-            Clipboard.setData(ClipboardData(
-                text: [for (final l in _lines) if (l.error && !l.heading) l.text]
-                    .join('\n')));
-            toast(context, 'Copied');
-          }),
-        ]),
-      );
-
   /// Columns [text] takes: wide scripts and emoji fill two.
   static int _columns(String text) {
     var n = 0;
@@ -144,14 +128,42 @@ class _StepPageState extends State<StepPage> {
     if (_across.hasClients) _across.jumpTo(0);
   }
 
-  Widget _line(({String text, bool heading, bool error}) l) => l.heading
-      ? _gap()
-      : Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(l.text.isEmpty ? ' ' : l.text,
-              softWrap: _columns(l.text) > _widest,
-              style: _mono(l.error ? AppColors.fault : AppColors.fg2)),
-        );
+  Widget _line(({String text, bool heading, bool error}) l) {
+    final text = Text(l.text.isEmpty ? ' ' : l.text,
+        softWrap: _columns(l.text) > _widest,
+        style: _mono(l.error ? AppColors.fault : AppColors.fg2));
+    if (!l.heading) {
+      return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16), child: text);
+    }
+    // The error output's Copy, level with its first line.
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 8, top: 6),
+      child: Row(children: [
+        Expanded(child: text),
+        SizedBox(
+          width: 28,
+          height: 18,
+          child: OverflowBox(
+            minWidth: 28,
+            maxWidth: 28,
+            minHeight: 28,
+            maxHeight: 28,
+            child: ReaderIconButton('copy',
+                size: 28,
+                iconSize: 14,
+                tooltip: 'Copy the error output',
+                onTap: () {
+                  Clipboard.setData(ClipboardData(
+                      text: [for (final e in _lines) if (e.error) e.text]
+                          .join('\n')));
+                  toast(context, 'Copied');
+                }),
+          ),
+        ),
+      ]),
+    );
+  }
 
   /// As wide as the longest line, so columns hold and the view scrolls across.
   double _width(BuildContext context) {
@@ -168,6 +180,22 @@ class _StepPageState extends State<StepPage> {
     final width = glyph.width * (_longest.clamp(0, _widest) + 1) + 32;
     glyph.dispose();
     return width;
+  }
+
+  String get _command {
+    final args = _step.args;
+    return args is Map ? '${args['command'] ?? ''}'.trimRight() : '';
+  }
+
+  bool get _commandInTitle =>
+      widget.command && _command.isNotEmpty && _titleIsCommand(_command);
+
+  /// The title already gives the whole command: one short line.
+  bool _titleIsCommand(String command) {
+    final (_, object) = toolSentenceParts(_step);
+    return !command.contains('\n') &&
+        command.length <= 72 &&
+        object.trim() == command.trim();
   }
 
   Widget _header() {
@@ -219,6 +247,11 @@ class _StepPageState extends State<StepPage> {
           Text(took, style: meta),
         ],
         const SizedBox(width: 8),
+        if (_commandInTitle)
+          ReaderIconButton('terminal', tooltip: 'Copy the command', onTap: () {
+            Clipboard.setData(ClipboardData(text: _command));
+            toast(context, 'Copied');
+          }),
         if (_lines.isNotEmpty)
           ReaderIconButton('copy', tooltip: 'Copy what came back', onTap: () {
             Clipboard.setData(
@@ -247,7 +280,7 @@ class _StepPageState extends State<StepPage> {
     final found = find.isEmpty
         ? _lines
         : _lines
-            .where((l) => !l.heading && l.text.toLowerCase().contains(find))
+            .where((l) => l.text.toLowerCase().contains(find))
             .toList();
     final from = find.isEmpty ? _from : 0;
     if (found.isEmpty) {
@@ -332,8 +365,9 @@ class _StepPageState extends State<StepPage> {
                   ),
                 )
               else ...[
-                if (command.isNotEmpty)
-                  // The command as one quiet line with its icon and Copy.
+                if (command.isNotEmpty && !_titleIsCommand(command))
+                  // The command as one quiet line with its icon and Copy,
+                  // when the title above can't give it whole.
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 8, 2),
                     child: Row(
@@ -382,7 +416,9 @@ class _StepPageState extends State<StepPage> {
                         style: sans(12, height: 16 / 12, color: AppColors.fg3)),
                   ),
                 if (_lines.length > 12 || missing.isNotEmpty)
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 12)
+                else
+                  const SizedBox(height: 10),
                 Expanded(child: _output(context)),
               ],
             ],

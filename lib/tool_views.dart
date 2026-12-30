@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'toast.dart' show toast;
 
 import 'coordination_tool_views.dart';
 import 'media_views.dart';
@@ -674,6 +676,28 @@ String scriptFirstLine(String code) {
 /// How many tool calls a script made, from its result.
 int? scriptCalls(Map? d) => (d?['calls'] as num?)?.toInt();
 
+/// A part of a step with its own Copy at the right of its first line, and
+/// no heading.
+Widget _copyable(Widget child, String text) => kMobile
+    ? child
+    : Stack(clipBehavior: Clip.none, children: [
+        Padding(padding: const EdgeInsets.only(right: 30), child: child),
+        Positioned(
+          right: 0,
+          top: -4,
+          child: Builder(
+            builder: (context) => IconBtn('copy',
+                size: 26,
+                iconSize: 13,
+                tooltip: 'Copy',
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: text));
+                  toast(context, 'Copied');
+                }),
+          ),
+        ),
+      ]);
+
 // A script is told from what it returned and logged by form alone: a gap
 // and no label.
 Widget _section(String label) => SizedBox(height: S.s4);
@@ -683,7 +707,7 @@ List<Widget> _codeRunView(Map? a, Map? d, {required bool running}) {
   final code = _displayText((a?['code'] ?? '').toString()).trimRight();
   final out = <Widget>[];
   if (code.isNotEmpty) {
-    out.addAll([_section('Script'), _numberedCode(code)]);
+    out.addAll([_section('Script'), _copyable(_numberedCode(code), code)]);
   }
   final paused = d?['status'] == 'paused';
   final question = (d?['question'] ?? '').toString().trim();
@@ -702,7 +726,8 @@ List<Widget> _codeRunView(Map? a, Map? d, {required bool running}) {
     out.addAll([
       SizedBox(height: S.s12),
       _section('Returned'),
-      _hscroll(Text(_displayText(text).trimRight(), style: _code())),
+      _copyable(_hscroll(Text(_displayText(text).trimRight(), style: _code())),
+          _displayText(text).trimRight()),
     ]);
   }
   final logs = d?['logs'];
@@ -710,8 +735,10 @@ List<Widget> _codeRunView(Map? a, Map? d, {required bool running}) {
     out.addAll([
       SizedBox(height: S.s12),
       _section('Logged'),
-      _hscroll(Text(logs.map((l) => _displayText('$l')).join('\n'),
-          style: _code(AppColors.fg2))),
+      _copyable(
+          _hscroll(Text(logs.map((l) => _displayText('$l')).join('\n'),
+              style: _code(AppColors.fg2))),
+          logs.map((l) => _displayText('$l')).join('\n')),
     ]);
   }
   if (out.isEmpty) {
