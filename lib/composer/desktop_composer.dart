@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -428,7 +429,15 @@ class DeskComposerCard extends StatelessWidget {
   /// Flat: no outline and no shadow, the fill alone sets it apart.
   static BoxDecoration get surface => BoxDecoration(
         // On a light page a white box needs an outline; a grey one does not.
-        color: Desk.light ? Desk.secondaryFill : AppColors.surface2,
+        // Over the Mac's glass the pill sits darker than the card behind it
+        // (white in light), so it reads by fill alone.
+        color: Desk.glass
+            ? (Desk.light
+                ? const Color(0xF7FFFFFF)
+                : AppColors.windowChrome.withValues(alpha: 0.92))
+            : Desk.light
+                ? Desk.secondaryFill
+                : AppColors.surface2,
         borderRadius: BorderRadius.circular(radius),
       );
 
@@ -487,15 +496,8 @@ class DeskComposerCard extends StatelessWidget {
                     row: line,
                     attach: attach == null ? null : slot(attach!),
                     field: field,
+                    // The model sits on the line under the box, not in it.
                     controls: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (model != null) ...[
-                        slot(model!(box.maxWidth <
-                            math.max(
-                                440,
-                                MediaQuery.textScalerOf(context)
-                                    .scale(320)))),
-                        const SizedBox(width: 4),
-                      ],
                       if (mic != null) ...[
                         slot(mic!),
                         const SizedBox(width: 4)
@@ -508,8 +510,63 @@ class DeskComposerCard extends StatelessWidget {
             ],
           ),
         ),
+        DeskComposerLine(model: model),
       ],
     ));
+  }
+}
+
+/// One quiet line under the composer, outside it: where the session works,
+/// as computer, folder and branch. Only what the session really has; nothing
+/// in chats that have no such place.
+class DeskComposerLine extends StatelessWidget {
+  const DeskComposerLine({super.key, this.model});
+
+  /// The model and effort picker, at the line's right end.
+  final Widget Function(bool compact)? model;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = DeskComposerMeta.maybeOf(context);
+    final hasPlace = meta != null && meta.hasParts;
+    if (!hasPlace && model == null) return const SizedBox.shrink();
+    final parts = [
+      if (meta != null)
+        for (final p in [meta.machine, meta.project, meta.branch])
+          if (p.trim().isNotEmpty) p.trim(),
+    ];
+    final style = sans(12, height: 16 / 12, color: Desk.time);
+    // The place shortens first; the model keeps its name unless the line is
+    // very narrow.
+    return Padding(
+      key: const ValueKey('desk-composer-line'),
+      padding: EdgeInsets.fromLTRB(8, model == null ? 7 : 3, 2, 0),
+      child: LayoutBuilder(
+          builder: (context, box) => Row(children: [
+        if (!hasPlace) const Spacer(),
+        if (hasPlace && meta.machine.trim().isNotEmpty) ...[
+          Container(
+            width: 6,
+            height: 6,
+            margin: const EdgeInsets.only(left: 6, right: 7),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: meta.online ? AppColors.ok : Desk.time,
+            ),
+          ),
+        ],
+        if (hasPlace)
+          Expanded(
+            child: Text(parts.join('  \u203a  '),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+          ),
+        if (model != null) ...[
+          const SizedBox(width: 8),
+          model!(box.maxWidth <
+              math.max(440, MediaQuery.textScalerOf(context).scale(320))),
+        ],
+      ])),
+    );
   }
 }
 

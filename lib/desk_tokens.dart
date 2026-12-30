@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'platform.dart' show kMacOS;
+import 'glass_setting.dart';
+import 'platform.dart' show kMacOS;
 import 'theme.dart';
 
 /// Desktop graphite shell tokens, on top of the palette in [AppColors].
@@ -14,12 +17,63 @@ abstract final class Desk {
   /// reader's own edge against the list, so both sides read alike.
   static Color get panelEdge => readerRing;
 
-  /// The window's ground. Solid for now: the Mac window is opaque again
-  /// until its glass sits inside the content view.
-  static Color get ground => AppColors.windowChrome;
+  /// The Mac window shows the blurred desktop behind the app.
+  static bool get glass => kMacOS;
+
+  /// How strongly each surface's own colour lies over the Mac's blurred
+  /// desktop: lower lets more desktop colour through. One value per surface
+  /// and theme; [glassStrength] scales all of them at once.
+  ///
+  /// The picks keep the ground's labels and the cards' body text at 4.5 to 1
+  /// or better even over a plain white (dark theme) or black (light theme)
+  /// desktop, before the blur softens it.
+  static double get groundTint => _tint(light ? 0.74 : 0.78);
+  /// The cards lie over the ground, so their own tint is what tops the
+  /// ground up to [cardCover]: how much of the desktop they hide in all.
+  static double get cardTint => 1 - (1 - cardCover) / (1 - groundTint);
+  static double get cardCover => _tint(light ? 0.94 : 0.92);
+
+  /// Try strengths without rebuilding: start the app from Terminal with
+  /// SNIPPET_GLASS=lighter, SNIPPET_GLASS=darker, or a number such as
+  /// SNIPPET_GLASS=0.9 that scales every tint.
+  static final double glassStrength = () {
+    final v = glassSetting.trim().toLowerCase();
+    // One step either side of the default, picked on a Mac.
+    if (v == 'lighter') return 0.92;
+    if (v == 'darker') return 1.06;
+    return double.tryParse(v) ?? 1.0;
+  }();
+
+  static double _tint(double a) => (a * glassStrength).clamp(0.2, 0.97);
+
+  /// See-through fills for anything on the Mac's glass (a light wash in
+  /// dark, a dark one in light), so a button or field takes on the glass's
+  /// colour instead of sitting on it as a patch. Off the glass, [solid].
+  static Color wash(double dark, double lightAlpha, Color solid) => glass
+      ? (light
+          ? Color.fromRGBO(0, 0, 0, lightAlpha)
+          : Color.fromRGBO(255, 255, 255, dark))
+      : solid;
+
+  /// A raised control at rest, and under the pointer or pressed.
+  static Color get raisedFill => wash(0.09, 0.06, AppColors.surface2);
+  static Color get raisedHover => wash(0.14, 0.10, AppColors.surface3);
+
+  /// The window's ground: on a Mac a tint over the blurred desktop, so the
+  /// sidebar and the space around the cards read as glass.
+  static Color get ground => glass
+      ? AppColors.windowChrome.withValues(alpha: groundTint)
+      : AppColors.windowChrome;
+
+  /// The chat's card and the side panel's: glass on a Mac, solid elsewhere.
+  static Color get paneFill => glass
+      ? AppColors.surface1.withValues(alpha: cardTint)
+      : AppColors.surface1;
 
   /// Rail, search and filter text.
-  static Color get railText => _c(0xFFB8B9BB, 0xFF555658);
+  // On the glass a touch stronger, so it reads over a bright desktop too.
+  static Color get railText =>
+      glass ? _c(0xFFC6C7C9, 0xFF37383A) : _c(0xFFB8B9BB, 0xFF555658);
 
   /// Title of a row that is working or needs the user.
   static Color get listTitleStrong => _c(0xFFF2F2F3, 0xFF171718);
@@ -48,19 +102,20 @@ abstract final class Desk {
   static Color get tipEdge => _c(0xFF4A4B4F, 0xFFD0D0D2);
 
   /// List second line and section label.
-  static Color get secondText => _c(0xFFABACAF, 0xFF5E5F61);
+  static Color get secondText =>
+      glass ? _c(0xFFBCBDC0, 0xFF3D3E40) : _c(0xFFABACAF, 0xFF5E5F61);
 
   /// Selected face or filter fill.
   static Color get selectedFill => _c(0xFF37383B, 0xFFD6D7D9);
 
   /// Text on any selected fill.
   static Color get onSelected => _c(0xFFFEFEFE, 0xFF171718);
-  static Color get hoverFill => _c(0xFF232325, 0xFFE2E2E4);
+  static Color get hoverFill => wash(0.07, 0.05, _c(0xFF232325, 0xFFE2E2E4));
   static Color get focusRing => _c(0xFF9A9BA0, 0xFF707076);
   static Color get canvasGrid => _c(0xFF1C1D1E, 0xFFE3E4E4);
   static Color get mapFrame => _c(0xFF4A4B4F, 0xFFB9BABD);
   static Color get badgeIcon => _c(0xFFE1E2E4, 0xFF1D1D21);
-  static Color get searchFill => _c(0xFF222324, 0xFFDFE0E1);
+  static Color get searchFill => wash(0.07, 0.05, _c(0xFF222324, 0xFFDFE0E1));
   static Color get sectionLine => _c(0xFF313234, 0xFFD7D8DA);
 
   /// Selected row and hover button fill.
@@ -82,7 +137,8 @@ abstract final class Desk {
   static Color get readerHeaderText => _c(0xFFB0B1B3, 0xFF626264);
 
   /// Times and placeholders.
-  static Color get time => _c(0xFFADAEB0, 0xFF636365);
+  static Color get time =>
+      glass ? _c(0xFFB9BABC, 0xFF404143) : _c(0xFFADAEB0, 0xFF636365);
   static Color get readerIcon => _c(0xFFC3C4C6, 0xFF474849);
   static Color get messageBody => _c(0xFFE3E4E5, 0xFF242526);
   static Color get yourFill => _c(0xFF2F3032, 0xFFF3F3F4);
@@ -105,15 +161,16 @@ abstract final class Desk {
   static Color get factsLine => _c(0xFF353638, 0xFFE6E7E7);
 
   /// A message card under the pointer, or open.
-  static Color get cardFill => _c(0xFF2A2A2C, 0xFFF3F3F4);
+  static Color get cardFill => wash(0.06, 0.04, _c(0xFF2A2A2C, 0xFFF3F3F4));
   static Color get linkUnderline => _c(0xFF717377, 0xFFB8BABE);
 
   /// Primary button top highlight.
   static Color get primaryEdge => _c(0xFFFFFFFF, 0xFF44444B);
 
   /// Secondary button fill.
-  static Color get fieldFill => _c(0xFF1F1F21, 0xFFF3F3F4);
-  static Color get secondaryFill => _c(0xFF37383B, 0xFFE9E9EB);
+  static Color get fieldFill => wash(0.06, 0.04, _c(0xFF1F1F21, 0xFFF3F3F4));
+  static Color get secondaryFill =>
+      wash(0.11, 0.07, _c(0xFF37383B, 0xFFE9E9EB));
 
   /// Selected tab in a side panel or the reader.
   static Color get tabSelected => _c(0xFF37383B, 0xFFE2E2E4);

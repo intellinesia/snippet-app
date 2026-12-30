@@ -358,7 +358,7 @@ class DeskReaderSurface extends StatelessWidget {
           painter: _ReaderCards(
             panel: panel,
             origin: () => _origin(context),
-            fill: AppColors.surface1,
+            fill: Desk.paneFill,
             ring: Desk.readerRing,
           ),
           child: ClipPath(
@@ -405,7 +405,8 @@ class _ReaderCards extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final shape = _readerShape(size, panel, origin());
-    for (final s in Desk.readerShadow) {
+    // Under glass a shadow would show through the card as a dark smudge.
+    for (final s in Desk.glass ? const <BoxShadow>[] : Desk.readerShadow) {
       canvas.drawPath(shape.shift(s.offset), s.toPaint());
     }
     canvas.drawPath(shape, Paint()..color = fill);

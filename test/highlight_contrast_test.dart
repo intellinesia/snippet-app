@@ -38,7 +38,9 @@ void main() {
               name: Color.alphaBlend(
                   tint, Color.alphaBlend(AppColors.canvas, AppColors.bg)),
           'preview': Desk.yourFill,
-          'card': Desk.cardFill,
+          // On a Mac the card's fill is a see-through wash over the chat's
+          // pane, so measure what it shows.
+          'card': Color.alphaBlend(Desk.cardFill, AppColors.surface1),
           // Only the phone's approval sheet puts code on this one.
           if (platform == TargetPlatform.android)
             'approval': AppColors.surface3,
