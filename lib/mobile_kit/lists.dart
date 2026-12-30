@@ -307,6 +307,9 @@ class MkGroupRow extends StatelessWidget {
     this.subtitle,
     this.leading,
     this.subtitleMono = false,
+    this.labelLines,
+    this.subtitleTone,
+    this.subtitleLead,
   });
   final String label;
   final String? icon;
@@ -316,6 +319,15 @@ class MkGroupRow extends StatelessWidget {
 
   /// Commands and paths: one mono line.
   final bool subtitleMono;
+
+  /// How many lines the label may take; null keeps the platform's own.
+  final int? labelLines;
+
+  /// The description's colour when it carries a state, such as a failure.
+  final Color? subtitleTone;
+
+  /// A small mark before the description, such as a warning sign.
+  final Widget? subtitleLead;
 
   /// A description line under the label.
   final String? subtitle;
@@ -363,11 +375,25 @@ class MkGroupRow extends StatelessWidget {
                   ));
     final sub = subtitle == null || subtitle!.isEmpty ? null : subtitle!;
     final hasValue = value != null && value!.isNotEmpty;
-    final subStyle = subtitleMono
+    final subStyle0 = subtitleMono
         ? mono(12.5, height: 1.45, color: AppColors.fg3)
         : a
             ? sans(13.5, color: AppColors.fg3)
             : mkRowSub();
+    final subStyle = subtitleTone == null
+        ? subStyle0
+        : subStyle0.copyWith(color: subtitleTone);
+    Widget subText(int lines) {
+      final t = Text(sub!,
+          maxLines: lines, overflow: TextOverflow.ellipsis, style: subStyle);
+      if (subtitleLead == null) return t;
+      // The mark sits beside the first line when the words wrap.
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(top: 2), child: subtitleLead!),
+        const SizedBox(width: 5),
+        Flexible(child: t),
+      ]);
+    }
     final subLines = subtitleMono ? 1 : 2;
     final Widget content;
     if (a) {
@@ -378,14 +404,14 @@ class MkGroupRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label, style: mkRowTitle(color: ink)),
+              Text(label,
+                  maxLines: labelLines,
+                  overflow: labelLines == null ? null : TextOverflow.ellipsis,
+                  style: mkRowTitle(color: ink)),
               if (sub != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text(sub,
-                      maxLines: subLines,
-                      overflow: TextOverflow.ellipsis,
-                      style: subStyle),
+                  child: subText(subLines),
                 )
               else if (hasValue)
                 Text(value!,
@@ -435,14 +461,11 @@ class MkGroupRow extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(label,
-                                maxLines: 1,
+                                maxLines: labelLines ?? 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: mkGroupLabel(color: ink)),
                             const SizedBox(height: 2),
-                            Text(sub,
-                                maxLines: subLines,
-                                overflow: TextOverflow.ellipsis,
-                                style: subStyle),
+                            subText(subLines),
                           ],
                         )),
               // Tight so the value and chevron sit on the trailing edge.
