@@ -39,6 +39,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_chrome.dart';
 import '../tap_detector.dart';
+import '../mobile_kit/controls.dart' show MkSegments;
 
 part '../desk/prs/pr_files.dart';
 part '../desk/prs/pr_reader.dart';
@@ -522,9 +523,17 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
         Padding(
           padding: EdgeInsets.fromLTRB(S.s6, S.s6, S.s4, S.s2),
           child: Row(children: [
-            _tab('Write', !_preview, () => setState(() => _preview = false)),
-            SizedBox(width: S.s2),
-            _tab('Preview', _preview, () => setState(() => _preview = true)),
+            if (kMobile)
+              MkSegments<bool>(
+                  items: const [(false, 'Write', null), (true, 'Preview', null)],
+                  selected: _preview,
+                  hit: false,
+                  onSelect: (v) => setState(() => _preview = v))
+            else ...[
+              _tab('Write', !_preview, () => setState(() => _preview = false)),
+              SizedBox(width: S.s2),
+              _tab('Preview', _preview, () => setState(() => _preview = true)),
+            ],
             Expanded(
               child: Align(
                 alignment: Alignment.centerRight,
