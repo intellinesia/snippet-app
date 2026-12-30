@@ -230,7 +230,7 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
       NoticeItem() => {'NoteLine', 'EventLine', 'TranscriptStateCard'},
       SystemLineItem() => {'SystemRow', 'TranscriptStateCard'},
       TurnChangesItem() => {'TurnChangesCard'},
-      PresentedFilesItem() => {'PresentedFiles'},
+      PresentedFilesItem() => {'PresentedFiles', 'PictureStack'},
       ArtifactItem(:final newest, :final kind, :final display) =>
         newest && artifactShowsInline(kind, display)
             ? {'ArtifactInline'}

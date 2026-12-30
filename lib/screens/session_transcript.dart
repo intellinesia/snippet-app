@@ -302,6 +302,15 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           s.mark == StepMark.waiting ||
           (s.args is Map && (s.args as Map)['to'] == 'human'));
 
+  /// Pictures, or several things shown at once, go in a stack; one file
+  /// that is not a picture keeps its quiet row.
+  bool _stacked(List<({String path, String caption})> files) =>
+      !kMobile &&
+      kStepsRight &&
+      files.isNotEmpty &&
+      (files.length > 1 ||
+          mediaKindOf(files.first.path) == MediaKind.image);
+
   /// A session's own agent shows no face or name: it is the only one there.
   bool get _bare => kStepsRight && !_isLead;
 
@@ -874,6 +883,26 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           event: event,
           onOpenFile: _openChangedFile,
           onReview: () => _performMacAction('file_changes'),
+        );
+      case PresentedFilesItem(:final files) when _stacked(files):
+        // What the agent showed, as one stack in the middle of the chat:
+        // no bubble or name, between the text line and the right edge.
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(kGridText, 10, 0, 10),
+          child: Center(
+            child: PictureStack(
+              client: widget.client,
+              items: files,
+              onOpen: (f) => openMedia(context, widget.client, f.path,
+                  gallery: [for (final x in files) x.path]),
+              onDownload: (f) async {
+                final msg = await downloadRemoteFileWithCancel(
+                    context, widget.client,
+                    path: f.path, name: baseName(f.path));
+                if (msg != null && mounted) toast(context, msg);
+              },
+            ),
+          ),
         );
       case PresentedFilesItem(:final files):
         return Padding(

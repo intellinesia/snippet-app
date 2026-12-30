@@ -142,6 +142,7 @@ import '../composer/composer_tray.dart';
 import '../composer/voice_note.dart';
 import '../composer/slash_menu.dart';
 import '../media_views.dart';
+import '../desk/reader/picture_stack.dart' show PictureStack;
 import '../desk/reader/agent_notes.dart'
     show AgentNote, NoteTag, NoteBubbles, faceFlyer, kNotesRight;
 import 'agent_messaging.dart';
