@@ -248,7 +248,10 @@ class ReaderFacts extends StatelessWidget {
       decoration: BoxDecoration(border: Border(top: line, bottom: line)),
       child: LayoutBuilder(builder: (context, box) {
         final stacked = scale > 1.5 || box.maxWidth < columns * 110;
-        final perRow = stacked ? 1 : columns;
+        // A narrow page with fewer facts than columns gives each fact the
+        // room, so a name like "Rust PR Reviewer" keeps to one line.
+        final tight = box.maxWidth < columns * 160 && facts.length < columns;
+        final perRow = stacked ? 1 : (tight ? facts.length : columns);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
