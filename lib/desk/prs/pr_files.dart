@@ -65,14 +65,31 @@ class _PrFilesView extends StatefulWidget {
   State<_PrFilesView> createState() => _PrFilesViewState();
 }
 
+/// Side by side, as the person last left it.
+bool _prSplit = false;
+
 class _PrFilesViewState extends State<_PrFilesView> {
   final _current = GlobalKey();
   final _filter = TextEditingController();
   final _folded = <String>{};
+  final _vert = ScrollController();
+  final _sideBar = ScrollController();
+
+  /// Files folded to their header line: viewed ones, and ones folded by hand.
+  final _shut = <String>{};
+  final _groups = <String, GlobalKey>{};
+
+  /// The file in front: picked, or reached by scrolling.
+  late String? _at = widget.path;
+
+  /// Set while the scroll itself moves [_at], so it isn't scrolled back.
+  bool _quiet = false;
 
   @override
   void dispose() {
     _filter.dispose();
+    _vert.dispose();
+    _sideBar.dispose();
     super.dispose();
   }
 
@@ -87,20 +104,54 @@ class _PrFilesViewState extends State<_PrFilesView> {
 
   void _step(int by) {
     final order = _shown;
-    final at = order.indexWhere((f) => f.path == widget.path) + by;
-    if (at >= 0 && at < order.length) widget.onPath(order[at].path);
+    final at = order.indexWhere((f) => f.path == _at) + by;
+    if (at >= 0 && at < order.length) _pick(order[at].path);
   }
+
+  /// Brings [path] to the top of the diff, under its own pinned header.
+  void _pick(String path) {
+    setState(() => _at = path);
+    widget.onPath(path);
+    _reveal(path);
+  }
+
+  void _reveal(String path, {int tries = 3}) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final render = _groups[path]?.currentContext?.findRenderObject();
+        if (!mounted || render is! RenderSliver || !_vert.hasClients) return;
+        final view = RenderAbstractViewport.of(render);
+        final to = view
+            .getOffsetToReveal(render, 0)
+            .offset
+            .clamp(0.0, _vert.position.maxScrollExtent);
+        if ((to - _vert.offset).abs() < 0.5) return;
+        _vert.jumpTo(to);
+        // Lists further down only guess their height until they are built.
+        if (tries > 1) _reveal(path, tries: tries - 1);
+      });
 
   @override
   void initState() {
     super.initState();
+    _shut.addAll(widget.viewed ?? const <String>{});
     _showCurrent();
+    final at = _at;
+    if (at != null && at != _prFileOrder(widget.files).firstOrNull?.path) {
+      _reveal(at);
+    }
   }
 
   @override
   void didUpdateWidget(_PrFilesView old) {
     super.didUpdateWidget(old);
-    if (old.path != widget.path) _showCurrent();
+    if (old.path == widget.path) return;
+    if (_quiet) {
+      _quiet = false;
+    } else if (widget.path != null && widget.path != _at) {
+      _at = widget.path;
+      _reveal(widget.path!);
+    }
+    _showCurrent();
   }
 
   void _showCurrent() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -111,10 +162,43 @@ class _PrFilesViewState extends State<_PrFilesView> {
         }
       });
 
+  /// While scrolling: the file whose header is pinned is the one in front.
+  bool _scrolled(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    String? front;
+    for (final f in _shown) {
+      final r = _groups[f.path]?.currentContext?.findRenderObject();
+      if (r is! RenderSliver || r.geometry == null) continue;
+      if (r.constraints.scrollOffset < r.geometry!.scrollExtent - 1) {
+        front = f.path;
+        break;
+      }
+    }
+    if (front != null && front != _at) {
+      setState(() => _at = front);
+      _quiet = true;
+      widget.onPath(front);
+      _showCurrent();
+    }
+    return false;
+  }
+
   void _toggleViewed(String path) => setState(() {
         final v = widget.viewed!;
-        v.contains(path) ? v.remove(path) : v.add(path);
+        if (v.contains(path)) {
+          v.remove(path);
+          _shut.remove(path);
+        } else {
+          // A viewed file folds to its header, as on GitHub.
+          v.add(path);
+          _shut.add(path);
+        }
       });
+
+  void _toggleShut(String path) => setState(
+      () => _shut.contains(path) ? _shut.remove(path) : _shut.add(path));
+
+  void _toggleSplit() => setState(() => _prSplit = !_prSplit);
 
   Widget _file(PrFile f, bool on) {
     final seen = widget.viewed?.contains(f.path) ?? false;
@@ -128,7 +212,7 @@ class _PrFilesViewState extends State<_PrFilesView> {
         if (seen) 'viewed',
       ].join(', '),
       selected: on,
-      onTap: () => widget.onPath(f.path),
+      onTap: () => _pick(f.path),
       builder: (context, state) => AnimatedContainer(
         duration: deskFade(context),
         constraints: const BoxConstraints(minHeight: 28),
@@ -136,7 +220,7 @@ class _PrFilesViewState extends State<_PrFilesView> {
         decoration: BoxDecoration(
             color: on
                 ? Desk.tabSelected
-                : Desk.tabSelected.fade( state.hover ? 0.5 : 0),
+                : Desk.tabSelected.fade(state.hover ? 0.5 : 0),
             borderRadius: BorderRadius.circular(9)),
         foregroundDecoration: deskFocusRing(state.focus, 9),
         child: Row(children: [
@@ -168,6 +252,44 @@ class _PrFilesViewState extends State<_PrFilesView> {
     );
   }
 
+  /// Unified or side by side, small, with its key in the tip.
+  Widget _splitSwitch() {
+    Widget one(String label, bool split) {
+      final on = _prSplit == split;
+      return DeskTip(
+        title: split ? 'Side by side' : 'Unified',
+        state: 'S',
+        child: DeskPress(
+          key: ValueKey(split ? 'pr-diff-split' : 'pr-diff-unified'),
+          label: label,
+          selected: on,
+          onTap: () => setState(() => _prSplit = split),
+          builder: (context, state) => Container(
+            constraints: const BoxConstraints(minHeight: 22),
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: on
+                    ? Desk.tabSelected
+                    : Desk.tabSelected.fade(state.hover ? 0.5 : 0),
+                borderRadius: BorderRadius.circular(6)),
+            foregroundDecoration: deskFocusRing(state.focus, 6),
+            child: Text(label,
+                style: sans(12,
+                    height: 16 / 12,
+                    color: on ? AppColors.fg1 : Desk.time)),
+          ),
+        ),
+      );
+    }
+
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      one('Unified', false),
+      const SizedBox(width: 2),
+      one('Split', true),
+    ]);
+  }
+
   Widget _tree() {
     final quiet = sans(12, height: 16 / 12, color: Desk.time);
     final viewed = widget.viewed;
@@ -191,13 +313,16 @@ class _PrFilesViewState extends State<_PrFilesView> {
               onChanged: (v) => setState(() => _filter.text = v)),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(22, 4, 12, 4),
-          child: Text(label, style: quiet),
+          padding: const EdgeInsets.fromLTRB(22, 2, 10, 2),
+          child: Row(children: [
+            Expanded(child: Text(label, style: quiet)),
+            _splitSwitch(),
+          ]),
         ),
         Expanded(
           child: SingleChildScrollView(
             key: const ValueKey('pr-file-list'),
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+            padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -206,7 +331,7 @@ class _PrFilesViewState extends State<_PrFilesView> {
                       if (g.folder.isNotEmpty) _folder(g.folder),
                       if (!_folded.contains(g.folder))
                         for (final f in g.files)
-                          if (shown.contains(f)) _file(f, f.path == widget.path),
+                          if (shown.contains(f)) _file(f, f.path == _at),
                     ],
                 ]),
           ),
@@ -258,92 +383,158 @@ class _PrFilesViewState extends State<_PrFilesView> {
               description: f.path.contains('/')
                   ? f.path.substring(0, f.path.lastIndexOf('/'))
                   : null,
-              selected: f.path == widget.path,
+              selected: f.path == _at,
             ),
         ]);
-    if (path != null) widget.onPath(path);
+    if (path != null) _pick(path);
   }
 
-  /// The file's own line over its diff: where it is, its counts and Viewed,
-  /// small, with the keys that move between files in the tips.
+  /// A right-click on a file's header.
+  Future<void> _headMenu(Offset at, PrFile f) async {
+    final seen = widget.viewed?.contains(f.path) ?? false;
+    final shut = _shut.contains(f.path);
+    final pick = await showAppMenu<String>(context, point: at, items: [
+      if (widget.viewed != null)
+        appMenuRow<String>(
+            value: 'viewed',
+            icon: seen ? 'circle' : 'check-circle',
+            label: seen ? 'Mark not viewed' : 'Mark viewed',
+            trailing: 'V'),
+      appMenuRow<String>(
+          value: 'fold',
+          icon: shut ? 'chevron-down' : 'chevron-up',
+          label: shut ? 'Show the changes' : 'Fold the changes'),
+      appMenuRow<String>(value: 'path', icon: 'copy', label: 'Copy path'),
+      if (widget.url.isNotEmpty)
+        appMenuRow<String>(
+            value: 'github', icon: 'external-link', label: 'Open on GitHub'),
+    ]);
+    switch (pick) {
+      case 'viewed':
+        _toggleViewed(f.path);
+      case 'fold':
+        _toggleShut(f.path);
+      case 'path':
+        Clipboard.setData(ClipboardData(text: f.path));
+      case 'github':
+        launchUrl(Uri.parse('${widget.url}/files'),
+            mode: LaunchMode.externalApplication);
+    }
+  }
+
+  /// The file's own line over its diff, pinned while its changes scroll:
+  /// a fold, where it is, its counts and Viewed, small, with keys in tips.
   Widget _head(PrFile f, bool jump) {
     final seen = widget.viewed?.contains(f.path) ?? false;
+    final shut = _shut.contains(f.path);
     final slash = f.path.lastIndexOf('/');
     final folder = slash < 0 ? '' : f.path.substring(0, slash + 1);
     final name = f.path.substring(slash + 1);
-    return Container(
-      constraints: const BoxConstraints(minHeight: 36),
-      padding: const EdgeInsets.fromLTRB(16, 4, 10, 4),
-      decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: Desk.readerRing))),
-      child: Row(children: [
-        Expanded(
-          child: SelectableText.rich(
-            TextSpan(children: [
-              TextSpan(
-                  text: folder,
-                  style: codeMono(12, height: 18 / 12, color: Desk.time)),
-              TextSpan(
-                  text: name,
-                  style: codeMono(12, height: 18 / 12, color: AppColors.fg1)),
-            ]),
-            maxLines: 1,
-          ),
-        ),
-        const SizedBox(width: 12),
-        _prCounts(f.additions, f.deletions, size: 12),
-        if (jump) ...[
-          const SizedBox(width: 8),
-          Builder(
-              builder: (anchor) => Tooltip(
-                    message: 'Jump to file',
-                    child: _PrButton('Jump to file',
-                        icon: 'folder-open', onTap: () => _jump(anchor)),
-                  )),
-        ],
-        if (widget.viewed != null) ...[
-          const SizedBox(width: 8),
-          Tooltip(
-            message: seen ? 'Mark not viewed   V' : 'Mark viewed   V',
-            waitDuration: const Duration(milliseconds: 500),
-            child: Semantics(
-              toggled: seen,
-              child: DeskPress(
-                key: const ValueKey('pr-mark-viewed'),
-                label: seen ? 'Viewed' : 'Mark viewed',
-                onTap: () => _toggleViewed(f.path),
-                builder: (context, state) => Container(
-                  constraints: const BoxConstraints(minHeight: 26),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                      color: Desk.tabSelected
-                          .fade(seen ? 1 : state.hover ? 0.6 : 0),
-                      borderRadius: BorderRadius.circular(7)),
-                  foregroundDecoration: deskFocusRing(state.focus, 7),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    AppIcon(seen ? 'check-circle' : 'circle',
-                        size: 13,
-                        color: seen ? AppColors.fg1 : Desk.readerIcon),
-                    const SizedBox(width: 6),
-                    Text('Viewed',
-                        style: sans(12,
-                            height: 18 / 12,
-                            color: seen ? AppColors.fg1 : Desk.time)),
-                  ]),
-                ),
+    return GestureDetector(
+      onSecondaryTapUp: (d) => _headMenu(d.globalPosition, f),
+      child: Container(
+        key: ValueKey('pr-file-head-${f.path}'),
+        constraints: const BoxConstraints(minHeight: 36),
+        padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+        // Solid, so lines scrolling under the pinned header never show
+        // through it.
+        decoration: BoxDecoration(
+            color: AppColors.surface1,
+            border: Border(
+                top: BorderSide(color: Desk.readerRing),
+                bottom: BorderSide(color: Desk.readerRing))),
+        child: Row(children: [
+          DeskTip(
+            title: shut ? 'Show the changes' : 'Fold the changes',
+            child: DeskPress(
+              key: ValueKey('pr-file-fold-${f.path}'),
+              label: shut ? 'Show the changes' : 'Fold the changes',
+              onTap: () => _toggleShut(f.path),
+              builder: (context, state) => Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: Desk.tabSelected.fade(state.hover ? 0.6 : 0),
+                    borderRadius: BorderRadius.circular(6)),
+                foregroundDecoration: deskFocusRing(state.focus, 6),
+                child: DisclosureChevron(
+                    open: !shut, down: true, size: 12, color: Desk.readerIcon),
               ),
             ),
           ),
-        ],
-      ]),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: folder,
+                    style: codeMono(12, height: 18 / 12, color: Desk.time)),
+                TextSpan(
+                    text: name,
+                    style:
+                        codeMono(12, height: 18 / 12, color: AppColors.fg1)),
+              ]),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 12),
+          _prCounts(f.additions, f.deletions, size: 12),
+          if (jump) ...[
+            const SizedBox(width: 8),
+            Builder(
+                builder: (anchor) => DeskTip(
+                      title: 'Jump to file',
+                      state: 'J  K',
+                      child: _PrButton('Jump to file',
+                          icon: 'folder-open', onTap: () => _jump(anchor)),
+                    )),
+          ],
+          if (widget.viewed != null) ...[
+            const SizedBox(width: 8),
+            DeskTip(
+              title: seen ? 'Mark not viewed' : 'Mark viewed',
+              state: 'V',
+              child: Semantics(
+                toggled: seen,
+                child: DeskPress(
+                  key: ValueKey('pr-mark-viewed-${f.path}'),
+                  label: seen ? 'Viewed' : 'Mark viewed',
+                  onTap: () => _toggleViewed(f.path),
+                  builder: (context, state) => Container(
+                    constraints: const BoxConstraints(minHeight: 26),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                        color: Desk.tabSelected
+                            .fade(seen ? 1 : state.hover ? 0.6 : 0),
+                        borderRadius: BorderRadius.circular(7)),
+                    foregroundDecoration: deskFocusRing(state.focus, 7),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      AppIcon(seen ? 'check-circle' : 'circle',
+                          size: 13,
+                          color: seen ? AppColors.fg1 : Desk.readerIcon),
+                      const SizedBox(width: 6),
+                      Text('Viewed',
+                          style: sans(12,
+                              height: 18 / 12,
+                              color: seen ? AppColors.fg1 : Desk.time)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final f = widget.files.where((f) => f.path == widget.path).firstOrNull;
-    if (f == null) return prMessage('No files changed.');
-    // Mac habits: J and K move between files, V marks the one in front.
+    if (widget.files.isEmpty) return prMessage('No files changed.');
+    // Mac habits: J and K move between files, V marks the one in front,
+    // S puts the two sides beside each other.
     return Focus(
       autofocus: true,
       // Never while a box takes typing: the letters are its.
@@ -356,47 +547,96 @@ class _PrFilesViewState extends State<_PrFilesView> {
             keys.isAltPressed) {
           return KeyEventResult.ignored;
         }
+        final at = _at;
         switch (e.logicalKey) {
           case LogicalKeyboardKey.keyJ:
             _step(1);
           case LogicalKeyboardKey.keyK:
             _step(-1);
-          case LogicalKeyboardKey.keyV when widget.viewed != null:
-            _toggleViewed(f.path);
+          case LogicalKeyboardKey.keyV when widget.viewed != null && at != null:
+            _toggleViewed(at);
+          case LogicalKeyboardKey.keyS:
+            _toggleSplit();
           default:
             return KeyEventResult.ignored;
         }
         return KeyEventResult.handled;
       },
-      child: _layout(f),
+      child: _layout(),
     );
   }
 
-  Widget _layout(PrFile f) {
+  /// Every file in one scroll, each under its own pinned header. Long lines
+  /// scroll sideways together while numbers, signs and headers stay put.
+  Widget _diffs(bool beside) {
+    final files = _shown;
+    final scale = MediaQuery.textScalerOf(context);
+    final code = _prCodeWidth(context, [
+      for (final f in files) ...widget.diff[f.path] ?? const <DiffLine>[]
+    ]);
+    final gutter = scale.scale(64) + 14;
     return LayoutBuilder(builder: (context, box) {
-      final beside = box.maxWidth >= 720;
-      final file =
-          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _head(f, !beside),
-        Expanded(
-          child: _PrDeskDiff(
-            key: ValueKey('${widget.draftKey}|${f.path}'),
-            draftKey: '${widget.draftKey}|${f.path}',
-            url: widget.url,
-            file: f,
-            lines: widget.diff[f.path] ?? const [],
-            threads: widget.threads.where((t) => t.path == f.path).toList(),
-            pending: widget.pending,
-            canComment: widget.canComment,
-            client: widget.client,
-            session: widget.session,
-            number: widget.number,
-            onPendingChanged: () => widget.onPendingChanged?.call(),
-            onThreadsChanged: () async => widget.onThreadsChanged?.call(),
+      final content = _prSplit
+          ? code + gutter + box.maxWidth / 2
+          : code + gutter;
+      return Scrollbar(
+        controller: _sideBar,
+        scrollbarOrientation: ScrollbarOrientation.bottom,
+        notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
+        child: Scrollable(
+          axisDirection: AxisDirection.right,
+          controller: _sideBar,
+          viewportBuilder: (context, side) => _SidePort(
+            offset: side,
+            content: content,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _scrolled,
+              child: SelectionArea(
+                child: CustomScrollView(
+                  key: const ValueKey('pr-diffs'),
+                  controller: _vert,
+                  slivers: [
+                    for (final f in files)
+                      _PrDeskDiff(
+                        key: _groups.putIfAbsent(f.path, GlobalKey.new),
+                        draftKey: '${widget.draftKey}|${f.path}',
+                        url: widget.url,
+                        file: f,
+                        lines: widget.diff[f.path] ?? const [],
+                        threads: widget.threads
+                            .where((t) => t.path == f.path)
+                            .toList(),
+                        pending: widget.pending,
+                        canComment: widget.canComment,
+                        client: widget.client,
+                        session: widget.session,
+                        number: widget.number,
+                        onPendingChanged: () =>
+                            widget.onPendingChanged?.call(),
+                        onThreadsChanged: () async =>
+                            widget.onThreadsChanged?.call(),
+                        side: side,
+                        split: _prSplit,
+                        shut: _shut.contains(f.path),
+                        head: SelectionContainer.disabled(
+                            child: _head(f, !beside)),
+                      ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 40)),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
-      ]);
-      if (!beside) return file;
+      );
+    });
+  }
+
+  Widget _layout() {
+    return LayoutBuilder(builder: (context, box) {
+      final beside = box.maxWidth >= 720;
+      final diffs = _diffs(beside);
+      if (!beside) return diffs;
       return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
           width: math.min(_filesWidth, box.maxWidth - 400),
@@ -418,16 +658,77 @@ class _PrFilesViewState extends State<_PrFilesView> {
             ),
           ]),
         ),
-        Expanded(child: file),
+        Expanded(child: diffs),
       ]);
     });
   }
 }
 
+/// One diff line under a selection: it ends with a line break when copied,
+/// so lines copied together come out one to a line.
+class _PrLineSelection extends StatefulWidget {
+  const _PrLineSelection({required this.child});
+  final Widget child;
+
+  @override
+  State<_PrLineSelection> createState() => _PrLineSelectionState();
+}
+
+class _PrLineSelectionState extends State<_PrLineSelection> {
+  final _delegate = _PrLineEnd();
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SelectionContainer(delegate: _delegate, child: widget.child);
+}
+
+class _PrLineEnd extends MultiSelectableSelectionContainerDelegate {
+  @override
+  SelectedContent? getSelectedContent() {
+    final got = super.getSelectedContent();
+    return got == null ? null : SelectedContent(plainText: '${got.plainText}\n');
+  }
+
+  @override
+  void ensureChildUpdated(Selectable selectable) {}
+}
+
+TextStyle _prMono(Color color) =>
+    codeMono(12, height: 19 / 12, spacing: 0, color: color);
+
+String _prShown(String text) =>
+    text.replaceAll('\t', '    ').replaceAll('\r', '');
+
+/// How wide the longest line of [lines] is set.
+double _prCodeWidth(BuildContext context, Iterable<DiffLine> lines) {
+  var longest = '';
+  for (final l in lines) {
+    if (l.kind == DiffKind.hunk) continue;
+    final t = _prShown(l.text);
+    if (t.length > longest.length) longest = t;
+  }
+  final p = TextPainter(
+      text: TextSpan(text: longest, style: _prMono(AppColors.fg1)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1)
+    ..layout();
+  final w = p.width;
+  p.dispose();
+  return w;
+}
+
 List<PrFile> _prFileOrder(List<PrFile> files) =>
     [for (final g in prFileGroups(files)) ...g.files];
 
-/// One file's diff. Long lines scroll sideways together while the numbers,
+/// One file's diff, as a group in the files' one scroll: its header pinned
+/// over its lines. Long lines scroll sideways together while the numbers,
 /// signs and comments stay put.
 class _PrDeskDiff extends PrFileDiff {
   const _PrDeskDiff({
@@ -444,17 +745,32 @@ class _PrDeskDiff extends PrFileDiff {
     required super.number,
     required super.onPendingChanged,
     required super.onThreadsChanged,
+    required this.side,
+    required this.head,
+    this.split = false,
+    this.shut = false,
   }) : super(viewed: false, onViewed: null);
 
   final String draftKey;
   final String url;
+
+  /// The sideways scroll every file's code shares.
+  final ViewportOffset side;
+
+  /// The file's header, pinned while its changes scroll under it.
+  final Widget head;
+
+  /// The old and new sides beside each other.
+  final bool split;
+
+  /// Folded to its header.
+  final bool shut;
 
   @override
   State<PrFileDiff> createState() => _PrDeskDiffState();
 }
 
 class _PrDeskDiffState extends _PrFileDiffState {
-  final _side = ScrollController();
   final _code = <DiffLine, TextSpan>{};
   late List<DiffGap> _gaps = diffGaps(widget.lines);
 
@@ -515,7 +831,6 @@ class _PrDeskDiffState extends _PrFileDiffState {
       _lineDrafts[_desk.draftKey] =
           (start: _selStart!, end: _selEnd, text: _composer.text);
     }
-    _side.dispose();
     super.dispose();
   }
 
@@ -556,14 +871,10 @@ class _PrDeskDiffState extends _PrFileDiffState {
 
   static double get _lineHeight => 19 / 12;
 
-  TextStyle _mono(Color color) =>
-      codeMono(12, height: _lineHeight, spacing: 0, color: color);
-
-  static String _shown(String text) =>
-      text.replaceAll('\t', '    ').replaceAll('\r', '');
+  TextStyle _mono(Color color) => _prMono(color);
 
   TextSpan _codeOf(DiffLine line) => _code.putIfAbsent(line, () {
-        final text = _shown(line.text);
+        final text = _prShown(line.text);
         // Without this the code takes on Material's wider letter spacing.
         return TextSpan(style: const TextStyle(letterSpacing: 0), children: [
           highlightedCodeSpan(text.isEmpty ? ' ' : text,
@@ -596,60 +907,77 @@ class _PrDeskDiffState extends _PrFileDiffState {
     );
   }
 
-  Widget _row(DiffLine line, int? index, ViewportOffset side) {
+  /// One side of a line: its number, sign and code, with the hover, the
+  /// click to comment and the right-click menu. [number] picks the old or
+  /// new number; [line] null is the empty side of a split row.
+  Widget _cell(DiffLine? line, int? index, ViewportOffset side,
+      {int? number, bool split = false}) {
     final r = _range;
     final picked = index != null && r != null && index >= r.$1 && index <= r.$2;
-    final can = index != null && widget.canComment && line.anchor != null;
-    final number = line.newLine ?? line.oldLine;
+    final can =
+        line != null && index != null && widget.canComment && line.anchor != null;
     final scale = MediaQuery.textScalerOf(context);
     final quiet = picked ? Desk.onSelected : Desk.time;
     final row = ColoredBox(
-      color: picked
-          ? Desk.selectedFill
-          : switch (line.kind) {
-              DiffKind.add => AppColors.diffAddBg,
-              DiffKind.del => AppColors.diffDelBg,
-              _ => Colors.transparent,
-            },
+      color: line == null
+          ? AppColors.fg1.withValues(alpha: 0.025)
+          : picked
+              ? Desk.selectedFill
+              : switch (line.kind) {
+                  DiffKind.add => AppColors.diffAddBg,
+                  DiffKind.del => AppColors.diffDelBg,
+                  _ => Colors.transparent,
+                },
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          width: scale.scale(46),
-          padding: const EdgeInsets.only(right: 13),
-          child: Text('${number ?? ''}',
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              softWrap: false,
-              style: _mono(quiet)),
-        ),
-        SizedBox(
-          width: scale.scale(18),
-          child: Text(
-              switch (line.kind) {
-                DiffKind.add => '+',
-                DiffKind.del => '\u2212',
-                _ => '',
-              },
-              style: _mono(switch (line.kind) {
-                DiffKind.add => Desk.linesAdded,
-                DiffKind.del => Desk.linesRemoved,
-                _ => quiet,
-              })),
+        SelectionContainer.disabled(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: scale.scale(46),
+              padding: const EdgeInsets.only(right: 13),
+              child: Text('${number ?? ''}',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: _mono(quiet)),
+            ),
+            SizedBox(
+              width: scale.scale(18),
+              child: Text(
+                  switch (line?.kind) {
+                    DiffKind.add => '+',
+                    DiffKind.del => '\u2212',
+                    _ => '',
+                  },
+                  style: _mono(switch (line?.kind) {
+                    DiffKind.add => Desk.linesAdded,
+                    DiffKind.del => Desk.linesRemoved,
+                    _ => quiet,
+                  })),
+            ),
+          ]),
         ),
         Expanded(
           child: ClipRect(
-            child: ListenableBuilder(
-              listenable: side,
-              builder: (_, code) => Transform.translate(
-                  offset: Offset(side.hasPixels ? -side.pixels : 0, 0),
-                  child: code),
-              child: Text.rich(_codeOf(line),
-                  softWrap: false, overflow: TextOverflow.visible),
-            ),
+            child: line == null
+                ? SizedBox(height: scale.scale(19))
+                : ListenableBuilder(
+                    listenable: side,
+                    builder: (_, code) => Transform.translate(
+                        offset: Offset(side.hasPixels ? -side.pixels : 0, 0),
+                        child: code),
+                    child: _PrLineSelection(
+                      child: Text.rich(_codeOf(line),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.visible),
+                    ),
+                  ),
           ),
         ),
-        const SizedBox(width: 14),
+        SizedBox(width: split ? 8 : 14),
       ]),
     );
+    if (line == null) return row;
     return Semantics(
       button: can,
       selected: picked,
@@ -662,6 +990,24 @@ class _PrDeskDiffState extends _PrFileDiffState {
       ),
     );
   }
+
+  Widget _row(DiffLine line, int? index, ViewportOffset side) =>
+      _cell(line, index, side, number: line.newLine ?? line.oldLine);
+
+  /// A split row: the old side at the left, the new at the right.
+  Widget _pair((DiffLine, int?)? old, (DiffLine, int?)? now,
+          ViewportOffset side) =>
+      IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+              child: _cell(old?.$1, old?.$2, side,
+                  number: old?.$1.oldLine, split: true)),
+          Container(width: 1, color: Desk.readerRing),
+          Expanded(
+              child: _cell(now?.$1, now?.$2, side,
+                  number: now?.$1.newLine, split: true)),
+        ]),
+      );
 
   /// A right-click on a line: comment on it, copy it or where it is.
   Future<void> _lineMenu(Offset at, DiffLine line, int? index) async {
@@ -686,57 +1032,12 @@ class _PrDeskDiffState extends _PrFileDiffState {
     }
   }
 
-  double _codeWidth(BuildContext context) {
-    var longest = '';
-    void see(String t) {
-      if (t.length > longest.length) longest = t;
-    }
-
-    for (final l in widget.lines) {
-      if (l.kind != DiffKind.hunk) see(_shown(l.text));
-    }
-    for (final g in _opened.values) {
-      for (final l in g) {
-        see(_shown(l.text));
-      }
-    }
-    final p = TextPainter(
-        text: TextSpan(text: longest, style: _mono(AppColors.fg1)),
-        textDirection: TextDirection.ltr,
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: 1)
-      ..layout();
-    final w = p.width;
-    p.dispose();
-    return w;
-  }
-
-  List<Widget Function(ViewportOffset side)> _content() {
-    final gaps = {for (final g in _gaps) g.index: g};
+  /// What goes under the line at [i]: its threads, pending comments and
+  /// the comment box.
+  void _under(List<Widget Function(ViewportOffset)> out, Iterable<int> at) {
     final r = _range;
-    final out = <Widget Function(ViewportOffset)>[];
-    if (widget.lines.isEmpty) {
-      out.add((_) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-            child: Text(
-                'No textual changes (binary, renamed or too large to show).',
-                style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
-          ));
-    }
-    for (final (i, line) in widget.lines.indexed) {
-      if (line.kind == DiffKind.hunk) {
-        final gap = gaps[i];
-        final opened = _opened[i];
-        if (opened != null) {
-          for (final l in opened) {
-            out.add((side) => _row(l, null, side));
-          }
-        } else if (gap != null) {
-          out.add((_) => _band(gap));
-        }
-        continue;
-      }
-      out.add((side) => _row(line, i, side));
+    for (final i in at) {
+      final line = widget.lines[i];
       for (final t
           in widget.threads.where((t) => _matches(line, t.line, t.side))) {
         out.add((_) => _DeskThread(
@@ -760,42 +1061,92 @@ class _PrDeskDiffState extends _PrFileDiffState {
               },
             ));
       }
-      if (r != null && i == r.$2) {
-        out.add((_) => KeyedSubtree(
-            key: const ValueKey('pr-line-composer'), child: _composerBox()));
-      }
     }
+    if (r != null && at.contains(r.$2)) {
+      out.add((_) => KeyedSubtree(
+          key: const ValueKey('pr-line-composer'), child: _composerBox()));
+    }
+  }
+
+  List<Widget Function(ViewportOffset side)> _content() {
+    final gaps = {for (final g in _gaps) g.index: g};
+    final out = <Widget Function(ViewportOffset)>[];
+    final split = _desk.split;
+    if (widget.lines.isEmpty) {
+      out.add((_) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+            child: Text(
+                'No textual changes (binary, renamed or too large to show).',
+                style: sans(13.5, height: 20 / 13.5, color: Desk.time)),
+          ));
+    }
+    // Side by side: removed lines pair with the added lines after them.
+    final dels = <int>[];
+    final adds = <int>[];
+    void flush() {
+      final n = math.max(dels.length, adds.length);
+      for (var k = 0; k < n; k++) {
+        final d = k < dels.length ? dels[k] : null;
+        final a = k < adds.length ? adds[k] : null;
+        out.add((side) => _pair(d == null ? null : (widget.lines[d], d),
+            a == null ? null : (widget.lines[a], a), side));
+        _under(out, [if (d != null) d, if (a != null) a]);
+      }
+      dels.clear();
+      adds.clear();
+    }
+
+    for (final (i, line) in widget.lines.indexed) {
+      if (line.kind == DiffKind.hunk) {
+        if (split) flush();
+        final gap = gaps[i];
+        final opened = _opened[i];
+        if (opened != null) {
+          for (final l in opened) {
+            out.add((side) =>
+                split ? _pair((l, null), (l, null), side) : _row(l, null, side));
+          }
+        } else if (gap != null) {
+          out.add((_) => _band(gap));
+        }
+        continue;
+      }
+      if (split) {
+        switch (line.kind) {
+          case DiffKind.del:
+            if (adds.isNotEmpty) flush();
+            dels.add(i);
+          case DiffKind.add:
+            adds.add(i);
+          default:
+            flush();
+            out.add((side) => _pair((line, i), (line, i), side));
+            _under(out, [i]);
+        }
+        continue;
+      }
+      out.add((side) => _row(line, i, side));
+      _under(out, [i]);
+    }
+    if (split) flush();
     return out;
   }
 
   @override
   Widget build(BuildContext context) {
-    final rows = _content();
-    final scale = MediaQuery.textScalerOf(context);
-    return Scrollbar(
-      controller: _side,
-      scrollbarOrientation: ScrollbarOrientation.bottom,
-      notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
-      child: Scrollable(
-        axisDirection: AxisDirection.right,
-        controller: _side,
-        viewportBuilder: (context, side) => _SidePort(
-          offset: side,
-          // Everything beside the code: margins, edges, numbers and signs.
-          content: _codeWidth(context) + scale.scale(64) + 14,
-          // Edge to edge: no card around the code.
-          child: CustomScrollView(slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.only(top: 4, bottom: 24),
-              sliver: SliverList.builder(
-                itemCount: rows.length,
-                itemBuilder: (_, i) => rows[i](side),
-              ),
-            ),
-          ]),
+    final side = _desk.side;
+    final rows = _desk.shut ? const <Widget Function(ViewportOffset)>[] : _content();
+    return SliverMainAxisGroup(slivers: [
+      PinnedHeaderSliver(child: _desk.head),
+      if (rows.isNotEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.only(top: 4, bottom: 16),
+          sliver: SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (_, i) => rows[i](side),
+          ),
         ),
-      ),
-    );
+    ]);
   }
 }
 

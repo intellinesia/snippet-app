@@ -686,7 +686,7 @@ class _PrReaderState extends State<_PrReader> {
     if (pr.commits.isEmpty) return prMessage('No commits.');
     final commits = pr.commits.reversed.toList();
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 22),
       itemCount: commits.length,
       itemBuilder: (_, i) => ChatMeasure(
           child: SizedBox(
@@ -704,42 +704,56 @@ class _PrReaderState extends State<_PrReader> {
       key: ValueKey('pr-commit-${c.oid}'),
       label: '${c.headline}, ${c.author}, $age, $short',
       onTap: () => _openCommit(c),
-      builder: (context, state) => AnimatedContainer(
-        duration: deskFade(context),
-        constraints: const BoxConstraints(minHeight: 34),
-        padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
-        decoration: BoxDecoration(
-            color: AppColors.surface3.withValues(alpha: state.hover ? 0.5 : 0),
-            borderRadius: BorderRadius.circular(7)),
-        foregroundDecoration: deskFocusRing(state.focus, 7),
-        child: Row(children: [
-          AppIcon('git-commit', size: 13, color: Desk.readerIcon),
-          const SizedBox(width: 10),
-          // One run of text, so the id stays at the right edge.
-          Expanded(
-            child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(
-                      text: c.headline,
-                      style: sans(13, height: 18 / 13, color: AppColors.fg1)),
-                  TextSpan(
-                      text:
-                          '   ${[c.author, age].where((s) => s.isNotEmpty).join('  ')}',
-                      style: sans(12, height: 18 / 12, color: Desk.time)),
-                ]),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis),
+      // The icon starts on the page's left line and the id ends on its
+      // right one; the hover fill reaches a little past both.
+      builder: (context, state) => Stack(clipBehavior: Clip.none, children: [
+        Positioned(
+          left: -8,
+          right: -8,
+          top: 0,
+          bottom: 0,
+          child: AnimatedContainer(
+            duration: deskFade(context),
+            decoration: BoxDecoration(
+                color: AppColors.surface3
+                    .withValues(alpha: state.hover ? 0.5 : 0),
+                borderRadius: BorderRadius.circular(7)),
+            foregroundDecoration: deskFocusRing(state.focus, 7),
           ),
-          const SizedBox(width: 12),
-          Text(short, style: codeMono(12, spacing: 0, color: Desk.time)),
-          const SizedBox(width: 2),
-          Opacity(
-            opacity: state.hover || state.focus ? 1 : 0,
-            child: ReaderIconButton('copy',
-                tooltip: 'Copy commit id', iconSize: 14, onTap: () => _copyId(c)),
-          ),
-        ]),
-      ),
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 34),
+          child: Row(children: [
+            AppIcon('git-commit', size: 13, color: Desk.readerIcon),
+            const SizedBox(width: 10),
+            // One run of text, so the id stays at the right edge.
+            Expanded(
+              child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                        text: c.headline,
+                        style:
+                            sans(13, height: 18 / 13, color: AppColors.fg1)),
+                    TextSpan(
+                        text:
+                            '   ${[c.author, age].where((s) => s.isNotEmpty).join('  ')}',
+                        style: sans(12, height: 18 / 12, color: Desk.time)),
+                  ]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
+            ),
+            Opacity(
+              opacity: state.hover || state.focus ? 1 : 0,
+              child: ReaderIconButton('copy',
+                  tooltip: 'Copy commit id',
+                  iconSize: 14,
+                  onTap: () => _copyId(c)),
+            ),
+            const SizedBox(width: 6),
+            Text(short, style: codeMono(12, spacing: 0, color: Desk.time)),
+          ]),
+        ),
+      ]),
     );
   }
 
@@ -807,7 +821,6 @@ class _PrReaderState extends State<_PrReader> {
 
   Widget _conversation(PrDetail pr) {
     final s = pr.summary;
-    final reviews = _reviews(pr);
     return Column(children: [
       Expanded(
         child: SingleChildScrollView(
@@ -834,25 +847,13 @@ class _PrReaderState extends State<_PrReader> {
                   status: widget.status,
                   onDone: _reload,
                 ),
-                if (reviews.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Wrap(
-                    key: const ValueKey('pr-reviewers'),
-                    spacing: 16,
-                    runSpacing: 8,
-                    children: [
-                      for (final (who, state) in reviews)
-                        _reviewer(who, state, inline: true),
-                    ],
-                  ),
-                ],
                 const SizedBox(height: 18),
                 _PrPost(
                   name: s.author,
                   time: _agoWords(pr.createdAt),
                   child: pr.body.trim().isEmpty
                       ? Text('No description provided.',
-                          style: readerBody(color: Desk.time))
+                          style: readerBody(color: Desk.time, bubble: true))
                       : PrCommentBody(pr.body, reader: true),
                 ),
                 for (final w in _timeline(pr)) ...[
@@ -904,31 +905,7 @@ class _PrReaderState extends State<_PrReader> {
   static String _grouped(int n) =>
       '$n'.replaceAllMapped(RegExp(r'(?<=\d)(?=(\d{3})+$)'), (_) => ',');
 
-  /// Everyone asked or heard from, with where they stand.
-  List<(String, String)> _reviews(PrDetail pr) {
-    final said = <String, String>{};
-    for (final e in pr.timeline.where((e) => e.kind == PrEventKind.review)) {
-      // A later remark does not undo an approval or a request for changes.
-      if (e.reviewState != 'COMMENTED' || !said.containsKey(e.author)) {
-        said[e.author] = e.reviewState;
-      }
-    }
-    return [
-      for (final r in {...pr.summary.reviewers, ...said.keys})
-        if (r.isNotEmpty)
-          (
-            r,
-            pr.summary.reviewers.contains(r)
-                ? 'Waiting'
-                : switch (said[r]) {
-                    'APPROVED' => 'Approved',
-                    'CHANGES_REQUESTED' => 'Changes requested',
-                    'DISMISSED' => 'Dismissed',
-                    _ => 'Commented',
-                  }
-          ),
-    ];
-  }
+  List<(String, String)> _reviews(PrDetail pr) => prReviewStates(pr);
 
   Widget _reviewer(String who, String state, {bool inline = false}) =>
       ConstrainedBox(
@@ -1103,7 +1080,7 @@ class _PrReaderState extends State<_PrReader> {
                         padding: const EdgeInsets.fromLTRB(18, 13, 18, 15),
                         child: _comment.text.trim().isEmpty
                             ? Text('Nothing to preview',
-                                style: readerBody(color: Desk.time))
+                                style: readerBody(color: Desk.time, bubble: true))
                             : PrCommentBody(_comment.text, reader: true),
                       ),
                     ),
@@ -1242,11 +1219,18 @@ class _PrPost extends StatelessWidget {
     // The chats' form: a small face, the name and what they did on one
     // quiet line, the words under it.
     final quiet = sans(12, height: 18 / 12, color: Desk.time);
+    // The chats' grid: the face centred on the icon line, the name and the
+    // words on the text line.
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Padding(
-          padding: const EdgeInsets.only(top: 0),
-          child: _PrFace(name, size: 20)),
-      const SizedBox(width: 10),
+      SizedBox(
+        width: kGridText,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Transform.translate(
+              offset: const Offset(kGridIcon - 10, -1),
+              child: _PrFace(name, size: 20)),
+        ),
+      ),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(
@@ -1270,3 +1254,30 @@ class _PrPost extends StatelessWidget {
     ]);
   }
 }
+
+/// Everyone asked or heard from, with where they stand.
+List<(String, String)> prReviewStates(PrDetail pr) {
+    final said = <String, String>{};
+    for (final e in pr.timeline.where((e) => e.kind == PrEventKind.review)) {
+      // A later remark does not undo an approval or a request for changes.
+      if (e.reviewState != 'COMMENTED' || !said.containsKey(e.author)) {
+        said[e.author] = e.reviewState;
+      }
+    }
+    return [
+      for (final r in {...pr.summary.reviewers, ...said.keys})
+        if (r.isNotEmpty)
+          (
+            r,
+            pr.summary.reviewers.contains(r)
+                ? 'Waiting'
+                : switch (said[r]) {
+                    'APPROVED' => 'Approved',
+                    'CHANGES_REQUESTED' => 'Changes requested',
+                    'DISMISSED' => 'Dismissed',
+                    _ => 'Commented',
+                  }
+          ),
+    ];
+  }
+

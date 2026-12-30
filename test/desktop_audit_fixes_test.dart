@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -104,7 +106,7 @@ void main() {
 
             await tester.tap(find.text('Files 1'));
             await tester.pumpAndSettle();
-            expect(find.text('alpha', findRichText: true), findsOneWidget);
+            expect(find.textContaining('alpha', findRichText: true), findsOneWidget);
 
             await tester.tap(find.byTooltip('More'));
             await tester.pumpAndSettle();
@@ -114,8 +116,71 @@ void main() {
             expect(client.stateCalls, 1);
             expect(client.prCalls, 2);
             expect(client.diffCalls, 2);
-            expect(find.text('beta', findRichText: true), findsOneWidget);
-            expect(find.text('alpha', findRichText: true), findsNothing);
+            expect(find.textContaining('beta', findRichText: true), findsOneWidget);
+            expect(find.textContaining('alpha', findRichText: true), findsNothing);
+          }));
+
+  testWidgets(
+      'PR files: lines copy one to a line, and S puts the sides side by side',
+      (tester) => _desktop(() async {
+            final client = _PrClient();
+            String? copied;
+            tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+                SystemChannels.platform, (call) async {
+              if (call.method == 'Clipboard.setData') {
+                copied = (call.arguments as Map)['text'] as String?;
+              }
+              return null;
+            });
+            addTearDown(() => tester.binding.defaultBinaryMessenger
+                .setMockMethodCallHandler(SystemChannels.platform, null));
+            await tester.pumpWidget(MaterialApp(
+              theme: buildAppTheme(),
+              home: DesktopPrDetailScreen(
+                client: client,
+                session: 's',
+                number: 7,
+                status: const GithubStatus(available: true, repo: 'o/r'),
+              ),
+            ));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Files 1'));
+            await tester.pumpAndSettle();
+
+            // The file's header is pinned over its lines in one scroll.
+            expect(find.byKey(const ValueKey('pr-file-head-lib/a.dart')),
+                findsOneWidget);
+
+            // Select both lines and copy: one to a line, no numbers or signs.
+            final keep = find.textContaining('keep', findRichText: true);
+            final alpha = find.textContaining('alpha', findRichText: true);
+            final g = await tester.startGesture(
+                tester.getTopLeft(keep.first) + const Offset(1, 6),
+                kind: PointerDeviceKind.mouse);
+            await tester.pump();
+            await g.moveTo(tester.getTopLeft(alpha.first) + const Offset(60, 6));
+            await tester.pump();
+            await g.up();
+            await tester.pumpAndSettle();
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+            await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+            await tester.pumpAndSettle();
+            expect(copied, isNotNull);
+            expect(copied!.trimRight().split('\n'), ['keep', 'alpha']);
+
+            await tester.tapAt(const Offset(5, 5));
+            await tester.pumpAndSettle();
+            expect(find.byKey(const ValueKey('pr-diff-split')), findsOneWidget);
+            await tester.tap(find.byKey(const ValueKey('pr-diff-split')));
+            await tester.pumpAndSettle();
+            // Side by side, the kept line shows on both sides.
+            expect(find.textContaining('keep', findRichText: true),
+                findsNWidgets(2));
+            await tester.tap(find.byKey(const ValueKey('pr-diff-unified')));
+            await tester.pumpAndSettle();
+            expect(find.textContaining('keep', findRichText: true),
+                findsOneWidget);
           }));
 }
 

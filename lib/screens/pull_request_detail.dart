@@ -36,6 +36,7 @@ import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart' show Grouped, GroupedTiles;
 import '../text_size.dart' show desktopTextScale;
+import '../desk/reader/density.dart' show kGridIcon, kGridIconLeft, kGridText;
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_chrome.dart';
@@ -267,7 +268,7 @@ class PrCommentBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) SizedBox(height: reader ? 16 : S.s8),
+          if (i > 0) SizedBox(height: reader ? 10 : S.s8),
           children[i],
         ],
       ],
@@ -290,7 +291,8 @@ class PrCommentBody extends StatelessWidget {
         if (gaps != null) {
           out.add(MarkdownBody(
             data: part.trim(),
-            styleSheet: readerMarkdown(markdownStyle(context)),
+            // The chats' size, as their messages are set.
+            styleSheet: readerMarkdown(markdownStyle(context), bubble: true),
             builders: {'pre': gaps.pre},
             paddingBuilders: gaps.paddings,
             bulletBuilder: readerBullet,
@@ -2243,14 +2245,14 @@ class _ReviewSheetState extends State<_ReviewSheet> {
                   'APPROVE',
                   'Approve',
                   widget.isAuthor
-                      ? "You can't approve your own pull request"
+                      ? 'Not on your own pull request'
                       : 'Approve these changes',
                   enabled: !widget.isAuthor),
               _deskOption(
                   'REQUEST_CHANGES',
                   'Request changes',
                   widget.isAuthor
-                      ? "You can't request changes on your own pull request"
+                      ? 'Not on your own pull request'
                       : 'Feedback that must be addressed',
                   enabled: !widget.isAuthor),
               const SizedBox(height: 10),

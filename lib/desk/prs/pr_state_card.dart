@@ -148,17 +148,28 @@ class _PrStateCardState extends _PrMergeBoxState {
     }
   }
 
+  /// A check under the strip: its icon on the icon line, its name on the
+  /// text line, as a step in the chats.
   Widget _row(String icon, String label, String detail,
           {bool warn = false, VoidCallback? onTap, Widget? trailing}) =>
       ReaderPressable(
         onTap: onTap,
-        radius: 8,
+        radius: 7,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 28),
           child: Row(children: [
-            AppIcon(icon,
-                size: 14, color: warn ? AppColors.danger : Desk.readerIcon),
-            const SizedBox(width: 8),
+            SizedBox(
+              width: kGridText,
+              child: Padding(
+                padding: const EdgeInsets.only(left: kGridIconLeft + 1),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AppIcon(icon,
+                      size: 14,
+                      color: warn ? AppColors.danger : Desk.readerIcon),
+                ),
+              ),
+            ),
             Flexible(
               child: Text.rich(
                 TextSpan(children: [
@@ -166,8 +177,7 @@ class _PrStateCardState extends _PrMergeBoxState {
                       text: label,
                       style: sans(13,
                           height: 18 / 13,
-                          weight: W.label,
-                          color: AppColors.fg1)),
+                          color: warn ? AppColors.danger : AppColors.fg1)),
                   if (detail.isNotEmpty) ...[
                     const WidgetSpan(child: SizedBox(width: 8)),
                     TextSpan(
@@ -177,58 +187,103 @@ class _PrStateCardState extends _PrMergeBoxState {
                 ]),
               ),
             ),
-            if (trailing != null) ...[const SizedBox(width: 6), trailing],
+            if (trailing != null) ...[const SizedBox(width: 8), trailing],
           ]),
         ),
       );
 
-  List<Widget> _rows() {
+  static String _names(List<String> who) => switch (who.length) {
+        1 => who.single,
+        2 => '${who[0]} and ${who[1]}',
+        _ => '${who[0]} and ${who.length - 1} others',
+      };
+
+  /// Where it stands, in a few plain parts: the review, conflicts, checks,
+  /// and anything else that holds it. Red only where something is wrong.
+  ({List<(String, bool)> parts, String? face, String icon, bool warn})
+      _standing(PrVerdict v) {
+    final pr = widget.pr;
+    final parts = <(String, bool)>[];
+    String? face;
+    if (_s.state != 'OPEN') {
+      parts.add((v.title, false));
+    } else if (_s.draft) {
+      parts.add(('Draft', false));
+    } else {
+      final reviews = prReviewStates(pr);
+      List<String> who(String state) =>
+          [for (final (r, st) in reviews) if (st == state) r];
+      final asked = who('Changes requested');
+      final waiting = who('Waiting');
+      final approved = who('Approved');
+      if (asked.isNotEmpty) {
+        parts.add(('Changes requested by ${_names(asked)}', true));
+        face = asked.first;
+      } else if (waiting.isNotEmpty) {
+        parts.add(('Waiting for review from ${_names(waiting)}', false));
+        face = waiting.first;
+      } else if (approved.isNotEmpty) {
+        parts.add(('Approved by ${_names(approved)}', false));
+        face = approved.first;
+      } else if (_s.reviewDecision == 'REVIEW_REQUIRED' ||
+          v.title == 'Waiting for a review') {
+        parts.add(('Waiting for review', false));
+      } else if (v.title == 'Ready to merge') {
+        parts.add((v.title, false));
+      }
+      switch (v.act) {
+        case PrAct.auto:
+          parts.add((v.title, false));
+        case PrAct.update:
+          parts.add(('Out of date with ${_s.base}', false));
+        default:
+          if (v.title.endsWith('rules are not met yet')) {
+            parts.add((v.title, false));
+          }
+      }
+      parts.add(switch (pr.mergeable) {
+        'MERGEABLE' => ('No conflicts', false),
+        'CONFLICTING' => ('Conflicts with ${_s.base}', true),
+        _ => ('Checking for conflicts', false),
+      });
+    }
+    final warn = parts.any((p) => p.$2) ||
+        _s.checks.any((c) => c.state == ChecksState.failing);
+    final icon = switch (_s.state) {
+      'MERGED' => 'git-branch',
+      'CLOSED' => 'close',
+      _ => warn ? 'alert-triangle' : 'check',
+    };
+    return (parts: parts, face: face, icon: icon, warn: warn);
+  }
+
+  /// The checks' part, which opens them in place under the strip.
+  Widget? _checksPart() {
     final checks = _s.checks;
-    final failed = checks.where((c) => c.state == ChecksState.failing).toList();
-    final passed = checks.where((c) => c.state == ChecksState.passing).length;
-    final names = failed.isEmpty
-        ? checks.length == 1
-            ? ', ${checks.single.name}'
-            : ''
-        : ', ${failed.map((c) => c.name).join(', ')}';
-    return [
-      if (_s.state == 'OPEN')
-        switch (widget.pr.mergeable) {
-          'MERGEABLE' => _row('check', 'No conflicts', 'with ${_s.base}'),
-          'CONFLICTING' =>
-            _row('alert-triangle', 'Conflicts', 'with ${_s.base}', warn: true),
-          _ => _row('clock', 'Checking for conflicts', 'with ${_s.base}'),
-        },
-      if (checks.isNotEmpty)
-        _row(
-          switch (rollup(checks)) {
-            ChecksState.failing => 'alert-triangle',
-            ChecksState.pending => 'clock',
-            _ => 'check',
-          },
-          switch (rollup(checks)) {
-            ChecksState.failing => 'Checks failed',
-            ChecksState.pending => 'Checks running',
-            _ => 'Checks passed',
-          },
-          failed.isEmpty
-              ? '$passed of ${checks.length}$names'
-              : '${failed.length} of ${checks.length}$names',
-          warn: failed.isNotEmpty,
-          onTap: checks.length == 1
-              ? _openCheck(checks.single)
-              : () => setState(() => _checksOpen = !_checksOpen),
-          trailing: checks.length == 1
-              ? null
-              : AppIcon(_checksOpen ? 'chevron-up' : 'chevron-down',
-                  size: 14, color: Desk.time),
-        ),
-      if (_checksOpen && checks.length > 1)
-        for (final c in checks)
-          Padding(
-              padding: const EdgeInsets.only(left: 22),
-              child: _prCheckRow(c, _row, onAsk: _askFix)),
-    ];
+    if (checks.isEmpty) return null;
+    final failed = checks.where((c) => c.state == ChecksState.failing).length;
+    final running = checks.where((c) => c.state == ChecksState.pending).length;
+    final n = checks.length;
+    final text = failed > 0
+        ? '$failed of $n ${n == 1 ? 'check' : 'checks'} failed'
+        : running > 0
+            ? '$running of $n ${n == 1 ? 'check' : 'checks'} running'
+            : '$n of $n ${n == 1 ? 'check' : 'checks'}';
+    final ink = failed > 0 ? AppColors.danger : AppColors.fg2;
+    return DeskPress(
+      key: const ValueKey('pr-checks-toggle'),
+      label: text,
+      onTap: () => setState(() => _checksOpen = !_checksOpen),
+      builder: (context, state) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(text,
+            style: sans(13,
+                height: 18 / 13,
+                color: state.hover && failed == 0 ? AppColors.fg1 : ink)),
+        const SizedBox(width: 3),
+        AppIcon(_checksOpen ? 'chevron-up' : 'chevron-down',
+            size: 12, color: failed > 0 ? ink : Desk.time),
+      ]),
+    );
   }
 
   /// The agent this session is, who can be asked to fix a failed check.
@@ -259,68 +314,85 @@ class _PrStateCardState extends _PrMergeBoxState {
   Widget build(BuildContext context) {
     final v = prVerdict(widget.pr);
     final actions = _actions(v);
-    final large = MediaQuery.textScalerOf(context).scale(100) > 150;
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          if (v.warn) ...[
-            AppIcon('alert-triangle', size: 14, color: AppColors.danger),
-            const SizedBox(width: 8),
+    final st = _standing(v);
+    final dot = Text('  \u00b7  ',
+        style: sans(13, height: 18 / 13, color: Desk.time));
+    final checks = _checksPart();
+    final words = Semantics(
+      header: true,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 2,
+        children: [
+          for (final (i, (text, bad)) in st.parts.indexed) ...[
+            if (i > 0) dot,
+            Text(text,
+                style: sans(13,
+                    height: 18 / 13,
+                    color: bad
+                        ? AppColors.danger
+                        : i == 0
+                            ? AppColors.fg1
+                            : AppColors.fg2)),
           ],
-          Flexible(
-              child: Semantics(
-                  header: true,
-                  child: Text.rich(TextSpan(children: [
-                    TextSpan(
-                        text: v.title,
-                        style: sans(13,
-                            height: 18 / 13,
-                            weight: W.label,
-                            color: AppColors.fg1)),
-                    if (v.detail.isNotEmpty) ...[
-                      const WidgetSpan(child: SizedBox(width: 8)),
-                      TextSpan(
-                          text: v.detail,
-                          style: sans(12, height: 18 / 12, color: Desk.time)),
-                    ],
-                  ])))),
-        ]),
-        const SizedBox(height: 2),
-        ..._rows(),
-      ],
+          if (checks != null) ...[if (st.parts.isNotEmpty) dot, checks],
+        ],
+      ),
     );
-    // One quiet strip between two hairlines, as the chats' facts are: no
-    // card and no outline.
+    final lead = SizedBox(
+      width: kGridText,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: st.face != null
+            ? Padding(
+                padding: const EdgeInsets.only(left: kGridIcon - 10),
+                child: _PrFace(st.face!, size: 20))
+            : Padding(
+                padding: const EdgeInsets.only(left: kGridIconLeft + 1),
+                child: AppIcon(st.icon,
+                    size: 14,
+                    color: st.warn ? AppColors.danger : Desk.readerIcon)),
+      ),
+    );
+    final buttons = Wrap(spacing: 6, runSpacing: 6, children: actions);
+    // One strip between two hairlines, as the chats' facts are: no card.
     return Container(
       key: const ValueKey('pr-state-card'),
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
           border: Border(
               top: BorderSide(color: Desk.factsLine),
               bottom: BorderSide(color: Desk.factsLine))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         LayoutBuilder(builder: (context, box) {
-          if (actions.isEmpty) return body;
-          final buttons = Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: actions);
-          return large || box.maxWidth < 440
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [body, const SizedBox(height: 8), buttons])
-              : Row(children: [
-                  Expanded(child: body),
-                  const SizedBox(width: 16),
-                  ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.5),
+          final large = MediaQuery.textScalerOf(context).scale(100) > 150;
+          final below = actions.isNotEmpty && (large || box.maxWidth < 520);
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 32),
+                  child: Row(children: [
+                    lead,
+                    Expanded(child: words),
+                    if (actions.isNotEmpty && !below) ...[
+                      const SizedBox(width: 12),
+                      buttons,
+                    ],
+                  ]),
+                ),
+                if (below)
+                  Padding(
+                      padding: const EdgeInsets.only(left: kGridText, top: 6),
                       child: buttons),
-                ]);
+              ]);
         }),
-        if (_confirming && v.act != PrAct.none) _form(),
+        if (_checksOpen)
+          for (final c in _s.checks) _prCheckRow(c, _row, onAsk: _askFix),
+        if (_confirming && v.act != PrAct.none)
+          Padding(
+              padding: const EdgeInsets.only(left: kGridText),
+              child: _form()),
       ]),
     );
   }
