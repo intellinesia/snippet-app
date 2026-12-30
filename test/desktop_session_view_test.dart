@@ -9,7 +9,8 @@ import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/screens/session_rail.dart'
     show sessionRailCollapsed, sessionRailFloating;
 import 'package:snippet/chat/activity_dock.dart';
-import 'package:snippet/chat/run_glass.dart' show PhoneRunTag, PhoneStepsGlass;
+import 'package:snippet/chat/activity_sheet.dart' show SheetTitleBar;
+import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
 import 'package:snippet/desk/reader/work_log.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/chat_composer.dart';
@@ -432,8 +433,8 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('run-marks')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 800));
-        // The circles grow into the steps' glass, over the chat.
-        expect(find.byType(PhoneStepsGlass), findsOneWidget);
+        // The circles open the steps sheet: a centred title over the steps.
+        expect(find.byType(SheetTitleBar), findsOneWidget);
         expect(find.textContaining('a.dart', findRichText: true),
             findsWidgets);
       }

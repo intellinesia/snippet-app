@@ -2539,20 +2539,14 @@ Future<void> showClusterGlass(
   BuildContext context, {
   required Rect from,
   double? right,
-  double? floor,
   required Widget Function(Animation<double> appear) builder,
 }) =>
-    Navigator.of(context).push(
-        _GlassRoute(from: from, right: right, floor: floor, builder: builder));
+    Navigator.of(context)
+        .push(_GlassRoute(from: from, right: right, builder: builder));
 
 class _GlassRoute extends PopupRoute<void> {
-  _GlassRoute(
-      {required this.from, required this.builder, this.right, this.floor});
+  _GlassRoute({required this.from, required this.builder, this.right});
   final Rect from;
-
-  /// Phone: the top of what stays in view below (an ask, the composer),
-  /// in place of the desktop's fixed room for the message box.
-  final double? floor;
   final Widget Function(Animation<double> appear) builder;
 
   /// The edge the glass keeps on its right: the count's, past the circles.
@@ -2579,7 +2573,6 @@ class _GlassRoute extends PopupRoute<void> {
         reverseCurve: Curves.easeInCubic);
     return _Morph(
       from: from,
-      floor: floor,
       right: right ?? from.right,
       grow: grow,
       still: still,
@@ -2612,13 +2605,11 @@ class _Settle extends Curve {
 class _Morph extends SingleChildRenderObjectWidget {
   const _Morph(
       {required this.from,
-      this.floor,
       required this.right,
       required this.grow,
       required this.still,
       super.child});
   final Rect from;
-  final double? floor;
   final double right;
   final Animation<double> grow;
   final bool still;
@@ -2626,14 +2617,12 @@ class _Morph extends SingleChildRenderObjectWidget {
   @override
   RenderObject createRenderObject(BuildContext context) =>
       _RenderMorph(from, grow, still, MediaQuery.paddingOf(context).top + 58)
-        ..right = right
-        ..floor = floor;
+        ..right = right;
 
   @override
   void updateRenderObject(BuildContext context, _RenderMorph r) {
     r
       ..from = from
-      ..floor = floor
       ..right = right
       ..grow = grow
       ..still = still;
@@ -2649,7 +2638,6 @@ class _RenderMorph extends RenderProxyBox {
   Offset _at = Offset.zero;
   bool _below = true;
   double right = 0;
-  double? floor;
 
   set from(Rect v) {
     _from = v;
@@ -2681,18 +2669,11 @@ class _RenderMorph extends RenderProxyBox {
     const edge = 12.0, gap = 6.0;
     // The message box and a waiting approval sit at the bottom: the glass
     // stays clear of them, opening upwards when it is low in the window.
-    final foot = floor == null ? 150.0 : size.height - floor! + gap;
+    const foot = 150.0;
     final below = size.height - _from.bottom - gap - foot;
     final above = _from.top - gap - top;
     _below = below >= 300 || below >= above;
-    // Phone: little room either side (large text, a short screen) takes
-    // the whole chat between the header and the ask, over the circles.
-    final squeezed = floor != null && math.max(above, below) < 220;
-    var room = squeezed
-        ? size.height - foot - top
-        : (_below ? below : above).clamp(120.0, 520.0);
-    // Phone: never over the header, never over the ask.
-    if (floor != null) room = math.min(room, size.height - foot - top);
+    final room = (_below ? below : above).clamp(120.0, 520.0);
     child!.layout(
         BoxConstraints(
             maxWidth: math.min(420, size.width - 2 * edge), maxHeight: room),
@@ -2700,14 +2681,7 @@ class _RenderMorph extends RenderProxyBox {
     final c = child!.size;
     // Its right edge stays on the circles' right edge.
     final x = (right - c.width).clamp(edge, size.width - c.width - edge);
-    var y = squeezed
-        ? size.height - foot - c.height
-        : _below
-            ? _from.bottom + gap
-            : _from.top - gap - c.height;
-    if (floor != null) {
-      y = y.clamp(top, math.max(top, size.height - foot - c.height));
-    }
+    final y = _below ? _from.bottom + gap : _from.top - gap - c.height;
     _at = Offset(x, y);
   }
 

@@ -216,4 +216,32 @@ void main() {
         findsOneWidget);
     resetPlatform();
   });
+
+  testWidgets('a long run folds same-kind steps on the phone panel',
+      (tester) async {
+    usePhone();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    ToolStep read(int i) => ToolStep(
+          tool: 'read_file',
+          args: {'path': 'lib/file_$i.dart'},
+          result: const {'status': 'ok', 'data': {'content': 'x'}},
+          startMs: now - 100,
+          endMs: now,
+        );
+    final steps = [for (var i = 0; i < 13; i++) read(i), bashStep()];
+    final batch = ValueNotifier(ToolBatch(steps));
+    addTearDown(batch.dispose);
+    await tester.pumpWidget(wrap(SizedBox(
+      height: 700,
+      child: ActivitySheet(batch: batch, scroll: ScrollController()),
+    )));
+    await tester.pump();
+    // Thirteen reads become one line with their count; the command stays.
+    expect(find.text('13'), findsOneWidget);
+    expect(find.text('Read lib/file_0.dart'), findsNothing);
+    await tester.tap(find.text('13'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Read lib/file_0.dart'), findsOneWidget);
+    resetPlatform();
+  });
 }

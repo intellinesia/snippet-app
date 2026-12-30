@@ -106,7 +106,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           child: Padding(
               padding: const EdgeInsets.only(top: kBubbleRunGap),
               child: kMobile
-                  ? PhoneRunTag(notes: group, floor: _glassFloor)
+                  ? PhoneRunTag(notes: group, client: widget.client)
                   : _notesRow(group)),
         ));
         before = item;
@@ -125,16 +125,24 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           key: ValueKey(item.key),
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _transcriptRow(item, events),
-                PhoneRunTag(
-                    steps: phoneRun?.steps ?? const [],
-                    notes: phoneNotes ?? const [],
-                    floor: _glassFloor),
-              ],
-            ),
+            child: Builder(builder: (ctx) {
+              final steps = phoneRun?.steps ?? const <ToolStep>[];
+              final notes = phoneNotes ?? const <AgentNote>[];
+              final tag = PhoneRunTag(
+                  steps: steps,
+                  notes: notes,
+                  client: widget.client,
+                  took: phoneRun?.took,
+                  onOpenFile: _openChangedFile);
+              final text = item is AgentReplyItem ? item.text : '';
+              return PhoneMarkedReply(
+                text: text,
+                style: agentMarkdownStyle(ctx).p,
+                tagWidth: phoneRunTagWidth(ctx, steps: steps, notes: notes),
+                tag: tag,
+                child: _transcriptRow(item, events),
+              );
+            }),
           ),
         ));
         continue;
@@ -245,18 +253,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           ? 8
           : transcriptGap;
 
-  /// The top of what the glass must leave in view: an ask's Approve and
-  /// Deny, or the composer.
-  double? _glassFloor() {
-    double? top;
-    for (final k in [_askDockKey, _questionDockKey, _composerCardKey]) {
-      final box = k.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.attached) continue;
-      final y = box.localToGlobal(Offset.zero).dy;
-      top = top == null ? y : math.min(top, y);
-    }
-    return top;
-  }
+
 
   /// A change of speaker stands apart, one speaker's messages sit close, and
   /// work keeps its own gap.
@@ -1003,7 +1000,11 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       return const SizedBox.shrink();
     }
     if (kMobile && _tagged(run)) {
-      return PhoneRunTag(steps: run.steps, floor: _glassFloor);
+      return PhoneRunTag(
+          steps: run.steps,
+          client: widget.client,
+          took: run.took,
+          onOpenFile: _openChangedFile);
     }
     if (_tagged(run)) {
       return Column(

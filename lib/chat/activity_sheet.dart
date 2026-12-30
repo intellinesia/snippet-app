@@ -16,6 +16,7 @@ import '../morph_sheet.dart';
 import '../desk_tokens.dart';
 import '../theme.dart';
 import '../tool_activity.dart';
+import 'model/step_groups.dart';
 import 'model/step.dart';
 import '../tool_sheet.dart' show ToolBatch;
 import '../tool_views.dart';
@@ -302,12 +303,34 @@ class _ListPage extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(
                 20, 4, 16, 20 + MediaQuery.of(context).padding.bottom),
             children: [
-              for (var i = 0; i < steps.length; i++)
-                _RailStep(
-                  step: steps[i],
-                  last: i == steps.length - 1,
-                  onTap: () => onOpen(i),
-                ),
+              // A long run folds neighbouring steps of one kind into one
+              // line, as on desktop; a failure always keeps its own.
+              for (final g in foldSteps(steps, live: batch.running))
+                if (!g.folded)
+                  _RailStep(
+                    step: steps[g.first],
+                    last: g.end == steps.length,
+                    onTap: () => onOpen(g.first),
+                  )
+                else ...[
+                  _RailGroup(
+                    steps: steps.sublist(g.first, g.end),
+                    kind: g.kind,
+                    open: expanded.contains(g.first),
+                    last: g.end == steps.length && !expanded.contains(g.first),
+                    onTap: () => onToggle(g.first),
+                  ),
+                  if (expanded.contains(g.first))
+                    for (var i = g.first; i < g.end; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 24),
+                        child: _RailStep(
+                          step: steps[i],
+                          last: i == steps.length - 1,
+                          onTap: () => onOpen(i),
+                        ),
+                      ),
+                ],
             ],
           ),
         ),
@@ -406,6 +429,92 @@ Widget? _railImage(BuildContext context, ToolStep step) {
 
 /// One step in the phone list: its glyph on a faint rail, a plain title, the
 /// edit's line counts, a few lines of the diff for an edit, and a chevron.
+/// Several neighbouring steps of one kind as one line on the rail: what
+/// they did together, how many, and a chevron that opens them in place.
+class _RailGroup extends StatelessWidget {
+  const _RailGroup(
+      {required this.steps,
+      required this.kind,
+      required this.open,
+      required this.last,
+      required this.onTap});
+  final List<ToolStep> steps;
+  final StepKind kind;
+  final bool open;
+  final bool last;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final said = foldedSentence(kind, steps);
+    final rail = AppColors.fg1.withValues(alpha: 0.09);
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: '${said.words}, ${steps.length} steps',
+      excludeSemantics: true,
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(
+              width: 22,
+              child: Column(children: [
+                const SizedBox(height: 3),
+                AppIcon(_railIcon(steps.first), size: 18, color: AppColors.fg2),
+                if (!last)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 2),
+                      child: Container(width: 1, color: rail),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: last ? 0 : 20),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Flexible(
+                    child: Text(said.words,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(16, height: 1.35, color: AppColors.fg1)),
+                  ),
+                  if (said.added + said.removed > 0)
+                    Text.rich(
+                        TextSpan(children: [
+                          if (said.added > 0)
+                            TextSpan(
+                                text: '  +${said.added}',
+                                style: TextStyle(color: AppColors.ok)),
+                          if (said.removed > 0)
+                            TextSpan(
+                                text: '  −${said.removed}',
+                                style: TextStyle(color: AppColors.danger)),
+                        ]),
+                        style: sans(15, height: 1.43, tabular: true)),
+                  const Spacer(),
+                  Text('${steps.length}',
+                      style: sans(14, height: 1.5, color: AppColors.fg3)),
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: DisclosureChevron(
+                        open: open, down: true, size: 14, color: AppColors.fg3),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _RailStep extends StatelessWidget {
   const _RailStep(
       {required this.step, required this.last, required this.onTap});
