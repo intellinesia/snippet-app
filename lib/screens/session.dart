@@ -2119,6 +2119,10 @@ class _SessionScreenState extends State<SessionScreen>
     }
     // Desktop: an ask sits in the chat, right under the work it holds up,
     // not in a bar of its own above the composer.
+    // An approval whose step is in the chat is that step's own row.
+    final request = kMobile ? null : pendingApprovalRequest(events);
+    final askInStep = request != null &&
+        approvalCall(events, request, pairToolEvents(events)) != null;
     final deskAsk = kMobile || widget.readOnly
         ? null
         : (waiting || answering) &&
@@ -2126,6 +2130,7 @@ class _SessionScreenState extends State<SessionScreen>
                 _pendingApproval(events)
             ? ApprovalBar(
                 key: const ValueKey('desk-ask-approval'),
+                inStep: askInStep,
                 events: events,
                 onSend: _sendDecision,
                 agentId: _sessionAgentId,
@@ -2149,7 +2154,9 @@ class _SessionScreenState extends State<SessionScreen>
                         active: widget.acceptDrops && _live && !_parked,
                         onSend: _sendDecision))
                 : null;
-    final items = deskAsk == null
+    final stepAsk =
+        deskAsk is ApprovalBar && askInStep ? deskAsk : null;
+    final items = deskAsk == null || stepAsk != null
         ? _transcriptCache!
         : [
             ..._transcriptCache!,
@@ -2195,6 +2202,7 @@ class _SessionScreenState extends State<SessionScreen>
       body: WorkLogScope(
           onOpenFile: _openChangedFile,
           onLeave: _inputFocus.requestFocus,
+          waitingAsk: stepAsk,
           child: _chatBackdrop(SafeArea(
             bottom: false,
             child: Stack(children: [

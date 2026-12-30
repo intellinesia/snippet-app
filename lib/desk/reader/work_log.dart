@@ -22,9 +22,17 @@ import 'step_page.dart';
 /// What a work log needs from the screen around it.
 class WorkLogScope extends InheritedWidget {
   const WorkLogScope(
-      {super.key, this.onOpenFile, this.onLeave, required super.child});
+      {super.key,
+      this.onOpenFile,
+      this.onLeave,
+      this.waitingAsk,
+      required super.child});
 
   final void Function(String path)? onOpenFile;
+
+  /// The ask a waiting step holds up, drawn as that step's own row: the last
+  /// row of the run, with its buttons, and no card of its own.
+  final Widget? waitingAsk;
 
   /// Escape on a row: back to the composer.
   final VoidCallback? onLeave;
@@ -34,7 +42,8 @@ class WorkLogScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(WorkLogScope old) =>
-      (onOpenFile == null) != (old.onOpenFile == null);
+      (onOpenFile == null) != (old.onOpenFile == null) ||
+      waitingAsk != old.waitingAsk;
 }
 
 /// How a step ended, in the order the checks must run.
@@ -845,6 +854,17 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
   Widget build(BuildContext context) {
     Theme.of(context);
     final row = _row;
+    if (row.state == WorkState.waiting) {
+      final ask = WorkLogScope.maybeOf(context)?.waitingAsk;
+      if (ask != null) {
+        return Focus(
+          focusNode: widget.node,
+          onKeyEvent: _onKey,
+          child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: ask),
+        );
+      }
+    }
     final failed = row.state == WorkState.failed;
     final running = row.state == WorkState.running;
     final fact = sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);

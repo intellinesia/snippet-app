@@ -821,11 +821,13 @@ class ActivityFold extends StatelessWidget {
       // panel. A run under way shows them until it is folded, and folds by
       // itself when it ends. One finished step stays a row of its own, and
       // so does a run that says something to you: its message reads as seen.
-      if (!running && !stopped && (steps.length < 2 || steps.any(_toYou))) {
+      // A run held up by an ask stays open on it, as one under way does.
+      final live = running || steps.any((s) => s.mark == StepMark.waiting);
+      if (!live && !stopped && (steps.length < 2 || steps.any(_toYou))) {
         return log;
       }
-      if (running && steps.any(_toYou)) return log;
-      final shown = running ? !open : open;
+      if (live && steps.any(_toYou)) return log;
+      final shown = live ? !open : open;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -834,7 +836,7 @@ class ActivityFold extends StatelessWidget {
               open: shown,
               onTap: onTap,
               took: took,
-              running: running,
+              running: live,
               stopped: stopped),
           Reveal(show: shown, child: WorkPanel(child: log)),
         ],

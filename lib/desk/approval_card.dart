@@ -110,7 +110,13 @@ class ApprovalFooter extends StatelessWidget {
     this.ink,
     this.button,
     this.inkPrimary = false,
+    this.start = false,
+    this.approveLabel = 'Approve',
   });
+
+  /// Buttons first, at the start: Allow, Deny, then [left] (Always allow).
+  final bool start;
+  final String approveLabel;
 
   /// The main button in ink rather than amber, for an ask in the chat.
   final bool inkPrimary;
@@ -168,7 +174,7 @@ class ApprovalFooter extends StatelessWidget {
       else if (state == ApprovalSend.failedApprove)
         btn('Retry', primary: true, onTap: () => onDecide(true))
       else
-        btn('Approve',
+        btn(approveLabel,
             primary: true,
             leading: state == ApprovalSend.sending
                 ? Spinner(size: 13, color: AppColors.fg1)
@@ -185,6 +191,28 @@ class ApprovalFooter extends StatelessWidget {
           'Reconnecting. Your answer has not been sent.'),
       ApprovalSend.ready => left,
     };
+    if (start) {
+      final said2 = state == ApprovalSend.ready ? null : said;
+      return IgnoreHeldKeys(
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ...buttons.reversed,
+                    if (left != null && state == ApprovalSend.ready)
+                      Padding(
+                          padding: const EdgeInsets.only(left: 12),
+                          child: left!),
+                  ]),
+              if (said2 != null) ...[const SizedBox(height: 8), said2],
+            ]),
+      );
+    }
     final group = Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -333,11 +361,16 @@ class _ApprovalCardState extends State<ApprovalCard>
         container: true,
         label: gone ? 'Replaced by a newer request' : 'Needs your approval',
         child: Container(
-          // Flat: the fill alone sets it apart, as on the list's card.
-          decoration: BoxDecoration(
-              color: Desk.askFill, borderRadius: BorderRadius.circular(14)),
-          foregroundDecoration: deskFocusRing(keyRing, 14),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          // In the steps it is their last row, on their panel; on its own it
+          // takes the same soft panel. Never a card of its own.
+          decoration: widget.inStep
+              ? null
+              : BoxDecoration(
+                  color: Desk.cardFill, borderRadius: BorderRadius.circular(12)),
+          foregroundDecoration: deskFocusRing(keyRing, 12),
+          padding: widget.inStep
+              ? EdgeInsets.zero
+              : const EdgeInsets.fromLTRB(12, 10, 12, 12),
           child: LayoutBuilder(builder: (context, box) {
             final body = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -345,11 +378,11 @@ class _ApprovalCardState extends State<ApprovalCard>
               children: [
                 if (w.reason.isNotEmpty && !gone)
                   Padding(
-                      padding: const EdgeInsets.only(left: 17),
+                      padding: const EdgeInsets.only(left: 24),
                       child: Text(w.reason, style: note)),
                 if (w.command.isNotEmpty)
                   Padding(
-                      padding: const EdgeInsets.only(top: 8, left: 17),
+                      padding: const EdgeInsets.only(top: 8, left: 24),
                       child: ApprovalCommand(w.command)),
                 if (w.secrets.isNotEmpty && !gone)
                   Padding(
@@ -383,20 +416,23 @@ class _ApprovalCardState extends State<ApprovalCard>
                 // One line, as the step it holds up: a mark, what it wants
                 // to do, and that it waits on you.
                 Row(children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    margin: const EdgeInsets.only(right: 10),
-                    decoration: BoxDecoration(
-                        color: gone ? AppColors.fg3 : Desk.needsLabel,
-                        shape: BoxShape.circle),
+                  // The dot sits where a step's icon does.
+                  SizedBox(
+                    width: 16,
+                    child: Center(
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                            color: gone ? AppColors.fg3 : Desk.needsLabel,
+                            shape: BoxShape.circle),
+                      ),
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(w.title,
-                        style: sans(14,
-                            height: 20 / 14,
-                            weight: W.label,
-                            color: AppColors.fg1)),
+                        style: sans(13, height: 20 / 13, color: AppColors.fg1)),
                   ),
                   if (w.count != null && !gone) ...[
                     const SizedBox(width: 12),
@@ -405,13 +441,10 @@ class _ApprovalCardState extends State<ApprovalCard>
                   if (gone) ...[
                     const SizedBox(width: 12),
                     Text('Replaced by a newer request', style: small),
-                  ] else if (!widget.inStep) ...[
+                  ] else ...[
                     const SizedBox(width: 12),
-                    Text('Needs your approval',
-                        style: sans(12.5,
-                            height: 17 / 12.5,
-                            weight: W.label,
-                            color: Desk.needsLabel)),
+                    Text('Needs your OK',
+                        style: sans(12, height: 16 / 12, color: Desk.needsLabel)),
                   ],
                 ]),
                 const SizedBox(height: 2),
@@ -422,7 +455,7 @@ class _ApprovalCardState extends State<ApprovalCard>
                 if (!gone) ...[
                   const SizedBox(height: 10),
                   Padding(
-                    padding: const EdgeInsets.only(left: 17),
+                    padding: const EdgeInsets.only(left: 24),
                     child: PageAction(child: widget.footer!),
                   ),
                 ],

@@ -186,6 +186,9 @@ class ApprovalBar extends StatefulWidget {
   /// This chat's key in [DeskSeam].
   final String? deskKey;
   final String? sessionId;
+
+  /// Desktop: drawn as the last row of the steps it holds up.
+  final bool inStep;
   const ApprovalBar(
       {super.key,
       required this.events,
@@ -197,7 +200,8 @@ class ApprovalBar extends StatefulWidget {
       this.failed,
       this.offline = false,
       this.deskKey,
-      this.sessionId});
+      this.sessionId,
+      this.inStep = false});
   @override
   State<ApprovalBar> createState() => ApprovalBarState();
 }
@@ -397,18 +401,22 @@ class ApprovalBarState extends State<ApprovalBar> {
         at: seconds > 100000000000 ? seconds ~/ 1000 : seconds,
       );
       final replaced = _replaced;
-      if (replaced != null) return ApprovalCard(words: replaced);
+      if (replaced != null) {
+        return ApprovalCard(words: replaced, inStep: widget.inStep);
+      }
       _words = words;
       final shared =
           ApprovalAnswers.instance.of(widget.sessionId, req?['request_id']);
       final lost = shared?.failed ?? false ? shared!.kind : widget.failed;
       return ApprovalCard(
-        inStep: true,
+        inStep: widget.inStep,
         words: words,
         focusNode: _card,
         footer: ApprovalFooter(
           icons: true,
           inkPrimary: true,
+          start: true,
+          approveLabel: 'Allow',
           state: ApprovalSend.of(shared?.failed ?? false ? null : shared,
               busy: _sent, failed: lost, offline: widget.offline),
           left: alwaysLabel == null
