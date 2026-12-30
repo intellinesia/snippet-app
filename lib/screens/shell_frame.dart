@@ -11,10 +11,15 @@ class ShellTabStripFrame extends StatelessWidget {
   const ShellTabStripFrame({
     super.key,
     required this.tabs,
+    this.leading = const [],
     this.trailing = const [],
   });
 
   final Widget tabs;
+
+  /// The page header's own buttons, before the tabs and after them, so the
+  /// tabs and the header share one row.
+  final List<Widget> leading;
   final List<Widget> trailing;
 
   @override
@@ -22,16 +27,19 @@ class ShellTabStripFrame extends StatelessWidget {
     Theme.of(context);
     return Container(
       key: const ValueKey('shell-tab-strip'),
-      height: scaledChrome(context, kShellTabStripHeight),
+      height: scaledChrome(
+          context, leading.isEmpty && trailing.isEmpty ? kShellTabStripHeight : 44),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: Desk.readerRing))),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          for (final w in leading) Center(child: w),
+          if (leading.isNotEmpty) const SizedBox(width: 6),
           Expanded(
               child: Align(alignment: Alignment.centerLeft, child: tabs)),
-          ...trailing,
+          for (final w in trailing) ...[const SizedBox(width: 4), Center(child: w)],
         ],
       ),
     );

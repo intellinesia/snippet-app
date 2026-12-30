@@ -9,6 +9,14 @@ class DeskSeam {
   DeskSeam._();
   static final DeskSeam instance = DeskSeam._();
 
+  /// Whether the tab strip is on show. A page's header then hands its
+  /// buttons to the strip, so tabs and header share one row.
+  final ValueNotifier<bool> stripOn = ValueNotifier(false);
+
+  /// The buttons of the header on show, for the strip to carry.
+  final ValueNotifier<({Object owner, List<Widget> leading, List<Widget> actions})?>
+      header = ValueNotifier(null);
+
   /// Where an open side panel sits, in window coordinates. The reader leaves
   /// a gap before it, so the chat and the panel read as two cards.
   final ValueNotifier<Rect?> panel = ValueNotifier(null);
