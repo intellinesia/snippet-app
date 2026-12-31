@@ -23,6 +23,7 @@ import 'task_rows.dart';
 import 'task_view.dart';
 import 'package:flutter/services.dart';
 import '../../tap_detector.dart';
+import '../../fill_decoration.dart';
 
 /// Tasks, optionally limited to the tasks [agentIds] are on: a pushed page on
 /// a phone; on desktop the shell's top-level Tasks tab.
@@ -912,7 +913,7 @@ class _FilterChip extends StatelessWidget {
         duration: Motion.fast,
         height: h,
         padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s12 : S.s8),
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           color: on
               ? (kMobile ? AppColors.surface3 : PaneRow.plate)
               : (kMobile ? AppColors.surface2 : Colors.transparent),

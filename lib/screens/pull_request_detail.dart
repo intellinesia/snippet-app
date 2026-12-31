@@ -42,6 +42,7 @@ import '../widgets.dart';
 import 'mobile_chrome.dart';
 import '../tap_detector.dart';
 import '../mobile_kit/controls.dart' show MkSegments;
+import '../fill_decoration.dart';
 
 part '../desk/prs/pr_files.dart';
 part '../desk/prs/pr_reader.dart';
@@ -519,7 +520,7 @@ class _PrMarkdownComposerState extends State<PrMarkdownComposer> {
     final text = widget.controller.text;
     return AnimatedContainer(
       duration: Motion.quick,
-      decoration: BoxDecoration(
+      decoration: FillDecoration(
         color: kMobile ? AppColors.tint2 : Grouped.card,
         borderRadius: BorderRadius.circular(kMobile ? R.lg : R.of(9)),
         border: Border.all(

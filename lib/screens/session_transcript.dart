@@ -1,6 +1,37 @@
 part of 'session.dart';
 
+final _mdMarks = RegExp(r'[*_`#>\[\]]|\(https?://[^)]*\)');
+
+/// How wide the last line of a plain message runs at [width], or infinity
+/// when it ends in a list, code, a table or a picture, where nothing should
+/// sit beside it.
+double plainLastLine(String text, double width, TextScaler scaler) {
+  final paras = text.trim().split(RegExp(r'\n\s*\n'));
+  final last = paras.last;
+  if (last.isEmpty ||
+      RegExp(r'^\s*([-*+]|\d+\.|```|\||!\[)', multiLine: true)
+          .hasMatch(last)) {
+    return double.infinity;
+  }
+  final p = TextPainter(
+    text: TextSpan(text: last.replaceAll(_mdMarks, ''), style: readerBody()),
+    textDirection: TextDirection.ltr,
+    textScaler: scaler,
+  )..layout(maxWidth: width);
+  final lines = p.computeLineMetrics();
+  // A little slack: markdown can wrap a word earlier than plain text does.
+  return lines.isEmpty ? double.infinity : lines.last.width + 24;
+}
+
 extension _SessionScreenTranscriptExt on _SessionScreenState {
+  /// A session's transcript shows no faces, so it lays out without their
+  /// column; its builders run above the screen's own face setting.
+  TranscriptGrid get _sessionGrid => !kTightChat
+      ? TranscriptGrid.faces
+      : _bare
+          ? TranscriptGrid.plain
+          : TranscriptGrid.flat;
+
   List<Widget> _transcript(List<Map<String, dynamic>> events) {
     final view = classifySession(
       events,
@@ -80,10 +111,17 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         // By the answer to it, past a run between; else the message before.
         var at = j;
         if (at < items.length && items[at] is ToolRunItem) at++;
+        final before = i >= 1 ? items[i - 1] : null;
         if (host(at)) {
           notesAt[items[at].key] = group;
         } else if (host(i - 1)) {
           notesAt[items[i - 1].key] = group;
+        } else if (before is AgentReplyItem &&
+            !before.quiet &&
+            notesAt.containsKey(before.key)) {
+          // Notes after a message that already holds some, in the same
+          // turn, join them: one count by the message, not a row of its own.
+          notesAt[before.key] = [...notesAt[before.key]!, ...group];
         } else if (i >= 2 && items[i - 1] is ToolRunItem && host(i - 2)) {
           notesAt[items[i - 2].key] = group;
         } else {
@@ -177,11 +215,91 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         }
       }
     }
+    // Quiet rows between two messages (lane notes, model switches, system
+    // notes, loose tools) join the round marks of the agent's message just
+    // before them, or else the one just after, in one count. A lane that
+    // asks or failed keeps its own line.
+    final extraSteps = <String, List<ToolStep>>{};
+    {
+      String? host;
+      final pending = <TranscriptItem>[];
+      void attach(String to, TranscriptItem m) {
+        final group = groupAlone.remove(m.key);
+        final notes = notesAlone.remove(m.key);
+        beside.add(m.key);
+        if (!kMobile && kStepsRight && kNotesRight) {
+          final g = groupAt[to] ??= [if (ledTo.remove(to) case final r?) r];
+          if (group != null) {
+            g.addAll(group);
+          } else {
+            g.add(m);
+          }
+          return;
+        }
+        if (m is ToolRunItem) {
+          (extraSteps[to] ??= []).addAll(m.steps);
+        } else if (notes != null) {
+          (notesAt[to] ??= []).addAll(notes);
+        } else if (_quietStepOf(m) case final q?) {
+          (extraSteps[to] ??= []).add(q);
+        }
+      }
+
+      // Desktop: a message's marks are one group from the start, so they
+      // keep their place, and stay open, as quiet rows join them.
+      if (!kMobile && kStepsRight && kNotesRight && kGlassSteps) {
+        for (final e in ledTo.entries.toList()) {
+          groupAt.putIfAbsent(e.key, () => [e.value]);
+          ledTo.remove(e.key);
+        }
+      }
+      for (final item in view.items) {
+        final head = groupAlone.containsKey(item.key) ||
+            notesAlone.containsKey(item.key);
+        if (beside.contains(item.key) && !head) continue;
+        if (item is AgentReplyItem && !item.quiet) {
+          host = item.key;
+          for (final m in pending) {
+            attach(item.key, m);
+          }
+          pending.clear();
+          continue;
+        }
+        if (item is UserTurnItem || item is DayItem) {
+          host = null;
+          pending.clear();
+          continue;
+        }
+        final meta = head ||
+            _quietStepOf(item) != null ||
+            (kMobile && item is ToolRunItem && _tagged(item));
+        if (!meta) continue;
+        if (host != null) {
+          attach(host, item);
+        } else {
+          pending.add(item);
+        }
+      }
+    }
+    // The row before, for the gap above each row: three gaps, everywhere.
+    RowKind? prev;
+    double gapTo(RowKind kind) {
+      var g = rowGap(prev, kind);
+      // On the phone, rows keep some room inside themselves; the gap gives
+      // it back so it holds between what you see.
+      if (kMobile && prev != null) g -= phoneEdge(prev) + phoneEdge(kind);
+      prev = kind;
+      return g < 0 ? 0 : g;
+    }
+
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
       if (stackAt[item.key] case final stack?) {
         out.add(KeyedSubtree(
-            key: ValueKey(item.key), child: _artifactStack(stack)));
+            key: ValueKey(item.key),
+            child: Padding(
+                padding: EdgeInsets.only(top: gapTo(RowKind.block)),
+                child: _artifactStack(stack))));
         before = item;
         continue;
       }
@@ -189,7 +307,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
               child: _liveGroup(item as ToolRunItem, group)),
         ));
         before = item;
@@ -199,7 +317,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
               child: Align(
                   alignment: Alignment.centerRight, child: _groupTag(group))),
         ));
@@ -210,7 +328,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
               child: kMobile
                   ? PhoneRunTag(notes: group, client: widget.client)
                   : _notesRow(group)),
@@ -219,20 +337,26 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         continue;
       }
       if (item is AgentEventItem) {
-        out.add(_agentEventRow(item.event, item.order));
+        out.add(Padding(
+            padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
+            child: _agentEventRow(item.event, item.order)));
         continue;
       }
       // Phone: a message's run and its notes with other agents sit as one
       // line of marks under it, on the chat's right edge.
       final phoneRun = kMobile ? ledTo[item.key] : null;
       final phoneNotes = kMobile ? notesAt[item.key] : null;
-      if (phoneRun != null || phoneNotes != null) {
+      final phoneMore = kMobile ? extraSteps[item.key] : null;
+      if (phoneRun != null || phoneNotes != null || phoneMore != null) {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-            padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
+            padding: EdgeInsets.only(top: gapTo(_kindOf(item))),
             child: Builder(builder: (ctx) {
-              final steps = phoneRun?.steps ?? const <ToolStep>[];
+              final steps = [
+                ...?phoneRun?.steps,
+                ...?phoneMore,
+              ];
               final notes = phoneNotes ?? const <AgentNote>[];
               final tag = PhoneRunTag(
                   steps: steps,
@@ -268,7 +392,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           key: ValueKey(item.key),
           child: Padding(
               padding: EdgeInsets.only(
-                  top: _deskGap(before, item, talking: talking),
+                  top: gapTo(_kindOf(item)),
                   bottom: identical(item, view.items.last) ? 5 : 0),
               child: row),
         ));
@@ -300,10 +424,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         if (!_quietWork(item)) said = item;
         continue;
       }
+      // A held step shows in its ask, so its run has no row and no gap.
+      if (kMobile && item is ToolRunItem && _heldOnPhone(item)) continue;
       out.add(KeyedSubtree(
         key: ValueKey(item.key),
         child: Padding(
-            padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
+            padding: EdgeInsets.only(top: gapTo(_kindOf(item))),
             child: _transcriptRow(item, events)),
       ));
     }
@@ -354,6 +480,23 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     return out;
   }
 
+  /// What a row is, for the one gap rule every chat shares.
+  RowKind _kindOf(TranscriptItem item) => switch (item) {
+        UserTurnItem() => RowKind.you,
+        AgentReplyItem(:final quiet) => quiet ? RowKind.quiet : RowKind.said,
+        SpeakItem() => RowKind.said,
+        DayItem() => RowKind.day,
+        ArtifactItem() ||
+        PresentedFilesItem() ||
+        SharedArtifactItem() ||
+        SharedCanvasItem() ||
+        QuestionRecordItem() ||
+        LimitItem() ||
+        EnvelopeItem() =>
+          RowKind.block,
+        _ => RowKind.quiet,
+      };
+
   /// Cards that close sit 8 apart; everything else keeps the usual gap.
   double _rowGap(TranscriptItem item) =>
       item is EnvelopeItem || item is AgentMessageItem || item is LaneThreadItem
@@ -379,7 +522,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     return Stack(clipBehavior: Clip.none, children: [
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.only(left: kGridText, bottom: 2),
+          padding: EdgeInsets.only(left: _sessionGrid.text, bottom: 2),
           child: Row(children: [
             Flexible(
               child: Text(name,
@@ -468,6 +611,37 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   /// A session's own agent shows no face or name: it is the only one there.
   bool get _bare => kStepsRight && !_isLead;
+
+  /// A lane's notes, as its one quiet line.
+  Widget _laneCard(LaneThreadItem l, {bool inFold = false}) {
+    ensureAgentNames(widget.client);
+    final lane = l.lane;
+    return LaneMessageCard(
+      laneTitle: l.title,
+      notes: l.notes,
+      reply: l.reply,
+      replyAt: l.replyAt,
+      meId: _sessionAgentId,
+      meName: _meAgentName,
+      waiting: l.waiting,
+      failed: lane?.status == 'failed',
+      inFold: inFold,
+      onOpenLane: lane == null
+          ? null
+          : () => openLaneView(context, lane,
+              client: widget.client,
+              sessionId: widget.sessionId,
+              liveLanes: () => _state?.lanes ?? const <LaneInfo>[]),
+    );
+  }
+
+  /// A lane note that can fold in with others: not a question still
+  /// waiting for an answer, and not from a lane that failed.
+  bool _quietLane(TranscriptItem item) =>
+      item is LaneThreadItem &&
+      item.lane?.status != 'failed' &&
+      !(item.reply == null &&
+          laneStatusWord(notes: item.notes) == 'asks');
 
   Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
       {TranscriptItem? before,
@@ -583,8 +757,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                   selection: TextSelection.collapsed(offset: all.length));
               _inputFocus.requestFocus();
             },
-            builder: (_, __, bubbleKey) => _deskMessage(
+            builder: (_, __, bubbleKey) => MessageLiftSlot(
               key: bubbleKey,
+              child: _deskMessage(
               text: text,
               mine: mine,
               attachments: attachments,
@@ -596,6 +771,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               steps: steps,
               notes: notes,
               group: group,
+            ),
             ),
           )),
     );
@@ -670,9 +846,15 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       eventId: messageId,
     );
     final agent = (_meAgentName ?? '').trim();
+    // A session's agent writes plain text: no bubble, its tools at the
+    // right of its last line when that line leaves room.
+    final plain = !mine && _bare;
+    final scaler = MediaQuery.textScalerOf(context);
     return ReaderBubble(
       key: key,
       mine: mine,
+      boxed: !plain,
+      lastLine: plain ? (w) => plainLastLine(text, w, scaler) : null,
       name: mine
           ? 'You'
           : _isLead
@@ -709,6 +891,26 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       child: body,
     );
   }
+
+  /// A quiet row that can sit among a message's marks, as a step of its
+  /// own: a lane's note that asks nothing, a model switch, a system note.
+  ToolStep? _quietStepOf(TranscriptItem item) => switch (item) {
+        LaneThreadItem l when _quietLane(l) => quietStep(
+            'lane',
+            l.notes.isEmpty || l.notes.last.body.trim().isEmpty
+                ? l.title
+                : '${l.title}: ${l.notes.last.body.trim().split('\n').first}'),
+        SignalItem(:final kind, :final event)
+            when kind == SignalKind.profileSwitched =>
+          quietStep(
+              'switch',
+              '${prettyProfile(_s(event['from']))} hit its limit'
+                  ' \u00b7 now on ${prettyProfile(_s(event['to']))}'),
+        NoticeItem(:final error, :final text) when !error =>
+          quietStep('note', text),
+        SystemLineItem(:final step) => quietStep('note', step),
+        _ => null,
+      };
 
   /// What another agent said, or this one sent: as a note, else null.
   AgentNote? _noteOf(TranscriptItem item) => switch (item) {
@@ -809,14 +1011,16 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         steps.addAll(item.steps);
       } else if (_noteOf(item) case final n?) {
         notes.add((steps.length, n));
+      } else if (_quietStepOf(item) case final q?) {
+        steps.add(q);
       }
     }
     // With faces, messages alone keep their own tag of faces; without, they
     // are circles like the steps, on the same tag.
-    if (runs.isEmpty && ChatFaces.of(context)) {
+    if (steps.isEmpty && ChatFaces.of(context)) {
       return _noteTag([for (final (_, n) in notes) n]);
     }
-    if (runs.isEmpty) {
+    if (steps.isEmpty) {
       return RunTag(
           key: ValueKey('group-${group.first.key}'),
           steps: const [],
@@ -825,22 +1029,29 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           run: group.first.key,
           onTap: () {});
     }
-    if (notes.isEmpty && runs.length == 1) {
-      return _runTag(runs.single, stopped: runs.single.stopped);
+    // One key for the marks, whatever joins them, so an open list stays
+    // open as rows arrive.
+    final key = ValueKey('group-${group.first.key}');
+    if (notes.isEmpty &&
+        runs.length == 1 &&
+        steps.length == runs.single.steps.length) {
+      return KeyedSubtree(
+          key: key, child: _runTag(runs.single, stopped: runs.single.stopped));
     }
     var took = Duration.zero;
     for (final r in runs) {
       took += r.took ?? Duration.zero;
     }
-    return RunTag(
-        key: ValueKey('group-${group.first.key}'),
+    return KeyedSubtree(
+        key: key,
+        child: RunTag(
         steps: steps,
         notes: notes,
         open: false,
-        run: runs.first.key,
-        stopped: runs.last.stopped,
+        run: runs.isEmpty ? group.first.key : runs.first.key,
+        stopped: runs.isNotEmpty && runs.last.stopped,
         took: took == Duration.zero ? null : took,
-        onTap: () {});
+        onTap: () {}));
   }
 
   /// The live line for a group with a run under way: the run's step now
@@ -853,6 +1064,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         steps.addAll(item.steps);
       } else if (_noteOf(item) case final n?) {
         notes.add((steps.length, n));
+      } else if (_quietStepOf(item) case final q?) {
+        steps.add(q);
       }
     }
     ensureAgentNames(widget.client);
@@ -895,7 +1108,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     ];
     if (kMobile) {
       return Padding(
-        padding: EdgeInsets.symmetric(vertical: S.s6),
+        padding: EdgeInsets.zero,
         child: PhoneBubbleWidth(
           child: PhoneArtifactRow(
             client: widget.client,
@@ -908,7 +1121,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       );
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(kGridText, 10, 0, 10),
+      padding: EdgeInsets.only(left: _sessionGrid.card),
       child: Center(
         child: ArtifactStack(
           client: widget.client,
@@ -991,12 +1204,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           to: a.to,
         ));
       case SharedCanvasItem(:final title, :final ref):
+        // The same large preview as a canvas shared in any chat.
         return PhoneBubbleWidth(
-            child: CanvasLinkCard(
-          title: title,
-          canvasRef: ref,
-          daemonClient: widget.client,
-        ));
+            child: linkCardFor(
+                CanvasCardSegment(
+                    title: title, rawHref: ref.format(), ref: ref),
+                widget.client));
       case ToolRunItem run:
         return _toolRun(run);
       case EnvelopeItem(:final kind, :final parsed):
@@ -1090,23 +1303,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           ],
         );
       case LaneThreadItem l:
-        ensureAgentNames(widget.client);
-        final lane = l.lane;
-        return LaneMessageCard(
-          laneTitle: l.title,
-          notes: l.notes,
-          reply: l.reply,
-          replyAt: l.replyAt,
-          meId: _sessionAgentId,
-          meName: _meAgentName,
-          waiting: l.waiting,
-          onOpenLane: lane == null
-              ? null
-              : () => openLaneView(context, lane,
-                  client: widget.client,
-                  sessionId: widget.sessionId,
-                  liveLanes: () => _state?.lanes ?? const <LaneInfo>[]),
-        );
+        return _laneCard(l);
       case AgentMessageItem m:
         ensureAgentNames(widget.client);
         return AgentMessageCard(
@@ -1255,7 +1452,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return TurnChangesCard(
           event: event,
           onOpenFile: _openChangedFile,
-          onOpenChange: openChange,
           onOpenAll: () => kMobile
               ? openTurnChanges(context, event: event, onOpenFile: openChange)
               : _openTurnPanel(event, null),
@@ -1264,7 +1460,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         // What the agent showed, as one stack in the middle of the chat:
         // no bubble or name, between the text line and the right edge.
         return Padding(
-          padding: const EdgeInsets.fromLTRB(kGridText, 10, 0, 10),
+          padding: EdgeInsets.only(left: _sessionGrid.card),
           child: Center(
             child: PictureStack(
               client: widget.client,
@@ -1284,8 +1480,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Padding(
           // Tight: a file or artifact starts on the text line.
           padding: kTightChat && !kMobile
-              ? const EdgeInsets.fromLTRB(kGridText, 3, 0, 3)
-              : EdgeInsets.symmetric(vertical: S.s6),
+              ? EdgeInsets.only(left: _sessionGrid.card)
+              : EdgeInsets.zero,
           child: PhoneBubbleWidth(
             child: PresentedFiles(
               client: widget.client,
@@ -1298,8 +1494,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Padding(
           // Tight: a file or artifact starts on the text line.
           padding: kTightChat && !kMobile
-              ? const EdgeInsets.fromLTRB(kGridText, 3, 0, 3)
-              : EdgeInsets.symmetric(vertical: S.s6),
+              ? EdgeInsets.only(left: _sessionGrid.card)
+              : EdgeInsets.zero,
           child: PhoneBubbleWidth(
             child: a.newest && artifactShowsInline(a.kind, a.display)
                 ? ArtifactInline(
@@ -1333,11 +1529,14 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     }
   }
 
+  bool _heldOnPhone(ToolRunItem run) =>
+      !run.live && run.steps.every((s) => s.running);
+
   Widget _toolRun(ToolRunItem run) {
     // With no message beside it, a finished run still keeps its circles
     // and count at the right, on a line of its own.
     // Phone: a step held for your answer shows in the ask itself.
-    if (kMobile && !run.live && run.steps.every((s) => s.running)) {
+    if (kMobile && _heldOnPhone(run)) {
       return const SizedBox.shrink();
     }
     if (kMobile && _tagged(run)) {

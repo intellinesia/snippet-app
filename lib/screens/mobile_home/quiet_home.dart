@@ -23,6 +23,7 @@ import 'home_data.dart';
 import 'groups_group.dart' show groupRowLine;
 import 'home_style.dart' show homeAge;
 import 'needs_you_pager.dart' show askText;
+import '../../fill_decoration.dart';
 
 /// Quiet Home and Sessions: two calm lists, no hero, no shader, no cards.
 /// Both read the same sessions; Home shows only what matters now.
@@ -96,7 +97,7 @@ class _FollowUpsButton extends StatelessWidget {
                             const BoxConstraints(minWidth: 18, minHeight: 18),
                         padding: const EdgeInsets.symmetric(horizontal: 5),
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(
+                        decoration: FillDecoration(
                           color: asked > 0 ? MK.amber : AppColors.accent,
                           borderRadius: BorderRadius.circular(9),
                           border: Border.all(color: AppColors.bg, width: 2),

@@ -1,4 +1,4 @@
-import '../desk/reader/density.dart' show kGridIconLeft, kGridIconGap;
+import '../desk/reader/density.dart' show TranscriptGrid, kInlineIconGap;
 import 'package:flutter/material.dart';
 
 import '../desk/desk_press.dart';
@@ -34,7 +34,7 @@ class ComposerWaitLine extends StatelessWidget {
     final spoken = d.isEmpty ? text : '$text. $d';
     // Desktop: on the chat's grid, its icon on the icon line and its words
     // where the messages' start, as the status line above the box.
-    final left = kMobile ? 14.0 : kGridIconLeft;
+    final left = kMobile ? 14.0 : TranscriptGrid.of(context).iconLeft;
     final line = Padding(
         padding: tap == null
             ? EdgeInsets.fromLTRB(left, 2, 14, 6)
@@ -43,7 +43,7 @@ class ComposerWaitLine extends StatelessWidget {
           SizedBox(
               width: kMobile ? 14 : 16,
               child: Center(child: AppIcon(icon, size: 14, color: AppColors.fg3))),
-          SizedBox(width: kMobile ? 7 : kGridIconGap),
+          SizedBox(width: kMobile ? 7 : kInlineIconGap),
           Flexible(
             child: Text.rich(
               TextSpan(children: [

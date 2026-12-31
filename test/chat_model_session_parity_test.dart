@@ -458,7 +458,33 @@ void main() {
                 mediaKindOf(it.files.first.path) == MediaKind.image;
       }
 
+      // Phone: a run whose step is held for your answer shows in the ask,
+      // with no row of its own.
+      bool held(int i) {
+        final it = view.items[i];
+        return phone &&
+            it is ToolRunItem &&
+            !it.live &&
+            it.steps.every((s) => s.running);
+      }
+
+      // Quiet rows (lane notes, model switches, system notes, loose tools)
+      // sit in a message's marks, with no row of their own.
+      bool marked(int i) {
+        final it = view.items[i];
+        if (rendered.containsKey(it.key)) return false;
+        return it is LaneThreadItem ||
+            it is SignalItem ||
+            it is NoticeItem ||
+            it is SystemLineItem ||
+            it is ToolRunItem ||
+            it is AgentMessageItem ||
+            it is EnvelopeItem;
+      }
+
       bool beside(int i) =>
+          marked(i) ||
+          held(i) ||
           host.containsKey(i) ||
           (part(i) && part(i - 1)) ||
           (note(i) && !rendered.containsKey(view.items[i].key));
@@ -470,7 +496,10 @@ void main() {
       ]);
       for (var i = 0; i < view.items.length; i++) {
         // Stacked artifacts are inside the first one's stack, not a tag.
-        if (!beside(i) || !host.containsKey(i) && part(i)) continue;
+        if (!beside(i) || held(i) || !host.containsKey(i) && part(i)) {
+          continue;
+        }
+        if (marked(i) && !host.containsKey(i)) continue;
         expect(
             find.descendant(
                 of: find.byElementPredicate(

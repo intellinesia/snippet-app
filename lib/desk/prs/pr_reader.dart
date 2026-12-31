@@ -714,7 +714,7 @@ class _PrReaderState extends State<_PrReader> {
           bottom: 0,
           child: AnimatedContainer(
             duration: deskFade(context),
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: AppColors.surface3
                     .withValues(alpha: state.hover ? 0.5 : 0),
                 borderRadius: BorderRadius.circular(7)),

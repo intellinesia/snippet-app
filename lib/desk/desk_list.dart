@@ -23,6 +23,7 @@ import 'desk_rows.dart';
 import 'desk_status_row.dart' show deskCount, DeskProfileMark;
 import 'desk_seam.dart';
 import 'desk_tip.dart';
+import '../fill_decoration.dart';
 
 /// Picking several sessions at once.
 class DeskPicking {
@@ -260,11 +261,17 @@ class _DeskListState extends State<DeskList> {
             padding: EdgeInsets.fromLTRB(
                 16 + deskTopClear(context), kDeskTopInset, 10, 0),
             child: picking?.bar ??
-                Row(children: [
-                  Expanded(child: _heading()),
-                  const SizedBox(width: 4),
-                  DeskNew(onTap: widget.onNew),
-                ]),
+                // The header keeps its height with the smaller New, so the
+                // title stays level with the Mac's window buttons.
+                ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minHeight: kDeskHeaderHeight),
+                  child: Row(children: [
+                    Expanded(child: _heading()),
+                    const SizedBox(width: 4),
+                    DeskNew(onTap: widget.onNew),
+                  ]),
+                ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
@@ -306,8 +313,8 @@ class _DeskListState extends State<DeskList> {
 
   /// The section's name, what narrows it, and the agent it is narrowed to.
   Widget _heading() {
-    final sessions = widget.filter == DeskFilter.all ||
-        widget.filter == DeskFilter.sessions;
+    final sessions =
+        widget.filter == DeskFilter.all || widget.filter == DeskFilter.sessions;
     final face = widget.face == null
         ? null
         : widget.items.where((i) => i.key == widget.face).firstOrNull;
@@ -315,8 +322,7 @@ class _DeskListState extends State<DeskList> {
         key: const ValueKey('desk-list-title'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: sans(15, weight: W.label, color: Desk.listTitleStrong)
-            .copyWith(fontWeight: FontWeight.w500));
+        style: deskListTitleStyle());
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 30),
       child: Row(children: [
@@ -325,34 +331,37 @@ class _DeskListState extends State<DeskList> {
             alignment: Alignment.centerLeft,
             child: sessions
                 ? Builder(
-            builder: (anchor) => DeskPress(
-              key: const ValueKey('desk-filter-sessions'),
-              label: [_title, if (_narrowed != null) _narrowed!, 'Change which sessions show']
-                  .join(', '),
-              onTap: () => _sessionsMenu(anchor),
-              builder: (context, state) => Container(
-                padding: const EdgeInsets.fromLTRB(6, 3, 4, 3),
-                decoration: BoxDecoration(
-                    color: state.hover ? Desk.hoverFill : null,
-                    borderRadius: BorderRadius.circular(7)),
-                foregroundDecoration: deskFocusRing(state.focus, 7),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Flexible(child: title),
-                  if (_narrowed case final n?) ...[
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(n,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(13, color: Desk.secondText)),
+                    builder: (anchor) => DeskPress(
+                      key: const ValueKey('desk-filter-sessions'),
+                      label: [
+                        _title,
+                        if (_narrowed != null) _narrowed!,
+                        'Change which sessions show'
+                      ].join(', '),
+                      onTap: () => _sessionsMenu(anchor),
+                      builder: (context, state) => Container(
+                        padding: const EdgeInsets.fromLTRB(6, 3, 4, 3),
+                        decoration: BoxDecoration(
+                            color: state.hover ? Desk.hoverFill : null,
+                            borderRadius: BorderRadius.circular(7)),
+                        foregroundDecoration: deskFocusRing(state.focus, 7),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Flexible(child: title),
+                          if (_narrowed case final n?) ...[
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(n,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sans(13, color: Desk.secondText)),
+                            ),
+                          ],
+                          const SizedBox(width: 3),
+                          AppIcon('down', size: 13, color: Desk.secondText),
+                        ]),
+                      ),
                     ),
-                  ],
-                  const SizedBox(width: 3),
-                  AppIcon('down', size: 13, color: Desk.secondText),
-                ]),
-              ),
-            ),
-          )
+                  )
                 : Padding(
                     padding: const EdgeInsets.only(left: 6), child: title),
           ),
@@ -511,12 +520,12 @@ class _DeskListState extends State<DeskList> {
       lines: widget.filter == DeskFilter.sessions,
       renameField: _rename(item),
       focusNode: _node(item.key),
-      // A session leads with the model it runs on; its agent is the very
-      // small face before its status.
-      lead: item.session == null
+      // A session's title starts at the left edge; under it, the agent's
+      // small face, then the model it runs on, then its status.
+      mark: item.session == null
           ? null
           : DeskProfileMark(
-              client: widget.client, profile: item.session!.profile),
+              client: widget.client, profile: item.session!.profile, size: 14),
       onOpen: () =>
           picking != null ? picking.onToggle(id!) : widget.onOpen(item),
       onOpenNew: () => widget.onOpenNew(item),
@@ -578,11 +587,7 @@ class _DeskListState extends State<DeskList> {
           'No sessions of your own yet',
           'Sessions you start show up here.'
         ),
-      _ => (
-          'sessions',
-          'No sessions yet',
-          'Start one and it shows up here.'
-        ),
+      _ => ('sessions', 'No sessions yet', 'Start one and it shows up here.'),
     };
     final start = everything ||
         widget.face == null && widget.filter == DeskFilter.sessions;
@@ -639,7 +644,7 @@ class _DeskSearchState extends State<DeskSearch> {
           duration: deskFade(context),
           constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
               color: Desk.searchFill, borderRadius: BorderRadius.circular(10)),
           foregroundDecoration: deskFocusRing(state.focus, 10),
           child: Row(children: [
@@ -656,42 +661,225 @@ class _DeskSearchState extends State<DeskSearch> {
       );
 }
 
-/// The square button beside the search.
-class DeskNew extends StatelessWidget {
-  const DeskNew(
-      {super.key, required this.onTap, this.label = 'New', this.icon = 'plus'});
-  final void Function(BuildContext anchor) onTap;
-  final String label;
+/// The height of a list's top row: its title, and New or Refresh.
+const double kDeskHeaderHeight = 36;
+
+/// The name at the top of every list, in one size and weight.
+TextStyle deskListTitleStyle() =>
+    sans(15, weight: W.label, color: Desk.listTitleStrong)
+        .copyWith(fontWeight: FontWeight.w500);
+
+/// A list's top row: its name where every list has it, level with the Mac's
+/// window buttons, and at most one small button at its end.
+/// The top row of a list: its name at the left and its few buttons, as
+/// round icons, at the right. Search opens in this row, in place of the name
+/// and buttons, so nothing under it moves. Every list shares it, so the name,
+/// the icons and the row under it sit in the same places in each.
+class DeskListHeader extends StatelessWidget {
+  const DeskListHeader(this.title,
+      {super.key,
+      this.titleKey,
+      this.action,
+      this.actions = const [],
+      this.search});
+  final String title;
+  final Key? titleKey;
+
+  /// One button; the same as a one-item [actions].
+  final Widget? action;
+  final List<Widget> actions;
+
+  /// The open search field, shown in place of the name and buttons.
+  final Widget? search;
+
+  @override
+  Widget build(BuildContext context) {
+    final buttons = [...actions, if (action != null) action!];
+    return Padding(
+      padding:
+          EdgeInsets.fromLTRB(16 + deskTopClear(context), kDeskTopInset, 10, 0),
+      child: SizedBox(
+        height: kDeskHeaderHeight,
+        child: search != null
+            ? Center(child: SizedBox(height: 30, child: search))
+            : Row(children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: Semantics(
+                        header: true,
+                        child: Text(title,
+                            key: titleKey,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: deskListTitleStyle()),
+                      ),
+                    ),
+                  ),
+                ),
+                for (final b in buttons) ...[const SizedBox(width: 2), b],
+              ]),
+      ),
+    );
+  }
+}
+
+/// The second row of a list: its filter pills, and at the right end the
+/// button that adds one, in line with the icons above it. In a narrow list
+/// the pills scroll under a soft edge before the button is cut off.
+class DeskPillsBar extends StatelessWidget {
+  const DeskPillsBar({super.key, this.pills = const [], this.end, this.child});
+  final List<Widget> pills;
+  final Widget? end;
+
+  /// Shown in place of the pills, as while rows are picked.
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+        child: SizedBox(
+          height: 30,
+          child: child ??
+              Row(children: [
+                Expanded(child: DeskPillsRow(children: pills)),
+                if (end != null) ...[const SizedBox(width: 4), end!],
+              ]),
+        ),
+      );
+}
+
+/// The filter pills on one line. When they don't fit they scroll sideways,
+/// and the end that runs on fades out.
+class DeskPillsRow extends StatefulWidget {
+  const DeskPillsRow({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  State<DeskPillsRow> createState() => _DeskPillsRowState();
+}
+
+class _DeskPillsRowState extends State<DeskPillsRow> {
+  final _scroll = ScrollController();
+  bool _start = false, _end = false;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool _measure(ScrollMetrics m) {
+    final start = m.pixels > 0.5, end = m.pixels < m.maxScrollExtent - 0.5;
+    if (start != _start || end != _end) {
+      setState(() {
+        _start = start;
+        _end = end;
+      });
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final row = NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _measure(n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _measure(n.metrics),
+        child: SingleChildScrollView(
+          controller: _scroll,
+          scrollDirection: Axis.horizontal,
+          child: Row(spacing: 2, children: widget.children),
+        ),
+      ),
+    );
+    if (!_start && !_end) return row;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (r) => LinearGradient(
+        colors: [
+          _start ? Colors.transparent : Colors.black,
+          Colors.black,
+          Colors.black,
+          _end ? Colors.transparent : Colors.black,
+        ],
+        stops: const [0, 0.1, 0.88, 1],
+      ).createShader(r),
+      child: row,
+    );
+  }
+}
+
+/// A round icon button in a list's header rows: New, Search, Filter,
+/// Refresh. It has no words, so its name shows on hover.
+class DeskHeaderIcon extends StatelessWidget {
+  const DeskHeaderIcon(this.icon,
+      {super.key,
+      required this.label,
+      required this.onTap,
+      this.on = false,
+      this.shortcut,
+      this.pressKey});
   final String icon;
+  final String label;
+  final void Function(BuildContext anchor) onTap;
+  final bool on;
+  final String? shortcut;
+  final Key? pressKey;
 
   @override
   Widget build(BuildContext context) => DeskTip(
         title: label,
+        state: shortcut,
         below: true,
         child: DeskPress(
-          key: const ValueKey('desk-new'),
+          key: pressKey,
           label: label,
+          selected: on,
           onTap: () => onTap(context),
           builder: (context, state) => AnimatedContainer(
             duration: deskFade(context),
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            decoration: BoxDecoration(
-                // No fill at rest: on the glass a solid square read as a patch.
-                color: state.hover
-                        ? Desk.raisedFill
-                        : (Desk.glass
-                            ? Colors.transparent
-                            : AppColors.windowChrome),
-                borderRadius: BorderRadius.circular(10)),
-            foregroundDecoration: deskFocusRing(state.focus, 10),
+            width: 30,
+            height: 30,
+            decoration: FillDecoration(
+                color: on
+                    ? Desk.selectedFill
+                    : state.hover
+                        ? Desk.hoverFill
+                        : Desk.hoverFill.fade(0),
+                borderRadius: BorderRadius.circular(Desk.pillRadius(30))),
+            foregroundDecoration:
+                deskFocusRing(state.focus, Desk.pillRadius(30)),
             child: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: AppIcon(icon, size: 19, color: Desk.listText),
+              child: AppIcon(icon,
+                  size: 16, color: on ? Desk.onSelected : Desk.railText),
             ),
           ),
         ),
       );
+}
+
+/// The add (or refresh) button of a list's header: a [DeskHeaderIcon].
+class DeskNew extends StatelessWidget {
+  const DeskNew(
+      {super.key,
+      required this.onTap,
+      this.label = 'New',
+      this.icon = 'plus',
+      this.shortcut});
+  final void Function(BuildContext anchor) onTap;
+  final String label;
+  final String icon;
+  final String? shortcut;
+
+  @override
+  Widget build(BuildContext context) => DeskHeaderIcon(icon,
+      pressKey: const ValueKey('desk-new'),
+      label: label,
+      shortcut: shortcut,
+      onTap: onTap);
 }
 
 /// One filter under the search.
@@ -732,13 +920,15 @@ class DeskFilterChip extends StatelessWidget {
       builder: (context, state) => AnimatedContainer(
         duration: deskFade(context),
         constraints: const BoxConstraints(minHeight: 30),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: FillDecoration(
             color: selected
                 ? Desk.selectedFill
                 : state.hover
                     ? Desk.hoverFill
-                    : (Desk.glass ? Colors.transparent : AppColors.windowChrome),
+                    : (Desk.glass
+                        ? Colors.transparent
+                        : AppColors.windowChrome),
             borderRadius: BorderRadius.circular(Desk.pillRadius(30))),
         foregroundDecoration: deskFocusRing(state.focus, Desk.pillRadius(30)),
         child: Center(

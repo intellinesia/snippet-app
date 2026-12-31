@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
+import '../fill_decoration.dart';
 
 /// The calm two-line rows of the Tasks and Sessions lists: a small glyph on
 /// the title's line, the title with its time at the right, and under it a
@@ -280,7 +281,7 @@ class DeskFoldHeading extends StatelessWidget {
               duration: deskFade(context),
               constraints: const BoxConstraints(minHeight: 30),
               padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                   color: state.hover
                       ? Desk.hoverFill
                       : Desk.hoverFill.withValues(alpha: 0),
@@ -337,9 +338,13 @@ class DeskLoadingRow extends StatelessWidget {
 /// A profile that is no longer set up shows the mark its name suggests,
 /// faded; a profile whose provider has no mark shows a plain chip.
 class DeskProfileMark extends StatefulWidget {
-  const DeskProfileMark({super.key, required this.client, this.profile});
+  const DeskProfileMark(
+      {super.key, required this.client, this.profile, this.size = kDeskGlyph});
   final DaemonClient? client;
   final String? profile;
+
+  /// The square it sits in; the mark fills all but a sliver of it.
+  final double size;
 
   @override
   State<DeskProfileMark> createState() => _DeskProfileMarkState();
@@ -415,18 +420,20 @@ class _DeskProfileMarkState extends State<DeskProfileMark> {
     final mark = providerLogoAsset(r.provider) == null
         ? Container(
             key: const ValueKey('profile-mark-plain'),
-            width: 12,
-            height: 12,
+            width: widget.size * 0.75,
+            height: widget.size * 0.75,
             decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(color: ink, width: 1.4)),
           )
         : ProviderLogo(r.provider,
-            key: const ValueKey('profile-mark'), size: 14, color: ink);
+            key: const ValueKey('profile-mark'),
+            size: widget.size == kDeskGlyph ? 14 : widget.size,
+            color: ink);
     return Semantics(
       label: 'Model ${r.spoken}',
       child: SizedBox.square(
-          dimension: kDeskGlyph, child: Center(child: mark)),
+          dimension: widget.size, child: Center(child: mark)),
     );
   }
 }

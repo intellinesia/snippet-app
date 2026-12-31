@@ -242,6 +242,25 @@ bool isOutputSavedNotice(ToolStep step) =>
 String? outputSavedPath(ToolStep step) =>
     _outputSavedPath.firstMatch(_outputNoticeText(step))?.group(1);
 
+/// A quiet row of a session shown among the tools in a message's marks: a
+/// lane's note, a model switch, a system note. Its words are its whole row.
+const kQuietStepPrefix = 'snippet_quiet_';
+
+ToolStep quietStep(String kind, String text) => ToolStep(
+    tool: '$kQuietStepPrefix$kind',
+    args: {'text': text},
+    result: const {'data': <String, Object?>{}});
+
+bool isQuietStep(ToolStep s) => s.tool.startsWith(kQuietStepPrefix);
+
+/// The glyph of a quiet step's kind.
+String quietStepIcon(String tool) => switch (tool.substring(
+        tool.startsWith(kQuietStepPrefix) ? kQuietStepPrefix.length : 0)) {
+      'lane' => 'layers',
+      'switch' => 'repeat',
+      _ => 'info',
+    };
+
 String toolBaseName(String tool) => tool.startsWith('mcp__')
     ? tool.substring(tool.lastIndexOf('__') + 2)
     : tool;
@@ -352,6 +371,9 @@ bool titleGivesInput(String title, String input) {
 
 (String, String) toolSentenceParts(ToolStep step, {bool? running}) {
   if (step.skipped) return (skippedTitle(step), '');
+  if (isQuietStep(step)) {
+    return ('${(step.args as Map?)?['text'] ?? ''}', '');
+  }
   final isRunning = running ?? step.running;
   final name = toolBaseName(step.tool);
   if (name == 'change_files') return _changeParts(step, isRunning);
@@ -1102,6 +1124,13 @@ const _shellWords = {
   'eval',
   'read',
   'wait',
+  'break',
+  'continue',
+  'local',
+  'shift',
+  'sleep',
+  'echo',
+  'printf',
 };
 const _searchPrograms = {'rg', 'grep', 'find', 'ls', 'tree', 'fd', 'ag'};
 const _readPrograms = {'cat', 'sed', 'head', 'tail', 'nl', 'less', 'wc', 'bat'};
@@ -1452,13 +1481,266 @@ WorkSummary describeWork(List<ToolStep> all) {
       emphasis: emphasis, outcome: outcome, failed: failures > 0);
 }
 
+/// Programs whose second word says what they do: "git checkout".
+const _withSub = {
+  'git',
+  'gh',
+  'flutter',
+  'dart',
+  'npm',
+  'pnpm',
+  'yarn',
+  'cargo',
+  'go',
+  'docker',
+  'kubectl',
+  'make',
+  'brew',
+  'pip',
+  'pip3',
+  'uv',
+  'bun',
+  'deno',
+  'systemctl',
+  'journalctl',
+  'apt',
+  'apt-get',
+  'gcloud',
+  'aws',
+};
+
+/// Words of the shell itself: a part that starts with one of these runs no
+/// program worth naming.
+const _shellSkip = {
+  'for', 'select', 'case', 'esac', 'done', 'fi', 'break', 'continue',
+  'return', 'exit', 'function', 'local', 'declare', 'readonly', 'typeset',
+  'shift', 'trap', 'wait', 'unset', 'alias', 'eval', 'source', '.', 'read',
+  'cd', 'pushd', 'popd', 'set', 'export', 'true', 'false', ':', 'sleep',
+  'echo', 'printf', 'test', '[', '[[', ']]', ']', '}', ')', 'in', 'shopt',
+  'ulimit', 'umask', 'hash', 'type', 'command', 'builtin', 'jobs', 'disown',
+  'mkdir', 'touch', 'clear', 'then', 'else',
+};
+
+/// Words that lead into a command in the same part: "do flutter test".
+const _shellLead = {
+  'do', 'then', 'else', 'elif', 'if', 'while', 'until', '!', '{', '(',
+  'sudo', 'env', 'time', 'exec', 'nohup', 'timeout', 'xargs', 'nice',
+  'stdbuf', 'caffeinate', 'cpu-slot',
+};
+
+/// Programs that only pass text along; named only when nothing else ran.
+const _plumbing = {
+  'tail', 'head', 'cat', 'wc', 'sort', 'uniq', 'tee', 'tr', 'cut', 'sed',
+  'awk', 'grep', 'rg', 'less', 'more', 'column', 'jq', 'nl', 'xxd', 'od',
+};
+
+final _program = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_.+-]*$');
+final _assign = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*=');
+final _heredoc = RegExp(r'<<-?\s*' "['\"]?" r'([A-Za-z_][A-Za-z0-9_]*)' "['\"]?");
+
+/// A command's parts, split on `;`, newlines, `&&`, `||`, `|` and `&`, but
+/// never inside quotes, `$(…)` or a heredoc's body. Each part is its words,
+/// with quotes taken off.
+List<List<String>> shellParts(String command) {
+  // A heredoc's body is data: keep the line that opens it, skip to its end.
+  final kept = <String>[];
+  String? until;
+  for (final line in command.split('\n')) {
+    if (until != null) {
+      if (line.trim() == until) until = null;
+      continue;
+    }
+    final m = _heredoc.firstMatch(line);
+    if (m != null) {
+      until = m.group(1);
+      kept.add(line.substring(0, m.start));
+    } else {
+      kept.add(line);
+    }
+  }
+  final text = kept.join('\n');
+  final parts = <List<String>>[];
+  var words = <String>[];
+  final word = StringBuffer();
+  var inWord = false;
+  String? quote;
+  var depth = 0;
+  void endWord() {
+    if (inWord) words.add(word.toString());
+    word.clear();
+    inWord = false;
+  }
+
+  void endPart() {
+    endWord();
+    if (words.isNotEmpty) parts.add(words);
+    words = <String>[];
+  }
+
+  for (var i = 0; i < text.length; i++) {
+    final ch = text[i];
+    if (quote != null) {
+      if (ch == r'\' && quote == '"' && i + 1 < text.length) {
+        word.write(text[++i]);
+      } else if (ch == quote) {
+        quote = null;
+      } else {
+        word.write(ch);
+      }
+      continue;
+    }
+    if (depth > 0) {
+      word.write(ch);
+      if (ch == '(') depth++;
+      if (ch == ')') depth--;
+      continue;
+    }
+    if (ch == r'\' && i + 1 < text.length) {
+      if (text[i + 1] != '\n') word.write(text[i + 1]);
+      inWord = true;
+      i++;
+      continue;
+    }
+    if (ch == "'" || ch == '"') {
+      quote = ch;
+      inWord = true;
+      continue;
+    }
+    if (ch == r'$' && i + 1 < text.length && text[i + 1] == '(') {
+      word.write(r'$(');
+      inWord = true;
+      depth = 1;
+      i++;
+      continue;
+    }
+    if (ch == '#' && !inWord) {
+      // A comment runs to the end of its line.
+      while (i + 1 < text.length && text[i + 1] != '\n') {
+        i++;
+      }
+      continue;
+    }
+    if (ch == ';' || ch == '\n' || ch == '|' || ch == '&') {
+      // `2>&1` and `&>` send output on; they do not split.
+      if (ch == '&' &&
+          ((i > 0 && text[i - 1] == '>') ||
+              (i + 1 < text.length && text[i + 1] == '>'))) {
+        word.write(ch);
+        inWord = true;
+        continue;
+      }
+      endPart();
+      continue;
+    }
+    if (ch == ' ' || ch == '\t') {
+      endWord();
+      continue;
+    }
+    if ((ch == '(' || ch == ')') && !inWord) {
+      endWord();
+      words.add(ch);
+      continue;
+    }
+    word.write(ch);
+    inWord = true;
+  }
+  endPart();
+  return parts;
+}
+
+/// A shell command as a few words to read at a glance: each part's program,
+/// its sub-command where it has one, and the file it acts on by name, with
+/// variables, flags, quoting, shell keywords and plumbing left out.
+/// "C=61da…; git checkout -q --detach $C && git rev-parse HEAD" reads "git
+/// checkout, git rev-parse". Empty when nothing readable is left, so the
+/// caller keeps its own words.
+String readableCommand(String command) {
+  final said = <String>[];
+  final piped = <String>[];
+  for (final words in shellParts(command)) {
+    var i = 0;
+    while (i < words.length &&
+        (_assign.hasMatch(words[i]) || _shellLead.contains(words[i]))) {
+      final w = words[i++];
+      // A wrapper's own flags and number: "timeout -k 5 60".
+      if (const {'timeout', 'nice', 'xargs', 'sudo', 'env', 'time', 'nohup'}
+          .contains(w)) {
+        while (i < words.length &&
+            (words[i].startsWith('-') ||
+                RegExp(r'^\d+(\.\d+)?[smhd]?$').hasMatch(words[i]))) {
+          i++;
+        }
+      }
+    }
+    if (i >= words.length) continue;
+    final prog = words[i].split('/').last;
+    if (prog.isEmpty ||
+        _shellSkip.contains(prog) ||
+        !_program.hasMatch(prog) ||
+        RegExp(r'^\d+$').hasMatch(prog)) {
+      continue;
+    }
+    String? sub() {
+      for (var k = i + 1; k < words.length; k++) {
+        final w = words[k];
+        if (w.startsWith('-') || w.startsWith(r'$') || w.contains('=')) {
+          continue;
+        }
+        return _program.hasMatch(w) ? w : null;
+      }
+      return null;
+    }
+
+    String? file() {
+      for (var k = i + 1; k < words.length; k++) {
+        final w = words[k];
+        if (w.startsWith('-') ||
+            w.startsWith(r'$') ||
+            RegExp(r'^\d?[<>]').hasMatch(w) ||
+            w.contains('*')) {
+          continue;
+        }
+        if (w.contains('/') || RegExp(r'\.\w{1,6}$').hasMatch(w)) {
+          final name = w.split('/').where((x) => x.isNotEmpty).lastOrNull;
+          if (name != null &&
+              name.length <= 32 &&
+              RegExp(r'^[\w.+-]+$').hasMatch(name)) {
+            return name;
+          }
+        }
+      }
+      return null;
+    }
+
+    var said1 = prog;
+    if (_withSub.contains(prog)) {
+      final s = sub();
+      if (s != null) said1 = '$prog $s';
+    } else {
+      final target = file();
+      if (target != null) said1 = '$prog $target';
+    }
+    final into = _plumbing.contains(prog) ? piped : said;
+    if (!into.contains(said1)) into.add(said1);
+    if (said.length == 3) break;
+  }
+  return (said.isNotEmpty ? said : piped.take(1)).join(', ');
+}
+
 /// The line shown while a step is still running: what is happening now.
 String liveStepText(ToolStep step) {
   final label = step.args is Map
       ? ((step.args as Map)['label'] ?? '').toString().trim()
       : '';
-  final cmd = stepCommand(step);
-  if (label.isEmpty && cmd != null) return 'Running ${cmd.label}';
+  final desc = step.args is Map
+      ? ((step.args as Map)['description'] ?? '').toString().trim()
+      : '';
+  if (desc.isNotEmpty) return desc.split('\n').first;
+  if (label.isEmpty && toolBaseName(step.tool) == 'bash') {
+    final raw = ((step.args as Map?)?['command'] ?? '').toString();
+    final short = readableCommand(raw);
+    return short.isEmpty ? 'Running a command' : 'Running $short';
+  }
   final (verb, object) = toolSentenceParts(step, running: true);
   final name = toolBaseName(step.tool);
   final shown = const {'read_file', 'view_file', 'view_image'}.contains(name) &&

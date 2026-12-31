@@ -17,6 +17,7 @@ import '../tap_detector.dart';
 import '../text_size.dart';
 import '../clock.dart';
 import '../diff_counts.dart';
+import '../fill_decoration.dart';
 
 export '../diff_counts.dart' show compactCount, diffLabel;
 
@@ -1099,7 +1100,7 @@ class _SelectBox extends StatelessWidget {
         duration: Motion.quick,
         width: 16,
         height: 16,
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           color: checked ? AppColors.accentFill : Colors.transparent,
           borderRadius: BorderRadius.circular(R.of(4)),
           border: Border.all(

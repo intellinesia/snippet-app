@@ -38,6 +38,10 @@ import '../chat/stage_header.dart';
 import '../chat/chat_style.dart';
 import '../chat/message_body.dart';
 import '../chat/reply_focus.dart';
+import '../chat/quiet_marks.dart';
+import '../chat/run_glass.dart' show PhoneRunTag;
+import '../desk/reader/work_log.dart' show RunTag;
+import '../tool_activity.dart' show ToolStep;
 import '../chat/message_info.dart';
 import '../chat/group_notice.dart';
 import '../chat/model/classify_thread.dart';
@@ -1950,6 +1954,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       for (var at = 0; at < n; at++)
         ValueKey(_rowIdFor(items[at].event)): n - at,
     };
+    final quiet = chatQuietMarks(items);
     // Seen shows once, under your newest message, when the agent read it.
     _seenEventId = null;
     for (var at = n - 1; at >= 0; at--) {
@@ -1983,19 +1988,29 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             final at = n - i;
             final item = items[at];
             final ev = item.event;
+            if (quiet.hidden.contains(at)) {
+              return KeyedSubtree(
+                  key: ValueKey(_rowIdFor(ev)),
+                  child: const SizedBox.shrink());
+            }
             if (cards[ev]?.key == const ValueKey('settled')) {
               return const SizedBox.shrink();
             }
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final isStamp = item.dayBreak || item.gapBefore;
-            final origin = _hasTaskOrigin(ev);
+            // A task update names its task itself, so it needs no origin
+            // note and stays in the agent's run.
+            final origin =
+                _hasTaskOrigin(ev) && !(item is ThreadCard && item.namesTask);
             final first = item.first || isStamp || origin;
             final last = item.last ||
                 (at + 1 < n &&
                     (items[at + 1].dayBreak ||
                         items[at + 1].gapBefore ||
-                        _hasTaskOrigin(items[at + 1].event)));
+                        (_hasTaskOrigin(items[at + 1].event) &&
+                            !(items[at + 1] is ThreadCard &&
+                                (items[at + 1] as ThreadCard).namesTask))));
             final topGap = at == 0
                 ? 0.0
                 : !kMobile
@@ -2011,6 +2026,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               showOrigin: origin,
               head: first,
               prevId: at > 0 ? items[at - 1].event.eventId : null,
+              marks: quiet.marks[at],
             );
             final row =
                 _wideCap(CardJump(jump: _jumpTo(ev.eventId), child: message));
@@ -2287,6 +2303,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     required List<ReactionGroup> reactions,
     required Widget? quote,
     bool head = true,
+    List<ToolStep>? marks,
   }) {
     final e = item.event;
     final choices = eventChoices(e);
@@ -2296,7 +2313,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             _messageContent(item, mine: mine))
         : card is DeskApprovalCard ||
                 card is DecidedCard ||
-                card is AgentQuestionsCard
+                card is AgentQuestionsCard ||
+                (item is ThreadCard && item.taskUpdate)
             ? card
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440), child: card);
@@ -2357,6 +2375,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                       ? 'from a task'
                       : 'from a work session',
               quote: quote,
+              // Quiet lines after the message: its marks at the right.
+              trailing: marks == null
+                  ? null
+                  : RunTag(
+                      key: ValueKey('marks-${e.eventId}'),
+                      steps: marks,
+                      open: false,
+                      run: 'marks-${e.eventId}',
+                      onTap: () {}),
               found: _search.open && _search.current == e.eventId,
               footer: choices.isEmpty
                   ? null
@@ -2383,6 +2410,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     required bool showOrigin,
     bool head = false,
     String? prevId,
+    List<ToolStep>? marks,
   }) {
     if (item is ThreadSystemLine) {
       return _systemRow(item, showStamp: showStamp);
@@ -2420,6 +2448,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           showOrigin: showOrigin,
           reactions: reactions,
           head: head,
+          marks: marks,
           quote: replyToId == null ||
                   replyToId == prevId ||
                   e.body.startsWith('> ')
@@ -2474,6 +2503,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             : stripHarnessEnvelopes(
                 e.payload['body'] is String ? e.payload['body'] as String : ''))
         : null;
+    // The reply box shows the bare bubble; the lifted copy draws exactly
+    // what sits in the message's lift slot, its quote and reactions too.
     Widget focusBubble(BuildContext _) {
       if (card != null) return card;
       return _messageContent(
@@ -2510,10 +2541,29 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 delivery: receiptDelivery,
                 acceptedAt: at,
               ),
-      focusBuilder: focusBubble,
+      focusBuilder: (ctx) => card != null
+          ? card
+          : _withTapback(
+              _messageContent(
+                item,
+                mine: mine,
+                quote: quotedLine,
+                wrapText: (child) => ChatBubble(
+                    mine: mine,
+                    tail: tail,
+                    first: head,
+                    hug: mine
+                        ? null
+                        : child is ChatPieceText
+                            ? chatHugText(child.text)
+                            : hugBody,
+                    child: child),
+              ),
+              chips,
+              mine: mine),
       builder: (_, __, bubbleKey) {
         if (card != null) {
-          final keyedCard = KeyedSubtree(key: bubbleKey, child: card);
+          final keyedCard = MessageLiftSlot(key: bubbleKey, child: card);
           final cappedCard = card is DeskApprovalCard ||
                   card is DecidedCard ||
                   card is AgentQuestionsCard
@@ -2540,10 +2590,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _withTapback(
-                  KeyedSubtree(
-                    key: bubbleKey,
-                    child: _messageContent(
+                MessageLiftSlot(
+                  key: bubbleKey,
+                  child: _withTapback(
+                    _messageContent(
                       item,
                       mine: false,
                       quote: quotedLine,
@@ -2556,10 +2606,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                               : hugBody,
                           child: child),
                     ),
+                    chips,
+                    mine: false,
                   ),
-                  chips,
-                  mine: false,
                 ),
+                if (marks != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: PhoneRunTag(
+                        key: ValueKey('marks-${e.eventId}'),
+                        steps: marks,
+                        client: widget.client),
+                  ),
               ],
             ),
           );
@@ -2572,19 +2630,19 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             children: [
               _dimIf(
                   notSent,
-                  _withTapback(
-                    KeyedSubtree(
-                      key: bubbleKey,
-                      child: _messageContent(
+                  MessageLiftSlot(
+                    key: bubbleKey,
+                    child: _withTapback(
+                      _messageContent(
                         item,
                         mine: mine,
                         quote: quotedLine,
                         wrapText: (child) => ChatBubble(
                             mine: mine, tail: tail, first: head, child: child),
                       ),
+                      chips,
+                      mine: mine,
                     ),
-                    chips,
-                    mine: mine,
                   )),
               // Variant C drops read ticks; only an in-flight send shows.
               if (receiptSending)

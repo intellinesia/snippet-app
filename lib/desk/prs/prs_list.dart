@@ -9,9 +9,14 @@ import '../../github_models.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_lights.dart' show deskTopClear;
-import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
+import '../desk_list.dart'
+    show
+        DeskFilterChip,
+        DeskHeaderIcon,
+        DeskListHeader,
+        DeskNew,
+        DeskPillsBar,
+        DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
 import '../desk_note.dart';
 import '../desk_rows.dart';
@@ -34,9 +39,12 @@ class PrsList extends StatefulWidget {
 
 class _PrsListState extends State<PrsList> {
   final _nodes = <PrRef, FocusNode>{};
+  final _searchFocus = FocusNode(debugLabel: 'prs-search');
+  bool _searchOpen = false;
 
   @override
   void dispose() {
+    _searchFocus.dispose();
     for (final n in _nodes.values) {
       n.dispose();
     }
@@ -71,35 +79,45 @@ class _PrsListState extends State<PrsList> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(16 + deskTopClear(context), kDeskTopInset, 10, 0),
-              child: Row(children: [
-                Expanded(
-                    child: DeskSearchField(
+            // Its name with search and refresh, then the pills, as Tasks.
+            DeskListHeader('Pull requests',
+                search: _searchOpen || m.query.isNotEmpty
+                    ? DeskSearchField(
                         fieldKey: const ValueKey('prs-search'),
                         hint: 'Search pull requests',
                         text: m.query,
-                        onChanged: m.search)),
-                const SizedBox(width: 4),
-                DeskNew(
-                    label: 'Refresh',
-                    icon: 'refresh',
-                    onTap: (_) => unawaited(m.load())),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
-              child: Wrap(spacing: 2, runSpacing: 2, children: [
-                for (final (key, label) in prFilters)
-                  DeskFilterChip(
-                    key: ValueKey('prs-filter-$key'),
-                    label: label,
-                    count: key == 'open' ? m.openCount : null,
-                    selected: !m.choosing && m.filter == key,
-                    onTap: () => m.pick(key),
-                  ),
-              ]),
-            ),
+                        focusNode: _searchFocus,
+                        onClose: () {
+                          setState(() => _searchOpen = false);
+                          m.search('');
+                        },
+                        onChanged: m.search)
+                    : null,
+                actions: [
+                  DeskHeaderIcon('search',
+                      pressKey: const ValueKey('prs-search-open'),
+                      label: 'Search pull requests',
+                      onTap: (_) {
+                        setState(() => _searchOpen = true);
+                        WidgetsBinding.instance.addPostFrameCallback(
+                            (_) => _searchFocus.requestFocus());
+                      }),
+                  DeskNew(
+                      label: 'Refresh',
+                      icon: 'refresh',
+                      onTap: (_) => unawaited(m.load())),
+                ]),
+            DeskPillsBar(pills: [
+              for (final (key, label) in prFilters)
+                DeskFilterChip(
+                  key: ValueKey('prs-filter-$key'),
+                  label: label,
+                  count: key == 'open' ? m.openCount : null,
+                  selected: !m.choosing && m.filter == key,
+                  onTap: () => m.pick(key),
+                ),
+            ]),
+            const SizedBox(height: 6),
             Expanded(child: _body(context, m)),
           ],
         ),

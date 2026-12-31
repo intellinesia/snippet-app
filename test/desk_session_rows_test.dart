@@ -35,7 +35,8 @@ SessionInfo _session({String? profile, bool running = false}) =>
       if (profile != null) 'profile': profile,
     });
 
-Future<void> _row(WidgetTester t, DaemonClient m, DeskItem item) async {
+Future<void> _row(WidgetTester t, DaemonClient m, DeskItem item,
+    {double width = 340, bool selected = false}) async {
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = const Size(420, 200);
   addTearDown(t.view.reset);
@@ -45,11 +46,13 @@ Future<void> _row(WidgetTester t, DaemonClient m, DeskItem item) async {
       child: Align(
         alignment: Alignment.topLeft,
         child: SizedBox(
-          width: 340,
+          width: width,
           child: DeskListRow(
             item: item,
             onOpen: () {},
-            lead: DeskProfileMark(client: m, profile: item.session?.profile),
+            selected: selected,
+            mark: DeskProfileMark(
+                client: m, profile: item.session?.profile, size: 14),
           ),
         ),
       ),
@@ -90,8 +93,8 @@ void main() {
   });
 
   testWidgets(
-      'a session row: profile mark on the title line, the time at the right, '
-      'a very small face before the status', (t) async {
+      'a session row: the title at the left edge and the time at the right; '
+      'under it the agent, then the model, then the status', (t) async {
     final m = _Machine('row');
     final s = _session(profile: 'opus', running: true);
     await _row(
@@ -105,21 +108,63 @@ void main() {
             at: s.lastActive,
             session: s));
     final title = t.getRect(find.text('Polish the sidebar'));
-    final mark = t.getRect(find.byKey(const ValueKey('profile-mark')));
-    expect(mark.right, lessThan(title.left));
-    expect((mark.center.dy - title.center.dy).abs(), lessThan(2));
+    // No icon before the title: it starts at the row's inset.
+    expect(title.left, lessThanOrEqualTo(11));
     final time = t.getRect(find.byKey(const ValueKey('row-time')));
     expect((time.center.dy - title.center.dy).abs(), lessThan(2));
-    final face = find.byKey(const ValueKey('row-small-face'));
-    expect(t.widget<AgentMochi>(face).size, 14);
-    final faceBox = t.getRect(face);
-    expect(faceBox.center.dy, greaterThan(title.bottom));
-    expect(faceBox.left, lessThan(title.left + 2));
-    final status = t.widget<RichText>(find.descendant(
-        of: find.byType(DeskStatusLine), matching: find.byType(RichText)));
-    expect(status.text.toPlainText(), startsWith('Working'));
-    // No big face.
+    final face = t.getRect(find.byKey(const ValueKey('row-small-face')));
+    final mark = t.getRect(find.byKey(const ValueKey('profile-mark')));
+    final status = find.descendant(
+        of: find.byType(DeskStatusLine), matching: find.byType(RichText));
+    final words = t.getRect(status);
+    // Face, then model, then status, on the line under the title.
+    expect(face.left, lessThanOrEqualTo(title.left + 1));
+    expect(face.right, lessThanOrEqualTo(mark.left));
+    expect(mark.right, lessThan(words.left));
+    expect(face.top, greaterThan(title.bottom - 2));
+    // The same height, centred on that line.
+    expect(t.widget<AgentMochi>(find.byKey(const ValueKey('row-small-face'))).size, 14);
+    expect(t.getSize(find.ancestor(
+            of: find.byKey(const ValueKey('profile-mark')),
+            matching: find.byType(SizedBox)).first).height, 14);
+    expect((face.center.dy - mark.center.dy).abs(), lessThan(1.5));
+    expect((mark.center.dy - words.center.dy).abs(), lessThan(2));
+    expect(t.widget<RichText>(status).text.toPlainText(), startsWith('Working'));
     expect(find.byType(AgentMochi), findsOneWidget);
+  });
+
+  testWidgets('with no agent the model mark leads the line; selected and narrow '
+      'rows keep the same order', (t) async {
+    final m = _Machine('alone');
+    final s = _session(profile: 'gpt');
+    final item = DeskItem(
+        key: 'session:s1',
+        title: s.title,
+        preview: 'Spaced the headings and the rows',
+        at: s.lastActive,
+        session: s);
+    await _row(t, m, item);
+    final title = t.getRect(find.text('Polish the sidebar'));
+    final mark = t.getRect(find.byKey(const ValueKey('profile-mark')));
+    expect(mark.left, lessThanOrEqualTo(title.left + 1));
+    expect(find.byKey(const ValueKey('row-small-face')), findsNothing);
+
+    await _row(
+        t,
+        m,
+        DeskItem(
+            key: 'session:s1',
+            title: s.title,
+            preview: 'Spaced the headings and the rows',
+            faces: const ['cadence'],
+            at: s.lastActive,
+            session: s),
+        width: 240,
+        selected: true);
+    final face = t.getRect(find.byKey(const ValueKey('row-small-face')));
+    final mark2 = t.getRect(find.byKey(const ValueKey('profile-mark')));
+    expect(face.right, lessThanOrEqualTo(mark2.left));
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('needs-you and unread stay plain to see', (t) async {

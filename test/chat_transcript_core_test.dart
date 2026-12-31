@@ -115,10 +115,11 @@ void main() {
         '<session_stopped session="s1" title="Visual QA" status="stopped" /> · <last_said>Capturing light frames</last_said> · <note>quota hit</note>')!;
     await pump(t, SystemNoticeLine(notice: n));
     final text = find.text('Visual QA stopped');
-    // On the transcript's grid: words on the text line, icon on the icon line.
+    // On the transcript's grid: words on the text line, the icon just
+    // before them.
     expect(t.getRect(text).left, kGridText);
     expect(t.getRect(find.byType(Icon).first).center.dx,
-        closeTo(kGridIcon, 0.01));
+        closeTo(TranscriptGrid.faces.icon, 0.01));
     expect(t.getSize(find.byType(SystemNoticeLine)).height,
         greaterThanOrEqualTo(20));
     expect(find.textContaining('Capturing light frames', findRichText: true),

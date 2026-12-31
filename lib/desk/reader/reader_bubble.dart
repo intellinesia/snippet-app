@@ -1,3 +1,4 @@
+import '../../chat/reply_focus.dart' show ReplyContextLine;
 import '../../chat/chat_faces.dart';
 import 'density.dart';
 import 'dart:async';
@@ -16,11 +17,11 @@ import 'reader_markdown.dart' show readerStrong;
 
 /// Above a message: from another sender, and from the same one.
 /// Between two speakers: a clear step more than inside one run.
-const double kBubbleTurnGap = kTightChat ? 12 : 16;
-const double kBubbleRunGap = kTightChat ? 3 : 4;
+const double kBubbleTurnGap = kGapLarge;
+const double kBubbleRunGap = kGapSmall;
 
 /// Between a message and the work beside it.
-const double kBubbleWorkGap = kTightChat ? 3 : 8;
+const double kBubbleWorkGap = kGapMedium;
 
 /// An agent's bubble never gets wider, so its lines stay readable.
 const double kAgentBubbleWidth = kTightChat ? 700 : 640;
@@ -81,7 +82,13 @@ class ReaderBubble extends StatelessWidget {
     this.bare = false,
     this.trailing,
     this.below,
+    this.lastLine,
   });
+
+  /// For text with no bubble: how wide its last line runs at a width, so
+  /// [trailing] can sit beside that line when it leaves room. Infinite when
+  /// the message ends in a list, code or a table.
+  final double Function(double width)? lastLine;
 
   /// The chat's own agent in a session: no face and no name, its column
   /// kept so the grid holds.
@@ -111,6 +118,10 @@ class ReaderBubble extends StatelessWidget {
   // Tight: the face centres on the grid's icon line, the bubble's text
   // starts on its text line.
   static const double faceColumn = kTightChat ? kGridText - 12 : 38;
+
+  /// The face column here: none where the chat shows no faces.
+  static double faceColumnOf(BuildContext context) =>
+      kTightChat ? TranscriptGrid.of(context).bubbleLeft : faceColumn;
 
   /// Who wrote it, for screen readers, and for the eye with [speakerId].
   final String name;
@@ -156,10 +167,26 @@ class ReaderBubble extends StatelessWidget {
     final about = note ?? '';
     final quiet = sans(12, height: 16 / 12, color: Desk.time);
     final answered = quote;
-    // Your answer: what it answers stands above your bubble, on its own.
-    final above =
-        mine && boxed && answered is ReaderQuote ? answered.standing() : null;
-    final body = answered == null || above != null
+    // A reply's quote is one quiet line above the message, its line rising
+    // from the face, or into the bubble's top, as on the phone.
+    final asLine = answered is ReaderQuote;
+    ReplyContextLine? replyLine({double? spineX, double? indent, double? reach}) {
+      if (answered is! ReaderQuote) return null;
+      final gone = answered.text == 'Original message deleted';
+      return ReplyContextLine(
+        text: answered.text,
+        author: answered.author,
+        deleted: gone,
+        mine: mine,
+        onTap: answered.onTap,
+        spineX: spineX ?? (boxed ? 14 : 6),
+        indent: indent,
+        reach: reach ?? (boxed ? 9 : 3),
+      );
+    }
+
+    final above = asLine ? replyLine() : null;
+    final body = answered == null || asLine
         ? child
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -215,18 +242,26 @@ class ReaderBubble extends StatelessWidget {
     final side = trailing;
     if (side != null) {
       final plain = line;
-      line = (box) => _Beside(line: plain(box), trailing: side);
+      line = (box) =>
+          _Beside(line: plain(box), trailing: side, lastLine: lastLine);
     }
     final first = firstOfRun && !bare;
     if (face != null && !mine) {
-      return Semantics(
-        container: true,
-        explicitChildNodes: true,
-        label: name,
-        child: _withBelow(
+      final faceLeft = kTightChat ? kGridIcon - 14 : 0.0;
+      final column = faceColumnOf(context);
+      final faced = first && ChatFaces.of(context);
+      // Over the face: the line rises from the face's centre and the words
+      // start where the name does.
+      final lineAbove = faced
+          ? replyLine(
+              spineX: faceLeft + 14,
+              indent: column + (kTightChat ? 12 : 2),
+              reach: 4 + 22 + 3)
+          : replyLine(spineX: column + 14);
+      final row =
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
-            width: faceColumn,
+            width: faceColumnOf(context),
             child: first && ChatFaces.of(context)
                 ? Padding(
                     // Centred on the bubble's first line.
@@ -272,7 +307,18 @@ class ReaderBubble extends StatelessWidget {
               ),
             ),
           ),
-        ])),
+        ]);
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: name,
+        child: _withBelow(lineAbove == null
+            ? row
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [lineAbove, row],
+              )),
       );
     }
     return Semantics(
@@ -290,12 +336,9 @@ class ReaderBubble extends StatelessWidget {
             if (speaker != null)
               ReaderSpeaker(id: speaker, name: name, notes: [about]),
             if (above != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: box.maxWidth * .8),
-                    child: above),
-              ),
+              ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * .8),
+                  child: above),
             decorate?.call(line(box)) ?? line(box),
             if (footer != null)
               Padding(padding: const EdgeInsets.only(top: 8), child: footer),
@@ -417,11 +460,21 @@ class ReaderQuote extends StatelessWidget {
 /// there is room, else just under it at the right, so the message never
 /// wraps differently or sits under it.
 class _Beside extends MultiChildRenderObjectWidget {
-  _Beside({required Widget line, required Widget trailing})
+  _Beside({required Widget line, required Widget trailing, this.lastLine})
       : super(children: [line, trailing]);
+  final double Function(double width)? lastLine;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderBeside();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderBeside()..lastLine = lastLine;
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBeside r) {
+    if (r.lastLine != lastLine) {
+      r.lastLine = lastLine;
+      r.markNeedsLayout();
+    }
+  }
 }
 
 class _BesideData extends ContainerBoxParentData<RenderBox> {}
@@ -430,6 +483,8 @@ class _RenderBeside extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _BesideData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _BesideData> {
+  double Function(double width)? lastLine;
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _BesideData) child.parentData = _BesideData();
@@ -441,10 +496,21 @@ class _RenderBeside extends RenderBox
     final width = constraints.maxWidth;
     line.layout(constraints.loosen(), parentUsesSize: true);
     side.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
-    final beside = line.size.width + 16 + side.size.width <= width;
+    final tail = lastLine;
+    final (:beside, :plain) = tail == null
+        ? (beside: line.size.width + 16 + side.size.width <= width, plain: false)
+        // Plain text: beside its last line when that line leaves room, as
+        // on the phone; the rest of the text runs to the edge.
+        : (beside: tail(line.size.width) + 16 + side.size.width <= width,
+            plain: true);
     (line.parentData! as _BesideData).offset = Offset.zero;
     final sd = side.parentData! as _BesideData;
-    if (beside) {
+    if (beside && plain) {
+      // Centred on the last line of text.
+      final y = math.max(0.0, line.size.height - 12.5 - side.size.height / 2);
+      sd.offset = Offset(width - side.size.width, y);
+      size = constraints.constrain(Size(width, line.size.height));
+    } else if (beside) {
       // Centred on the bubble's last line.
       final y = math.max(0.0, line.size.height - 16 - side.size.height / 2);
       sd.offset = Offset(width - side.size.width, y);

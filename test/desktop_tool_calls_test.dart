@@ -134,7 +134,7 @@ void main() {
   });
 
   group('desktop turn changes', () {
-    testWidgets('a few files sit under the line; more open beside the chat',
+    testWidgets('any count is one line that opens the list beside the chat',
         (tester) async {
       useDesktop();
       final opened = <String>[];
@@ -148,15 +148,13 @@ void main() {
             {'path': 'lib/b.dart', 'add': 2, 'del': 1},
           ],
         },
-        onOpenChange: (f) => opened.add(f.path),
         onOpenAll: () => opened.add('all'),
       )));
       await tester.pump();
       expect(find.text('2 files changed'), findsOneWidget);
-      expect(find.text('Review changes'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('turn-change-lib/a.dart')));
+      expect(find.textContaining('a.dart', findRichText: true), findsNothing);
       await tester.tap(find.text('2 files changed'));
-      expect(opened, ['lib/a.dart']);
+      expect(opened, ['all']);
 
       await tester.pumpWidget(wrap(TurnChangesCard(
         event: {

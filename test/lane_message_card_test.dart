@@ -128,29 +128,29 @@ void main() {
       _lane('b', 'Parity: tools pages', 'running'),
     ]);
 
+    // With no message of the agent's in the turn to hold them, the lanes
+    // keep their own quiet lines.
     expect(find.byType(LaneMessageCard), findsNWidgets(3));
-    // The tools lane's three notes are one card, showing the newest.
-    expect(find.text('Terminals rendered directly.'), findsOneWidget);
+    // The tools lane's three notes are one line, showing the newest.
+    expect(find.textContaining('Terminals rendered directly.', findRichText: true), findsOneWidget);
+    expect(find.textContaining('3 notes', findRichText: true), findsOneWidget);
     expect(find.text('Agents page captured.'), findsNothing);
-    await t.tap(_card('Terminals rendered directly.'));
+    await t.tap(find.textContaining('Terminals rendered directly.', findRichText: true));
     await t.pumpAndSettle();
-    expect(find.text('3 notes'), findsOneWidget);
     expect(find.text('Agents page captured.'), findsOneWidget);
-    expect(_card('Agents page captured.'), findsOneWidget);
-    expect(_card('Terminals rendered directly.').evaluate().single,
-        _card('Agents page captured.').evaluate().single);
+    expect(_card('Terminals rendered directly.').evaluate().toSet().single,
+        _card('Agents page captured.').evaluate().toSet().single);
 
-    // The reply sits in the asking lane's card, which now reads 'asked'.
-    await t.tap(_card('should Approvals open a sheet?'));
+    // The reply sits in the asking lane's line, which no longer asks.
+    expect(find.textContaining('Asked', findRichText: true), findsNothing);
+    await t.tap(find.textContaining('Settings: should Approvals', findRichText: true).first);
     await t.pumpAndSettle();
-    expect(find.text('1 note, asked'), findsOneWidget);
-    expect(_card('Round 5 wins.').evaluate().single,
-        _card('should Approvals open a sheet?').evaluate().single);
+    expect(_card('Round 5 wins.').evaluate().toSet().single,
+        _card('Settings: should Approvals open a sheet?').evaluate().toSet().single);
     expect(find.textContaining('Rook', findRichText: true), findsWidgets);
 
     // A later note to the lane with no lane message before it stands alone.
     expect(_card('Also check desktop.'), findsOneWidget);
-    expect(find.text('Open lane'), findsNothing);
     await _unmount(t);
   });
 
@@ -160,8 +160,14 @@ void main() {
     ], [
       _lane('a', 'Parity: settings pages', 'running'),
     ]);
-    expect(find.text('asks · waiting 2 min'), findsOneWidget);
-    expect(find.text('Open lane'), findsOneWidget);
+    // One line, as on desktop: the ask in its colour and how long it waited.
+    expect(find.textContaining('Asked', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Waiting for a reply \u00b7 2 min', findRichText: true), findsOneWidget);
+    expect(find.text('Open lane'), findsNothing);
+    // It opens to the whole question, with the way into the lane.
+    await t.tap(find.byKey(const ValueKey('lane-line-words')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Open lane'), findsOneWidget);
     await _unmount(t);
   });
 
@@ -171,7 +177,7 @@ void main() {
     ], [
       _lane('a', 'Parity: settings pages', 'completed'),
     ]);
-    expect(find.text('Should the desktop row change too?'), findsOneWidget);
+    expect(find.textContaining('Should the desktop row change too?', findRichText: true), findsOneWidget);
     expect(find.textContaining('waiting'), findsNothing);
     expect(find.text('Open lane'), findsNothing);
     await _unmount(t);

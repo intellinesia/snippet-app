@@ -962,7 +962,7 @@ class QuestionBarState extends State<QuestionBar> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: kGridIconLeft),
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
                 width: 16,
@@ -975,7 +975,7 @@ class QuestionBarState extends State<QuestionBar> {
                           color: Desk.needsLabel, shape: BoxShape.circle)),
                 ),
               ),
-              const SizedBox(width: kGridIconGap),
+              const SizedBox(width: kInlineIconGap),
               Expanded(
                 child: Text(_sent ? 'Sending your answer' : title,
                     style: sans(12, height: 18 / 12, color: AppColors.fg1)),
@@ -984,7 +984,7 @@ class QuestionBarState extends State<QuestionBar> {
           ),
           if (ctx != null && ctx.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 2, left: kGridText),
+              padding: EdgeInsets.only(top: 2, left: TranscriptGrid.of(context).afterIcon),
               child: Text(ctx,
                   style: sans(12, height: 18 / 12, color: AppColors.fg3)),
             ),
@@ -992,7 +992,7 @@ class QuestionBarState extends State<QuestionBar> {
           for (var i = 0; i < opts.length; i++) ...[
             if (i > 0) const SizedBox(height: 4),
             Padding(
-              padding: const EdgeInsets.only(left: kGridText),
+              padding: EdgeInsets.only(left: TranscriptGrid.of(context).afterIcon),
               child: _TightChoice(
                 number: i < 9 ? '${i + 1}' : null,
                 label: opts[i].label,
@@ -1010,7 +1010,7 @@ class QuestionBarState extends State<QuestionBar> {
           if (!widget.ownAnswerInComposer || writing) ...[
           const SizedBox(height: 4),
           Padding(
-            padding: const EdgeInsets.only(left: kGridText),
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).afterIcon),
             child: writing
                 ? Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Expanded(
@@ -1038,7 +1038,7 @@ class QuestionBarState extends State<QuestionBar> {
           ],
           if (failedNow)
             Padding(
-              padding: const EdgeInsets.only(top: 6, left: kGridText),
+              padding: EdgeInsets.only(top: 6, left: TranscriptGrid.of(context).afterIcon),
               child: Row(children: [
                 Expanded(
                   child: Semantics(
@@ -1225,7 +1225,7 @@ class QuestionBarState extends State<QuestionBar> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            margin: const EdgeInsets.only(left: kGridText - 12),
+            margin: EdgeInsets.only(left: TranscriptGrid.of(context).bubbleLeft),
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
             decoration: BoxDecoration(
                 color: Desk.agentBubble,
@@ -1235,13 +1235,13 @@ class QuestionBarState extends State<QuestionBar> {
           ),
           if (ctx != null && ctx.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 4, left: kGridText),
+              padding: EdgeInsets.only(top: 4, left: TranscriptGrid.of(context).text),
               child: Text(ctx,
                   style: sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
             ),
           const SizedBox(height: 4),
           Padding(
-            padding: const EdgeInsets.only(left: kGridIconLeft),
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(
                 width: 16,
@@ -1254,7 +1254,7 @@ class QuestionBarState extends State<QuestionBar> {
                           color: Desk.needsLabel, shape: BoxShape.circle)),
                 ),
               ),
-              const SizedBox(width: kGridIconGap),
+              const SizedBox(width: kInlineIconGap),
               Text(_sent ? 'Sending your answer' : 'Waiting for your answer',
                   style: sans(12, height: 16 / 12, color: Desk.needsLabel)),
             ]),
@@ -1262,7 +1262,7 @@ class QuestionBarState extends State<QuestionBar> {
           const SizedBox(height: 4),
           for (var i = 0; i < opts.length; i++) ...[
             if (i > 0) const SizedBox(height: 4),
-            Padding(padding: const EdgeInsets.only(left: kGridText), child: AskChoiceRow(
+            Padding(padding: EdgeInsets.only(left: TranscriptGrid.of(context).text), child: AskChoiceRow(
               label: opts[i].label,
               description: opts[i].description,
               keyHint: i < 9 ? '${i + 1}' : null,
@@ -1276,7 +1276,7 @@ class QuestionBarState extends State<QuestionBar> {
             )),
           ],
           const SizedBox(height: 4),
-          Padding(padding: const EdgeInsets.only(left: kGridText), child: AskChoiceRow(
+          Padding(padding: EdgeInsets.only(left: TranscriptGrid.of(context).text), child: AskChoiceRow(
             label: writing ? 'Writing your own answer' : 'Or type your own answer',
             custom: true,
             selected: writing,
@@ -1285,7 +1285,7 @@ class QuestionBarState extends State<QuestionBar> {
           )),
           if (writing)
             Padding(
-              padding: const EdgeInsets.only(top: 8, left: kGridText),
+              padding: EdgeInsets.only(top: 8, left: TranscriptGrid.of(context).text),
               child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Expanded(
                   child: AskTextInput(
@@ -1304,7 +1304,7 @@ class QuestionBarState extends State<QuestionBar> {
             ),
           if (failedNow)
             Padding(
-              padding: const EdgeInsets.only(top: 8, left: kGridText),
+              padding: EdgeInsets.only(top: 8, left: TranscriptGrid.of(context).text),
               child: Row(children: [
                 Expanded(
                   child: Semantics(

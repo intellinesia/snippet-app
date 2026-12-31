@@ -23,6 +23,7 @@ import 'agent_wake_panel.dart';
 import 'agent_appearance.dart';
 import 'agent_profile_panel.dart';
 import 'sidebar_tiles.dart';
+import '../fill_decoration.dart';
 
 /// Which section of the phone's Agents page an agent belongs to.
 enum AgentGroup { needsYou, working, recent }
@@ -928,7 +929,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
       // Inset plus inner padding keeps the avatar on the 16 pt sidebar edge.
       padding: EdgeInsets.symmetric(
           horizontal: 16 - kSidebarRowInset, vertical: compact ? 4 : 7),
-      decoration: BoxDecoration(
+      decoration: FillDecoration(
           color: fill,
           borderRadius: BorderRadius.circular(R.of(kSidebarRowRadius))),
       child: Stack(children: [
@@ -1041,7 +1042,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
               curve: Motion.enter,
               padding: EdgeInsets.symmetric(
                   horizontal: 8, vertical: kMobile ? 6 : 5.5),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                   color: fill, borderRadius: BorderRadius.circular(R.of(8))),
               child: Opacity(
                 opacity: widget.dim ? 0.55 : 1,

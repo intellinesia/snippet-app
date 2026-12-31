@@ -22,6 +22,9 @@ import '../chat/grouped_card.dart';
 import '../chat/chat_style.dart';
 import '../chat/message_body.dart' show ChatMessageBody;
 import '../desk/reader/reader_bubble.dart' show ReaderBubble;
+import '../desk/reader/density.dart' show kInlineIconGap;
+import '../desk/desk_status_row.dart'
+    show DeskGlyph, DeskStatusGlyph, DeskStatusInk;
 import '../media_views.dart';
 import '../models.dart';
 import '../notification_text.dart';
@@ -431,7 +434,8 @@ Widget _chatCardShell({
                 children: [
                   if (cleanTitle.isNotEmpty)
                     _shellTitle(
-                      cleanTitle, onTitle,
+                      cleanTitle,
+                      onTitle,
                       style: sans(13,
                           height: 18 / 13,
                           weight: FontWeight.w500,
@@ -902,28 +906,9 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
     super.dispose();
   }
 
-  static String _headerLabel(TaskItem task) {
-    final base = switch (task.status) {
-      TaskStatus.inReview => 'Task in review',
-      _ => 'Task \u00b7 ${task.status.label}',
-    };
-    final age =
-        _ageLabel(task.updatedAt.isNotEmpty ? task.updatedAt : task.createdAt);
-    return age.isEmpty ? base : '$base \u00b7 $age';
-  }
-
-  static String _ageLabel(String raw) {
-    final dt = DateTime.tryParse(raw.trim());
-    if (dt == null) return '';
-    final d = DateTime.now().toUtc().difference(dt.toUtc());
-    if (d.isNegative || d.inMinutes < 1) return '';
-    if (d.inHours < 1) return '${d.inMinutes} min';
-    if (d.inHours < 48) return '${d.inHours} h';
-    return '${d.inDays} d';
-  }
-
   Future<void> _submitVerdict(
-    String verdict, TaskItem seen, [
+    String verdict,
+    TaskItem seen, [
     List<String> findings = const [],
   ]) async {
     if (_busy || seen.id != widget.taskId) return;
@@ -1036,64 +1021,70 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
           status: task.status.label,
           title: task.title,
           reason: bodyText,
-          onOpen: open);
+          onOpen: open,
+          client: widget.client);
     }
-    return _chatCardShell(
-      icon: 'check-square',
-      label: _headerLabel(task),
+    // In review: the same quiet line and words, with the review's
+    // checklist and buttons under the words.
+    return TaskGoCard(
+      status: task.status.label,
       title: task.title,
-      onTitle: open,
-      body: bodyText.isNotEmpty ? bodyText : null,
+      reason: bodyText,
+      onOpen: open,
+      client: widget.client,
       footer: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (inReview && task.hasChecklist)
-                  TaskChecklistSection(task, compact: true),
-                if (inReview)
-                  !kMobile
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            AskButton('Send back',
-                                variant: AskButtonVariant.secondary,
-                                onTap: _busy ? null : _promptSendBack),
-                            const SizedBox(width: 8),
-                            AskButton('Approve',
-                                variant: AskButtonVariant.primary,
-                                busy: _busy,
-                                onTap: _busy || task.checklistCompletionHold != null ? null : () => _submitVerdict('approve', task)),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(
-                              child: _chatPill(
-                                label: 'Approve',
-                                primary: true,
-                                disabled: _busy || task.checklistCompletionHold != null,
-                                onTap: () => _submitVerdict('approve', task),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _chatPill(
-                                label: 'Send back',
-                                primary: false,
-                                disabled: _busy,
-                                onTap: _promptSendBack,
-                              ),
-                            ),
-                          ],
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (inReview && task.hasChecklist)
+            TaskChecklistSection(task, compact: true),
+          if (inReview)
+            !kMobile
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      AskButton('Send back',
+                          variant: AskButtonVariant.secondary,
+                          onTap: _busy ? null : _promptSendBack),
+                      const SizedBox(width: 8),
+                      AskButton('Approve',
+                          variant: AskButtonVariant.primary,
+                          busy: _busy,
+                          onTap: _busy || task.checklistCompletionHold != null
+                              ? null
+                              : () => _submitVerdict('approve', task)),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: _chatPill(
+                          label: 'Approve',
+                          primary: true,
+                          disabled:
+                              _busy || task.checklistCompletionHold != null,
+                          onTap: () => _submitVerdict('approve', task),
                         ),
-                if (_error != null) ...[
-                  if (inReview) SizedBox(height: S.s6),
-                  ErrorText(
-                    _error!,
-                    style: TS.caption(AppColors.danger),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _chatPill(
+                          label: 'Send back',
+                          primary: false,
+                          disabled: _busy,
+                          onTap: _promptSendBack,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ],
+          if (_error != null) ...[
+            if (inReview) SizedBox(height: S.s6),
+            ErrorText(
+              _error!,
+              style: TS.caption(AppColors.danger),
             ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -1265,11 +1256,15 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
       if (code != null && code.isNotEmpty)
         'error': {'code': code, if (message != null) 'message': message},
     };
-    if (code == 'policy_rejected' || err != null || item['error_code'] != null) {
+    if (code == 'policy_rejected' ||
+        err != null ||
+        item['error_code'] != null) {
       return error;
     }
     return switch (status) {
-      'ok' || 'success' || 'succeeded' || 'completed' || 'done' => const {'status': 'ok'},
+      'ok' || 'success' || 'succeeded' || 'completed' || 'done' => const {
+          'status': 'ok'
+        },
       'error' || 'failed' => error,
       _ => null,
     };
@@ -1456,7 +1451,9 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         _failed = !approve ? 'deny' : (rule ? 'approve_rule' : 'approve');
       }
     });
-    if (!ok && kMobile) toast(context, 'Could not send. Open the session to answer.', danger: true);
+    if (!ok && kMobile)
+      toast(context, 'Could not send. Open the session to answer.',
+          danger: true);
   }
 
   @override
@@ -1485,8 +1482,7 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         stamped is Map ? '${stamped['state'] ?? ''}'.trim() : '';
     final outcome = '${decision?['outcome'] ?? ''}'.trim().isNotEmpty
         ? '${decision!['outcome']}'.trim().toLowerCase()
-        : (stampedState.isNotEmpty ? stampedState : here)
-            .toLowerCase();
+        : (stampedState.isNotEmpty ? stampedState : here).toLowerCase();
     final title = parsed.headline(tool);
     // Commands read as themselves; other requests keep their headline.
     final isCommand = parsed.shownCommand.isNotEmpty && tool == 'bash';
@@ -1527,7 +1523,9 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         : null;
     final asked = approvalTitle(widget.approval['title']);
     final reason = _s('reason');
-    final ruleLabel = parsed.secrets.isEmpty ? approvalRuleLabel(widget.approval['rule']) : null;
+    final ruleLabel = parsed.secrets.isEmpty
+        ? approvalRuleLabel(widget.approval['rule'])
+        : null;
     final multiline = parsed.shownCommand.contains('\n');
     final where = head.isNotEmpty ? head : from;
     if (!kMobile) {
@@ -1780,12 +1778,12 @@ class TaskResultCard extends StatelessWidget {
         ? rawTitle
         : (fallback.isNotEmpty ? firstWords(fallback) : 'Task result');
     final summary = _s('summary');
-    final taskId = _s('task_id').isNotEmpty
-        ? _s('task_id')
-        : (_eventTaskId(event) ?? '');
+    final taskId =
+        _s('task_id').isNotEmpty ? _s('task_id') : (_eventTaskId(event) ?? '');
     final sessionId = _s('session_id');
     final status = _s('status').replaceAll('_', ' ').toLowerCase();
     return TaskGoCard(
+      client: client,
       status: status.isEmpty
           ? ''
           : '${status[0].toUpperCase()}${status.substring(1)}',
@@ -1802,7 +1800,9 @@ class TaskResultCard extends StatelessWidget {
   }
 }
 
-/// A task that needs nothing from the user: one line that goes to it.
+/// A task update in a chat: one quiet line that names the task and where it
+/// stands, then the agent's own words as an ordinary message. The line
+/// opens the task. An update with no words is the line alone.
 class TaskGoCard extends StatelessWidget {
   const TaskGoCard({
     super.key,
@@ -1810,34 +1810,186 @@ class TaskGoCard extends StatelessWidget {
     required this.title,
     this.reason = '',
     this.onOpen,
+    this.client,
+    this.footer,
   });
 
   final String status;
   final String title;
 
-  /// Shown after the title when the task is blocked or failed.
+  /// The agent's words, shown as its message under the line.
   final String reason;
   final VoidCallback? onOpen;
+  final DaemonClient? client;
+
+  /// Under the words, such as a review's buttons.
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
-    final alarm = status == 'Blocked' || status == 'Failed';
-    return FoldCard(
-      icon: alarm
-          ? 'alert-triangle'
-          : switch (status) {
-              'Done' => 'check',
-              'Cancelled' => 'x-circle',
-              _ => 'clock',
-            },
-      kind: 'Task',
-      status: status,
-      alarm: alarm,
-      title: title,
-      text: alarm ? firstWords(reason) : '',
-      onGo: onOpen,
+    final words = reason.trim();
+    return Column(
+      key: const ValueKey('task-update'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          // A little air above, so the line reads as its own message.
+          padding: const EdgeInsets.only(top: 2),
+          child: TaskStatusLine(status: status, title: title, onOpen: onOpen),
+        ),
+        if (words.isNotEmpty) ...[
+          SizedBox(height: kMobile ? 6 : 4),
+          // The phone caps an agent's bubble short of the far edge.
+          Padding(
+            padding: EdgeInsets.only(right: kMobile ? 24 : 0),
+            child: agentWords(context, client, words),
+          ),
+        ],
+        if (footer != null) ...[
+          const SizedBox(height: 10),
+          footer!,
+        ],
+      ],
     );
   }
+}
+
+/// The status glyph and colour for a task's status word.
+(DeskGlyph, Color) taskStatusLook(String status) =>
+    switch (status.toLowerCase()) {
+      'blocked' => (DeskGlyph.blocked, DeskStatusInk.blocked),
+      'failed' => (DeskGlyph.failed, DeskStatusInk.blocked),
+      'needs input' || 'needs you' || 'in review' || 'review' => (
+          DeskGlyph.needs,
+          DeskStatusInk.needs
+        ),
+      'working' || 'in progress' || 'running' => (
+          DeskGlyph.working,
+          DeskStatusInk.working
+        ),
+      'done' || 'completed' => (DeskGlyph.done, DeskStatusInk.done),
+      'cancelled' || 'canceled' => (DeskGlyph.cancelled, DeskStatusInk.quiet),
+      _ => (DeskGlyph.todo, DeskStatusInk.quiet),
+    };
+
+/// One quiet line for a task in a chat: a tiny status mark, the status in its
+/// colour, a dot, and the task's title cut at the edge. Pressing it opens
+/// the task.
+class TaskStatusLine extends StatefulWidget {
+  const TaskStatusLine(
+      {super.key, required this.status, required this.title, this.onOpen});
+  final String status;
+  final String title;
+  final VoidCallback? onOpen;
+
+  @override
+  State<TaskStatusLine> createState() => _TaskStatusLineState();
+}
+
+class _TaskStatusLineState extends State<TaskStatusLine> {
+  // The mark starts where the words in the bubble below do.
+  static double get _inset => kMobile ? 14 : 12;
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final (glyph, ink) = taskStatusLook(widget.status);
+    final status = widget.status.trim();
+    final lit = (_hover || _focus) && widget.onOpen != null;
+    final size = kMobile ? 14.0 : 13.0;
+    final style = sans(size, height: (kMobile ? 20 : 18) / size);
+    final line = Row(mainAxisSize: MainAxisSize.min, children: [
+      DeskStatusGlyph(glyph,
+          key: const ValueKey('task-line-mark'),
+          color: ink,
+          size: kMobile ? 13 : 12),
+      const SizedBox(width: kInlineIconGap),
+      if (status.isNotEmpty) ...[
+        Text(status,
+            key: const ValueKey('task-line-status'),
+            style: style.copyWith(color: ink)),
+        Text('  \u00b7  ', style: style.copyWith(color: AppColors.fg3)),
+      ],
+      Flexible(
+        child: Text(widget.title,
+            key: const ValueKey('task-line-title'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style.copyWith(
+                color: lit ? AppColors.fg1 : AppColors.fg2,
+                decoration:
+                    lit ? TextDecoration.underline : TextDecoration.none,
+                decorationColor: AppColors.fg3)),
+      ),
+    ]);
+    final spoken = [
+      'Task',
+      if (status.isNotEmpty) status,
+      widget.title,
+    ].join(', ');
+    if (widget.onOpen == null) {
+      return Semantics(
+          label: spoken,
+          excludeSemantics: true,
+          child: Padding(padding: EdgeInsets.only(left: _inset), child: line));
+    }
+    return Semantics(
+      button: true,
+      label: '$spoken. Open the task',
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        actions: {
+          ActivateIntent:
+              CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onOpen!()),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onOpen,
+          child: Container(
+            constraints: BoxConstraints(minHeight: kMobile ? 32 : 22),
+            // The mark lines up with the words in the bubble below.
+            margin: EdgeInsets.only(left: _inset - 2),
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            alignment: Alignment.centerLeft,
+            decoration: _focus
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.accent, width: 1.5))
+                : null,
+            child: line,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An agent's words as its ordinary message in the chat.
+Widget agentWords(BuildContext context, DaemonClient? client, String body) {
+  if (!kMobile && client != null) {
+    return ReaderBubble(
+        mine: false,
+        name: '',
+        child: ChatMessageBody(client: client, body: body, mine: false));
+  }
+  return ChatBubble(
+    mine: false,
+    tail: true,
+    child: MarkdownBody(
+      data: unwrapCodedLinks(body),
+      selectable: false,
+      extensionSet: chatMarkdownExtensions,
+      styleSheet: chatMarkdownStyle(context, mine: false),
+      inlineSyntaxes: refInlineSyntaxes,
+      builders: {'pre': PreBlockBuilder(), ...refBuilders},
+      onTapLink: (txt, href, _) => openMarkdownLink(href, context, txt),
+    ),
+  );
 }
 
 /// The title, a link to the task when [onTap] is set.

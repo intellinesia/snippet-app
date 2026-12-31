@@ -26,6 +26,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import '../chat/lane_lines.dart' show LaneNotesFold;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
@@ -93,6 +94,14 @@ import '../desk/reader/work_log.dart'
         kGridIconLeft,
         kGridIconGap,
         kGridIcon,
+        TranscriptGrid,
+        kInlineIconGap,
+        RowKind,
+        rowGap,
+        phoneEdge,
+        kGapSmall,
+        kGapMedium,
+        kGapLarge,
         kStepsRight,
         RunTag,
         RunMotion,
@@ -103,7 +112,8 @@ import '../desk/reader/work_log.dart'
         WorkLog;
 import '../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
-import '../canvas/canvas_link_card.dart';
+import '../canvas/artifact_link_card.dart' show linkCardFor;
+import '../canvas/canvas_link.dart' show CanvasCardSegment;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../direct_notifications.dart'
@@ -133,7 +143,7 @@ import 'session_actions_page.dart';
 import '../share_inbound.dart';
 import '../session_seen.dart';
 import '../message_reactions.dart'
-    show MessageBubbleInteractive, MessageSelectionArea;
+    show MessageLiftSlot, MessageBubbleInteractive, MessageSelectionArea;
 import '../widgets.dart';
 import '../wire_frames.dart';
 import '../session_disk_cache.dart';
@@ -2159,6 +2169,8 @@ class _SessionScreenState extends State<SessionScreen>
   // A session is a chat with one agent: its transcript shows no faces.
   Widget build(BuildContext context) => ChatFaces(
       show: false,
+      // Desktop: the agent's messages read as plain text, no bubble.
+      plain: !kMobile && kStepsRight && !_isLead,
       child: _isLead && kMobile
           ? ChatBubbleScope(child: _buildScreen(context))
           : _buildScreen(context));

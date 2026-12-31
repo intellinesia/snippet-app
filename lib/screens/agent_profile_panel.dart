@@ -20,6 +20,7 @@ import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
 import 'agent_panel.dart';
+import '../fill_decoration.dart';
 
 /// Inference profile, desk model and context length for one agent, in a
 /// popover on desktop and a sheet on phones.
@@ -901,7 +902,7 @@ class _Radio extends StatelessWidget {
         width: 22,
         height: 22,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           shape: BoxShape.circle,
           color: on ? AppColors.fg1 : Colors.transparent,
           border: on ? null : Border.all(color: AppColors.fg3, width: 1.5),

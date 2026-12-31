@@ -8,6 +8,7 @@ import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'tokens.dart';
+import '../fill_decoration.dart';
 
 /// True where phone surfaces take the iPhone kit form (glass sheets and
 /// menus); false on Android and on desktop.
@@ -310,7 +311,7 @@ class MkFilterGroup<T> extends StatelessWidget {
             height: MK.chipH,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: on ? AppColors.fg1 : AppColors.surface2,
                 borderRadius: radius),
             child: Text.rich(
@@ -380,7 +381,7 @@ class MkSegments<T> extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 28, minWidth: 44),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       alignment: Alignment.center,
-      decoration: BoxDecoration(
+      decoration: FillDecoration(
         color: on ? AppColors.surface2 : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
       ),
@@ -653,7 +654,7 @@ class MkToggle extends StatelessWidget {
             duration: Motion.fast,
             width: w,
             height: h,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: value
                   ? AppColors.fg1
                   : (a ? Colors.transparent : AppColors.surface3),
@@ -673,7 +674,7 @@ class MkToggle extends StatelessWidget {
                   duration: Motion.fast,
                   width: knob,
                   height: knob,
-                  decoration: BoxDecoration(
+                  decoration: FillDecoration(
                     shape: BoxShape.circle,
                     color: value
                         ? MK.onPrimary

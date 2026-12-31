@@ -55,13 +55,14 @@ ThreadView classifyThread(List<CoordinationEvent> events, ThreadCtx ctx) {
         ? (e) => e.actorKind == 'human' ? 'human' : e.actorId
         : (e) => '${e.actorKind}/${e.actorId}',
     at: _at,
-    // A picture, page or voice note is said like a message: it stays in
-    // the sender's run, so the name and time show once.
+    // A picture, page, voice note or task update is said like a message:
+    // it stays in the sender's run, so the name and time show once.
     breaks: (e) =>
         system(e) != null ||
         (cards.containsKey(e) &&
             cards[e] != ThreadCardKind.artifact &&
-            cards[e] != ThreadCardKind.audio) ||
+            cards[e] != ThreadCardKind.audio &&
+            !isTaskUpdateKind(cards[e])) ||
         eventChoices(e).isNotEmpty,
   );
   final items = <ThreadItem>[];

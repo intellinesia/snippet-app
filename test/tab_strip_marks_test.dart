@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
@@ -19,6 +20,60 @@ void main() {
     expect(tabMark('running', unread: true), TabMark.working);
     expect(tabMark('idle', unread: true), TabMark.unread);
     expect(tabMark('idle'), TabMark.none);
+  });
+
+  testWidgets('closing tabs one after another keeps the plus where it was '
+      'until the pointer leaves the row', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final client = DaemonClient('https://daemon.invalid', 't');
+    var tabs = [
+      for (var i = 0; i < 5; i++)
+        ShellTab.session(
+            client: client, instanceUrl: '', sessionId: 's$i', title: 'Work $i'),
+    ];
+    late StateSetter set;
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 1000,
+            height: 36,
+            child: StatefulBuilder(builder: (context, setState) {
+              set = setState;
+              return MainTabsStrip(
+                tabs: tabs,
+                activeTab: tabs.first,
+                statusForTab: (_) => null,
+                canCloseTab: (_) => true,
+                onActivateTab: (_) {},
+                onCloseTab: (_) {},
+                onNewSession: () {},
+                chipKeyFor: (_) => GlobalKey(),
+              );
+            }),
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    double plusX() => t.getCenter(find.byWidgetPredicate(
+        (w) => w is AppIcon && w.name == 'plus')).dx;
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(find.text('Work 2')));
+    await t.pump();
+    final at = plusX();
+    set(() => tabs = tabs.where((x) => x.title != 'Work 2').toList());
+    await t.pumpAndSettle();
+    set(() => tabs = tabs.where((x) => x.title != 'Work 3').toList());
+    await t.pumpAndSettle();
+    expect(plusX(), closeTo(at, 0.5));
+    await mouse.moveTo(const Offset(500, 300));
+    await t.pumpAndSettle();
+    expect(plusX(), lessThan(at - 50));
+    await mouse.removePointer();
+    debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('a full strip keeps the tab in front in view and names them all',
@@ -71,25 +126,44 @@ void main() {
     await t.pumpAndSettle();
     inView(front);
 
-    // The row never scrolls: the tabs that don't fit are counted on the
-    // arrow, and every tab shown keeps a name that can be read.
-    final scroll = t.widget<SingleChildScrollView>(find.byType(SingleChildScrollView));
-    expect(scroll.controller?.hasClients != true || scroll.controller!.offset == 0,
-        isTrue);
-    for (final e in find.byType(TopWorkspaceTabChip).evaluate()) {
-      expect(t.getSize(find.byWidget(e.widget)).width, greaterThanOrEqualTo(100));
-    }
-    final shown = find.byType(TopWorkspaceTabChip).evaluate().length;
-    final more = find.byKey(const ValueKey('tab-strip-more'));
-    expect(find.descendant(of: more, matching: find.text('${tabs.length - shown}')),
+    // Every open tab shows, each wide enough to read, and the row scrolls
+    // sideways for those past its edge. There is no list under an arrow.
+    expect(find.byType(TopWorkspaceTabChip), findsNWidgets(tabs.length));
+    // Each tab is as wide as its name, so the gaps between names are even:
+    // names of one length, with nothing else to show, take one width.
+    double w(String title) => t
+        .getSize(find.ancestor(
+            of: find.text(title), matching: find.byType(TopWorkspaceTabChip)))
+        .width;
+    expect({for (var i = 2; i < 7; i++) w('Work $i')}.length, 1);
+    expect(w('Work 2'), lessThan(100));
+    expect(find.byKey(const ValueKey('tab-strip-more')), findsNothing);
+    // A tab that needs you says so on the tab itself.
+    expect(
+        find.descendant(
+            of: find.ancestor(
+                of: find.text('Work 9'),
+                matching: find.byType(TopWorkspaceTabChip)),
+            matching: find.byWidgetPredicate(
+                (w) => w is AppIcon && w.name == 'hand')),
         findsOneWidget);
-    await t.tap(more);
+    set(() => front = tabs[11]);
     await t.pumpAndSettle();
-    expect(find.text('Needs you'), findsOneWidget);
-    await t.tap(find.text('Work 9').last);
-    await t.pumpAndSettle();
-    expect(front, tabs[9]);
     inView(front);
+    // The last tab in front sits at the very end, with no fade over it.
+    final strip = t.widget<SingleChildScrollView>(
+        find.byKey(const ValueKey('tab-strip-scroll')));
+    expect(strip.controller!.offset,
+        closeTo(strip.controller!.position.maxScrollExtent, 0.5));
+    // A mouse wheel moves the row sideways.
+    final scroll = t.widget<SingleChildScrollView>(
+        find.byKey(const ValueKey('tab-strip-scroll')));
+    final before = scroll.controller!.offset;
+    await t.sendEventToBinding(PointerScrollEvent(
+        position: t.getCenter(find.byKey(const ValueKey('tab-strip-scroll'))),
+        scrollDelta: const Offset(0, -120)));
+    await t.pump();
+    expect(scroll.controller!.offset, lessThan(before));
     debugDefaultTargetPlatformOverride = null;
   });
 

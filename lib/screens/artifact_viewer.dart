@@ -135,6 +135,7 @@ String artifactIcon(String kind) => switch (kind) {
       'image' || 'svg' => 'image',
       'csv' => 'list',
       'pdf' => 'pdf',
+      'video' => 'film',
       'code' => 'file-code',
       'collection' => 'layers',
       'canvas' when !kMobile => 'grid',
@@ -283,8 +284,10 @@ String artifactKindLabel(String kind) => switch (kind) {
       'image' || 'svg' => 'Image',
       'csv' => 'Table',
       'pdf' => 'PDF',
+      'video' => 'Video',
       'code' => 'Code',
       'collection' => 'Collection',
+      'canvas' => 'Canvas',
       _ => 'File',
     };
 

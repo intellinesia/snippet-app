@@ -17,8 +17,6 @@ import '../../screens/tasks/task_view.dart';
 import '../../shell_panel.dart' show openSessionInTab;
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_lights.dart' show deskTopClear;
 import '../desk_list.dart';
 import '../desk_list_model.dart';
 import '../desk_note.dart';
@@ -30,6 +28,8 @@ import '../desk_seam.dart';
 import '../desk_status_row.dart';
 import '../desk_tip.dart';
 import '../reader/reader_header.dart';
+import '../../keyboard_moves.dart' show movingByKeyboard;
+import 'task_peek.dart';
 import 'task_sections.dart';
 
 /// A task another screen asked the Tasks page to show.
@@ -77,6 +77,21 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   final _rowKeys = <String, GlobalKey>{};
   final _filterKey = GlobalKey();
   final _barKey = GlobalKey();
+  final _listBox = GlobalKey();
+
+  /// The search field is open: from its icon, `/`, or a query typed.
+  bool _searchOpen = false;
+
+  /// The row under the pointer, which shows its menu in place of its time.
+  final _hovered = ValueNotifier<String?>(null);
+
+  /// The card beside the list for the row pointed at.
+  final _peek = TaskPeek();
+  final _peekPortal = OverlayPortalController();
+
+  /// Tasks in full, with their steps, for the card; the list has summaries.
+  final _fullTasks = <String, TaskItem>{};
+  final _fetching = <String>{};
 
   /// Rebuilds the list, which lives in the shell's column.
   final _listTick = ValueNotifier(0);
@@ -113,8 +128,61 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     if (!_feed.loading) _settle();
     unawaited(_loadContext());
     unawaited(_folds.load().then((_) => _set(() {})));
+    _peek.shown.addListener(_onPeek);
     _publish();
   }
+
+  void _onPeek() {
+    if (_peek.shown.value != null) {
+      _peekPortal.show();
+    } else {
+      _peekPortal.hide();
+    }
+  }
+
+  /// Loads [t] in full for its card, once.
+  void _fetchFull(TaskItem t) {
+    final have = _fullTasks[t.id];
+    if (have != null && have.updatedAt == t.updatedAt) return;
+    if (!_fetching.add(t.id)) return;
+    unawaited(widget.client
+        .getTask(t.id)
+        .then((full) {
+          _fullTasks[t.id] = full;
+          if (mounted && _peek.shown.value == t.id) setState(() {});
+        })
+        .catchError((_) {})
+        .whenComplete(() => _fetching.remove(t.id)));
+  }
+
+  void _pointAt(TaskItem t) {
+    _hovered.value = t.id;
+    _fetchFull(t);
+    _peek.enter(t.id);
+  }
+
+  void _pointOff(TaskItem t) {
+    if (_hovered.value == t.id) _hovered.value = null;
+    _peek.leave(t.id);
+  }
+
+  void _openSearch() {
+    _peek.close();
+    _set(() => _searchOpen = true);
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _searchFocus.requestFocus());
+  }
+
+  /// Closes the field and the search with it.
+  void _closeSearch() {
+    _set(() {
+      _searchOpen = false;
+      _query = '';
+    });
+    _readerKeys.requestFocus();
+  }
+
+  bool get _searching => _searchOpen || _query.isNotEmpty;
 
   @override
   void didUpdateWidget(DeskTasksPage old) {
@@ -134,6 +202,8 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       seam.fullWidth.value = null;
     });
     _feed.dispose();
+    _peek.dispose();
+    _hovered.dispose();
     _searchFocus.dispose();
     _readerKeys.dispose();
     _listKeys.dispose();
@@ -384,7 +454,8 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         onAction: moved.isEmpty ? null : () => _undoMove(moved, to));
   }
 
-  Future<void> _undoMove(List<(String, TaskStatus)> moved, TaskStatus to) async {
+  Future<void> _undoMove(
+      List<(String, TaskStatus)> moved, TaskStatus to) async {
     if (!mounted) return;
     await _feed.refresh();
     // Someone may have moved a task again since; theirs stands.
@@ -426,11 +497,9 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       if (!mounted) return;
       if (!loaded) {
         toast(context, "Couldn't load agents",
-            danger: true,
-            actionLabel: 'Try again',
-            onAction: () {
-              if (mounted) unawaited(_assign(t, anchor: anchor, point: point));
-            });
+            danger: true, actionLabel: 'Try again', onAction: () {
+          if (mounted) unawaited(_assign(t, anchor: anchor, point: point));
+        });
         return;
       }
       if (_agentNames.isEmpty) {
@@ -472,8 +541,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   }
 
   Future<void> _rowMenu(TaskItem t, Offset point) async {
-    final pick =
-        await showAppMenu<String>(context, point: point, items: [
+    final pick = await showAppMenu<String>(context, point: point, items: [
       appMenuItem(value: 'full', label: 'Open full view', icon: 'expand'),
       if (t.sessionId.isNotEmpty && openSessionInTab != null)
         appMenuItem(
@@ -510,9 +578,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     // Every row stays put, so a second choice never lands on a moved one.
     List<PopupMenuEntry<Object>> items() => [
           appMenuItem<Object>(
-              value: 'clear',
-              label: 'Clear filters',
-              enabled: _filtered),
+              value: 'clear', label: 'Clear filters', enabled: _filtered),
           if (people.isNotEmpty)
             appMenuItem<Object>(
                 value: _people.isEmpty ? people : const <String>{},
@@ -550,11 +616,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         anchor: anchor,
         below: true,
         alignEnd: true,
-        items: items(),
-        onStay: (pick) {
-          _applyFilter(pick);
-          return items();
-        });
+        items: items(), onStay: (pick) {
+      _applyFilter(pick);
+      return items();
+    });
   }
 
   void _applyFilter(Object pick) => _set(() {
@@ -587,7 +652,11 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
         focus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
     if (typing) {
       if (k == LogicalKeyboardKey.escape) {
-        _readerKeys.requestFocus();
+        if (focus == _searchFocus) {
+          _closeSearch();
+        } else {
+          _readerKeys.requestFocus();
+        }
         return KeyEventResult.handled;
       }
       if (focus != _searchFocus) return KeyEventResult.ignored;
@@ -623,10 +692,11 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       _create();
     } else if (k == LogicalKeyboardKey.slash) {
       if (_full) _set(() => _full = false);
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _searchFocus.requestFocus());
+      _openSearch();
     } else if (k == LogicalKeyboardKey.escape) {
-      if (_checked.isNotEmpty) {
+      if (_peek.shown.value != null) {
+        _peek.close();
+      } else if (_checked.isNotEmpty) {
         _set(_checked.clear);
       } else if (_creating) {
         _set(() => _creating = false);
@@ -654,82 +724,110 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                 focusNode: _listKeys,
                 skipTraversal: true,
                 onKeyEvent: _onKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(16 + deskTopClear(context), kDeskTopInset, 10, 0),
-                      child: Row(children: [
-                        Expanded(
-                          child: DeskSearchField(
-                              fieldKey: const ValueKey('desk-tasks-search'),
-                              hint: 'Search tasks',
-                              text: _query,
-                              focusNode: _searchFocus,
-                              onChanged: (q) => _set(() => _query = q)),
+                child: OverlayPortal(
+                  controller: _peekPortal,
+                  overlayChildBuilder: _peekCard,
+                  child: Column(
+                    key: _listBox,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Its name with filter and search; under it the
+                      // pills, ending in the plus that adds a task.
+                      DeskListHeader('Tasks',
+                          titleKey: const ValueKey('desk-tasks-title'),
+                          search: _searching ? _searchRow() : null,
+                          actions: [
+                            DeskHeaderIcon('filter',
+                                key: _filterKey,
+                                label: 'Filter and sort',
+                                on: _filtered,
+                                onTap: (_) =>
+                                    _filterMenu(_filterKey.currentContext!)),
+                            DeskHeaderIcon('search',
+                                pressKey:
+                                    const ValueKey('desk-tasks-search-open'),
+                                label: 'Search tasks',
+                                shortcut: '/',
+                                onTap: (_) => _openSearch()),
+                          ]),
+                      DeskPillsBar(
+                        pills: _pills(),
+                        end: DeskHeaderIcon('plus',
+                            pressKey: const ValueKey('desk-tasks-add'),
+                            label: 'New task',
+                            shortcut: 'C',
+                            onTap: (_) => _create()),
+                        child: _checked.isNotEmpty ? _pickBar() : null,
+                      ),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: Listener(
+                          // A press or a scroll puts the card away.
+                          onPointerDown: (_) => _peek.close(),
+                          onPointerSignal: (_) => _peek.close(),
+                          child: _rows(),
                         ),
-                        const SizedBox(width: 4),
-                        DeskNew(label: 'New task', onTap: (_) => _create()),
-                      ]),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
-                      child: _checked.isEmpty ? _filters() : _pickBar(),
-                    ),
-                    Expanded(child: _rows()),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
       );
 
-  Widget _filters() {
-    final open = openTaskCount(_feed.tasks);
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(
-        child: Wrap(spacing: 2, runSpacing: 2, children: [
-          for (final f in DeskTaskFilter.values)
-            DeskFilterChip(
-              key: ValueKey('desk-tasks-${f.name}'),
-              label: f.label,
-              count: f == DeskTaskFilter.open && open > 0 ? open : null,
-              selected: _tab == f,
-              onTap: () => _set(() {
-                _tab = f;
-                if (_scroll.hasClients) _scroll.jumpTo(0);
-              }),
-            ),
-        ]),
-      ),
-      DeskTip(
-        title: 'Filter and sort',
-        below: true,
-        child: DeskPress(
-          key: _filterKey,
-          label: 'Filter and sort',
-          selected: _filtered,
-          onTap: () => _filterMenu(_filterKey.currentContext!),
-          builder: (context, state) => AnimatedContainer(
-            duration: deskFade(context),
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-                color: _filtered
-                    ? Desk.selectedFill
-                    : state.hover
-                        ? Desk.hoverFill
-                        : Desk.hoverFill.fade( 0),
-                borderRadius: BorderRadius.circular(Desk.pillRadius(30))),
-            foregroundDecoration:
-                deskFocusRing(state.focus, Desk.pillRadius(30)),
-            child: Center(
-              child: AppIcon('filter',
-                  size: 16,
-                  color: _filtered ? Desk.onSelected : Desk.railText),
-            ),
+  Widget _searchRow() => SizedBox(
+        height: 30,
+        child: DeskSearchField(
+            fieldKey: const ValueKey('desk-tasks-search'),
+            hint: 'Search tasks',
+            text: _query,
+            focusNode: _searchFocus,
+            onClose: _closeSearch,
+            onChanged: (q) => _set(() => _query = q)),
+      );
+
+  /// The pointed-at row's card, to the right of the list.
+  Widget _peekCard(BuildContext overlay) {
+    final id = _peek.shown.value;
+    final t =
+        id == null ? null : _feed.tasks.where((t) => t.id == id).firstOrNull;
+    final over = Overlay.of(overlay).context.findRenderObject() as RenderBox?;
+    Rect? box(GlobalKey k) {
+      final b = k.currentContext?.findRenderObject() as RenderBox?;
+      if (b == null || !b.hasSize || over == null) return null;
+      return b.localToGlobal(Offset.zero, ancestor: over) & b.size;
+    }
+
+    final list = box(_listBox);
+    final row = id == null ? null : _rowKeys[id];
+    final at = row == null ? null : box(row);
+    if (t == null || list == null || at == null) return const SizedBox.shrink();
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: CustomSingleChildLayout(
+            delegate: TaskPeekPlace(list: list, row: at),
+            child: TaskPeekCard(task: t, full: _fullTasks[t.id]),
           ),
         ),
       ),
-    ]);
+    );
+  }
+
+  List<Widget> _pills() {
+    final open = openTaskCount(_feed.tasks);
+    return [
+      for (final f in DeskTaskFilter.values)
+        DeskFilterChip(
+          key: ValueKey('desk-tasks-${f.name}'),
+          label: f.label,
+          count: f == DeskTaskFilter.open && open > 0 ? open : null,
+          selected: _tab == f,
+          onTap: () => _set(() {
+            _tab = f;
+            if (_scroll.hasClients) _scroll.jumpTo(0);
+          }),
+        ),
+    ];
   }
 
   Widget _pickBar() => Row(key: _barKey, children: [
@@ -815,8 +913,9 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       unawaited(Future.wait([
         for (final s in section.statuses)
           if (_feed.hasMore(s)) _feed.loadMore(s),
-      ]).catchError((_) => const <void>[]).whenComplete(
-          () => _set(() => _loadingOlder.remove(section))));
+      ])
+          .catchError((_) => const <void>[])
+          .whenComplete(() => _set(() => _loadingOlder.remove(section))));
     });
   }
 
@@ -827,8 +926,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     final (glyph, state) = switch (section) {
       DeskTaskSection.needsYou => (DeskGlyph.needs, 'Needs your review'),
       DeskTaskSection.blocked => (DeskGlyph.blocked, 'Blocked'),
-      DeskTaskSection.working =>
-        (DeskGlyph.working, stalled ? 'Stalled' : 'Working'),
+      DeskTaskSection.working => (
+          DeskGlyph.working,
+          stalled ? 'Stalled' : 'Working'
+        ),
       DeskTaskSection.todo => (DeskGlyph.todo, 'To do'),
       DeskTaskSection.done => (DeskGlyph.done, 'Done'),
       DeskTaskSection.cancelled => t.status == TaskStatus.failed
@@ -842,46 +943,111 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     final needs = section == DeskTaskSection.needsYou ||
         section == DeskTaskSection.blocked;
     final working = section == DeskTaskSection.working;
-    return DeskListRow(
-      item: DeskItem(key: 'task:${t.id}', title: t.title),
-      selected: selected,
-      strong: needs || working,
-      checked: _checked.isEmpty ? null : _checked.contains(t.id),
-      spoken: [
-        t.title,
-        state,
-        detail,
-        owner.isEmpty ? '' : _agent(owner),
-        age
-      ].where((s) => s.isNotEmpty).join(', '),
-      buttons: const [],
-      onOpen: () => _checked.isEmpty ? _select(t) : _toggleCheck(t),
-      onMenu: (point) => unawaited(_rowMenu(t, point)),
-      lead: DeskStatusGlyph(glyph, color: ink),
-      titleEnd: age.isEmpty
-          ? null
-          : Text(age,
-              style: deskRowSecond(
-                  selected ? Desk.rowSelectedSecond : Desk.secondText)),
-      second: (context, color, _) => Row(children: [
-        Expanded(
-          child: DeskStatusLine(
-            status: state,
-            color: ink,
-            detail: detail,
-            detailColor: color,
-          ),
+    Widget row(bool pointed) => DeskListRow(
+          item: DeskItem(key: 'task:${t.id}', title: t.title),
+          selected: selected,
+          strong: needs || working,
+          checked: _checked.isEmpty ? null : _checked.contains(t.id),
+          spoken: [
+            t.title,
+            state,
+            detail,
+            owner.isEmpty ? '' : _agent(owner),
+            age
+          ].where((s) => s.isNotEmpty).join(', '),
+          buttons: const [],
+          onOpen: () => _checked.isEmpty ? _select(t) : _toggleCheck(t),
+          onMenu: (point) => unawaited(_rowMenu(t, point)),
+          lead: DeskStatusGlyph(glyph, color: ink),
+          // Under the pointer the time gives its place to the row's menu.
+          titleEnd: age.isEmpty
+              ? (pointed ? const SizedBox(width: 22, height: 18) : null)
+              : Opacity(
+                  opacity: pointed ? 0 : 1,
+                  child: Text(age,
+                      style: deskRowSecond(
+                          selected ? Desk.rowSelectedSecond : Desk.secondText)),
+                ),
+          second: (context, color, _) => Row(children: [
+            Expanded(
+              child: DeskStatusLine(
+                status: state,
+                color: ink,
+                detail: detail,
+                detailColor: color,
+              ),
+            ),
+            if (owner.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              DeskTip(
+                title: _agent(owner),
+                below: true,
+                child: AgentMochi(owner,
+                    key: const ValueKey('task-row-face'),
+                    size: 14,
+                    tile: false),
+              ),
+            ],
+          ]),
+        );
+    return MouseRegion(
+      onEnter: (_) => _pointAt(t),
+      onExit: (_) => _pointOff(t),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        // Reached with Tab or the arrows, the card shows as for the pointer;
+        // a click that focuses the row does not.
+        onFocusChange: (on) {
+          if (on && movingByKeyboard.value) {
+            _fetchFull(t);
+            _peek.enter(t.id);
+          } else if (!on) {
+            _peek.leave(t.id);
+          }
+        },
+        child: ValueListenableBuilder<String?>(
+          valueListenable: _hovered,
+          builder: (context, hovered, _) {
+            final pointed = hovered == t.id && _checked.isEmpty;
+            return Stack(children: [
+              row(pointed),
+              if (pointed)
+                Positioned(
+                  top: 4,
+                  right: 5,
+                  child: Builder(
+                    builder: (anchor) => DeskPress(
+                      key: ValueKey('desk-task-more-${t.id}'),
+                      label: 'More for ${t.title}',
+                      onTap: () {
+                        _peek.close();
+                        final b = anchor.findRenderObject() as RenderBox;
+                        unawaited(_rowMenu(t,
+                            b.localToGlobal(b.size.bottomLeft(Offset.zero))));
+                      },
+                      builder: (context, state) => Container(
+                        width: 26,
+                        height: 24,
+                        decoration: BoxDecoration(
+                            color: state.hover ? Desk.hoverFill : null,
+                            borderRadius: BorderRadius.circular(6)),
+                        foregroundDecoration: deskFocusRing(state.focus, 6),
+                        child: Center(
+                          child: AppIcon('more',
+                              size: 14,
+                              color: selected
+                                  ? Desk.rowSelectedSecond
+                                  : Desk.secondText),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]);
+          },
         ),
-        if (owner.isNotEmpty) ...[
-          const SizedBox(width: 8),
-          DeskTip(
-            title: _agent(owner),
-            below: true,
-            child: AgentMochi(owner,
-                key: const ValueKey('task-row-face'), size: 14, tile: false),
-          ),
-        ],
-      ]),
+      ),
     );
   }
 
@@ -890,7 +1056,11 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     final note = noteForTask(t, all);
     // The reasons that only repeat the status are left out.
     const same = {
-      'Working', 'In review', 'Queued', 'Blocked', 'Stalled, no recent activity'
+      'Working',
+      'In review',
+      'Queued',
+      'Blocked',
+      'Stalled, no recent activity'
     };
     final line = note.step ??
         (same.contains(note.reason) ? null : note.reason) ??

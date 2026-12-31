@@ -38,6 +38,10 @@ import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
 import '../chat/reply_focus.dart';
+import '../chat/quiet_marks.dart';
+import '../chat/run_glass.dart' show PhoneRunTag;
+import '../desk/reader/work_log.dart' show RunTag;
+import '../tool_activity.dart' show ToolStep;
 import '../chat/message_info.dart';
 import '../chat/model/classify_thread.dart';
 import '../envelope.dart' show stripHarnessEnvelopes;
@@ -73,6 +77,7 @@ import '../tap_detector.dart';
 import '../chat/unsend.dart';
 import '../chat/unsend_action.dart';
 import '../clock.dart';
+import '../fill_decoration.dart';
 
 /// The post a group message quotes. The server stores `in_reply_to`; local
 /// echoes may carry the direct-thread `reply_to` too.
@@ -803,7 +808,7 @@ class _AgentPickRow extends StatelessWidget {
                 duration: Motion.quick,
                 width: 22,
                 height: 22,
-                decoration: BoxDecoration(
+                decoration: FillDecoration(
                   shape: BoxShape.circle,
                   color: selected ? AppColors.accent : Colors.transparent,
                   border: Border.all(
@@ -844,7 +849,7 @@ class _AgentPickChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: Motion.fast,
           padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.s6),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: selected ? AppColors.accent : AppColors.surface2,
             borderRadius: BorderRadius.circular(R.of(16)),
             border:
@@ -2330,6 +2335,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       for (var i = 0; i < items.length; i++)
         ValueKey(_rowIdFor(items[i].event)): items.length - 1 - i + offset,
     };
+    final quiet = chatQuietMarks(items);
     // Reversed so the thread opens at its newest post with no jump.
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
@@ -2354,6 +2360,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             if (cards[e]?.key == const ValueKey('settled')) {
               return const SizedBox.shrink();
             }
+            if (quiet.hidden.contains(i)) {
+              return KeyedSubtree(
+                  key: ValueKey(_rowIdFor(e)), child: const SizedBox.shrink());
+            }
             final rowId = _rowIdFor(e);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final at = _eventTime(e);
@@ -2375,6 +2385,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 reactions: reactionsByTarget[e.eventId] ?? const [],
                 byId: byId,
                 prevId: i > 0 ? items[i - 1].event.eventId : null,
+                marks: quiet.marks[i],
               ),
             ));
             return KeyedSubtree(
@@ -2517,6 +2528,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     List<ReactionGroup> reactions = const [],
     Map<String, CoordinationEvent> byId = const {},
     String? prevId,
+    List<ToolStep>? marks,
   }) {
     final e = rowItem.event;
     final run = (first: rowItem.first, last: rowItem.last);
@@ -2525,7 +2537,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     final topGap = index == 0
         ? 0.0
         : kMobile
-            ? (run.first ? 28.0 : ChatColors.runGap)
+            ? (run.first ? ChatColors.groupGap : ChatColors.runGap)
             : (run.first || stamp != null ? kBubbleTurnGap : kBubbleRunGap);
     if (sys != null) {
       final at = _eventTime(e);
@@ -2578,14 +2590,21 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         chosen: chosen,
         forwarded: msg?.forwarded,
         body: bodyText,
+        marks: marks,
         quote: replyToId == null || adjacent || e.body.startsWith('> ')
             ? null
             : _deskQuote(replyToId, quotedTarget),
       );
     }
+    // An agent's reply that opens a run reads quote first, then who
+    // wrote it, then the bubble: its line rises from the 18 point face.
+    final quoteFirst = replyToId != null && !mine && run.first;
     final quote = replyToId == null
         ? null
         : ReplyContextLine(
+            spineX: quoteFirst ? 9 : 6,
+            indent: quoteFirst ? 24 : null,
+            reach: quoteFirst ? 5 : 9,
             text: quotedTarget != null
                 ? quotePreviewText(quotedTarget.body,
                     field: quotedTarget.payload['attachments'])
@@ -2610,9 +2629,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             ),
             child: quote,
           );
-    // An agent's reply that opens a run reads quote first, then who
-    // wrote it, then the bubble.
-    final quoteFirst = quote != null && !mine && run.first;
     Widget buildContent({bool withQuote = true}) =>
         card ??
         ChatMessageWithAttachments(
@@ -2656,7 +2672,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           if (stamp != null) _dayDivider(stamp),
           if (quoteFirst)
             Padding(
-              padding: const EdgeInsets.only(top: 2, left: 12),
+              padding: const EdgeInsets.only(top: 2),
               child: quote,
             ),
           if (!mine && run.first)
@@ -2691,18 +2707,29 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                   event: e,
                   agentName: _agentName,
                 ),
-                focusBuilder: (_) => buildContent(withQuote: false),
+                // The lifted copy draws exactly what sits in the lift slot.
+                focusBuilder: (_) =>
+                    _withTapback(buildContent(), e, reactions, mine: mine),
                 builder: (_, __, bubbleKey) => _rowFor(
                   card: card,
                   mine: mine,
-                  child: _dimIf(notSent, _withTapback(
-                    KeyedSubtree(key: bubbleKey, child: buildContent()),
-                    e,
-                    reactions,
-                    mine: mine,
-                  )),
+                  child: _dimIf(
+                      notSent,
+                      MessageLiftSlot(
+                        key: bubbleKey,
+                        child: _withTapback(buildContent(), e, reactions,
+                            mine: mine),
+                      )),
                 ),
               )),
+          if (marks != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: PhoneRunTag(
+                  key: ValueKey('marks-${e.eventId}'),
+                  steps: marks,
+                  client: widget.client),
+            ),
           // Variant C drops read ticks; only an in-flight send shows.
           if (mine && receiptSending)
             const Padding(
@@ -2775,6 +2802,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     required ForwardedQuote? forwarded,
     required String body,
     required Widget? quote,
+    List<ToolStep>? marks,
   }) {
     final content = card ??
         ChatMessageWithAttachments(
@@ -2829,6 +2857,15 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                     !_failed.containsKey(e.eventId) &&
                     e.eventId.startsWith('local-'),
                 quote: quote,
+                // Quiet lines after the message: its marks at the right.
+                trailing: marks == null
+                    ? null
+                    : RunTag(
+                        key: ValueKey('marks-${e.eventId}'),
+                        steps: marks,
+                        open: false,
+                        run: 'marks-${e.eventId}',
+                        onTap: () {}),
                 found: _search.open && _search.current == e.eventId,
                 footer: choices.isEmpty
                     ? null

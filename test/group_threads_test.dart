@@ -911,7 +911,9 @@ void main() {
       }
 
       expect(find.byType(TaskResultCard), findsOneWidget);
-      expect(find.byType(ChatBubble), findsNothing);
+      // The summary is the agent's own message, in its bubble.
+      expect(find.byType(ChatBubble), findsOneWidget);
+      expect(find.text('Task'), findsNothing);
       expect(
         find.descendant(
           of: find.byType(GroupPostHeader),
@@ -922,7 +924,7 @@ void main() {
       expect(find.text('Build API'), findsOneWidget);
       expect(find.text('Done'), findsOneWidget);
 
-      await tester.tap(find.byType(TaskResultCard));
+      await tester.tap(find.byKey(const ValueKey('task-line-title')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -935,7 +937,8 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('artifact payload renders the phone artifact row without a bubble',
+    testWidgets(
+        'artifact payload renders the phone artifact row without a bubble',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(390, 844) * 3;

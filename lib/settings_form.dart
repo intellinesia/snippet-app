@@ -15,6 +15,7 @@ import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'tap_detector.dart';
+import 'fill_decoration.dart';
 import 'mobile_kit/tokens.dart'
     show MK, kAndroidLook, mkSectionHead, mkTileFill;
 
@@ -1189,7 +1190,7 @@ class SettingsSwitch extends StatelessWidget {
             height: h,
             padding: EdgeInsets.all((h - knob) / 2),
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: value ? Grouped.toggleOn : Grouped.toggleOff,
               borderRadius: BorderRadius.circular(h / 2),
             ),
@@ -1231,7 +1232,7 @@ class SettingsSwitch extends StatelessWidget {
               height: 22,
               padding: const EdgeInsets.all(4),
               alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: value ? AppColors.accent : Desk.secondaryFill,
                 border: Border.all(
                     color: value ? AppColors.accent : Desk.switchOutline),

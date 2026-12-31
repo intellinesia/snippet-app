@@ -11,6 +11,7 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../../markdown_preview.dart' show markdownPreviewSpan, plainPreview;
 import '../../mobile_kit.dart';
+import '../../fill_decoration.dart';
 
 /// Phone Agents Home and All agents building blocks (spec B, HM-02 to HM-04).
 /// Every height is a minimum; text never sits in a fixed box.
@@ -71,7 +72,7 @@ class StateChip extends StatelessWidget {
               curve: Motion.enter,
               constraints: const BoxConstraints(minHeight: MK.chipH),
               padding: EdgeInsets.only(left: amberDot ? 10 : 14, right: 14),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: selected ? AppColors.fg1 : (fill ?? AppColors.surface2),
                 borderRadius: radius,
               ),

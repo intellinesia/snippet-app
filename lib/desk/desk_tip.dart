@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../desk_tokens.dart';
 import '../keyboard_moves.dart';
@@ -25,6 +26,31 @@ class DeskTip extends StatefulWidget {
 
   @override
   State<DeskTip> createState() => _DeskTipState();
+}
+
+/// Whether [o] already shows its words in full: then a tip would only say
+/// them again. A control showing only an icon, or a count, or a name cut
+/// short, still gets its tip, so the full name can be read.
+@visibleForTesting
+bool wordsShown(RenderObject? o) {
+  final letter = RegExp(r'\p{L}', unicode: true);
+  var words = false, cut = false;
+  void visit(RenderObject r) {
+    if (cut) return;
+    if (r is RenderParagraph) {
+      if (!r.hasSize || !letter.hasMatch(r.text.toPlainText())) return;
+      words = true;
+      if (r.didExceedMaxLines ||
+          r.getMaxIntrinsicWidth(double.infinity) > r.size.width + 0.5) {
+        cut = true;
+      }
+      return;
+    }
+    r.visitChildren(visit);
+  }
+
+  if (o != null) visit(o);
+  return words && !cut;
 }
 
 /// ⌘ or Ctrl with [key], as this machine writes it.
@@ -88,7 +114,7 @@ class _DeskTipState extends State<DeskTip> with KeyFocusMark {
     _timer?.cancel();
     if (_hover || _keyed) {
       _timer = Timer(const Duration(milliseconds: 400), () {
-        if (mounted) _portal.show();
+        if (mounted && !wordsShown(context.findRenderObject())) _portal.show();
       });
     } else if (_portal.isShowing) {
       _portal.hide();
