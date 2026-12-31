@@ -20,6 +20,30 @@ import 'density.dart' show CentredPiece;
 import 'preview_fit.dart';
 import 'preview_media.dart';
 
+/// Where a PDF in the stack that is not an artifact is read from. Without
+/// one, a file on the machine is read from its path.
+typedef PdfAt = Future<Uri?> Function(StackItem item);
+
+/// A file in a stack that is a PDF, by its path or its name.
+bool _isPdfFile(StackItem item) =>
+    isPdfName(item.path) || isPdfName(item.caption);
+
+/// A PDF file that could not be opened, shown as a PDF artifact with nothing
+/// to preview: its icon, name and kind.
+StackArtifact _pdfFileCard(StackItem item) => (
+      session: '',
+      id: '',
+      version: 0,
+      title: item.caption.trim().isNotEmpty
+          ? item.caption.trim()
+          : baseName(item.path),
+      kind: 'pdf',
+      caption: '',
+    );
+
+Future<Uri?> _pdfUri(DaemonClient client, PdfAt? at, StackItem item) =>
+    at?.call(item) ?? Future.value(Uri.parse(client.fileUrl(item.path)));
+
 /// An artifact an agent shared, as the stack needs it.
 typedef StackArtifact = ({
   String session,
@@ -149,9 +173,13 @@ class ArtifactStack extends StatefulWidget implements CentredPiece {
     required this.artifacts,
     required this.onOpenFile,
     this.onDownload,
+    this.pdfAt,
   });
 
   final DaemonClient client;
+
+  /// Where a PDF that is not an artifact is read from.
+  final PdfAt? pdfAt;
 
   /// Everything in order: artifacts by [stackItemOf], files by their path.
   final List<StackItem> items;
@@ -242,27 +270,46 @@ class _ArtifactStackState extends State<ArtifactStack> {
 
   bool _plain(StackItem item) {
     final a = widget.artifacts[item.path];
-    return a != null &&
-        (!_withPreview.contains(effectiveKind(a)) ||
-            _noPreview.contains(item.path));
+    if (a == null) return _lostPdf(item);
+    return !_withPreview.contains(effectiveKind(a)) ||
+        _noPreview.contains(item.path);
   }
+
+  /// A PDF file whose first page could not be drawn.
+  bool _lostPdf(StackItem item) =>
+      _isPdfFile(item) && _noPreview.contains(item.path);
+
+  /// What a card shows its kind and name from: the artifact, or a PDF file
+  /// that could not be opened.
+  StackArtifact? _shown(StackItem item) =>
+      widget.artifacts[item.path] ??
+      (_lostPdf(item) ? _pdfFileCard(item) : null);
 
   void _lost(StackItem item) {
     if (!_noPreview.add(item.path)) return;
     _soon(this, () => setState(() {}));
   }
 
+  /// Each PDF file's address, looked up once.
+  final _pdfs = <String, Future<Uri?>>{};
+
+  bool _pdfFile(StackItem item) =>
+      _isPdfFile(item) && !_noPreview.contains(item.path);
+
   @override
   Widget build(BuildContext context) {
     if (widget.items case [final item] when _plain(item)) {
-      final a = widget.artifacts[item.path]!;
+      final a = _shown(item)!;
+      final own = widget.artifacts.containsKey(item.path);
       return Align(
         alignment: Alignment.centerLeft,
         heightFactor: 1,
         child: _PlainTile(
             key: ValueKey('plain ${item.path}'),
             artifact: a,
-            onTap: () => openStackArtifact(context, widget.client, a)),
+            onTap: () => own
+                ? openStackArtifact(context, widget.client, a)
+                : widget.onOpenFile(item)),
       );
     }
     return _stack(context);
@@ -279,7 +326,10 @@ class _ArtifactStackState extends State<ArtifactStack> {
             // with nothing to show keeps its name.
             picture: (item) {
               final a = widget.artifacts[item.path];
-              if (a == null) return mediaKindOf(item.path) == MediaKind.image;
+              if (a == null) {
+                return mediaKindOf(item.path) == MediaKind.image ||
+                    _pdfFile(item);
+              }
               return !_plain(item);
             },
             // Pictures sit in a light print frame; pages, documents and
@@ -302,8 +352,19 @@ class _ArtifactStackState extends State<ArtifactStack> {
                     }
                   },
             cover: (item, small, onSize) {
-              final a = widget.artifacts[item.path];
-              if (a == null) return null;
+              final a = _shown(item);
+              if (a == null) {
+                // A PDF file shows its first page, as a PDF artifact does;
+                // a locked or broken one keeps its sheet.
+                if (!_pdfFile(item)) return null;
+                return FoundPdfCover(
+                    key: ValueKey('cover ${item.path}'),
+                    uri: _pdfs.putIfAbsent(item.path,
+                        () => _pdfUri(widget.client, widget.pdfAt, item)),
+                    width: small ? 360 : 720,
+                    onSize: onSize,
+                    onLost: () => _lost(item));
+              }
               if (_plain(item)) {
                 // Among previews it takes the stack's size and shows its kind;
                 // its name is under the stack.
@@ -333,7 +394,7 @@ class _ArtifactStackState extends State<ArtifactStack> {
                   onLost: () => _lost(item));
             },
             meta: (item) {
-              final a = widget.artifacts[item.path];
+              final a = _shown(item);
               return a == null ? '' : kindLine(_withKind(a));
             },
           ));
@@ -855,10 +916,19 @@ class PhoneArtifactRow extends StatefulWidget implements CentredPiece {
     required this.items,
     required this.artifacts,
     required this.onOpenFile,
+    this.pdfAt,
+    this.end = false,
   });
 
   final DaemonClient client;
   final List<StackItem> items;
+
+  /// On the right, under the user's own bubble: a row that doesn't fill the
+  /// width ends at the right edge.
+  final bool end;
+
+  /// Where a PDF that is not an artifact is read from.
+  final PdfAt? pdfAt;
   final Map<String, StackArtifact> artifacts;
   final void Function(StackItem item) onOpenFile;
 
@@ -891,9 +961,17 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
     }
   }
 
+  /// Each PDF file's address, looked up once.
+  final _pdfs = <String, Future<Uri?>>{};
+
+  bool _pdfFile(StackItem item) =>
+      _isPdfFile(item) && !_noPreview.contains(item.path);
+
   bool _plain(StackItem item) {
     final a = widget.artifacts[item.path];
-    if (a == null) return mediaKindOf(item.path) != MediaKind.image;
+    if (a == null) {
+      return mediaKindOf(item.path) != MediaKind.image && !_pdfFile(item);
+    }
     return !_withPreview.contains(effectiveKind(a)) ||
         _noPreview.contains(item.path);
   }
@@ -942,7 +1020,18 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
               _PhonePlain(icon: 'image', name: _name(item), kind: 'Picture'),
         );
       }
-      return _PhonePlain(icon: 'file', name: _name(item), kind: 'File');
+      if (_pdfFile(item)) {
+        return FoundPdfCover(
+            key: ValueKey('phone cover ${item.path}'),
+            uri: _pdfs.putIfAbsent(
+                item.path, () => _pdfUri(widget.client, widget.pdfAt, item)),
+            width: small ? 360 : 720,
+            onSize: (s) => _sized(item, s),
+            onLost: () => _lost(item));
+      }
+      return _isPdfFile(item)
+          ? _PhonePlain(icon: 'pdf', name: _name(item), kind: 'PDF')
+          : _PhonePlain(icon: 'file', name: _name(item), kind: 'File');
     }
     if (_plain(item)) {
       return _PhonePlain(
@@ -1014,9 +1103,9 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
               child: a == null
                   ? QuietTile(
                       nameKey: const ValueKey('plain-name'),
-                      icon: 'file',
+                      icon: _isPdfFile(item) ? 'pdf' : 'file',
                       name: _name(item),
-                      detail: 'File',
+                      detail: _isPdfFile(item) ? 'PDF' : 'File',
                       onTap: () => _open(item))
                   : _PlainTile(artifact: a, onTap: () => _open(item)),
             );
@@ -1040,9 +1129,11 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
         const gap = 6.5;
         final tileW = ((w - gap * 2) / 2.25).floorToDouble();
         final tileH = (tileW * 1.03).roundToDouble();
+        final fits = items.length * tileW + (items.length - 1) * gap;
         return SizedBox(
           key: const ValueKey('phone-row'),
           height: tileH,
+          width: widget.end && fits < w ? fits : null,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,

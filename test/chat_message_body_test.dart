@@ -4,6 +4,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/media_views.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/chat/pdf_files.dart';
 
 void main() {
   testWidgets('a sent voice note shows as a player, not its markers',
@@ -35,7 +36,8 @@ void main() {
       ),
     ));
     expect(find.byType(ImageGallery), findsOneWidget);
-    expect(find.byType(FileChip), findsOneWidget);
+    // A PDF shows its first page, as a PDF artifact does.
+    expect(find.byType(MessagePdfStack), findsOneWidget);
     expect(find.textContaining('attached image'), findsNothing);
     expect(find.textContaining('attached file'), findsNothing);
     expect(find.text('Here is the file you asked for.'), findsOneWidget);

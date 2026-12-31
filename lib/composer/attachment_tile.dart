@@ -7,6 +7,7 @@ import '../api.dart' show DaemonClient;
 import '../desk/desk_press.dart';
 import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/desk_tip.dart';
+import '../desk/reader/preview_media.dart' show LocalPdfThumb, isPdfName;
 import '../desk_tokens.dart';
 import 'desktop_attachment_content.dart';
 
@@ -186,9 +187,19 @@ class _PhoneTile extends StatelessWidget {
     return null;
   }
 
+  /// A PDF on this device: its first page, small, as the tile's picture.
+  bool get _pdfPage {
+    if (tile.missing || tile.pastedText != null || !isPdfName(tile.name)) {
+      return false;
+    }
+    final path = tile.localPath;
+    return tile.bytes != null || (path != null && File(path).existsSync());
+  }
+
   @override
   Widget build(BuildContext context) {
     final picture = _picture;
+    final pdfPage = picture == null && _pdfPage;
     final failed = tile._failed;
     final busy = tile.uploading;
     final label = tile.missing
@@ -225,6 +236,13 @@ class _PhoneTile extends StatelessWidget {
             )
           else if (tile.pastedText != null)
             _pastedFace()
+          else if (pdfPage)
+            LocalPdfThumb(
+                key: ValueKey('pdf-tile-${tile.name}'),
+                path: tile.bytes == null ? tile.localPath : null,
+                bytes: tile.bytes,
+                width: 252,
+                fallback: _fileFace(what))
           else
             _fileFace(what),
           if (busy || failed)
@@ -266,7 +284,8 @@ class _PhoneTile extends StatelessWidget {
             left: 6,
             top: 6,
             child: _Label(label,
-                danger: failed || tile.missing, onPicture: picture != null),
+                danger: failed || tile.missing,
+                onPicture: picture != null || pdfPage),
           ),
           if (failed)
             Center(

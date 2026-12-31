@@ -12,6 +12,7 @@ import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
 import 'support/uploads.dart';
+import 'package:snippet/chat/pdf_files.dart';
 
 class _UploadDaemon extends DaemonClient {
   _UploadDaemon() : super('https://daemon.invalid', 'test');
@@ -372,7 +373,7 @@ void main() {
     }
   });
 
-  testWidgets('an attachment-only chat message renders just the chip',
+  testWidgets('an attachment-only chat message renders just the file',
       (tester) async {
     final client = DaemonClient('https://daemon.invalid', 'test');
     var wrapped = 0;
@@ -392,13 +393,20 @@ void main() {
         ),
       ),
     ));
-    expect(find.byType(FileChip), findsOneWidget);
-    expect(find.text('Q4 report.pdf'), findsOneWidget);
+    // A PDF shows its first page, known by its original name.
+    expect(find.byType(FileChip), findsNothing);
+    expect(
+        tester
+            .widget<MessagePdfStack>(find.byType(MessagePdfStack))
+            .items
+            .single
+            .caption,
+        'Q4 report.pdf');
     expect(find.textContaining('attached file'), findsNothing);
     expect(wrapped, 0, reason: 'no empty text bubble');
   });
 
-  testWidgets('a session turn draws the field as a chip, not marker text',
+  testWidgets('a session turn draws the field, not marker text',
       (tester) async {
     final client = DaemonClient('https://daemon.invalid', 'test');
     await tester.pumpWidget(MaterialApp(
@@ -413,8 +421,13 @@ void main() {
         ),
       ),
     ));
-    expect(find.byType(FileChip), findsOneWidget);
-    expect(find.text('Q4 report.pdf'), findsOneWidget);
+    expect(
+        tester
+            .widget<MessagePdfStack>(find.byType(MessagePdfStack))
+            .items
+            .single
+            .caption,
+        'Q4 report.pdf');
     expect(find.textContaining('exact path'), findsNothing);
   });
 }
