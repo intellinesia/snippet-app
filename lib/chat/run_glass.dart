@@ -100,7 +100,10 @@ class _PhoneRunTagState extends State<PhoneRunTag> {
           '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}',
           if (failed > 0) '$failed failed',
         ].join(', '),
-        onTap: () => _show(notes: false),
+        // With a failure, it opens at the first one.
+        onTap: () => _show(
+            notes: false,
+            at: failed > 0 ? steps.indexWhere(_failed) : null),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(
             width: StepDot.size + (n - 1) * _step + (more > 0 ? 8 : 0),
@@ -116,23 +119,14 @@ class _PhoneRunTagState extends State<PhoneRunTag> {
             ]),
           ),
           const SizedBox(width: 8),
-          Text('${steps.length}', style: quiet),
+          // Something failed: the count turns red, as on the desktop.
+          Text('${steps.length}',
+              key: failed > 0 ? const ValueKey('run-failed-count') : null,
+              style: failed > 0
+                  ? quiet.copyWith(color: AppColors.danger)
+                  : quiet),
         ]),
       ));
-      if (failed > 0) {
-        // "1 failed" opens the panel at the first failure.
-        out.add(_Target(
-          height: widget.height,
-          key: const ValueKey('run-failed'),
-          label: '$failed failed, opens the first failure',
-          onTap: () => _show(notes: false, at: steps.indexWhere(_failed)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('· ', style: quiet),
-            Text('$failed failed',
-                style: quiet.copyWith(color: AppColors.danger)),
-          ]),
-        ));
-      }
     }
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
@@ -335,8 +329,6 @@ double phoneRunTagWidth(BuildContext context,
         text('${steps.length}');
     if (w > 0) w += 2;
     w += math.max(part, 44);
-    final failed = steps.where(_failed).length;
-    if (failed > 0) w += 2 + math.max(6 + text('· $failed failed'), 44);
   }
   return w;
 }
