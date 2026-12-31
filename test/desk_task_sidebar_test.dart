@@ -272,21 +272,28 @@ void main() {
   });
 
   testWidgets(
-      'the page has its title, pills with filter and search, and an '
-      'add row in place of the header plus', (t) async {
+      'the title row holds filter and search, and the pills row ends in '
+      'the plus, in line with them', (t) async {
     await _open(t, _Machine('head', {'todo': 1}));
-    expect(find.byKey(const ValueKey('desk-tasks-title')), findsOneWidget);
-    expect(find.text('Tasks'), findsWidgets);
+    final title = t.getRect(find.byKey(const ValueKey('desk-tasks-title')));
+    expect(find.text('Add a task'), findsNothing, reason: 'no add row');
     // Search is an icon until it is opened.
     expect(find.byKey(const ValueKey('desk-tasks-search')), findsNothing);
     final pills = t.getRect(find.byKey(const ValueKey('desk-tasks-all')));
     final search =
         t.getRect(find.byKey(const ValueKey('desk-tasks-search-open')));
-    expect(search.center.dy, closeTo(pills.center.dy, 1),
-        reason: 'one row with the pills');
+    final add = t.getRect(find.byKey(const ValueKey('desk-tasks-add')));
+    expect(search.center.dy, closeTo(title.center.dy, 1),
+        reason: 'search sits in the title row');
+    expect(add.center.dy, closeTo(pills.center.dy, 1),
+        reason: 'the plus ends the pills row');
+    expect(add.right, closeTo(search.right, 0.5),
+        reason: 'the plus lines up under search');
     await t.tap(find.byKey(const ValueKey('desk-tasks-search-open')));
     await t.pump();
     expect(find.byKey(const ValueKey('desk-tasks-search')), findsOneWidget);
+    expect(t.getRect(find.byKey(const ValueKey('desk-tasks-all'))), pills,
+        reason: 'opening search moves nothing under it');
     await t.enterText(find.byKey(const ValueKey('desk-tasks-search')), 'zzz');
     await t.pump();
     expect(_inList('todo task 0'), findsNothing);
@@ -295,7 +302,7 @@ void main() {
     await t.pump();
     expect(find.byKey(const ValueKey('desk-tasks-search')), findsNothing);
     expect(_inList('todo task 0'), findsOneWidget);
-    // The add row opens a new task, as the plus did.
+    // The plus opens a new task.
     await t.tap(find.byKey(const ValueKey('desk-tasks-add')));
     await t.pump();
     expect(find.text('New task'), findsWidgets);
@@ -305,9 +312,12 @@ void main() {
   testWidgets('the pills stay on one line in the narrowest list', (t) async {
     await _open(t, _Machine('narrow', {'todo': 1}), width: 312);
     final all = t.getRect(find.byKey(const ValueKey('desk-tasks-all')));
-    final filter =
+    final add = t.getRect(find.byKey(const ValueKey('desk-tasks-add')));
+    final search =
         t.getRect(find.byKey(const ValueKey('desk-tasks-search-open')));
-    expect(all.center.dy, closeTo(filter.center.dy, 1));
+    expect(all.center.dy, closeTo(add.center.dy, 1));
+    expect(add.right, closeTo(search.right, 0.5),
+        reason: 'the pills scroll before the plus is cut off');
     expect(t.takeException(), isNull);
     await _close(t);
   });
