@@ -217,25 +217,49 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     }
     // The quiet rows between two messages (lane notes, model switches,
     // system notes, loose tool counts) fold into one line once there are
-    // two or more. What waits on you, and a lane that failed, stay out.
+    // two or more: one fold for the whole gap, in their order. A lane that
+    // asks or failed stays out, under the fold.
     final foldAt = <String, List<_FoldPart>>{};
+    var seq = view.items;
     {
-      List<_FoldPart>? run;
-      for (final item in view.items) {
-        if (kMobile && item is ToolRunItem && _heldOnPhone(item)) continue;
-        if (beside.contains(item.key)) continue;
-        final part = _foldPart(item,
-            group: groupAlone[item.key], notes: notesAlone[item.key]);
-        if (part == null) {
-          run = null;
-          continue;
+      final order = <TranscriptItem>[];
+      final gap = <TranscriptItem>[];
+      final parts = <_FoldPart>[];
+      void close() {
+        if (parts.length < 2) {
+          order.addAll(gap);
+        } else {
+          final head = parts.first.item;
+          foldAt[head.key] = List.of(parts);
+          beside.addAll(parts.skip(1).map((p) => p.item.key));
+          order.add(head);
+          order.addAll(gap.where((i) => i != head));
         }
-        (run ??= foldAt[item.key] = []).add(part);
+        gap.clear();
+        parts.clear();
       }
-      foldAt.removeWhere((_, r) => r.length < 2);
-      for (final r in foldAt.values) {
-        beside.addAll(r.skip(1).map((p) => p.item.key));
+
+      for (final item in view.items) {
+        final skipped = beside.contains(item.key) ||
+            (kMobile && item is ToolRunItem && _heldOnPhone(item));
+        final part = skipped
+            ? null
+            : _foldPart(item,
+                group: groupAlone[item.key], notes: notesAlone[item.key]);
+        if (part != null) {
+          parts.add(part);
+          gap.add(item);
+        } else if (skipped || item is LaneThreadItem) {
+          // Rows with no line of their own, and lanes that stay out, keep
+          // the gap open.
+          gap.add(item);
+        } else {
+          close();
+          order.add(item);
+        }
       }
+      close();
+      seq = order;
     }
     // The row before, for the gap above each row: three gaps, everywhere.
     RowKind? prev;
@@ -248,7 +272,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       return g < 0 ? 0 : g;
     }
 
-    for (final item in view.items) {
+    for (final item in seq) {
       if (beside.contains(item.key)) continue;
       if (foldAt[item.key] case final parts?) {
         out.add(KeyedSubtree(
@@ -644,20 +668,70 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     final g = _sessionGrid;
     // Lines inside start where a lane's name does, under the fold's words.
     final inset = kMobile ? 28.0 : g.afterIcon - g.iconLeft;
+    // Tools are a line like the others; pressing it opens their steps.
+    Widget toolsLine(List<ToolRunItem> runs, int count, int failed) {
+      final motions = [for (final r in runs) _motion(r)];
+      return ListenableBuilder(
+        listenable: Listenable.merge(motions),
+        builder: (_, __) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FoldToolsLine(
+              tools: count,
+              failed: failed,
+              open: motions.any((m) => m.open),
+              onTap: () {
+                final open = motions.any((m) => m.open);
+                for (final m in motions) {
+                  if (m.open == open) m.toggle();
+                }
+              },
+            ),
+            for (final r in runs)
+              Padding(
+                  padding: EdgeInsets.only(left: inset),
+                  child: _runSteps(r)),
+          ],
+        ),
+      );
+    }
+
     Widget line(_FoldPart p) {
       if (p.lane case final l?) return _laneCard(l, inFold: true);
       if (p.group case final group?) {
-        return Align(alignment: Alignment.centerRight, child: _groupTag(group));
+        final runs = group.whereType<ToolRunItem>().toList();
+        final notes = [
+          for (final g in group)
+            if (_noteOf(g) case final n?) n
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (runs.isNotEmpty) toolsLine(runs, p.tools, p.failed),
+            if (notes.isNotEmpty)
+              Align(
+                  alignment: Alignment.centerRight,
+                  child: kMobile
+                      ? PhoneRunTag(notes: notes, client: widget.client)
+                      : _notesRow(notes)),
+          ],
+        );
       }
       if (p.notes case final notes?) {
-        return kMobile
-            ? PhoneRunTag(notes: notes, client: widget.client)
-            : _notesRow(notes);
+        return Align(
+            alignment: Alignment.centerRight,
+            child: kMobile
+                ? PhoneRunTag(notes: notes, client: widget.client)
+                : _notesRow(notes));
+      }
+      if (p.item case final ToolRunItem r) {
+        return toolsLine([r], p.tools, p.failed);
       }
       final row = kMobile
           ? _transcriptRow(p.item, events)
           : _deskRow(p.item, events);
-      if (p.item is ToolRunItem) return row;
       return Padding(padding: EdgeInsets.only(left: inset), child: row);
     }
 

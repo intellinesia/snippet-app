@@ -21,7 +21,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import '../chat/lane_lines.dart' show LaneNotesFold;
+import '../chat/lane_lines.dart' show FoldToolsLine, LaneNotesFold;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';

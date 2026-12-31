@@ -258,6 +258,49 @@ void main() {
     });
   }
 
+  testWidgets('one fold per gap, with tools as a line that opens them',
+      (t) async {
+    Map<String, dynamic> lane(String id, String body) =>
+        {'kind': 'agent_message', 'agent_id': 'lane «$id»', 'body': body};
+    await show(t, events: [
+      {'kind': 'user_input', 'text': 'Tidy the sidebar.'},
+      {'kind': 'assistant_text', 'text': 'First message.'},
+      lane('Rows', 'Rows are tighter now.'),
+      {'kind': 'tool_call', 'tool_name': 'bash', 'arguments': {'command': 'git status'}},
+      {'kind': 'tool_result', 'tool_name': 'bash', 'result': {'data': {'exit_code': 0}}},
+      lane('Headers', 'Should the headers stay pinned?'),
+      {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
+      {'kind': 'assistant_text', 'text': 'Second message.'},
+    ]);
+    // The lane that asks sits under the one fold, which holds the rest.
+    expect(find.byType(LaneNotesFold), findsOneWidget);
+    final fold = t.getRect(find.byKey(const ValueKey('lane-fold-words')));
+    final asks = t.getRect(
+        find.textContaining('Should the headers', findRichText: true));
+    expect(asks.top, greaterThan(fold.bottom));
+    expect(find.textContaining('hit its limit', findRichText: true),
+        findsNothing);
+    await t.tap(find.byKey(const ValueKey('lane-fold-words')));
+    await t.pumpAndSettle();
+    // In their order: the lane, the tools, the switch.
+    final rows = t.getRect(find.textContaining('Rows are tighter', findRichText: true));
+    final tools = t.getRect(find.byKey(const ValueKey('fold-tools-words')));
+    final limit = t.getRect(find.textContaining('hit its limit', findRichText: true));
+    expect(rows.top, lessThan(tools.top));
+    expect(tools.top, lessThan(limit.top));
+    // The tools line starts where the lane's name does.
+    expect(tools.left, closeTo(rows.left, 0.5));
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('fold-tools-line')),
+            matching: find.textContaining('1 tool', findRichText: true)),
+        findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('fold-tools-line')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('git status', findRichText: true), findsWidgets);
+    await close(t);
+  });
+
   testWidgets('a single quiet row shows as itself, with no fold', (t) async {
     await show(t, events: [
       {'kind': 'assistant_text', 'text': 'First message.'},

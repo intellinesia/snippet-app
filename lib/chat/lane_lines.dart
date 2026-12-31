@@ -334,3 +334,104 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
   }
 }
 
+
+/// Tools inside a fold of quiet rows: a line like the others, with its
+/// icon, how many tools ran and any that failed. Pressing it opens the
+/// tools under it.
+class FoldToolsLine extends StatefulWidget {
+  const FoldToolsLine(
+      {super.key,
+      required this.tools,
+      this.failed = 0,
+      required this.open,
+      required this.onTap});
+  final int tools;
+  final int failed;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  State<FoldToolsLine> createState() => _FoldToolsLineState();
+}
+
+class _FoldToolsLineState extends State<FoldToolsLine> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = TranscriptGrid.of(context);
+    final size = kMobile ? 14.0 : 13.0;
+    final style = sans(size, height: (kMobile ? 20 : 18) / size);
+    final lit = _hover || _focus;
+    final words = '${widget.tools} ${widget.tools == 1 ? 'tool' : 'tools'}';
+    final failed = widget.failed > 0 ? '${widget.failed} failed' : '';
+    // Inside a fold, as a lane's line is: under the fold's words.
+    final left = kMobile ? _iconBox + kInlineIconGap : g.afterIcon;
+    return Semantics(
+      button: true,
+      expanded: widget.open,
+      label: failed.isEmpty ? words : '$words, $failed',
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        actions: {
+          ActivateIntent:
+              CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
+        },
+        child: GestureDetector(
+          key: const ValueKey('fold-tools-line'),
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            constraints:
+                BoxConstraints(minHeight: kMobile ? kQuietPhoneRow : 20),
+            margin: EdgeInsets.only(left: left - 2),
+            padding: const EdgeInsets.only(left: 2, right: 2),
+            alignment: Alignment.centerLeft,
+            decoration: _focus
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.accent, width: 1.5))
+                : null,
+            child: Row(children: [
+              SizedBox(
+                  width: _iconBox,
+                  child: Center(
+                      child: AppIcon('terminal',
+                          size: kMobile ? 15 : 14,
+                          color: lit ? AppColors.fg1 : AppColors.fg2))),
+              const SizedBox(width: kInlineIconGap),
+              Flexible(
+                child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                        text: words,
+                        style: style.copyWith(
+                            color: AppColors.fg1,
+                            fontWeight: weightFor(FontWeight.w500))),
+                    if (failed.isNotEmpty)
+                      TextSpan(
+                          text: '  \u00b7  $failed',
+                          style: style.copyWith(color: AppColors.danger)),
+                  ]),
+                  key: const ValueKey('fold-tools-words'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              DisclosureChevron(
+                  open: widget.open,
+                  down: true,
+                  size: 12,
+                  color: lit ? AppColors.fg1 : AppColors.fg3),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
