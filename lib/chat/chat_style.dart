@@ -681,7 +681,9 @@ class ChatDayLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!kMobile) return ChatDayDivider(chatDayLabel(at));
+    // One wording for the day on every screen: "Today", "Yesterday", a
+    // weekday, then a date.
+    if (!kMobile) return ChatDayDivider(phoneDayLabel(at));
     return Semantics(
       header: true,
       child: SizedBox(

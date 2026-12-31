@@ -2108,22 +2108,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     return first;
   }
 
-  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
@@ -2131,20 +2115,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       DateTime.tryParse(e.createdAt)?.toLocal();
 
   static (String, String, DateTime) _dayTimeStamp(DateTime t) {
-    final now = DateTime.now();
-    final days = DateTime(now.year, now.month, now.day)
-        .difference(DateTime(t.year, t.month, t.day))
-        .inDays;
-    final day = !kMobile
-        ? chatDayLabel(t)
-        : switch (days) {
-            0 => 'Today',
-            1 => 'Yesterday',
-            > 1 && < 7 => _weekdays[t.weekday - 1],
-            _ => t.year == now.year
-                ? '${t.day} ${_months[t.month - 1]}'
-                : '${t.day} ${_months[t.month - 1]} ${t.year}',
-          };
+    // The same wording for the day on every screen.
+    final day = phoneDayLabel(t);
     return (day, wallClock(t), t);
   }
 
@@ -2994,8 +2966,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               input: _input,
               focus: _inputFocus,
               fieldKey: _inputFieldKey,
+              // "Message" as in every chat; the desktop adds how to address
+              // one agent.
               hint: kMobile
-                  ? 'Reply to $_title'
+                  ? 'Message $_title'
                   : 'Message $_title, @ to address one',
               highlight: dragging,
               quietCapsule: true,
