@@ -11,6 +11,7 @@ import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_markdown.dart' show readerStrong;
 import '../desk_tokens.dart';
+import '../composer/desktop_composer.dart' show DeskComposerCard, DeskSendButton;
 import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -215,68 +216,129 @@ class _MakeBoxState extends State<_MakeBox> {
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-        key: const ValueKey('artifacts-make'),
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(15),
-          boxShadow: [
-            ...Desk.composerShadow,
-            BoxShadow(color: AppColors.border2, spreadRadius: 1),
-          ],
-        ),
-        child: Row(children: [
-          Builder(
-            builder: (anchor) => ArtifactMenuButton(
-              _kind.label,
-              icon: _kind.icon,
-              minHeight: 32,
-              spoken: 'Make a ${_kind.label}, change type',
-              onTap: () => _pickKind(anchor),
-            ),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: TextField(
-              key: const ValueKey('artifacts-make-field'),
-              controller: _text,
-              focusNode: _focus,
-              onSubmitted: (_) => unawaited(_make()),
-              style: sans(15, height: 22 / 15, color: AppColors.fg1),
-              cursorColor: AppColors.fg1,
-              cursorWidth: 1.5,
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: _kind == MakeKind.canvas
-                    ? 'Name the canvas'
-                    : 'Describe what to make',
-                hintMaxLines: 1,
-                hintStyle: sans(15, height: 22 / 15, color: Desk.time),
+  void initState() {
+    super.initState();
+    _text.addListener(_typed);
+  }
+
+  void _typed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(_MakeBox old) {
+    super.didUpdateWidget(old);
+    if (old.draft.text != _text) {
+      old.draft.text.removeListener(_typed);
+      _text.addListener(_typed);
+    }
+  }
+
+  // The chat box's own pieces: its pill, its edge and fill, its send.
+  @override
+  Widget build(BuildContext context) {
+    final empty = _text.text.trim().isEmpty;
+    final row = scaledChrome(context, 30);
+    Widget slot(Widget w) =>
+        SizedBox(height: row, child: Center(widthFactor: 1, child: w));
+    final style = sans(14, height: 20 / 14, color: AppColors.fg1);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Container(
+          key: const ValueKey('artifacts-make'),
+          // A 30 row in 4 of padding and the edge makes a 40 box.
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          decoration: DeskComposerCard.surface,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            slot(Builder(
+              builder: (anchor) => _KindLabel(
+                _kind.label,
+                icon: _kind.icon,
+                spoken: 'Make a ${_kind.label}, change type',
+                onTap: () => _pickKind(anchor),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          ReaderPressable(
-            tooltip: 'Make it',
-            onTap: _sending ? null : () => unawaited(_make()),
-            radius: 10,
-            fill: AppColors.accent,
-            hoverFill: AppColors.accent.withValues(alpha: 0.88),
-            child: Stack(children: [
-              const Positioned.fill(child: ReaderPrimaryEdge()),
-              SizedBox.square(
-                dimension: scaledChrome(context, 36),
-                child: Center(
-                  child:
-                      AppIcon('arrow-up', size: 18, color: AppColors.accentFg),
+            )),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Padding(
+                // Centred on the row while one line; it grows from there.
+                padding: EdgeInsets.symmetric(vertical: (row - 20) / 2),
+                child: TextField(
+                  key: const ValueKey('artifacts-make-field'),
+                  controller: _text,
+                  focusNode: _focus,
+                  minLines: 1,
+                  maxLines: 6,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => unawaited(_make()),
+                  style: style,
+                  cursorColor: AppColors.fg1,
+                  cursorWidth: 1.5,
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    isDense: true,
+                    contentPadding: EdgeInsets.zero,
+                    border: InputBorder.none,
+                    hintText: _kind == MakeKind.canvas
+                        ? 'Name the canvas'
+                        : 'Describe what to make',
+                    hintMaxLines: 1,
+                    hintStyle: style.copyWith(
+                        color: DeskComposerCard.hintColor,
+                        overflow: TextOverflow.ellipsis),
+                  ),
                 ),
               ),
-            ]),
-          ),
-        ]),
+            ),
+            const SizedBox(width: 6),
+            // Dim until there is something to make, as in the chat.
+            slot(AnimatedOpacity(
+              duration: const Duration(milliseconds: 120),
+              opacity: empty && !_sending ? 0.4 : 1,
+              child: DeskSendButton(
+                busy: _sending,
+                onTap: empty ? null : () => unawaited(_make()),
+              ),
+            )),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The kind to make: a quiet label with its icon and arrow, filled only on
+/// hover.
+class _KindLabel extends StatelessWidget {
+  const _KindLabel(this.label,
+      {required this.icon, required this.spoken, required this.onTap});
+  final String label;
+  final String icon;
+  final String spoken;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ReaderPressable(
+        label: spoken,
+        onTap: onTap,
+        radius: 15,
+        fill: Colors.transparent,
+        hoverFill: Desk.secondaryFill,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            AppIcon(icon, size: 15, color: AppColors.fg2),
+            const SizedBox(width: 6),
+            Text(label,
+                maxLines: 1,
+                softWrap: false,
+                style: sans(13.5, height: 20 / 13.5, color: AppColors.fg2)),
+            const SizedBox(width: 4),
+            AppIcon('chevron-down', size: 13, color: AppColors.fg3),
+          ]),
+        ),
       );
 }
 
