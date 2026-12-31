@@ -95,15 +95,17 @@ Future<void> _load(WidgetTester t) async {
 void main() {
   final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
 
-  testWidgets('a picture loads into a card of its own shape, named once under it',
+  testWidgets('a picture loads into a card of its own shape, with no name under it',
       variant: mac, (t) async {
     final m = _Machine('pic');
     await t.pumpWidget(_app(m, [_a('shot', 'image')]));
     await _load(t);
     expect(find.byKey(const ValueKey('preview-image')), findsOneWidget);
     expect(find.byType(ArtifactPlainCard), findsNothing);
-    final name = t.widget<Text>(find.byKey(const ValueKey('stack-name')));
-    expect(name.textSpan!.toPlainText(), startsWith('Transcript C, agent chat'));
+    // No name under a picture; screen readers still hear it.
+    expect(find.byKey(const ValueKey('stack-name')), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Transcript C, agent chat')),
+        findsWidgets);
     // 800 by 400: twice as wide as tall, inside the frame.
     final card = t.getSize(find.byKey(const ValueKey('preview-image')));
     expect((card.width + 10) / (card.height + 10), closeTo(2, 0.05));

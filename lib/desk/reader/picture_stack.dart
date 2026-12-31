@@ -42,6 +42,7 @@ class PictureStack extends StatefulWidget {
     this.cover,
     this.meta,
     this.plain,
+    this.picture,
   });
 
   final DaemonClient client;
@@ -63,6 +64,10 @@ class PictureStack extends StatefulWidget {
   /// Items with no preview: a small card that shows its own name and kind,
   /// with no frame and no name line under it.
   final bool Function(StackItem item)? plain;
+
+  /// Whether an item is a picture, which shows no name under it: the
+  /// picture says what it is. Defaults to picture files on the machine.
+  final bool Function(StackItem item)? picture;
 
   @override
   State<PictureStack> createState() => _PictureStackState();
@@ -88,6 +93,9 @@ class _PictureStackState extends State<PictureStack>
   /// with none takes the stack's size and its name goes under it.
   bool _isPlain(StackItem i) =>
       widget.plain != null && _items.every(widget.plain!);
+
+  bool _isPicture(StackItem i) =>
+      widget.picture?.call(i) ?? mediaKindOf(i.path) == MediaKind.image;
 
   void _sized(StackItem item, Size s) {
     if (_sizes[item.path] == s) return;
@@ -274,7 +282,10 @@ class _PictureStackState extends State<PictureStack>
               onExit: (_) => setState(() => _hover = false),
               child: stage,
             ),
-            if (spread == 0 && !_isPlain(_items[_front])) _nameLine(box.width),
+            if (spread == 0 &&
+                !_isPlain(_items[_front]) &&
+                !_isPicture(_items[_front]))
+              _nameLine(box.width),
             if (_many) _controls(),
           ]),
         ),

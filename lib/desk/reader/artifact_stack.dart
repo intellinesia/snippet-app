@@ -5,6 +5,7 @@ import '../../screens/artifact_viewer.dart'
     show artifactIcon, artifactKindLabel, openArtifact;
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../media_views.dart' show MediaKind, mediaKindOf;
 import 'picture_stack.dart';
 
 /// An artifact an agent shared, as the stack needs it.
@@ -80,6 +81,14 @@ class _ArtifactStackState extends State<ArtifactStack> {
         client: widget.client,
         items: widget.items,
         plain: _plain,
+        // A picture that shows itself needs no name under it; one that
+        // didn't load keeps its name, as documents and pages do.
+        picture: (item) {
+          final a = widget.artifacts[item.path];
+          if (a == null) return mediaKindOf(item.path) == MediaKind.image;
+          return (a.kind == 'image' || a.kind == 'svg') &&
+              !_noPreview.contains(item.path);
+        },
         onOpen: (item) {
           final a = widget.artifacts[item.path];
           if (a == null) return widget.onOpenFile(item);
