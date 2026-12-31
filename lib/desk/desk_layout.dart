@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-const double kDeskRailWidth = 52;
+const double kDeskRailWidth = 44;
 const double kDeskRailWidthLarge = 80;
 
 /// Right edge of the Mac window buttons. The strip is narrower than they are,
@@ -20,6 +20,14 @@ double deskListLightsClear(double rail, {double left = 16}) =>
 
 /// The reader's top when no list stands between it and the window buttons.
 const double kDeskReaderUnderLights = kDeskHeaderHeight;
+
+/// The window buttons' centre line on a Mac: half the 52pt title bar the
+/// window keeps (MacOSSystem.syncTitlebarHeight).
+const double kMacLightsCentre = 26;
+
+/// Height of the reader's top row when it sits beside the window buttons. The
+/// card starts under it, level with the face strip's top.
+const double kDeskLiftedRow = 44;
 const double kDeskListWidth = 412;
 const double kDeskListMinWidth = 312;
 const double kDeskListMaxWidth = 492;

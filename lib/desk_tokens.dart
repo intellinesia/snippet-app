@@ -135,6 +135,17 @@ abstract final class Desk {
   static Color get onSelected => _c(0xFFFEFEFE, 0xFF171718);
   static Color get hoverFill => wash(0.07, 0.05, _c(0xFF232325, 0xFFE2E2E4));
   static Color get focusRing => _c(0xFF9A9BA0, 0xFF707076);
+
+  /// A button's corners, from its height: one setting for every desktop
+  /// button, so a small one and a large one look related. A bit round, never
+  /// a pill: 11 at 28, 13 at 32, 14 at 34.
+  static double buttonRadius(double height) =>
+      (height * 0.40).roundToDouble();
+
+  /// Keyboard focus: a soft fill, as hover's but a step stronger, so it shows
+  /// over a button's own fill too. Nothing outlines a focused thing.
+  static Color get focusFill =>
+      AppColors.fg1.withValues(alpha: light ? 0.075 : 0.10);
   static Color get canvasGrid => _c(0xFF1C1D1E, 0xFFE3E4E4);
   static Color get mapFrame => _c(0xFF4A4B4F, 0xFFB9BABD);
   static Color get badgeIcon => _c(0xFFE1E2E4, 0xFF1D1D21);

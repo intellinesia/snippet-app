@@ -10,7 +10,8 @@ import '../api.dart' show DaemonClient;
 import '../desk/desk_lines.dart' show DeskAct;
 import '../desk_tokens.dart';
 import 'event_line.dart';
-import '../models.dart' show InferenceProfile, agentIdTitle;
+import '../mochi.dart' show agentCharacters;
+import '../models.dart' show InferenceProfile, agentIdTitle, senderAgentId;
 import '../envelope.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -210,6 +211,24 @@ String agentDisplayName(String raw, [Map<String, String>? known]) {
     return 'Lead';
   }
   return agentIdTitle(id);
+}
+
+/// The id the agents list keys an agent by, for a sender as a message names
+/// it: its id, `agent:id`, its desk session, or its display name. Null when
+/// no agent we know of matches, so the caller shows a neutral mark and not a
+/// face made up from the string.
+String? knownAgentId(String raw, [Map<String, String>? known]) {
+  final id = senderAgentId(raw);
+  if (id == null) return null;
+  final names = known ?? agentNames.value;
+  if (id == 'lead' || id == 'snippet' || names.containsKey(id)) return id;
+  if (agentCharacters.value.containsKey(id)) return id;
+  final want = id.toLowerCase();
+  for (final e in names.entries) {
+    if (e.value.trim().toLowerCase() == want) return e.key;
+  }
+  // Names not loaded yet: keep the id, the best we have.
+  return names.isEmpty ? id : null;
 }
 
 final _namesLoadedFor = <DaemonClient, DateTime>{};

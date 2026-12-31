@@ -1,6 +1,6 @@
 import '../../error_text.dart';
 import '../../desk/approval_card.dart' show DeskNeedsButton;
-import '../../desk/reader/density.dart' show kTightChat;
+import '../../desk/reader/density.dart' show kGridIcon, kGridText, kTightChat;
 import '../../composer/desk_plus_menu.dart' show DeskRoundPlus;
 import '../../plain_error.dart';
 import '../session_list_row.dart' show diffLabel;
@@ -25,7 +25,6 @@ import '../../desk/reader/reader_bubble.dart'
 import '../../desk/reader/reader_header.dart';
 import '../../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
 import '../../desk/reader/reader_post.dart';
-import '../../desk/reader/session_report.dart' show ReaderFact, ReaderFacts;
 import '../../desk/tasks/desk_tasks_page.dart' show showDeskTask;
 import '../../desk/tasks/task_updates.dart';
 import '../../desk_prefs.dart';

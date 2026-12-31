@@ -71,7 +71,19 @@ void main() {
     await t.pumpAndSettle();
     inView(front);
 
-    await t.tap(find.byTooltip('All tabs'));
+    // The row never scrolls: the tabs that don't fit are counted on the
+    // arrow, and every tab shown keeps a name that can be read.
+    final scroll = t.widget<SingleChildScrollView>(find.byType(SingleChildScrollView));
+    expect(scroll.controller?.hasClients != true || scroll.controller!.offset == 0,
+        isTrue);
+    for (final e in find.byType(TopWorkspaceTabChip).evaluate()) {
+      expect(t.getSize(find.byWidget(e.widget)).width, greaterThanOrEqualTo(100));
+    }
+    final shown = find.byType(TopWorkspaceTabChip).evaluate().length;
+    final more = find.byKey(const ValueKey('tab-strip-more'));
+    expect(find.descendant(of: more, matching: find.text('${tabs.length - shown}')),
+        findsOneWidget);
+    await t.tap(more);
     await t.pumpAndSettle();
     expect(find.text('Needs you'), findsOneWidget);
     await t.tap(find.text('Work 9').last);

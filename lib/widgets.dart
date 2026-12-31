@@ -1597,7 +1597,7 @@ class _HoverSurfaceState extends State<HoverSurface>
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(widget.radius + 2),
-                    border: Border.all(color: Desk.focusRing, width: 2),
+                    color: Desk.focusFill,
                   ),
                 ),
               ),
@@ -2904,7 +2904,7 @@ class StateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = kMobile;
-    final r = BorderRadius.circular(phone ? 24 : 8);
+    final r = BorderRadius.circular(phone ? 24 : Desk.buttonRadius(34));
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.35,
       child: Semantics(

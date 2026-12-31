@@ -283,7 +283,7 @@ class _MessageStopState extends State<MessageStop> with KeyFocusMark {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: Desk.focusRing, width: 2)),
+                      color: Desk.focusFill),
                 ),
               ),
             ),

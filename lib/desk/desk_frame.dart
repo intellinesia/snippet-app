@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import '../desk_tokens.dart';
 import '../text_size.dart';
 import '../theme.dart';
+import '../macos_system.dart';
 import '../platform.dart';
 import 'desk_layout.dart';
 import 'desk_lights.dart';
@@ -225,21 +227,30 @@ class _DeskFrameState extends State<DeskFrame>
     final rail = deskRailWidth(textScale);
     final ground = ColoredBox(
       color: Desk.ground,
-      child: LayoutBuilder(builder: (context, box) {
+      child: ValueListenableBuilder<bool>(
+       valueListenable: MacOSSystem.fullScreen,
+       builder: (context, _, __) => LayoutBuilder(builder: (context, box) {
         final narrow = deskNarrow(box.maxWidth, textScale: textScale);
         final list = deskListWidth(box.maxWidth, widget.listChoice, rail: rail);
         final docked = !narrow && !widget.listHidden;
         final left = rail + (docked ? list + kDeskReaderGap : kDeskStripGap);
-        // With no list beside it, the reader starts below the window buttons,
-        // which reach past the narrow strip.
-        final top = kMacOS && !docked && left < kMacLightsRight + kMacLightsGap
-            ? kDeskReaderUnderLights
+        // With no list beside it, the reader's top row moves up beside the
+        // window buttons, which reach past the narrow strip, and its card
+        // starts under that row, level with the strip.
+        final lifted =
+            kMacOS && !docked && left < kMacLightsRight + kMacLightsGap;
+        final row = kDeskLiftedRow * textScale;
+        final top = lifted
+            ? math.max(0.0, kMacLightsCentre - row / 2)
             : kDeskReaderInset;
+        final clear = lifted && !MacOSSystem.fullScreen.value
+            ? math.max(0.0, kMacLightsRight + kMacLightsGap - left)
+            : 0.0;
         _report((
           // A floating list obscures part of the reader while open.
           reader: Rect.fromLTRB(
               narrow && widget.listOver ? rail + list : left,
-              top,
+              lifted ? top + row : top,
               box.maxWidth - kDeskReaderInset,
               box.maxHeight - kDeskReaderInset),
           listShown: docked || (narrow && widget.listOver),
@@ -259,9 +270,13 @@ class _DeskFrameState extends State<DeskFrame>
                   sortKey: const OrdinalSortKey(2),
                   container: true,
                   child: FocusTraversalGroup(
-                      child: DeskReaderSurface(
-                          child: DeskRegion(DeskPlace.reader,
-                              child: widget.reader))),
+                      child: DeskLift.wrap(
+                          lifted: lifted,
+                          clear: clear,
+                          child: DeskReaderSurface(
+                              lift: lifted ? row : 0,
+                              child: DeskRegion(DeskPlace.reader,
+                                  child: widget.reader)))),
                 ),
               ),
             ),
@@ -331,7 +346,7 @@ class _DeskFrameState extends State<DeskFrame>
               ),
           ]),
         );
-      }),
+      })),
     );
     final backdrop = debugBackdrop;
     return backdrop == null
@@ -342,8 +357,13 @@ class _DeskFrameState extends State<DeskFrame>
 
 /// The one raised surface in the window.
 class DeskReaderSurface extends StatelessWidget {
-  const DeskReaderSurface({super.key, required this.child});
+  const DeskReaderSurface({super.key, this.lift = 0, required this.child});
   final Widget child;
+
+  /// Height of a top row that sits above the card, beside the window
+  /// buttons: the card starts under it, and the row shows on the window's
+  /// own ground.
+  final double lift;
 
   static const double radius = 14;
 
@@ -358,11 +378,12 @@ class DeskReaderSurface extends StatelessWidget {
           painter: _ReaderCards(
             panel: panel,
             origin: () => _origin(context),
+            lift: lift,
             fill: Desk.paneFill,
             ring: Desk.readerRing,
           ),
           child: ClipPath(
-              clipper: _ReaderClip(panel, () => _origin(context)),
+              clipper: _ReaderClip(panel, () => _origin(context), lift),
               child: child),
         ),
         child: child,
@@ -378,9 +399,10 @@ class DeskReaderSurface extends StatelessWidget {
 
 /// The chat's card, and the side panel's beside it when one is open: one
 /// shape, cut by [DeskReaderSurface.gap] down the panel's left edge.
-Path _readerShape(Size size, Rect? panel, Offset? origin) {
+Path _readerShape(Size size, Rect? panel, Offset? origin, [double lift = 0]) {
   const r = Radius.circular(DeskReaderSurface.radius);
-  final whole = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, r));
+  final card = Rect.fromLTRB(0, lift, size.width, size.height);
+  final whole = Path()..addRRect(RRect.fromRectAndRadius(card, r));
   if (panel == null || origin == null) return whole;
   final p = panel.shift(-origin);
   // Only a panel along the reader's right edge splits it.
@@ -389,22 +411,24 @@ Path _readerShape(Size size, Rect? panel, Offset? origin) {
   // short of it.
   return Path()
     ..addRRect(RRect.fromRectAndRadius(
-        Rect.fromLTRB(0, 0, p.left, size.height), r));
+        Rect.fromLTRB(0, lift, p.left, size.height), r));
 }
 
 class _ReaderCards extends CustomPainter {
   _ReaderCards(
       {required this.panel,
       required this.origin,
+      required this.lift,
       required this.fill,
       required this.ring});
   final Rect? panel;
   final Offset? Function() origin;
+  final double lift;
   final Color fill, ring;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final shape = _readerShape(size, panel, origin());
+    final shape = _readerShape(size, panel, origin(), lift);
     // Under glass a shadow would show through the card as a dark smudge.
     for (final s in Desk.glass ? const <BoxShadow>[] : Desk.readerShadow) {
       canvas.drawPath(shape.shift(s.offset), s.toPaint());
@@ -423,12 +447,18 @@ class _ReaderCards extends CustomPainter {
 }
 
 class _ReaderClip extends CustomClipper<Path> {
-  _ReaderClip(this.panel, this.origin);
+  _ReaderClip(this.panel, this.origin, this.lift);
   final Rect? panel;
   final Offset? Function() origin;
+  final double lift;
 
+  // The row above the card is clipped to the reader's width, not the card.
   @override
-  Path getClip(Size size) => _readerShape(size, panel, origin());
+  Path getClip(Size size) => lift <= 0
+      ? _readerShape(size, panel, origin())
+      : (Path()
+        ..addRect(Rect.fromLTWH(0, 0, size.width, lift + DeskReaderSurface.radius))
+        ..addPath(_readerShape(size, panel, origin(), lift), Offset.zero));
 
   @override
   bool shouldReclip(_ReaderClip old) => true;

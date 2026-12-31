@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../theme.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
+import '../../desk_prefs.dart' show DeskPrefs;
+import '../../desk_tokens.dart';
 import '../desk_lines.dart';
+import '../reader/density.dart' show kGridIconLeft, kGridText;
 import '../reader/reader_header.dart';
 import '../reader/reader_markdown.dart' show readerStrong;
 import 'wake_words.dart';
@@ -103,13 +106,20 @@ class WakeReader extends StatelessWidget {
             ? '${watch!.quietStart} to ${watch.quietEnd}'
             : null);
     final cap = plan?.maxRunsPerDay ?? watch?.maxWakesPerDay ?? 0;
-    final limits = [
-      if (quiet != null) DeskFact('Quiet hours', value: quiet),
-      if (cap > 0)
-        DeskFact(watch != null ? 'Wakes per day' : 'Runs per day',
-            value: '$cap'),
-      if (plan != null)
-        DeskFact('Report', value: wakeReportRule(plan.report.onlyOnChange)),
+    final limits = <(String?, String)>[
+      if (quiet != null) ('Quiet hours', quiet),
+      if (cap > 0) (watch != null ? 'Wakes per day' : 'Runs per day', '$cap'),
+      if (plan != null) ('Report', wakeReportRule(plan.report.onlyOnChange)),
+    ];
+    final facts = <(String?, String)>[
+      (null, owner),
+      if (status != null && !failed) (null, status),
+      if (next != null && (status == null || (failed && e.status.live)))
+        ('Next', wakeWhenLabel(next, now)),
+      if (e.type == WakeType.every && e.detail.isNotEmpty)
+        ('Repeats', e.detail),
+      if (watch != null) ('Checks', wakeRhythm(e, watch)),
+      if (last != null && !failed) ('Last run', wakeWhenLabel(last, now)),
     ];
     return Column(
       key: const Key('wake-reader'),
@@ -119,18 +129,20 @@ class WakeReader extends StatelessWidget {
         Expanded(
           child: SelectionArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 28),
+              padding: const EdgeInsets.fromLTRB(24, 32, 24, 28),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 704),
+                  // The page's measure, so its left line is the other pages'.
+                  constraints:
+                      BoxConstraints(maxWidth: DeskPrefs.instance.chatMeasure),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Semantics(
                         header: true,
                         child: Text(wakeTitle(e, owner),
-                            style: readerStrong(28,
-                                height: 35 / 28, spacing: -0.028 * 28)),
+                            style: readerStrong(20,
+                                height: 27 / 20, spacing: -0.02 * 20)),
                       ),
                       if (refused case final no?)
                         Padding(
@@ -148,49 +160,53 @@ class WakeReader extends StatelessWidget {
                             ]),
                           ),
                         ),
-                      const SizedBox(height: 16),
-                      DeskFact('Agent', value: owner),
-                      if (failed)
-                        DeskFact(
-                          'Status',
-                          child: Row(children: [
-                            AppIcon('alert-circle',
-                                size: 15, color: AppColors.danger),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(status!,
-                                  style: deskLineText(color: AppColors.danger)),
-                            ),
-                          ]),
-                        )
-                      else if (status != null)
-                        DeskFact('Status', value: status),
-                      if (failed)
-                        if (e.error case final reason?)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(reason,
-                                style: deskLineText(color: AppColors.fg3)),
-                          ),
-                      if (next != null &&
-                          (status == null || (failed && e.status.live)))
-                        DeskFact('Next', value: wakeWhenLabel(next, now)),
-                      if (e.type == WakeType.every && e.detail.isNotEmpty)
-                        DeskFact('Repeats', value: e.detail),
-                      if (watch != null)
-                        DeskFact('Checks', value: wakeRhythm(e, watch)),
-                      if (last != null && !failed)
-                        DeskFact('Last run', value: wakeWhenLabel(last, now)),
-                      if (brief.isNotEmpty) ...[
-                        DeskFactLabel(watch == null ? 'Brief' : 'Wakes on'),
-                        Text(brief,
-                            style: sans(14,
-                                height: 21 / 14, color: AppColors.fg1)),
-                      ],
-                      if (limits.isNotEmpty) ...[
-                        const DeskFactLabel('Limits'),
-                        ...limits,
-                      ],
+                      const SizedBox(height: 4),
+                      _line(facts, key: const Key('wake-facts')),
+                      const SizedBox(height: 14),
+                      Container(height: 1, color: Desk.factsLine),
+                      // Under the title, the chats' text line, as on the
+                      // task and pull request pages.
+                      Padding(
+                        padding: const EdgeInsets.only(left: kGridText),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (failed) ...[
+                              const SizedBox(height: 14),
+                              Stack(clipBehavior: Clip.none, children: [
+                                Positioned(
+                                  left: kGridIconLeft + 1 - kGridText,
+                                  top: 2,
+                                  child: AppIcon('alert-circle',
+                                      size: 14, color: AppColors.danger),
+                                ),
+                                Text(status!,
+                                    style: sans(13,
+                                        height: 18 / 13,
+                                        color: AppColors.danger)),
+                              ]),
+                              if (e.error case final reason?)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(reason,
+                                      style: sans(12.5,
+                                          height: 18 / 12.5,
+                                          color: Desk.time)),
+                                ),
+                            ],
+                            if (brief.isNotEmpty) ...[
+                              _head(watch == null ? 'Brief' : 'Wakes on'),
+                              Text(brief,
+                                  style: sans(14,
+                                      height: 21 / 14, color: AppColors.fg1)),
+                            ],
+                            if (limits.isNotEmpty) ...[
+                              _head('Limits'),
+                              _line(limits),
+                            ],
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -202,6 +218,30 @@ class WakeReader extends StatelessWidget {
     );
   }
 }
+
+/// Facts on one quiet line: a label where it helps, then its value.
+Widget _line(List<(String?, String)> facts, {Key? key}) {
+  final quiet = sans(12.5, height: 18 / 12.5, color: Desk.time);
+  return Wrap(
+    key: key,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    runSpacing: 2,
+    children: [
+      for (final (i, (label, value)) in facts.indexed) ...[
+        if (i > 0) Text('  \u00b7  ', style: quiet),
+        if (label != null) Text('$label ', style: quiet),
+        Text(value, style: sans(12.5, height: 18 / 12.5, color: AppColors.fg2)),
+      ],
+    ],
+  );
+}
+
+Widget _head(String label) => Padding(
+      padding: const EdgeInsets.only(top: 20, bottom: 6),
+      child: Semantics(
+          header: true,
+          child: Text(label, style: readerStrong(13, height: 18 / 13))),
+    );
 
 String wakeReportRule(bool onlyOnChange) =>
     onlyOnChange ? 'Only when something changed' : 'After every run';

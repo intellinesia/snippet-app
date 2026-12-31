@@ -82,7 +82,7 @@ class AskActionWideGap extends StatelessWidget {
 
 enum AskButtonVariant { primary, secondary, ghost }
 
-/// Action button. Desktop: 32 high, radius 9, filled, no outline.
+/// Action button. Desktop: 32 high, the shared button corners, filled, no outline.
 class AskButton extends StatelessWidget {
   const AskButton(
     this.label, {
@@ -118,7 +118,7 @@ class AskButton extends StatelessWidget {
     return ReaderPressable(
       label: label,
       onTap: enabled ? onTap : null,
-      radius: 9,
+      radius: Desk.buttonRadius(32),
       fill: fill,
       outlined: variant == AskButtonVariant.secondary,
       hoverFill: fill == null
@@ -126,7 +126,7 @@ class AskButton extends StatelessWidget {
           : fill.fade(primary ? 0.88 : 0.86),
       child: Stack(children: [
         if (primary && enabled)
-          const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
+          Positioned.fill(child: ReaderPrimaryEdge(radius: Desk.buttonRadius(32))),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 32),
           child: Padding(
@@ -654,7 +654,7 @@ class AskChoicePill extends StatelessWidget {
     final enabled = !disabled && onTap != null;
     final fill = disabled ? AppColors.surface2 : AppColors.surface3;
     final ink = disabled ? AppColors.fg2 : AppColors.fg1;
-    final radius = BorderRadius.circular(6);
+    final radius = BorderRadius.circular(Desk.buttonRadius(28));
     return Semantics(
       button: true,
       selected: selected,

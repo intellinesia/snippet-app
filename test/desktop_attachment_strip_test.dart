@@ -92,7 +92,7 @@ void main() {
     });
   }
   for (final scale in [1.0, 2.0]) {
-    testWidgets('a scrolling row keeps the whole focus ring at ${scale}x',
+    testWidgets('a scrolling row keeps the whole focus fill at ${scale}x',
         (t) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       try {
@@ -145,12 +145,13 @@ void main() {
                 pixels.getUint8(i + 1), pixels.getUint8(i + 2));
           }
 
-          for (final side in [
-            Offset(box.left + 1, box.center.dy),
-            Offset(box.right - 1, box.center.dy),
-            Offset(box.center.dx, box.top + 1),
+          // The fill reaches each edge: no side is cut off by the row.
+          for (final (side, out) in [
+            (Offset(box.left + 2, box.center.dy), Offset(box.left - 3, box.center.dy)),
+            (Offset(box.right - 2, box.center.dy), Offset(box.right + 3, box.center.dy)),
+            (Offset(box.center.dx, box.top + 2), Offset(box.center.dx, box.top - 3)),
           ]) {
-            expect(at(side), Desk.focusRing, reason: '$name at $side');
+            expect(at(side), isNot(at(out)), reason: '$name at $side');
           }
         }
       } finally {

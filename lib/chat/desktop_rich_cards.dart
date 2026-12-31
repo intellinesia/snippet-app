@@ -44,7 +44,7 @@ class DesktopRichButton extends StatelessWidget {
     Theme.of(context);
     final inactive = disabled || busy || onTap == null;
     final phone = kMobile;
-    final radius = phone ? 8.0 : 6.0;
+    final radius = phone ? 8.0 : Desk.buttonRadius(28);
     final fill = switch (variant) {
       DesktopRichButtonVariant.primary =>
         inactive ? AppColors.surface3 : AppColors.fg1,

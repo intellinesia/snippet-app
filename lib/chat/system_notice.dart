@@ -274,10 +274,15 @@ SystemNotice? _parseNoticeBody(String text, String kind) {
         _joinParts([f('question'), note]),
       );
     case 'owed_reply':
+      // The service keeps only the first 400 characters of the message it
+      // quotes, with no mark of the cut: end a cut quote with an ellipsis,
+      // so it doesn't read as the whole message.
+      final quoted = note.isNotEmpty ? note : _plain(text);
+      final cut = (envelopeChild(text, 'body') ?? '').runes.length >= 400;
       return SystemNotice(
         'message',
         'Reply still owed',
-        note.isNotEmpty ? note : _plain(text),
+        cut && !quoted.endsWith('…') ? '${quoted.trimRight()}…' : quoted,
       );
     case 'task_cancelled':
       final title = f('title');

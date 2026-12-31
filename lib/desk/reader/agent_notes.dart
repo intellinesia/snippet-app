@@ -2,11 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../chat/signal_row.dart' show agentDisplayName, agentNames;
+import '../../chat/signal_row.dart'
+    show agentDisplayName, agentNames, knownAgentId;
 import '../../desk_tokens.dart';
 import '../../mochi.dart' show AgentMochi;
 import '../../theme.dart';
 import '../../widgets.dart';
+import '../../keyboard_moves.dart' show OneLit;
 import '../desk_rail.dart' show deskFocusRing;
 import 'density.dart';
 import '../../app_popover.dart' show DeskGlass;
@@ -22,7 +24,22 @@ typedef AgentNote = ({
   bool urgent,
 });
 
-/// An agent's face in a small circle, the size of a tool's circle.
+/// An agent's face, or a neutral mark when the sender names no agent we
+/// know of: never a face made up from some other string.
+Widget agentFace(String agentId, {required double size}) =>
+    ValueListenableBuilder<Map<String, String>>(
+      valueListenable: agentNames,
+      builder: (context, names, _) => switch (knownAgentId(agentId, names)) {
+        final id? => AgentMochi(id, size: size, tile: false),
+        null => SizedBox.square(
+            dimension: size,
+            child: Center(
+                child:
+                    AppIcon('user', size: size * 0.72, color: AppColors.fg3))),
+      },
+    );
+
+/// An agent's face, the size of a tool's circle.
 class FaceDot extends StatelessWidget {
   const FaceDot(this.agentId,
       {super.key,
@@ -47,19 +64,17 @@ class FaceDot extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox.square(
         dimension: size,
         child: Stack(clipBehavior: Clip.none, children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: ringed
-                  ? Color.alphaBlend(
-                      AppColors.fg1.withValues(alpha: .1), AppColors.surface1)
-                  : AppColors.fg1.withValues(alpha: .075 * fill),
-              border: ringed
-                  ? Border.all(color: AppColors.surface1, width: 2)
-                  : null,
-            ),
-            child: Center(child: AgentMochi(agentId, size: 14, tile: false)),
+          // The face alone, with no disc behind it: a disc is a tool's mark.
+          // In an overlapping cluster each face keeps a thin cut of the
+          // chat's ground, so it reads apart from the one under it.
+          Positioned.fill(
+            child: ringed
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle, color: AppColors.surface1))
+                : const SizedBox(),
           ),
+          Center(child: agentFace(agentId, size: size - 1)),
           if (out)
             Positioned(
               right: -3,
@@ -99,7 +114,8 @@ class FaceDot extends StatelessWidget {
       );
 }
 
-String _name(String id) => agentDisplayName(id, agentNames.value);
+String agentNoteName(String id) =>
+    agentDisplayName(knownAgentId(id) ?? id, agentNames.value);
 
 /// Messages with other agents at the right of a message: one face per
 /// agent, then how many messages at the right edge. Opens like the tool
@@ -118,7 +134,7 @@ class NoteTag extends StatefulWidget {
   State<NoteTag> createState() => _NoteTagState();
 }
 
-class _NoteTagState extends State<NoteTag> {
+class _NoteTagState extends State<NoteTag> with OneLit {
   bool _hover = false;
   bool _focus = false;
   bool _glass = false;
@@ -159,14 +175,14 @@ class _NoteTagState extends State<NoteTag> {
       if (!who.contains(n.agentId)) who.add(n.agentId);
     }
     final shown = who.take(3).toList();
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final quiet = sans(12,
         height: 16 / 12, color: lit ? AppColors.fg2 : Desk.time, tabular: true);
     final allOut = notes.every((n) => n.outbound);
     final said = [
       '${notes.length} ${notes.length == 1 ? 'message' : 'messages'}',
       allOut ? 'to' : 'with',
-      who.map(_name).join(', '),
+      who.map(agentNoteName).join(', '),
     ].join(' ');
     final hidden = !m.reduced && m.t > 0;
     return Semantics(
@@ -197,10 +213,12 @@ class _NoteTagState extends State<NoteTag> {
                   color: lit ? Desk.hoverFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                foregroundDecoration: deskFocusRing(_focus, 12),
+                foregroundDecoration: deskFocusRing(keyed(_focus), 12),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Opacity(
-                    opacity: hidden || _glass ? 0 : 1,
+                    // The faces stay while the panel is open, so the row never shows a
+                    // bare count.
+                    opacity: hidden ? 0 : 1,
                     child: Row(
                         key: _faces,
                         mainAxisSize: MainAxisSize.min,
@@ -216,8 +234,7 @@ class _NoteTagState extends State<NoteTag> {
                                     left: i * (FaceDot.size - 4),
                                     child: FaceDot(shown[i],
                                         ringed: true,
-                                        out: allOut,
-                                        fresh: widget.fresh && i == 0),
+                                        out: allOut),
                                   ),
                               ]),
                             )
@@ -227,9 +244,7 @@ class _NoteTagState extends State<NoteTag> {
                               KeyedSubtree(
                                 key: m.dots.putIfAbsent(id, GlobalKey.new),
                                 child: FaceDot(id,
-                                    out: allOut,
-                                    fresh:
-                                        widget.fresh && i == shown.length - 1),
+                                    out: allOut),
                               ),
                             ],
                           if (who.length > shown.length) ...[
@@ -239,7 +254,13 @@ class _NoteTagState extends State<NoteTag> {
                         ]),
                   ),
                   const SizedBox(width: 8),
-                  Text('${notes.length}', style: quiet),
+                  // New and not answered yet: the count is lit, and no mark
+                  // sits on a face, where it read as a glitch.
+                  Text('${notes.length}',
+                      style: widget.fresh
+                          ? quiet.copyWith(
+                              color: AppColors.fg1, fontWeight: FontWeight.w500)
+                          : quiet),
                 ]),
               ),
             ),
@@ -346,7 +367,7 @@ class _NoteBubble extends StatefulWidget {
   State<_NoteBubble> createState() => _NoteBubbleState();
 }
 
-class _NoteBubbleState extends State<_NoteBubble> {
+class _NoteBubbleState extends State<_NoteBubble> with OneLit {
   bool _hover = false;
   bool _focus = false;
 
@@ -354,8 +375,8 @@ class _NoteBubbleState extends State<_NoteBubble> {
   Widget build(BuildContext context) {
     final note = widget.note;
     final open = widget.open;
-    final lit = _hover || _focus;
-    final who = _name(note.agentId);
+    final lit = this.lit(_hover, _focus);
+    final who = agentNoteName(note.agentId);
     final lead = note.outbound ? 'To $who' : who;
     final first = note.body.trim().split('\n').first;
     // A tone that is neither yours nor this chat's agent: a faint violet.
@@ -402,7 +423,7 @@ class _NoteBubbleState extends State<_NoteBubble> {
             : const EdgeInsets.fromLTRB(6, 3, 12, 3),
         decoration:
             BoxDecoration(color: fill, borderRadius: BorderRadius.circular(12)),
-        foregroundDecoration: deskFocusRing(_focus, 12),
+        foregroundDecoration: deskFocusRing(keyed(_focus), 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -456,45 +477,50 @@ class NotesGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final head = sans(12, height: 16 / 12, color: AppColors.fg2);
     final who = <String>[];
     for (final n in notes) {
       if (!who.contains(n.agentId)) who.add(n.agentId);
+    }
+    // The glass is the only box: the words sit on it, under one line with
+    // the writer's face and name; a run from one writer shares that line.
+    final groups = <List<AgentNote>>[];
+    for (final n in notes) {
+      final last = groups.isEmpty ? null : groups.last.last;
+      if (last != null &&
+          last.agentId == n.agentId &&
+          last.outbound == n.outbound) {
+        groups.last.add(n);
+      } else {
+        groups.add([n]);
+      }
     }
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
-      label: 'Messages with ${who.map(_name).join(', ')}',
+      label: 'Messages with ${who.map(agentNoteName).join(', ')}',
       child: DeskGlass(
-        radius: 16,
-        child: SizedBox(
-          width: 420,
-          child: FadeTransition(
-            opacity: appear,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (final (i, n) in notes.indexed) ...[
-                          if (i > 0) const SizedBox(height: 10),
-                          _GlassMessage(
-                              note: n,
-                              named: i == 0 ||
-                                  notes[i - 1].agentId != n.agentId ||
-                                  notes[i - 1].outbound != n.outbound),
-                        ],
+        radius: 14,
+        child: ConstrainedBox(
+          // As wide as the words need, so one short line makes a small panel.
+          constraints: const BoxConstraints(minWidth: 220, maxWidth: 440),
+          child: IntrinsicWidth(
+            child: FadeTransition(
+              opacity: appear,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(14, 12, 16, 14),
+                child: SelectionArea(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (i, g) in groups.indexed) ...[
+                        if (i > 0) const SizedBox(height: 14),
+                        _GlassGroup(notes: g, both: who.length > 1),
                       ],
-                    ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -503,61 +529,45 @@ class NotesGlass extends StatelessWidget {
   }
 }
 
-class _GlassMessage extends StatelessWidget {
-  const _GlassMessage({required this.note, required this.named});
-  final AgentNote note;
-  final bool named;
+/// One writer's run: face and name on one line, the words under the name.
+class _GlassGroup extends StatelessWidget {
+  const _GlassGroup({required this.notes, required this.both});
+  final List<AgentNote> notes;
+
+  /// More than one agent in the thread: a reply names who it went to.
+  final bool both;
 
   @override
   Widget build(BuildContext context) {
-    final out = note.outbound;
-    final name = _name(note.agentId);
-    final bubble = Container(
-      constraints: const BoxConstraints(maxWidth: 320),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        // Sent by this chat's agent, not by you: a quiet fill of its own, a
-        // faint violet in the grey, with no outline.
-        color: out
-            ? Color.alphaBlend(
-                const Color(0xFF8B7CF6).withValues(alpha: Desk.light ? .12 : .16),
-                Desk.agentBubble)
-            : Desk.agentBubble,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: SelectableText(note.body.trim(),
-          style: sans(13.5, height: 19 / 13.5, color: AppColors.fg1)),
-    );
-    final label = Padding(
-      padding:
-          EdgeInsets.only(left: out ? 0 : 30, right: out ? 4 : 0, bottom: 3),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(out ? 'To $name' : name,
-            style: sans(12, height: 16 / 12, color: AppColors.fg2)),
-        if (note.urgent) ...[
-          const SizedBox(width: 6),
-          Text('Urgent', style: sans(12, height: 16 / 12, color: Desk.amber)),
-        ],
+    final first = notes.first;
+    final out = first.outbound;
+    final name = agentNoteName(first.agentId);
+    final words = sans(14, height: 20 / 14, color: AppColors.fg1);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+          width: 18,
+          child: out
+              ? Center(
+                  child: AppIcon('arrow-right', size: 13, color: AppColors.fg3))
+              : agentFace(first.agentId, size: 18),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(out ? 'Reply to $name' : name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: sans(12.5,
+                  height: 18 / 12.5,
+                  weight: W.label,
+                  color: out ? AppColors.fg2 : AppColors.fg1)),
+        ),
       ]),
-    );
-    return Column(
-      crossAxisAlignment:
-          out ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      children: [
-        if (named) label,
-        if (out)
-          bubble
-        else
-          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            SizedBox(
-                width: 22,
-                child: named
-                    ? AgentMochi(note.agentId, size: 20, tile: false)
-                    : null),
-            const SizedBox(width: 8),
-            Flexible(child: bubble),
-          ]),
-      ],
-    );
+      for (final (i, n) in notes.indexed)
+        Padding(
+          padding: EdgeInsets.only(left: 26, top: i == 0 ? 3 : 8),
+          child: Text(n.body.trim(), style: words),
+        ),
+    ]);
   }
 }

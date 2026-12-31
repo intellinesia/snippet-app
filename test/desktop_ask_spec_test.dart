@@ -60,7 +60,7 @@ void main() {
     expect(approve.height, 32);
     final press = tester.widget<ReaderPressable>(find.ancestor(
         of: find.text('Approve'), matching: find.byType(ReaderPressable)));
-    expect(press.radius, 9);
+    expect(press.radius, Desk.buttonRadius(32));
   });
 
   testDesktopWidgets('choose-one option cards say Selected and show it by fill, with no border',

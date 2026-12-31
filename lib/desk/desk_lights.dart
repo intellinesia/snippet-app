@@ -19,3 +19,24 @@ double deskTopClear(BuildContext context) {
   return context.dependOnInheritedWidgetOfExactType<DeskLightsClear>()?.left ??
       0;
 }
+
+/// Set over the reader while its top row sits in the window-button row: with
+/// no list beside it, the tabs move up beside the Mac window buttons and the
+/// page's card starts under them. [clear] is how far the row's first control
+/// keeps from the reader's left edge to clear the buttons; 0 in full screen.
+class DeskLift extends InheritedWidget {
+  const DeskLift({super.key, required this.clear, required super.child});
+
+  final double clear;
+
+  static Widget wrap(
+          {required bool lifted, required double clear, required Widget child}) =>
+      lifted ? DeskLift(clear: clear, child: child) : child;
+
+  /// The lift over [context], or null when the top row is inside the card.
+  static DeskLift? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DeskLift>();
+
+  @override
+  bool updateShouldNotify(DeskLift old) => old.clear != clear;
+}

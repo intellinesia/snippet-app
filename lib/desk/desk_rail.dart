@@ -4,6 +4,7 @@ import '../desk_tokens.dart';
 import '../widgets.dart';
 import 'desk_faces.dart';
 import 'desk_press.dart';
+import 'desk_seam.dart';
 import 'desk_tip.dart';
 
 /// One agent or group on the rail.
@@ -127,17 +128,26 @@ class DeskRail extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 5),
             children: [
               if (onShowList != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Center(
-                    child: DeskToolButton(
-                      key: const ValueKey('desk-show-list'),
-                      icon: 'sidebar',
-                      label: 'Show list',
-                      shortcut: deskShortcut('B'),
-                      onTap: (_) => onShowList!(),
-                    ),
-                  ),
+                // The tab row carries the page's own Show list button once it
+                // holds the page's header; one button for it is enough.
+                ValueListenableBuilder(
+                  valueListenable: DeskSeam.instance.header,
+                  builder: (context, header, _) =>
+                      (header?.leading ?? const <Widget>[]).any((w) =>
+                              w.key == const ValueKey('reader-list-toggle'))
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Center(
+                                child: DeskToolButton(
+                                  key: const ValueKey('desk-show-list'),
+                                  icon: 'sidebar',
+                                  label: 'Show list',
+                                  shortcut: deskShortcut('B'),
+                                  onTap: (_) => onShowList!(),
+                                ),
+                              ),
+                            ),
                 ),
               for (final s in sections)
                 Center(
@@ -231,21 +241,20 @@ class _RailItem extends StatelessWidget {
                 color: fill, borderRadius: BorderRadius.circular(10)),
             foregroundDecoration: deskFocusRing(state.focus, 10),
             child: Stack(clipBehavior: Clip.none, children: [
-                DeskFaces(
-                    ids: face.faces,
-                    size: 28 * grow,
-                    group: face.group,
-                    clearCorner: true,
-                    groupFace: 17 * grow,
-                    groupSize: Size(34 * grow, 28 * grow)),
-                Positioned(
-                    right: small ? -2 : -6,
-                    top: small ? -1 : -3,
-                    child: DeskFaceBadge(
-                        badge: mark,
-                        ground: fill == Colors.transparent
-                            ? Desk.stripFill
-                            : fill)),
+              DeskFaces(
+                  ids: face.faces,
+                  size: 28 * grow,
+                  group: face.group,
+                  clearCorner: true,
+                  groupFace: 17 * grow,
+                  groupSize: Size(34 * grow, 28 * grow)),
+              Positioned(
+                  right: small ? -2 : -6,
+                  top: small ? -1 : -3,
+                  child: DeskFaceBadge(
+                      badge: mark,
+                      ground:
+                          fill == Colors.transparent ? Desk.stripFill : fill)),
             ]),
           );
           return cell;
@@ -256,14 +265,13 @@ class _RailItem extends StatelessWidget {
 }
 
 /// A 2px ring just inside the target's edge, or 2px clear of it.
+/// What keyboard focus lays over a target: a soft fill in its own shape. It
+/// shows only while focus moves by key (see [movingByKeyboard]); a click
+/// never draws it. [outside] is kept for callers and no longer changes it.
 BoxDecoration? deskFocusRing(bool on, double radius, {bool outside = false}) =>
     on
         ? BoxDecoration(
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(
-                color: Desk.focusRing,
-                width: 2,
-                strokeAlign: outside ? 3 : BorderSide.strokeAlignInside))
+            borderRadius: BorderRadius.circular(radius), color: Desk.focusFill)
         : null;
 
 class DeskToolButton extends StatelessWidget {

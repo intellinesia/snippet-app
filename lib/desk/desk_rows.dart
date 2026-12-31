@@ -143,6 +143,66 @@ class DeskSectionLabel extends StatelessWidget {
       );
 }
 
+/// "Show 12 more" and the like at the end of a list: a quiet button the
+/// width of the rows, its words centred, with a little room above and below.
+class DeskMoreButton extends StatefulWidget {
+  const DeskMoreButton(this.label,
+      {super.key, required this.onTap, this.busy = false});
+  final String label;
+  final VoidCallback? onTap;
+
+  /// Loading what it asked for: the words say so and it takes no press.
+  final bool busy;
+
+  @override
+  State<DeskMoreButton> createState() => _DeskMoreButtonState();
+}
+
+class _DeskMoreButtonState extends State<DeskMoreButton> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = widget.onTap != null && !widget.busy;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 8),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _down = true),
+        onPointerUp: (_) => setState(() => _down = false),
+        onPointerCancel: (_) => setState(() => _down = false),
+        child: DeskPress(
+          label: widget.busy ? 'Loading' : widget.label,
+          enabled: on,
+          onTap: on ? widget.onTap! : () {},
+          builder: (context, state) => AnimatedContainer(
+            duration: deskFade(context),
+            constraints: const BoxConstraints(minHeight: 30),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+                color: AppColors.fg1.withValues(
+                    alpha: !on
+                        ? 0.03
+                        : _down && state.hover
+                            ? 0.11
+                            : state.hover
+                                ? 0.075
+                                : 0.045),
+                borderRadius: BorderRadius.circular(Desk.buttonRadius(30))),
+            foregroundDecoration:
+                deskFocusRing(state.focus, Desk.buttonRadius(30)),
+            child: Text(widget.busy ? 'Loading' : widget.label,
+                textAlign: TextAlign.center,
+                style: sans(13,
+                    height: 18 / 13,
+                    color: on && state.hover ? AppColors.fg1 : AppColors.fg2)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A fill with a 1px light along its top edge.
 class DeskRaised extends StatelessWidget {
   const DeskRaised(
@@ -505,8 +565,9 @@ class DeskRowButton extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
                 color: state.hover ? Desk.selectedFill : Desk.rowSelected,
-                borderRadius: BorderRadius.circular(8)),
-            foregroundDecoration: deskFocusRing(state.focus, 8),
+                borderRadius: BorderRadius.circular(Desk.buttonRadius(30))),
+            foregroundDecoration:
+                deskFocusRing(state.focus, Desk.buttonRadius(30)),
             child: AppIcon(icon, size: 16, color: Desk.onSelected),
           ),
         ),
@@ -693,7 +754,8 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
           const SizedBox(width: 8),
           Text(deskItemAge(item), style: age),
         ]),
-        if (ask.detail case final asked? when approval == null)
+        // Unselected, the words share their line with the button below.
+        if (ask.detail case final asked? when approval == null && selected)
           Text(asked,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -755,10 +817,40 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
                         footer: (ok) => _buttons(ask, canApprove: ok),
                       ),
                     )
-                  else ...[
+                  else if (ask.act == DeskAct.decide) ...[
+                    if (ask.detail case final asked?)
+                      Text(asked,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: deskRowSecond(Desk.secondText)),
                     const SizedBox(height: 8),
                     _buttons(ask),
-                  ],
+                  ] else
+                    // What it asks, with its one button at the right of the
+                    // same line, so the row takes two lines, not three.
+                    Row(children: [
+                      Expanded(
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            child: Text(ask.detail ?? '',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: deskRowSecond(Desk.secondText)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: _button(
+                            switch (ask.act) {
+                              DeskAct.answer => 'Answer',
+                              DeskAct.open => 'Open',
+                              _ => 'Review',
+                            },
+                            onTap: _review),
+                      ),
+                    ]),
               ],
             ),
           ),
@@ -794,10 +886,12 @@ class DeskCardButton extends StatelessWidget {
                     : primary
                         ? Desk.amber
                         : Desk.denyFill,
-                borderRadius: BorderRadius.circular(9)),
-            foregroundDecoration:
-                deskFocusRing(state.focus, 9, outside: primary) ??
-                    Desk.buttonOutline(9, onTap != null && !primary),
+                borderRadius: BorderRadius.circular(Desk.buttonRadius(32))),
+            foregroundDecoration: deskFocusRing(
+                    state.focus, Desk.buttonRadius(32),
+                    outside: primary) ??
+                Desk.buttonOutline(
+                    Desk.buttonRadius(32), onTap != null && !primary),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,

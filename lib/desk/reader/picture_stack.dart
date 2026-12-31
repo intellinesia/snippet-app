@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'density.dart' show kGridText, kGridIconLeft, kGridIconGap;
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
@@ -165,9 +166,17 @@ class _PictureStackState extends State<PictureStack>
   }
 
   /// A lone picture that could not load: the small line, as before.
-  Widget _failedLine() => Row(mainAxisSize: MainAxisSize.min, children: [
-        AppIcon('image', size: 12, color: AppColors.fg3),
-        const SizedBox(width: 8),
+  ///
+  /// The stack starts on the text line, so the line steps back to put its
+  /// icon on the icon line and its words on the text line, as a note's.
+  Widget _failedLine() => Transform.translate(
+      offset: const Offset(-(kGridText - kGridIconLeft), 0),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+            width: 16,
+            child: Center(
+                child: AppIcon('image', size: 12, color: AppColors.fg3))),
+        const SizedBox(width: kGridIconGap),
         Text('Couldn\u2019t load the picture',
             style: sans(12, height: 18 / 12, color: AppColors.fg3)),
         const SizedBox(width: 10),
@@ -179,7 +188,7 @@ class _PictureStackState extends State<PictureStack>
           child: Text('Try again',
               style: sans(12, height: 18 / 12, color: AppColors.fg1)),
         ),
-      ]);
+      ]));
 
   @override
   Widget build(BuildContext context) {

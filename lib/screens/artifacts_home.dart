@@ -96,7 +96,7 @@ class ArtifactGallery extends StatelessWidget {
                 Semantics(
                     header: true,
                     child: Text('Recent',
-                        style: readerStrong(14.5, height: 21 / 14.5))),
+                        style: readerStrong(13, height: 18 / 13))),
                 wide: grid,
               ),
             ),
@@ -360,14 +360,13 @@ class _GalleryCard extends StatelessWidget {
           AnimatedContainer(
             duration: deskFade(context),
             height: height,
+            // A fill and no outline, as cards are now; hover lifts the fill.
             decoration: BoxDecoration(
-              color: Desk.yourFill,
+              color: state.hover
+                  ? Color.alphaBlend(
+                      AppColors.fg1.withValues(alpha: 0.05), Desk.yourFill)
+                  : Desk.yourFill,
               borderRadius: BorderRadius.circular(12),
-              boxShadow: [
-                BoxShadow(
-                    color: state.hover ? AppColors.border2 : Desk.yourEdge,
-                    spreadRadius: 1),
-              ],
             ),
             foregroundDecoration: deskFocusRing(state.focus, 12),
             child: ClipRRect(
@@ -375,19 +374,16 @@ class _GalleryCard extends StatelessWidget {
               child: _Preview(client: client, previews: previews, card: card),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Text(card.displayTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: sans(14.5,
-                  height: 20 / 14.5,
-                  weight: FontWeight.w500,
-                  spacing: -0.012 * 14.5,
-                  color: AppColors.fg1)),
+              style: sans(13,
+                  height: 18 / 13, weight: W.label, color: AppColors.fg1)),
           Text(meta,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: sans(13, height: 18 / 13, color: Desk.secondText)),
+              style: sans(12, height: 17 / 12, color: Desk.secondText)),
         ],
       ),
     );

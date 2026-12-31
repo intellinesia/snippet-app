@@ -619,7 +619,7 @@ class _Button extends StatelessWidget {
   Widget build(BuildContext context) => ReaderPressable(
         label: label,
         onTap: onTap,
-        radius: 9,
+        radius: Desk.buttonRadius(32),
         fill: Desk.secondaryFill,
         outlined: true,
         hoverFill: Desk.secondaryFill.fade( 0.86),

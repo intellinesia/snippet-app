@@ -31,6 +31,8 @@ class KeyboardMoves extends ChangeNotifier implements ValueListenable<bool> {
     notifyListeners();
   }
 
+  Offset? _since;
+
   @override
   void addListener(VoidCallback listener) {
     if (!hasListeners) {
@@ -53,11 +55,22 @@ class KeyboardMoves extends ChangeNotifier implements ValueListenable<bool> {
   }
 
   void _onPointer(PointerEvent e) {
-    if (e is PointerDownEvent) value = false;
+    if (e is PointerDownEvent) {
+      value = false;
+    } else if (e is PointerHoverEvent && _value) {
+      // The mouse takes over from the keys once it really moves, so hover
+      // and focus never mark two things at once.
+      final from = _since ??= e.position;
+      if ((e.position - from).distance > 4) {
+        _since = null;
+        value = false;
+      }
+    }
   }
 
   bool _onKey(KeyEvent e) {
     _leavingField = false;
+    _since = null;
     if (e is KeyUpEvent) return false;
     final keys = HardwareKeyboard.instance;
     if (keys.isControlPressed || keys.isMetaPressed || keys.isAltPressed) {
@@ -166,4 +179,32 @@ class _KeyFocusWithinState extends State<KeyFocusWithin> with KeyFocusMark {
         onFocusChange: focusChanged,
         child: widget.builder(context, keyFocus),
       );
+}
+
+/// For a target that marks hover and keyboard focus with the same fill: only
+/// one of them shows, the one last used, so a mouse resting on one row and
+/// the keys on another never light both.
+mixin OneLit<T extends StatefulWidget> on State<T> {
+  bool lit(bool hover, bool focus) =>
+      movingByKeyboard.value ? focus : hover;
+
+  /// Focus that may be marked: only while it moves by key. Flutter's own
+  /// highlight counts a click or a panel's opening as focus too.
+  bool keyed(bool focus) => focus && movingByKeyboard.value;
+
+  void _moved() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    movingByKeyboard.addListener(_moved);
+  }
+
+  @override
+  void dispose() {
+    movingByKeyboard.removeListener(_moved);
+    super.dispose();
+  }
 }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_layout.dart' show kDeskLiftedRow;
+import '../desk/desk_lights.dart';
 import '../desk/desk_seam.dart';
 import '../desk_tokens.dart';
 import '../text_size.dart';
@@ -46,13 +48,20 @@ class ShellTabStripFrame extends StatelessWidget {
   }
 
   Widget _strip(BuildContext context) {
+    // Beside the window buttons the row sits on the window's ground, above
+    // the card, so it needs no line under it.
+    final lift = DeskLift.of(context);
     return Container(
       key: const ValueKey('shell-tab-strip'),
-      height: scaledChrome(
-          context, leading.isEmpty && trailing.isEmpty ? kShellTabStripHeight : 44),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: Desk.readerRing))),
+      height: lift != null
+          ? scaledChrome(context, kDeskLiftedRow)
+          : scaledChrome(context,
+              leading.isEmpty && trailing.isEmpty ? kShellTabStripHeight : 44),
+      padding: EdgeInsets.only(left: 8 + (lift?.clear ?? 0), right: 8),
+      decoration: lift != null
+          ? null
+          : BoxDecoration(
+              border: Border(bottom: BorderSide(color: Desk.readerRing))),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

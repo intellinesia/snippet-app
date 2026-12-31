@@ -247,20 +247,44 @@ extension _DeskTaskView on _TaskDetailScreenState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // The title and its one quiet line of facts sit on the page's line;
+        // everything under them on the chats' text line, as on the pull
+        // request pages.
         Semantics(
           header: true,
           child: Text(t.title,
               key: const ValueKey('task-page-title'),
-              style: readerStrong(28, height: 35 / 28, spacing: -0.028 * 28)),
+              style: readerStrong(20, height: 27 / 20, spacing: -0.02 * 20)),
         ),
         if (!wide) ...[
-          const SizedBox(height: 22),
-          ReaderFacts(padding: const EdgeInsets.only(top: 11, bottom: 14), [
-            for (final (label, value) in _deskFacts(t, all: _isFull))
-              // The card already says it is waiting for a review.
-              if (label != 'Status' || !review) ReaderFact(label, child: value),
-          ]),
+          const SizedBox(height: 4),
+          Wrap(
+            key: const ValueKey('task-facts-line'),
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: 2,
+            children: [
+              for (final (i, (label, value))
+                  in _deskFacts(t, all: _isFull, compact: true)
+                      // The review row already says it is waiting.
+                      .where((f) => f.$1 != 'Status' || !review)
+                      .indexed) ...[
+                if (i > 0)
+                  Text('  \u00b7  ',
+                      style: sans(12.5, height: 18 / 12.5, color: Desk.time)),
+                Text('$label ',
+                    style: sans(12.5, height: 18 / 12.5, color: Desk.time)),
+                value,
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(height: 1, color: Desk.factsLine),
         ],
+        Padding(
+          padding: const EdgeInsets.only(left: kGridText),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(top: 16),
@@ -281,7 +305,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
         ],
         _deskHead('Brief'),
         if (brief.trim().isEmpty)
-          Text('No brief yet.', style: readerBody(color: Desk.time))
+          Text('No brief yet.',
+              style: readerBody(color: Desk.time, bubble: true))
         else
           ChatMessageBody(
               client: widget.client, body: brief, mine: false, blockGap: 12),
@@ -303,15 +328,18 @@ extension _DeskTaskView on _TaskDetailScreenState {
           _deskHead('Updates'),
           const SizedBox(height: 8),
         ],
+            ],
+          ),
+        ),
       ],
     );
   }
 
   Widget _deskHead(String label) => Padding(
-        padding: const EdgeInsets.only(top: 28, bottom: 8),
+        padding: const EdgeInsets.only(top: 24, bottom: 6),
         child: Semantics(
             header: true,
-            child: Text(label, style: readerStrong(14.5, height: 20 / 14.5))),
+            child: Text(label, style: readerStrong(13, height: 18 / 13))),
       );
 
   Widget _deskArtifact(TaskItem t, ArtifactInfo a) {
@@ -360,7 +388,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
 
   /// Label and value of each fact this task has. [all] adds what only the
   /// full view shows.
-  List<(String, Widget)> _deskFacts(TaskItem t, {bool all = false}) {
+  List<(String, Widget)> _deskFacts(TaskItem t,
+      {bool all = false, bool compact = false}) {
     final owner = _ownerId(t);
     final repo = lastPathSegment(session?.projectFolder ?? '');
     final own = _fs(t);
@@ -374,7 +403,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final age = started == null
         ? ''
         : relativeTime(started.millisecondsSinceEpoch ~/ 1000);
-    Widget text(String s) => Text(s, style: _factStyle);
+    Widget text(String s) => Text(s,
+        style: compact
+            ? sans(12.5, height: 18 / 12.5, color: AppColors.fg2)
+            : _factStyle);
     final doing = roster.where(_doesTheWork);
     final workers = {
       for (final a in doing.any((a) => a.active)
@@ -396,8 +428,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
           sameOwner ? 'Work done by' : 'Owner',
           Row(mainAxisSize: MainAxisSize.min, children: [
             AgentMochi(owner,
-                size: scaledChrome(context, 20), tile: false),
-            const SizedBox(width: 8),
+                size: scaledChrome(context, compact ? 16 : 20), tile: false),
+            SizedBox(width: compact ? 5 : 8),
             Flexible(child: text(_agentName(owner))),
           ])
         ),
@@ -622,11 +654,11 @@ extension _DeskTaskView on _TaskDetailScreenState {
         : open == 1
             ? '1 checklist item is still open.'
             : '$open checklist items are still open.';
-    // The words start on the page's text line, like the title above; the
-    // dot sits in the margin to their left, as in the chats.
+    // The words start on the chats' text line, like everything under the
+    // title; the dot sits on the icon line to their left, as in the chats.
     final words = Stack(clipBehavior: Clip.none, children: [
       Positioned(
-        left: -19,
+        left: kGridIcon - 3.5 - kGridText,
         top: 6.5,
         child: Container(
             width: 7,

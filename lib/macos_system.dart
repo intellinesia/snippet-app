@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'platform.dart';
@@ -11,6 +12,32 @@ class MacOSSystem {
   MacOSSystem._();
 
   static const channel = MethodChannel('snippet/macos_system');
+
+  /// Whether the window is in full screen, where AppKit hides the window
+  /// buttons. Read once on first use, then kept by the window's own word.
+  static ValueListenable<bool> get fullScreen {
+    if (!_watching) {
+      _watching = true;
+      if (kMacOS) {
+        channel.setMethodCallHandler((call) async {
+          if (call.method == 'fullScreen') {
+            _fullScreen.value = (call.arguments as Map?)?['on'] == true;
+          }
+          return null;
+        });
+        unawaited(() async {
+          try {
+            _fullScreen.value =
+                await channel.invokeMethod<bool>('isFullScreen') ?? false;
+          } catch (_) {}
+        }());
+      }
+    }
+    return _fullScreen;
+  }
+
+  static final _fullScreen = ValueNotifier(false);
+  static bool _watching = false;
 
   /// Sets the AppKit window appearance. `system` clears the override so open
   /// panels, menus and native tooltips follow the Mac itself.

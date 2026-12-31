@@ -24,6 +24,7 @@ import '../../transcript.dart' show DenseToolRow;
 import '../../widgets.dart';
 import '../../app_popover.dart' show DeskGlass;
 import '../desk_rail.dart' show deskFocusRing;
+import 'agent_notes.dart' show AgentNote, agentFace, agentNoteName;
 import 'density.dart';
 import 'step_page.dart';
 
@@ -1269,6 +1270,121 @@ class RunningClockState extends State<RunningClock> {
   }
 }
 
+/// Programs whose second word says what they do: "git checkout".
+const _withSub = {
+  'git',
+  'gh',
+  'flutter',
+  'dart',
+  'npm',
+  'pnpm',
+  'yarn',
+  'cargo',
+  'go',
+  'docker',
+  'kubectl',
+  'make',
+  'brew',
+  'pip',
+  'pip3',
+  'uv',
+  'bun',
+  'deno',
+  'systemctl',
+  'journalctl',
+  'apt',
+  'apt-get',
+  'gcloud',
+  'aws',
+};
+
+final _quotes = RegExp('^[\'"]|[\'"]\$');
+
+/// A shell command as a few words to read at a glance: each part's program,
+/// its sub-command where it has one, and the file it acts on by name, with
+/// variables, flags, hashes and quoting left out. "C=61da…; git checkout -q
+/// --detach $C && git rev-parse HEAD" reads "git checkout, git rev-parse".
+/// Empty when nothing readable is left, so the caller keeps its own words.
+String readableCommand(String command) {
+  final parts = command
+      .split(RegExp(r'\n|;|&&|\|\||\|'))
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty);
+  final said = <String>[];
+  for (final part in parts) {
+    final words =
+        part.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    var i = 0;
+    // Leading assignments and wrappers say nothing about what runs.
+    while (i < words.length &&
+        (RegExp(r'^[A-Za-z_][A-Za-z0-9_]*=').hasMatch(words[i]) ||
+            const {'sudo', 'env', 'time', 'exec', 'nohup', 'timeout'}
+                .contains(words[i]) ||
+            RegExp(r'^\d+[smh]?$').hasMatch(words[i]))) {
+      i++;
+    }
+    if (i >= words.length) continue;
+    final prog = words[i].split('/').last;
+    if (prog.isEmpty || prog.startsWith(r'$') || prog.startsWith('-')) {
+      continue;
+    }
+    // Moving about, and plumbing after the first part, add nothing to read.
+    if (prog == 'cd' ||
+        said.isNotEmpty &&
+            const {'echo', 'true', 'false', 'set', 'export', 'tail', 'head'}
+                .contains(prog)) {
+      continue;
+    }
+    String? arg(int from) {
+      for (var k = from; k < words.length; k++) {
+        final w = words[k];
+        if (w.startsWith('-') ||
+            w.startsWith(r'$') ||
+            w.contains('=') ||
+            w.startsWith('<') ||
+            w.startsWith('>') ||
+            w.startsWith('2>')) {
+          continue;
+        }
+        return w.replaceAll(_quotes, '');
+      }
+      return null;
+    }
+
+    var said1 = prog;
+    if (_withSub.contains(prog)) {
+      final sub = arg(i + 1);
+      if (sub != null) said1 = '$prog $sub';
+    } else {
+      final target = arg(i + 1);
+      if (target != null &&
+          (target.contains('/') || RegExp(r'\.\w{1,6}$').hasMatch(target))) {
+        final name = target.split('/').where((x) => x.isNotEmpty).lastOrNull;
+        if (name != null && name.length <= 32) said1 = '$prog $name';
+      }
+    }
+    if (!said.contains(said1)) said.add(said1);
+    if (said.length == 3) break;
+  }
+  return said.join(', ');
+}
+
+/// The ask a step of a run holds up, as the screen draws it, on the grid.
+class HeldAsk extends StatelessWidget {
+  const HeldAsk({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ask = WorkLogScope.maybeOf(context)?.waitingAsk;
+    if (ask == null) return const SizedBox.shrink();
+    return Padding(
+        padding: kTightChat
+            ? const EdgeInsets.only(top: 3, bottom: 3)
+            : const EdgeInsets.fromLTRB(12, 4, 12, 6),
+        child: ask);
+  }
+}
+
 /// A run as one quiet line that opens to its steps: "Working · 0:14 ·
 /// 1 failed" while it runs, "Worked for 2m 10s · read a file, ran a command"
 /// when it is done, "Stopped after 12s" when it was stopped.
@@ -1282,6 +1398,7 @@ class WorkFold extends StatefulWidget {
     this.running = false,
     this.stopped = false,
     this.run,
+    this.notes = const [],
   });
 
   final List<ToolStep> steps;
@@ -1293,6 +1410,11 @@ class WorkFold extends StatefulWidget {
 
   /// The run's key, so its circles glide to the message once it lands.
   final String? run;
+
+  /// Messages with other agents in the same stretch, each after that many
+  /// [steps]: the live line carries the whole group so far, so their faces
+  /// sit with the circles and nothing else stands for the group.
+  final List<(int, AgentNote)> notes;
 
   @override
   State<WorkFold> createState() => _WorkFoldState();
@@ -1315,7 +1437,11 @@ class _WorkFoldState extends State<WorkFold> {
         : at.right;
     final live = _liveSteps = ValueNotifier(widget.steps);
     await showStepsGlass(context,
-        from: at.inflate(3), right: right, steps: const [], live: live);
+        from: at.inflate(3),
+        right: right,
+        steps: const [],
+        live: live,
+        notes: widget.notes);
     _liveSteps = null;
     live.dispose();
   }
@@ -1380,7 +1506,11 @@ class _WorkFoldState extends State<WorkFold> {
     if (kCompactTools && running) {
       final now = steps.lastWhere((s) => s.running, orElse: () => steps.last);
       final row = workRows([('now', now)], live: true).firstOrNull;
-      if (row != null) {
+      final cmd = now.args is Map ? (now.args as Map)['command'] : null;
+      final short = cmd is String ? readableCommand(cmd) : '';
+      if (short.isNotEmpty) {
+        head2 = 'Running $short';
+      } else if (row != null) {
         head2 = row.subject.isEmpty ? row.verb : '${row.verb} ${row.subject}';
       }
       from = now.startMs ?? from;
@@ -1393,14 +1523,22 @@ class _WorkFoldState extends State<WorkFold> {
     if (kTightChat) {
       head2 = running && anyRunning
           ? head2
-          : stopped
-              ? 'Stopped · $count'
-              : took != null && took.inSeconds > 0 && !running
-                  ? '$count · ${formatWorkDuration(took)}'
-                  : count;
-      if (!(running && anyRunning)) from = null;
+          // Between two steps of a run still going: it is working, and its
+          // time counts from the run's start.
+          : running && kStepsRight
+              ? 'Working'
+              : stopped
+                  ? 'Stopped · $count'
+                  : took != null && took.inSeconds > 0 && !running
+                      ? '$count · ${formatWorkDuration(took)}'
+                      : count;
+      if (running && !anyRunning && kStepsRight) {
+        from = _from;
+      } else if (!(running && anyRunning)) {
+        from = null;
+      }
     }
-    if (kStepsRight && running && anyRunning) {
+    if (kStepsRight && running) {
       return _live(head2, from, quiet, failed);
     }
     final line = Semantics(
@@ -1492,89 +1630,134 @@ class _WorkFoldState extends State<WorkFold> {
   /// its time, and at the right a circle for each kind used so far.
   Widget _live(String text, int? from, TextStyle quiet, int failed) {
     final steps = widget.steps;
-    final now = steps.lastWhere((s) => s.running, orElse: () => steps.last);
     final kinds = runKinds(steps);
     final shown = kinds.length > _maxDots
         ? _keepFailed(kinds.reversed.toList(), _maxDots - 1).reversed.toList()
         : kinds;
     final more = kinds.length - shown.length;
+    // Who wrote: each agent once, in the order they first did.
+    final faces = <String>[
+      for (final (_, n) in widget.notes)
+        if (!n.outbound) n.agentId,
+    ].toSet().toList();
+    if (faces.isEmpty && widget.notes.isNotEmpty) {
+      faces.add(widget.notes.first.$2.agentId);
+    }
     if (widget.run != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _mark());
     }
     return Semantics(
       liveRegion: false,
-      label: [text, '${steps.length} steps', if (failed > 0) '$failed failed']
-          .join(', '),
+      label: [
+        text,
+        if (widget.notes.isNotEmpty)
+          '${widget.notes.length} ${widget.notes.length == 1 ? 'message' : 'messages'}',
+        '${steps.length} steps',
+        if (failed > 0) '$failed failed'
+      ].join(', '),
       excludeSemantics: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
-        child: Row(children: [
-          SizedBox(
-            width: 16,
-            height: 20,
-            child: OverflowBox(
-                minWidth: StepDot.size,
-                minHeight: StepDot.size,
-                maxWidth: StepDot.size,
-                maxHeight: StepDot.size,
-                child: StepDot(toolKind(now), ring: true)),
-          ),
-          const SizedBox(width: kGridIconGap),
-          Expanded(
+      // The whole line opens the steps so far, not only its circles.
+      child: MouseRegion(
+        cursor: kGlassSteps ? SystemMouseCursors.click : MouseCursor.defer,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: kGlassSteps ? _openLive : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
             child: Row(children: [
-              Flexible(
-                child: Text(text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: quiet.copyWith(color: AppColors.fg2)),
+              SizedBox(
+                width: 16,
+                height: 20,
+                child: OverflowBox(
+                    minWidth: StepDot.size,
+                    minHeight: StepDot.size,
+                    maxWidth: StepDot.size,
+                    maxHeight: StepDot.size,
+                    // A turning ring alone: the circles at the right already
+                    // name the kinds of step, so the tool is not shown twice.
+                    child: SizedBox.square(
+                      dimension: StepDot.size - 4,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 1.4,
+                          color: AppColors.fg2.withValues(alpha: .7)),
+                    )),
               ),
-              if (from != null) ...[
-                Text(' · ', style: quiet),
-                RunningClock(from: from, style: quiet, always: true),
+              const SizedBox(width: kGridIconGap),
+              Expanded(
+                child: Row(children: [
+                  Flexible(
+                    child: Text(text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: quiet.copyWith(color: AppColors.fg2)),
+                  ),
+                  if (from != null) ...[
+                    Text(' · ', style: quiet),
+                    RunningClock(from: from, style: quiet, always: true),
+                  ],
+                ]),
+              ),
+              const SizedBox(width: 12),
+              if (kGlassSteps)
+                _liveTap(Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (faces.isNotEmpty) ...[
+                    _Overlap(children: [
+                      for (final id in faces.take(3))
+                        SizedBox.square(
+                            dimension: StepDot.size,
+                            child: Center(
+                                child: agentFace(id, size: StepDot.size))),
+                    ]),
+                    if (kCountsApart) ...[
+                      const SizedBox(width: 6),
+                      Text('${widget.notes.length}', style: quiet),
+                      const SizedBox(width: 10),
+                    ] else
+                      const SizedBox(width: 3),
+                  ],
+                  _liveDots(more, shown),
+                  const SizedBox(width: 8),
+                  Text(
+                      '${kCountsApart ? steps.length : steps.length + widget.notes.length}',
+                      style: quiet),
+                  if (failed > 0) ...[
+                    Text(' · ', style: quiet),
+                    Text('$failed failed',
+                        style: quiet.copyWith(color: AppColors.danger)),
+                  ],
+                ]))
+              else ...[
+                Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
+                  if (more > 0) ...[_MoreDot(more), const SizedBox(width: 3)],
+                  for (final (i, k) in shown.indexed) ...[
+                    if (i > 0) const SizedBox(width: 3),
+                    // Each kind appears as it is first used.
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey(k.kind),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, v, child) => Opacity(
+                          opacity: v,
+                          child: Transform.scale(
+                              scale: .6 + .4 * v, child: child)),
+                      child: StepDot(k.kind, failed: k.failed),
+                    ),
+                  ],
+                ]),
+                const SizedBox(width: 8),
+                Text('${steps.length}', style: quiet),
+                if (failed > 0) ...[
+                  Text(' · ', style: quiet),
+                  Text('$failed failed',
+                      style: quiet.copyWith(color: AppColors.danger)),
+                ],
               ],
             ]),
           ),
-          const SizedBox(width: 12),
-          if (kGlassSteps)
-            _liveTap(Row(mainAxisSize: MainAxisSize.min, children: [
-              _liveDots(more, shown),
-              const SizedBox(width: 8),
-              Text('${steps.length}', style: quiet),
-              if (failed > 0) ...[
-                Text(' · ', style: quiet),
-                Text('$failed failed',
-                    style: quiet.copyWith(color: AppColors.danger)),
-              ],
-            ]))
-          else ...[
-          Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
-            if (more > 0) ...[_MoreDot(more), const SizedBox(width: 3)],
-            for (final (i, k) in shown.indexed) ...[
-              if (i > 0) const SizedBox(width: 3),
-              // Each kind appears as it is first used.
-              TweenAnimationBuilder<double>(
-                key: ValueKey(k.kind),
-                tween: Tween(begin: 0, end: 1),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                builder: (_, v, child) => Opacity(
-                    opacity: v,
-                    child: Transform.scale(scale: .6 + .4 * v, child: child)),
-                child: StepDot(k.kind, failed: k.failed),
-              ),
-            ],
-          ]),
-          const SizedBox(width: 8),
-          Text('${steps.length}', style: quiet),
-          if (failed > 0) ...[
-            Text(' · ', style: quiet),
-            Text('$failed failed',
-                style: quiet.copyWith(color: AppColors.danger)),
-          ],
-          ],
-        ]),
+        ),
       ),
     );
   }
@@ -1877,12 +2060,19 @@ class RunTag extends StatefulWidget {
     this.run,
     this.stopped = false,
     this.took,
+    this.notes = const [],
   });
   final List<ToolStep> steps;
   final bool open;
   final VoidCallback onTap;
   final RunMotion? motion;
   final Duration? took;
+
+  /// Messages with other agents between the same two chat messages, each
+  /// after the number of steps that came before it. The tag shows their
+  /// faces before the circles, and the glass lists both in the order they
+  /// happened.
+  final List<(int, AgentNote)> notes;
 
   /// The run's key, to glide in from the live line.
   final String? run;
@@ -1894,7 +2084,8 @@ class RunTag extends StatefulWidget {
   State<RunTag> createState() => _RunTagState();
 }
 
-class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
+class _RunTagState extends State<RunTag>
+    with SingleTickerProviderStateMixin, OneLit {
   bool _hover = false;
   bool _focus = false;
   AnimationController? _glide;
@@ -1943,6 +2134,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
         right: right,
         took: widget.took,
         atFailure: atFailure,
+        notes: widget.notes,
         steps: [for (final (i, s) in widget.steps.indexed) ('$i', s)]);
     if (mounted) setState(() => _glass = false);
   }
@@ -1966,19 +2158,30 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
     final steps = widget.steps;
     final failed = steps.where((s) => s.failed && !stepStopped(s)).length;
     final open = widget.motion?.open ?? widget.open;
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final quiet = sans(12,
         height: 16 / 12, color: lit ? AppColors.fg2 : Desk.time, tabular: true);
     final kinds = runKinds(steps);
     final what = [
       for (final k in kinds) '${k.n} ${_kindName(k.kind)}',
     ].join(', ');
+    final notes = widget.notes;
     final count = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
+    final words = notes.isEmpty
+        ? count
+        : '${notes.length} ${notes.length == 1 ? 'message' : 'messages'}, '
+            '$count';
     final said = [
-      count,
+      words,
       if (failed > 0) '$failed failed',
       if (widget.stopped) 'stopped',
     ].join(', ');
+    // Who wrote: each agent once, in the order they first did.
+    final faces = <String>[
+      for (final (_, n) in notes)
+        if (!n.outbound) n.agentId,
+    ].toSet().toList();
+    if (faces.isEmpty && notes.isNotEmpty) faces.add(notes.first.$2.agentId);
     final m = widget.motion;
     final hidden = m != null && !m.reduced && t > 0;
     // The circles: one per kind, or one per step to compare.
@@ -2019,8 +2222,22 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
             open: open, down: true, size: 12, color: AppColors.fg2),
       ),
       const SizedBox(width: 4),
+      if (faces.isNotEmpty) ...[
+        _Overlap(children: [
+          for (final id in faces.take(3))
+            SizedBox.square(
+                dimension: StepDot.size,
+                child: Center(child: agentFace(id, size: StepDot.size))),
+        ]),
+        if (kCountsApart) ...[
+          const SizedBox(width: 6),
+          Text('${notes.length}', style: quiet),
+          const SizedBox(width: 10),
+        ] else
+          const SizedBox(width: 3),
+      ],
       Opacity(
-        opacity: _glass || hidden ? 0 : 1 - (m?.reduced ?? false ? t : 0),
+        opacity: hidden ? 0 : 1 - (m?.reduced ?? false ? t : 0),
         child: _glide == null
             ? row
             : Transform.translate(
@@ -2029,8 +2246,10 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
                 child: row),
       ),
       const SizedBox(width: 8),
-      // The count stays where it is, open or shut.
-      Text('${steps.length}', style: quiet),
+      // The count stays where it is, open or shut: everything between the
+      // two messages, or the steps alone when the faces keep their own.
+      Text('${kCountsApart ? steps.length : steps.length + notes.length}',
+          style: quiet),
       if (failed > 0) ...[
         Text(' · ', style: quiet),
         // The failure count opens the steps at the first failure.
@@ -2066,7 +2285,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
             onTap: _tap,
             child: Tooltip(
               message: [
-                '${[count, if (failed > 0) '$failed failed'].join(', ')}',
+                '${[words, if (failed > 0) '$failed failed'].join(', ')}',
                 if (what.isNotEmpty) what[0].toUpperCase() + what.substring(1),
               ].join('\n'),
               waitDuration: const Duration(milliseconds: 500),
@@ -2077,7 +2296,7 @@ class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin {
                   color: lit ? Desk.hoverFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                foregroundDecoration: deskFocusRing(_focus, 12),
+                foregroundDecoration: deskFocusRing(keyed(_focus), 12),
                 child: tag,
               ),
             ),
@@ -2358,7 +2577,7 @@ class _StepBubble extends StatefulWidget {
   State<_StepBubble> createState() => _StepBubbleState();
 }
 
-class _StepBubbleState extends State<_StepBubble> {
+class _StepBubbleState extends State<_StepBubble> with OneLit {
   bool _hover = false;
   bool _focus = false;
 
@@ -2381,7 +2600,7 @@ class _StepBubbleState extends State<_StepBubble> {
     final r = widget.row;
     final failed = r.state == WorkState.failed;
     final open = widget.open;
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final tone = failed ? AppColors.danger : AppColors.fg1;
     final fill =
         tone.withValues(alpha: failed ? (lit ? .2 : .14) : (lit ? .11 : .065));
@@ -2444,7 +2663,7 @@ class _StepBubbleState extends State<_StepBubble> {
           color: fill,
           borderRadius: BorderRadius.circular(open ? 12 : 12),
         ),
-        foregroundDecoration: deskFocusRing(_focus, 12),
+        foregroundDecoration: deskFocusRing(keyed(_focus), 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2521,6 +2740,7 @@ Future<void> showStepsGlass(
   double? right,
   ValueListenable<List<ToolStep>>? live,
   bool atFailure = false,
+  List<(int, AgentNote)> notes = const [],
 }) =>
     Navigator.of(context).push(_GlassRoute(
       from: from,
@@ -2530,6 +2750,7 @@ Future<void> showStepsGlass(
           took: took,
           appear: appear,
           live: live,
+          notes: notes,
           atFailure: atFailure),
     ));
 
@@ -2733,10 +2954,15 @@ class _StepsGlass extends StatefulWidget {
       this.took,
       required this.appear,
       this.live,
+      this.notes = const [],
       this.atFailure = false});
   final List<(String, ToolStep)> steps;
   final Duration? took;
   final Animation<double> appear;
+
+  /// Messages with other agents among the steps, each after the number of
+  /// steps that came before it.
+  final List<(int, AgentNote)> notes;
 
   /// A run still going: its steps as they come. The glass opens at the
   /// newest and follows it, unless the user has scrolled up.
@@ -2750,7 +2976,12 @@ class _StepsGlass extends StatefulWidget {
 }
 
 /// One line of the open list: a step's row, or a folded group of steps.
-typedef _GlassLine = ({WorkRow? row, StepGroup? group, bool inner});
+typedef _GlassLine = ({
+  WorkRow? row,
+  StepGroup? group,
+  bool inner,
+  List<AgentNote>? notes,
+});
 
 class _StepsGlassState extends State<_StepsGlass> {
   String? _open;
@@ -2834,19 +3065,58 @@ class _StepsGlassState extends State<_StepsGlass> {
     if (key == _builtFrom) return _lines;
     _builtFrom = key;
     final out = <_GlassLine>[];
-    for (final g in foldSteps([for (final (_, s) in steps) s], live: live)) {
-      final rows = [
-        for (var i = g.first; i < g.end; i++) ..._rowsFor(steps[i], live),
-      ];
-      if (!g.folded) {
-        out.addAll([for (final r in rows) (row: r, group: null, inner: false)]);
-        continue;
-      }
-      out.add((row: null, group: g, inner: false));
-      if (_unfolded.contains(g.key)) {
-        out.addAll([for (final r in rows) (row: r, group: null, inner: true)]);
+    // Messages split the steps into stretches; each stretch folds on its
+    // own, so a message never hides inside "Read 12 files".
+    final notes = widget.notes;
+    var next = 0;
+    void notesUpTo(int at) {
+      while (next < notes.length && notes[next].$1 <= at) {
+        // One writer's messages in a row read under one name.
+        final run = <AgentNote>[notes[next].$2];
+        next++;
+        while (next < notes.length &&
+            notes[next].$1 == notes[next - 1].$1 &&
+            notes[next].$2.agentId == run.first.agentId &&
+            notes[next].$2.outbound == run.first.outbound) {
+          run.add(notes[next].$2);
+          next++;
+        }
+        out.add((row: null, group: null, inner: false, notes: run));
       }
     }
+
+    final cuts = {0, steps.length, for (final (at, _) in notes) at};
+    final bounds = cuts.where((c) => c >= 0 && c <= steps.length).toList()
+      ..sort();
+    for (var b = 0; b < bounds.length; b++) {
+      final from = bounds[b];
+      notesUpTo(from);
+      if (b + 1 >= bounds.length) break;
+      final to = bounds[b + 1];
+      final stretch = [for (var i = from; i < to; i++) steps[i].$2];
+      for (final g0
+          in foldSteps(stretch, live: live, fold: steps.length > kFoldAbove)) {
+        final g = g0.shift(from);
+        final rows = [
+          for (var i = g.first; i < g.end; i++) ..._rowsFor(steps[i], live),
+        ];
+        if (!g.folded) {
+          out.addAll([
+            for (final r in rows)
+              (row: r, group: null, inner: false, notes: null)
+          ]);
+          continue;
+        }
+        out.add((row: null, group: g, inner: false, notes: null));
+        if (_unfolded.contains(g.key)) {
+          out.addAll([
+            for (final r in rows)
+              (row: r, group: null, inner: true, notes: null)
+          ]);
+        }
+      }
+    }
+    notesUpTo(steps.length);
     return _lines = out;
   }
 
@@ -2865,6 +3135,7 @@ class _StepsGlassState extends State<_StepsGlass> {
 
   Widget _line(BuildContext context, int i) {
     final l = _lines[i];
+    if (l.notes case final notes?) return _GlassNotes(notes);
     final g = l.group;
     if (g != null) {
       final steps = [
@@ -2875,8 +3146,9 @@ class _StepsGlassState extends State<_StepsGlass> {
         steps: steps,
         open: _unfolded.contains(g.key),
         autofocus: i == 0,
-        onTap: () => setState(() =>
-            _unfolded.contains(g.key) ? _unfolded.remove(g.key) : _unfolded.add(g.key)),
+        onTap: () => setState(() => _unfolded.contains(g.key)
+            ? _unfolded.remove(g.key)
+            : _unfolded.add(g.key)),
       );
     }
     final r = l.row!;
@@ -2947,6 +3219,66 @@ class _StepsGlassState extends State<_StepsGlass> {
   }
 }
 
+/// Messages and steps counted apart on a run's tag ("faces 6, tools 9 · 1
+/// failed"), so the failures read against the steps they belong to and each
+/// count matches what the panel lists. COUNTS=total draws one total instead.
+const bool kCountsApart = String.fromEnvironment('COUNTS') != 'total';
+
+/// One writer's messages among the steps: their face in the circles' place,
+/// their name, then the words, all on the steps' text line. A message this
+/// agent sent names who it went to, with an arrow in place of a face.
+class _GlassNotes extends StatelessWidget {
+  const _GlassNotes(this.notes);
+  final List<AgentNote> notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = notes.first;
+    final out = first.outbound;
+    final name = agentNoteName(first.agentId);
+    return Semantics(
+      label: '${out ? 'To $name' : 'From $name'}: '
+          '${notes.map((n) => n.body.trim()).join(' ')}',
+      excludeSemantics: true,
+      child: Padding(
+        // A step row's own padding, so the face sits where a circle does.
+        padding: const EdgeInsets.fromLTRB(8, 7, 10, 7),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: StepDot.size,
+            height: 20,
+            child: Center(
+              child: out
+                  ? AppIcon('arrow-right', size: 13, color: AppColors.fg3)
+                  : agentFace(first.agentId, size: StepDot.size),
+            ),
+          ),
+          // A step row's gap after its circle, so the words share its line.
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(out ? 'To $name' : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(13,
+                      height: 20 / 13,
+                      weight: W.label,
+                      color: out ? AppColors.fg2 : AppColors.fg1)),
+              for (final n in notes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(n.body.trim(),
+                      style: sans(13, height: 19 / 13, color: AppColors.fg1)),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// Neighbouring steps of one kind as one line: "Read 24 files". A click
 /// unfolds the steps under it, in place.
 class _GlassGroup extends StatefulWidget {
@@ -2966,15 +3298,16 @@ class _GlassGroup extends StatefulWidget {
   State<_GlassGroup> createState() => _GlassGroupState();
 }
 
-class _GlassGroupState extends State<_GlassGroup> {
+class _GlassGroupState extends State<_GlassGroup> with OneLit {
   bool _hover = false;
   bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
     final said = foldedSentence(widget.group.kind, widget.steps);
-    final lit = _hover || _focus;
-    final figures = sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
+    final lit = this.lit(_hover, _focus);
+    final figures =
+        sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
     return Semantics(
       button: true,
       expanded: widget.open,
@@ -2999,12 +3332,12 @@ class _GlassGroupState extends State<_GlassGroup> {
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 1),
             decoration: BoxDecoration(
-              color: lit || widget.open
+              color: lit
                   ? AppColors.fg1.withValues(alpha: Desk.light ? .06 : .07)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            foregroundDecoration: deskFocusRing(_focus, 10),
+            foregroundDecoration: deskFocusRing(keyed(_focus), 10),
             padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
             child: Row(children: [
               // One circle with a second peeking out behind it: several
@@ -3071,7 +3404,7 @@ class _GlassRow extends StatefulWidget {
   State<_GlassRow> createState() => _GlassRowState();
 }
 
-class _GlassRowState extends State<_GlassRow> {
+class _GlassRowState extends State<_GlassRow> with OneLit {
   bool _hover = false;
   bool _focus = false;
 
@@ -3079,7 +3412,7 @@ class _GlassRowState extends State<_GlassRow> {
   Widget build(BuildContext context) {
     final r = widget.row;
     final failed = r.state == WorkState.failed;
-    final lit = _hover || _focus;
+    final lit = this.lit(_hover, _focus);
     final words = r.subject.isEmpty ? r.verb : '${r.verb} ${r.subject}';
     // Lines added and taken out read as one figure, "+2 −1".
     final fs = r.facts.where((f) => !failed || f != 'Failed').toList();
@@ -3108,12 +3441,12 @@ class _GlassRowState extends State<_GlassRow> {
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 1),
             decoration: BoxDecoration(
-              color: lit || widget.open
+              color: lit
                   ? AppColors.fg1.withValues(alpha: Desk.light ? .06 : .07)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            foregroundDecoration: deskFocusRing(_focus, 10),
+            foregroundDecoration: deskFocusRing(keyed(_focus), 10),
             padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
