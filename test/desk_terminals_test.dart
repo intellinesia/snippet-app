@@ -562,7 +562,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Terminal'));
     await settle(t);
     expect(find.byType(DeskTerminalsPage), findsOneWidget);
-    expect(find.text('Search terminals'), findsOneWidget);
+    expect(find.byKey(const ValueKey('terminals-search-open')), findsOneWidget);
     await closeShell(t);
     await t.runAsync(() => daemon.server.close(force: true));
   });

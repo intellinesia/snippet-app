@@ -17,8 +17,6 @@ import '../../screens/tasks/task_view.dart';
 import '../../shell_panel.dart' show openSessionInTab;
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_lights.dart' show deskTopClear;
 import '../desk_list.dart';
 import '../desk_list_model.dart';
 import '../desk_note.dart';
@@ -33,7 +31,6 @@ import '../reader/reader_header.dart';
 import '../../keyboard_moves.dart' show movingByKeyboard;
 import 'task_peek.dart';
 import 'task_sections.dart';
-import '../../fill_decoration.dart';
 
 /// A task another screen asked the Tasks page to show.
 typedef DeskTaskRequest = ({String url, String id, bool full});
@@ -734,44 +731,35 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                     key: _listBox,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // The page's name where Agents and Sessions have theirs.
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                            16 + deskTopClear(context), kDeskTopInset, 10, 0),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                              minHeight: kDeskHeaderHeight),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: Semantics(
-                                header: true,
-                                child: Text('Tasks',
-                                    key: const ValueKey('desk-tasks-title'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: sans(15,
-                                            weight: W.label,
-                                            color: Desk.listTitleStrong)
-                                        .copyWith(fontWeight: FontWeight.w500)),
-                              ),
-                            ),
-                          ),
-                        ),
+                      // Its name with filter and search; under it the
+                      // pills, ending in the plus that adds a task.
+                      DeskListHeader('Tasks',
+                          titleKey: const ValueKey('desk-tasks-title'),
+                          search: _searching ? _searchRow() : null,
+                          actions: [
+                            DeskHeaderIcon('filter',
+                                key: _filterKey,
+                                label: 'Filter and sort',
+                                on: _filtered,
+                                onTap: (_) =>
+                                    _filterMenu(_filterKey.currentContext!)),
+                            DeskHeaderIcon('search',
+                                pressKey:
+                                    const ValueKey('desk-tasks-search-open'),
+                                label: 'Search tasks',
+                                shortcut: '/',
+                                onTap: (_) => _openSearch()),
+                          ]),
+                      DeskPillsBar(
+                        pills: _pills(),
+                        end: DeskHeaderIcon('plus',
+                            pressKey: const ValueKey('desk-tasks-add'),
+                            label: 'New task',
+                            shortcut: 'C',
+                            onTap: (_) => _create()),
+                        child: _checked.isNotEmpty ? _pickBar() : null,
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
-                        child: _checked.isNotEmpty
-                            ? _pickBar()
-                            : _searching
-                                ? _searchRow()
-                                : _filters(),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 10, 2),
-                        child: _addRow(),
-                      ),
+                      const SizedBox(height: 6),
                       Expanded(
                         child: Listener(
                           // A press or a scroll puts the card away.
@@ -795,38 +783,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             focusNode: _searchFocus,
             onClose: _closeSearch,
             onChanged: (q) => _set(() => _query = q)),
-      );
-
-  /// In place of a plus in the header: a small button that starts a new
-  /// task. Its words say what it does, so it has no tip; its light is a snug
-  /// pill round the icon and words, not the whole row.
-  Widget _addRow() => Align(
-        alignment: Alignment.centerLeft,
-        child: DeskPress(
-          key: const ValueKey('desk-tasks-add'),
-          label: 'Add a task',
-          onTap: _create,
-          builder: (context, state) => AnimatedContainer(
-            duration: deskFade(context),
-            height: 30,
-            padding: const EdgeInsets.only(left: 10, right: 12),
-            decoration: FillDecoration(
-                color: state.hover ? Desk.hoverFill : Desk.hoverFill.fade(0),
-                borderRadius: BorderRadius.circular(8)),
-            foregroundDecoration: deskFocusRing(state.focus, 8),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(
-                width: 14,
-                child: AppIcon('plus', size: 14, color: Desk.secondText),
-              ),
-              const SizedBox(width: 10),
-              Text('Add a task',
-                  maxLines: 1,
-                  style: sans(13.5,
-                      color: state.hover ? Desk.listText : Desk.secondText)),
-            ]),
-          ),
-        ),
       );
 
   /// The pointed-at row's card, to the right of the list.
@@ -857,75 +813,21 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     );
   }
 
-  /// The search and filter buttons at the end of the pills' row.
-  Widget _roundIcon(String icon,
-          {required String label,
-          Key? key,
-          bool on = false,
-          String? shortcut,
-          required VoidCallback onTap}) =>
-      DeskTip(
-        title: label,
-        state: shortcut,
-        below: true,
-        child: DeskPress(
-          key: key,
-          label: label,
-          selected: on,
-          onTap: onTap,
-          builder: (context, state) => AnimatedContainer(
-            duration: deskFade(context),
-            width: 30,
-            height: 30,
-            decoration: FillDecoration(
-                color: on
-                    ? Desk.selectedFill
-                    : state.hover
-                        ? Desk.hoverFill
-                        : Desk.hoverFill.fade(0),
-                borderRadius: BorderRadius.circular(Desk.pillRadius(30))),
-            foregroundDecoration:
-                deskFocusRing(state.focus, Desk.pillRadius(30)),
-            child: Center(
-              child: AppIcon(icon,
-                  size: 16, color: on ? Desk.onSelected : Desk.railText),
-            ),
-          ),
-        ),
-      );
-
-  Widget _filters() {
+  List<Widget> _pills() {
     final open = openTaskCount(_feed.tasks);
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      // One row whatever the width: in a narrow list the pills slide under
-      // a soft edge before the two buttons.
-      Expanded(
-        child: _PillsRow(children: [
-          for (final f in DeskTaskFilter.values)
-            DeskFilterChip(
-              key: ValueKey('desk-tasks-${f.name}'),
-              label: f.label,
-              count: f == DeskTaskFilter.open && open > 0 ? open : null,
-              selected: _tab == f,
-              onTap: () => _set(() {
-                _tab = f;
-                if (_scroll.hasClients) _scroll.jumpTo(0);
-              }),
-            ),
-        ]),
-      ),
-      const SizedBox(width: 2),
-      _roundIcon('filter',
-          key: _filterKey,
-          label: 'Filter and sort',
-          on: _filtered,
-          onTap: () => _filterMenu(_filterKey.currentContext!)),
-      _roundIcon('search',
-          key: const ValueKey('desk-tasks-search-open'),
-          label: 'Search tasks',
-          shortcut: '/',
-          onTap: _openSearch),
-    ]);
+    return [
+      for (final f in DeskTaskFilter.values)
+        DeskFilterChip(
+          key: ValueKey('desk-tasks-${f.name}'),
+          label: f.label,
+          count: f == DeskTaskFilter.open && open > 0 ? open : null,
+          selected: _tab == f,
+          onTap: () => _set(() {
+            _tab = f;
+            if (_scroll.hasClients) _scroll.jumpTo(0);
+          }),
+        ),
+    ];
   }
 
   Widget _pickBar() => Row(key: _barKey, children: [
@@ -1229,67 +1131,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
           ),
         ),
       ]);
-}
-
-/// The filter pills on one line. When they don't fit they scroll sideways,
-/// and the end that runs on fades out.
-class _PillsRow extends StatefulWidget {
-  const _PillsRow({required this.children});
-  final List<Widget> children;
-
-  @override
-  State<_PillsRow> createState() => _PillsRowState();
-}
-
-class _PillsRowState extends State<_PillsRow> {
-  final _scroll = ScrollController();
-  bool _start = false, _end = false;
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  bool _measure(ScrollMetrics m) {
-    final start = m.pixels > 0.5, end = m.pixels < m.maxScrollExtent - 0.5;
-    if (start != _start || end != _end) {
-      setState(() {
-        _start = start;
-        _end = end;
-      });
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final row = NotificationListener<ScrollMetricsNotification>(
-      onNotification: (n) => _measure(n.metrics),
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (n) => _measure(n.metrics),
-        child: SingleChildScrollView(
-          controller: _scroll,
-          scrollDirection: Axis.horizontal,
-          child: Row(spacing: 2, children: widget.children),
-        ),
-      ),
-    );
-    if (!_start && !_end) return row;
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (r) => LinearGradient(
-        colors: [
-          _start ? Colors.transparent : Colors.black,
-          Colors.black,
-          Colors.black,
-          _end ? Colors.transparent : Colors.black,
-        ],
-        stops: const [0, 0.1, 0.88, 1],
-      ).createShader(r),
-      child: row,
-    );
-  }
 }
 
 /// Calls [onBuilt] after it is laid out: the list builds rows as they come

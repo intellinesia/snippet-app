@@ -550,7 +550,8 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
         ? null
         : Row(mainAxisSize: MainAxisSize.min, children: [
             if (agent != null) agent,
-            if (agent != null && mark != null) const SizedBox(width: 6),
+            if (agent != null && mark != null && mark is! SizedBox)
+              const SizedBox(width: 6),
             if (mark != null) mark,
           ]);
     return Row(children: [

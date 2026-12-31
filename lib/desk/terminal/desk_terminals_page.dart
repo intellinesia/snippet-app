@@ -15,9 +15,14 @@ import '../../term.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_lights.dart' show deskTopClear;
-import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
+import '../desk_list.dart'
+    show
+        DeskFilterChip,
+        DeskHeaderIcon,
+        DeskListHeader,
+        DeskNew,
+        DeskPillsBar,
+        DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
 import '../desk_note.dart';
 import '../desk_rows.dart';
@@ -70,6 +75,7 @@ class DeskTerminalsPage extends StatefulWidget {
 
 class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
   String _query = '';
+  bool _searchOpen = false;
   final _searchFocus = FocusNode(debugLabel: 'terminals-search');
   final _nodes = <String, FocusNode>{};
   final _listTick = ValueNotifier(0);
@@ -379,24 +385,33 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16 + deskTopClear(context), kDeskTopInset, 10, 0),
-                  child: Row(children: [
-                    Expanded(
-                      child: DeskSearchField(
-                          fieldKey: const ValueKey('terminals-search'),
-                          hint: 'Search terminals',
-                          text: _query,
-                          focusNode: _searchFocus,
-                          onChanged: (q) => _set(() => _query = q)),
-                    ),
-                    const SizedBox(width: 4),
-                    DeskNew(label: 'New terminal', onTap: (_) => _create()),
-                  ]),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),
-                  child: Wrap(spacing: 2, runSpacing: 2, children: [
+                // Its name with search, then the pills ending in the plus,
+                // as Tasks.
+                DeskListHeader('Terminals',
+                    search: _searchOpen || _query.isNotEmpty
+                        ? DeskSearchField(
+                            fieldKey: const ValueKey('terminals-search'),
+                            hint: 'Search terminals',
+                            text: _query,
+                            focusNode: _searchFocus,
+                            onClose: () => _set(() {
+                                  _searchOpen = false;
+                                  _query = '';
+                                }),
+                            onChanged: (q) => _set(() => _query = q))
+                        : null,
+                    actions: [
+                      DeskHeaderIcon('search',
+                          pressKey: const ValueKey('terminals-search-open'),
+                          label: 'Search terminals',
+                          onTap: (_) {
+                            _set(() => _searchOpen = true);
+                            WidgetsBinding.instance.addPostFrameCallback(
+                                (_) => _searchFocus.requestFocus());
+                          }),
+                    ]),
+                DeskPillsBar(
+                  pills: [
                     for (final f in DeskTermFilter.values)
                       DeskFilterChip(
                         key: ValueKey('terminals-filter-${f.name}'),
@@ -405,8 +420,10 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
                         selected: f == _filter,
                         onTap: () => _set(() => _filter = f),
                       ),
-                  ]),
+                  ],
+                  end: DeskNew(label: 'New terminal', onTap: (_) => _create()),
                 ),
+                const SizedBox(height: 6),
                 Expanded(child: _rows(all.isEmpty)),
               ],
             ),
