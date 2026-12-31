@@ -904,13 +904,17 @@ class DaemonClient {
   Future<VoiceSettings> setVoice({
     bool? enabled,
     int? maxSeconds,
+    String? transcriptionKey,
   }) async {
-    final r = await _post(_uri('/config/voice'),
-        headers: _json,
-        body: jsonEncode({
-          if (enabled != null) 'enabled': enabled,
-          if (maxSeconds != null) 'max_seconds': maxSeconds,
-        }));
+    final patch = {
+      if (enabled != null) 'enabled': enabled,
+      if (maxSeconds != null) 'max_seconds': maxSeconds,
+      if (transcriptionKey != null) 'transcription_api_key': transcriptionKey,
+    };
+    final r = transcriptionKey != null
+        ? await _writeSensitiveSetting('POST', '/config/voice', patch)
+        : await _post(_uri('/config/voice'),
+            headers: _json, body: jsonEncode(patch));
     if (r.statusCode != 200) {
       throw r.statusCode == 400
           ? errorDetail(r.body)
@@ -936,6 +940,13 @@ class DaemonClient {
   Future<AmbientSettings> getAmbientSettings() async {
     final r = await _get(_uri('/ambient/settings'));
     if (r.statusCode != 200) throw _err('load ambient settings', r);
+    return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// DELETE /ambient/voiceprints: every voice sample the older listening kept.
+  Future<AmbientSettings> deleteVoiceprints() async {
+    final r = await _delete(_uri('/ambient/voiceprints'));
+    if (r.statusCode != 200) throw _err('delete voice samples', r);
     return AmbientSettings.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 

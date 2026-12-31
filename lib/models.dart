@@ -132,11 +132,15 @@ class VoiceSettings {
   final int minSeconds;
   final int maxSecondsLimit;
 
+  /// Null for a service that can't save the key here.
+  final bool? transcriptionKeySet;
+
   VoiceSettings.fromJson(Map<String, dynamic> j)
       : enabled = j['enabled'] != false,
         maxSeconds = (j['max_seconds'] as num?)?.toInt() ?? 180,
         minSeconds = (j['min_seconds'] as num?)?.toInt() ?? 30,
-        maxSecondsLimit = (j['max_seconds_limit'] as num?)?.toInt() ?? 600;
+        maxSecondsLimit = (j['max_seconds_limit'] as num?)?.toInt() ?? 600,
+        transcriptionKeySet = j['transcription_key_set'] as bool?;
 }
 
 /// One entry from a provider's live model catalog (POST /provider/models).

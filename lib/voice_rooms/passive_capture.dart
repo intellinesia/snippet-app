@@ -13,6 +13,8 @@ enum PassiveCapturePhase {
   cleanupBlocked,
 }
 
+/// Why the last session is over. Some are failures; the rest only say why the
+/// microphone went off without a Stop.
 enum PassiveCaptureError {
   unavailable,
   permission,
@@ -21,6 +23,18 @@ enum PassiveCaptureError {
   micBusy,
   providerUnavailable,
   budgetReached,
+
+  /// Another device holds this machine's one listening room.
+  listeningElsewhere,
+
+  /// The service's limit for one session.
+  timeLimit,
+
+  /// The person moved to another page or app.
+  left,
+
+  /// The person started recording a voice note.
+  voiceNote,
 }
 
 /// A microphone stream and its daemon token must not traverse cleartext LAN.
@@ -200,7 +214,8 @@ class PassiveCaptureController {
       run.incoming = run.socket!.events.listen(
         (data) => _event(run, data),
         onError: (Object _) => run.stop(PassiveCaptureError.connection),
-        onDone: () => run.stop(PassiveCaptureError.ended),
+        // The service says "ended" first, so a bare close is a lost connection.
+        onDone: () => run.stop(PassiveCaptureError.connection),
       );
       await Future.any<void>([
         run.ready.future,
@@ -231,6 +246,12 @@ class PassiveCaptureController {
       _report(PassiveCapturePhase.listening);
       run.started.complete();
       await run.end.future;
+    } on VoiceRoomHttpError catch (e) {
+      run.stop(switch (e.statusCode) {
+        404 => PassiveCaptureError.unavailable,
+        409 => PassiveCaptureError.listeningElsewhere,
+        _ => PassiveCaptureError.connection,
+      });
     } catch (_) {
       run.stop(PassiveCaptureError.connection);
     } finally {
@@ -260,6 +281,8 @@ class PassiveCaptureController {
         run.stop(switch (event['reason']) {
           'provider_unavailable' => PassiveCaptureError.providerUnavailable,
           'budget_exhausted' => PassiveCaptureError.budgetReached,
+          'session_expired' => PassiveCaptureError.timeLimit,
+          'input_unavailable' => PassiveCaptureError.listeningElsewhere,
           _ => PassiveCaptureError.ended,
         });
       } else if (previewEnabled &&
@@ -383,10 +406,11 @@ class PassiveCaptureController {
     }
   }
 
-  Future<void> stop() async {
+  /// [why] is kept for the page when the person didn't press Stop.
+  Future<void> stop([PassiveCaptureError? why]) async {
     final run = _current;
     if (run == null) return;
-    run.stop();
+    run.stop(why);
     if (status.phase != PassiveCapturePhase.cleanupBlocked) {
       _report(PassiveCapturePhase.stopping);
     }

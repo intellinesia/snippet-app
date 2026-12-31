@@ -3,19 +3,29 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:record/record.dart';
 
 import '../ambient/hold.dart';
 import '../api.dart';
+import '../desktop_layout.dart' show SettingsChromeScope;
+import '../platform.dart';
 import '../settings_form.dart';
+import '../theme.dart';
 import '../widgets.dart';
 import 'passive_capture.dart';
 import 'passive_native.dart';
 
 Future<bool> _passivePermission(bool request) async {
-  if (kIsWeb ||
-      (defaultTargetPlatform != TargetPlatform.android &&
-          defaultTargetPlatform != TargetPlatform.iOS)) {
-    return true;
+  if (kIsWeb) return true;
+  if (!kMobile) {
+    // A Mac that was never asked has to be asked here: capture itself only
+    // checks, and would say access is off.
+    final recorder = AudioRecorder();
+    try {
+      return await recorder.hasPermission(request: request);
+    } finally {
+      await recorder.dispose();
+    }
   }
   final status = request
       ? await Permission.microphone.request()
@@ -23,7 +33,28 @@ Future<bool> _passivePermission(bool request) async {
   return status.isGranted;
 }
 
-/// Temporary, foreground-only entry point for exercising passive live input.
+/// What this machine's service can do, as far as the page knows.
+enum _Support {
+  checking,
+
+  /// The browser build has no way to stream the microphone.
+  browser,
+
+  /// The microphone must not cross the network in the clear.
+  insecure,
+
+  /// The check itself failed; [_PassiveVoiceSettingsState._checkError] says how.
+  unreachable,
+
+  /// The service is from before passive listening.
+  oldService,
+  off,
+  needsKey,
+  ready,
+}
+
+/// Passive listening: start and stop, what the microphone is doing, and the
+/// notes suggested so far. Everything ends with the page.
 class PassiveVoiceSettings extends StatefulWidget {
   const PassiveVoiceSettings({
     super.key,
@@ -48,7 +79,11 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     with WidgetsBindingObserver {
   PassiveCaptureController? _capture;
   StreamSubscription<PassiveCaptureStatus>? _sub;
-  bool _checking = true;
+  _Support _support = _Support.checking;
+  Object? _checkError;
+
+  /// Whether this machine suggests notes, or only takes the audio.
+  bool _suggests = false;
   bool _confirming = false;
   bool _foreground = true;
   bool _routeVisible = true;
@@ -75,7 +110,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
         (phase == PassiveCapturePhase.connecting ||
             phase == PassiveCapturePhase.listening)) {
       _consentEpoch++;
-      unawaited(_capture?.stop());
+      unawaited(_capture?.stop(PassiveCaptureError.left));
     }
   }
 
@@ -89,31 +124,53 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
   }
 
   Future<void> _load(DaemonClient client) async {
+    void settle(_Support support, [Object? error]) {
+      if (!mounted || !identical(client, widget.client)) return;
+      setState(() {
+        _support = support;
+        _checkError = error;
+      });
+    }
+
+    if (kIsWeb) {
+      _support = _Support.browser;
+      return;
+    }
+    if (!passiveDaemonAddressAllowed(client.baseUrl)) {
+      _support = _Support.insecure;
+      return;
+    }
     try {
-      if (kIsWeb || !passiveDaemonAddressAllowed(client.baseUrl)) return;
       final caps = await client.voiceRooms.capabilities();
-      if (!mounted ||
-          !identical(client, widget.client) ||
-          !caps.supportsPassiveInput) {
-        return;
+      if (!mounted || !identical(client, widget.client)) return;
+      if (!caps.supportsPassiveInput) {
+        return settle(!caps.known
+            ? _Support.oldService
+            : caps.needsKey
+                ? _Support.needsKey
+                : _Support.off);
       }
       final capture = widget.captureFactory(client);
+      _capture = capture;
+      _suggests = caps.passiveProposalsReady;
       _sub = capture.statuses.listen((_) {
         if (mounted && identical(_capture, capture)) setState(() {});
       });
-      setState(() => _capture = capture);
-    } catch (_) {
-      // Existing voice settings stay usable on old or unreachable daemons.
-    } finally {
-      if (mounted && identical(client, widget.client))
-        setState(() => _checking = false);
+      settle(_Support.ready);
+    } catch (e) {
+      settle(_Support.unreachable, e);
     }
+  }
+
+  void _retry() {
+    setState(() => _support = _Support.checking);
+    unawaited(_load(widget.client));
   }
 
   void _manualRecordingChanged() {
     if (AmbientHold.recording.value) {
       _consentEpoch++;
-      unawaited(_capture?.stop());
+      unawaited(_capture?.stop(PassiveCaptureError.voiceNote));
     }
   }
 
@@ -123,7 +180,8 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     _sub = null;
     unawaited(_capture?.dispose());
     _capture = null;
-    _checking = true;
+    _support = _Support.checking;
+    _suggests = false;
   }
 
   @override
@@ -132,7 +190,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     // A decision left open when the app backgrounded isn't a new opt-in.
     if (!_foreground) {
       _consentEpoch++;
-      unawaited(_capture?.stop());
+      unawaited(_capture?.stop(PassiveCaptureError.left));
     }
   }
 
@@ -151,7 +209,7 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     if (AmbientHold.recording.value) {
       toast(
         context,
-        'Finish your voice note before starting passive listening.',
+        'Finish your voice note first.',
       );
       return;
     }
@@ -160,14 +218,12 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
     try {
       final approved = await confirmAction(
         context,
-        title: 'Start passive microphone streaming?',
-        body:
-            'This sends nearby speech through your daemon to Google Gemini '
-            'Live for processing. Make sure people nearby agree. Snippet does '
-            'not save audio or a transcript. Lead never speaks. If preview is '
-            'enabled, short proposed notes appear only on this screen, not in '
-            'chat or on a desk. Stop or leave to clear them.',
+        title: 'Start listening?',
+        body: 'Nearby speech goes through this machine to Google Gemini, so '
+            'make sure people around you agree. Snippet saves no audio or '
+            'transcript, and Lead never speaks.',
         confirmLabel: 'Start listening',
+        danger: false,
       );
       bool stillApproved() =>
           mounted &&
@@ -188,8 +244,8 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
           toast(
             context,
             granted
-                ? 'Microphone allowed. Tap Start listening when ready.'
-                : 'Allow microphone access in system settings before trying again.',
+                ? 'Microphone allowed. Press Start when you\'re ready.'
+                : 'Microphone access is off. Allow it in system settings.',
           );
         }
         // System permission is not consent to stream. A fresh foreground
@@ -199,113 +255,193 @@ class _PassiveVoiceSettingsState extends State<PassiveVoiceSettings>
       await capture.start(targetAgent: 'lead');
     } catch (_) {
       if (mounted && identical(_capture, capture) && _foreground) {
-        toast(context, 'Could not check microphone access.');
+        toast(context, "Couldn't check microphone access.");
       }
     } finally {
       _confirming = false;
     }
   }
 
+  static const _name = 'Passive listening';
+
+  Widget _only(Widget row) =>
+      SettingsGroup(header: 'Listening', children: [row]);
+
   @override
   Widget build(BuildContext context) {
     final capture = _capture;
-    if (capture == null) {
-      if (_checking) {
-        return const SettingsGroup(
-          header: 'Live voice',
-          children: [
-            SettingsRow(
-              label: 'Checking passive listening…',
-              sub: 'Microphone off.',
-            ),
-          ],
-        );
-      }
-      return const SettingsGroup(
-        header: 'Live voice',
-        children: [
-          SettingsRow(
-            label: 'Passive live listening unavailable',
-            sub:
-                'Requires a secure connection to a daemon with the Gemini '
-                'Duplex experiment enabled. Active calls are not available.',
-          ),
-        ],
-      );
+    if (_support == _Support.unreachable) {
+      return _only(SettingsFailed("Couldn't check passive listening",
+          error: _checkError, onRetry: _retry));
+    }
+    if (_support != _Support.ready || capture == null) {
+      return _only(SettingsRow(
+        label: _name,
+        icon: 'mic',
+        sub: switch (_support) {
+          _Support.browser => 'Not available in the browser.',
+          _Support.insecure =>
+            'Needs a secure connection to this machine, one that starts with https.',
+          _Support.oldService => 'Update Snippet on this machine to use it.',
+          _Support.needsKey =>
+            'This machine has no Gemini key for listening yet.',
+          _Support.off => 'Turned off on this machine.',
+          _ => 'Checking this machine…',
+        },
+      ));
     }
     final status = capture.status;
-    final sub = switch (status.phase) {
-      PassiveCapturePhase.connecting => 'Connecting to your Snippet daemon…',
-      PassiveCapturePhase.listening =>
-        !capture.previewEnabled
-            ? 'Mic on. Nearby sound may be sent to Gemini Live. Lead stays silent.'
-            : capture.providerConnected
-            ? 'Mic on. Gemini connected. Lead stays silent.'
-            : 'Mic on. Waiting for Gemini to connect when there’s sound.',
-      PassiveCapturePhase.stopping => 'Stopping the microphone…',
-      PassiveCapturePhase.cleanupBlocked =>
-        'Streaming stopped. Microphone shutdown is not confirmed. Close Snippet if the mic indicator stays on.',
-      PassiveCapturePhase.idle => switch (status.error) {
-        PassiveCaptureError.permission =>
-          'Allow microphone access in system settings, then retry.',
-        PassiveCaptureError.unavailable => 'Passive input is not available.',
-        PassiveCaptureError.connection => 'Could not connect or audio stopped.',
-        PassiveCaptureError.ended => 'The daemon ended the passive session.',
-        PassiveCaptureError.providerUnavailable =>
-          'Gemini was unavailable. Check the daemon’s key and model access before trying again.',
-        PassiveCaptureError.budgetReached =>
-          'The listening budget was reached. The microphone is off.',
-        PassiveCaptureError.micBusy =>
-          'A previous microphone session has not finished stopping.',
-        null =>
-          'Sends microphone audio to Gemini Live while this screen is open.',
-      },
-    };
-    return SettingsGroup(
-      header: 'Live voice experiment',
+    final phase = status.phase;
+    final listening = phase == PassiveCapturePhase.listening;
+    final notes = capture.proposals;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsRow(
-          label: 'Lead passive listening',
+        _only(SettingsRow(
+          label: _name,
           icon: 'mic',
-          sub: sub,
-          trailing:
-              status.phase == PassiveCapturePhase.stopping ||
-                  status.phase == PassiveCapturePhase.cleanupBlocked
-              ? null
-              : Btn(
-                  switch (status.phase) {
-                    PassiveCapturePhase.idle => 'Start listening',
-                    PassiveCapturePhase.connecting => 'Cancel',
-                    _ => 'Stop listening',
-                  },
-                  small: true,
-                  variant: BtnVariant.secondary,
-                  onTap: status.phase == PassiveCapturePhase.idle
-                      ? _start
-                      : () => unawaited(capture.stop()),
+          iconColor: listening ? AppColors.ok : null,
+          subWidget: _StatusLine(
+            _statusWords(capture),
+            live: listening,
+            failed: _failed(status),
+          ),
+          trailing: switch (phase) {
+            PassiveCapturePhase.idle => Btn('Start',
+                small: true, variant: BtnVariant.secondary, onTap: _start),
+            PassiveCapturePhase.connecting => Btn('Cancel',
+                small: true,
+                variant: BtnVariant.secondary,
+                onTap: () => unawaited(capture.stop())),
+            PassiveCapturePhase.listening => Btn('Stop',
+                small: true,
+                variant: BtnVariant.secondary,
+                onTap: () => unawaited(capture.stop())),
+            PassiveCapturePhase.stopping => const Btn('Stop',
+                small: true, variant: BtnVariant.secondary, busy: true),
+            PassiveCapturePhase.cleanupBlocked => null,
+          },
+        )),
+        if (listening && capture.previewEnabled)
+          SettingsGroup(
+            header: 'Suggested notes',
+            footer: notes.isEmpty
+                ? null
+                : 'Only on this page. They clear when you stop.',
+            children: [
+              if (notes.isEmpty)
+                const SettingsRow(
+                  label: 'Nothing yet',
+                  sub: 'Plans, deadlines and decisions show up here. '
+                      'They clear when you stop.',
                 ),
-        ),
-        if (status.phase == PassiveCapturePhase.listening)
-          if (capture.previewEnabled) ...[
-            const SettingsRow(
-              label: 'Note preview',
-              sub:
-                  'Only the three latest suggestions are shown. Nothing goes to your desk. Stop clears this preview.',
-            ),
-            if (capture.proposals.isEmpty)
-              const SettingsRow(
-                label: 'No suggestions yet',
-                sub:
-                    'Try saying a specific, harmless plan without addressing Lead.',
-              ),
-            for (final note in capture.proposals.reversed)
-              SettingsRow(label: 'Proposed note', sub: note),
-          ] else
-            const SettingsRow(
-              label: 'Microphone test only',
-              sub: 'Note preview is not enabled on this daemon.',
-            ),
+              for (final note in notes.reversed)
+                SettingsRow(
+                  key: ValueKey('note:$note'),
+                  label: note,
+                  labelWidget: Semantics(
+                    liveRegion: true,
+                    child: Text(note, style: _noteStyle(context)),
+                  ),
+                ),
+            ],
+          ),
       ],
+    );
+  }
+
+  static TextStyle _noteStyle(BuildContext context) =>
+      SettingsChromeScope.flat(context)
+          ? sans(14, height: 20 / 14, color: AppColors.fg1)
+          : Grouped.titleStyle();
+
+  static bool _failed(PassiveCaptureStatus status) =>
+      status.phase == PassiveCapturePhase.cleanupBlocked ||
+      switch (status.error) {
+        PassiveCaptureError.permission ||
+        PassiveCaptureError.unavailable ||
+        PassiveCaptureError.connection ||
+        PassiveCaptureError.providerUnavailable ||
+        PassiveCaptureError.micBusy =>
+          true,
+        _ => false,
+      };
+
+  String _statusWords(PassiveCaptureController capture) {
+    final status = capture.status;
+    return switch (status.phase) {
+      PassiveCapturePhase.connecting => 'Connecting…',
+      PassiveCapturePhase.listening => !capture.previewEnabled
+          ? 'Microphone on. This machine doesn\'t suggest notes.'
+          : capture.providerConnected
+              ? 'Microphone on. Gemini is listening.'
+              : 'Microphone on. Waiting for sound.',
+      PassiveCapturePhase.stopping => 'Turning the microphone off…',
+      PassiveCapturePhase.cleanupBlocked =>
+        'Nothing is sent any more, but the microphone may still be on. Close Snippet to turn it off.',
+      PassiveCapturePhase.idle => switch (status.error) {
+          PassiveCaptureError.permission =>
+            'Microphone access is off. Allow it in system settings.',
+          PassiveCaptureError.unavailable =>
+            'Listening was turned off on this machine.',
+          PassiveCaptureError.connection =>
+            'Lost the connection to this machine. Try again.',
+          PassiveCaptureError.ended => 'This machine stopped listening.',
+          PassiveCaptureError.providerUnavailable =>
+            'Gemini isn\'t answering. Check this machine\'s Gemini key.',
+          PassiveCaptureError.budgetReached =>
+            'Stopped at the time limit for Gemini. You can start again.',
+          PassiveCaptureError.timeLimit =>
+            'Stopped at the time limit. You can start again.',
+          PassiveCaptureError.micBusy =>
+            'The microphone is still turning off. Try again in a moment.',
+          PassiveCaptureError.listeningElsewhere =>
+            'Another device is listening. Stop it there first.',
+          PassiveCaptureError.left => 'Stopped when you left this page.',
+          PassiveCaptureError.voiceNote => 'Stopped for your voice note.',
+          null => _suggests
+              ? 'Lead listens while this page is open and suggests notes. It never speaks.'
+              : 'Lead listens while this page is open. It never speaks.',
+        },
+    };
+  }
+}
+
+/// The row's second line: a small dot while the microphone is on, and the
+/// failure colour when something needs doing.
+class _StatusLine extends StatelessWidget {
+  const _StatusLine(this.words, {this.live = false, this.failed = false});
+  final String words;
+  final bool live;
+  final bool failed;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = failed ? AppColors.fault : AppColors.fg3;
+    final style = SettingsChromeScope.flat(context)
+        ? sans(13, height: 19 / 13, color: color)
+        : Grouped.subStyle(failed ? color : null);
+    return Semantics(
+      liveRegion: true,
+      child: Text.rich(
+        TextSpan(children: [
+          if (live)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      color: AppColors.ok, shape: BoxShape.circle),
+                  child: const SizedBox.square(dimension: 6),
+                ),
+              ),
+            ),
+          TextSpan(text: words),
+        ]),
+        style: style,
+      ),
     );
   }
 }
