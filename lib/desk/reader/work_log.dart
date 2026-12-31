@@ -1714,14 +1714,14 @@ class _WorkFoldState extends State<WorkFold> {
                                 child: agentFace(id, size: StepDot.size))),
                     ]),
                     if (kCountsApart) ...[
-                      const SizedBox(width: 6),
+                      const SizedBox(width: kTagPair),
                       Text('${widget.notes.length}', style: quiet),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: kTagBetween),
                     ] else
                       const SizedBox(width: 3),
                   ],
                   _liveDots(more, shown),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: kTagPair),
                   Text(
                       '${showFaces && kCountsApart ? steps.length : steps.length + widget.notes.length}',
                       style: quiet),
@@ -1781,11 +1781,13 @@ class _WorkFoldState extends State<WorkFold> {
         ),
       );
 
-  Widget _liveDots(int more, List<({String kind, bool failed, int n})> shown) =>
-      _Overlap(key: _dots, children: [
-        for (final k in shown) StepDot(k.kind, failed: k.failed, ringed: true),
-        if (more > 0) _MoreDot(more, ringed: true),
-      ]);
+  Widget _liveDots(int more, List<({String kind, bool failed, int n})> shown) {
+    final overlap = shown.length + (more > 0 ? 1 : 0) > 1;
+    return _Overlap(key: _dots, children: [
+      for (final k in shown) StepDot(k.kind, failed: k.failed, ringed: overlap),
+      if (more > 0) _MoreDot(more, ringed: overlap),
+    ]);
+  }
 }
 
 /// The steps of a run in one soft panel: a fill and no outline.
@@ -1863,6 +1865,16 @@ List<({String kind, bool failed, int n})> runKinds(List<ToolStep> steps) {
 /// chat shows no faces: the chat bubble that tools which read or send chats
 /// already use, so the two share one circle.
 const String kNoteKind = 'sessions';
+
+/// The grouped line's spacing: a count sits this close to its icons...
+const double kTagPair = 5;
+
+/// ...and the pairs (faces and their count, circles and theirs) this far
+/// apart. The arrow at the start sits from the first icon as a count does.
+const double kTagBetween = 12;
+
+/// The grouped line's fill pads its end this much.
+const double _tagEnd = 8;
 
 /// [runKinds] with the messages beside the steps counted in as [kNoteKind],
 /// each where it came.
@@ -2244,11 +2256,13 @@ class _RunTagState extends State<RunTag>
       return KeyedSubtree(key: _dotPerStep ? null : key, child: child);
     }
 
+    // A ring of the chat's ground only keeps overlapping circles apart.
+    final overlap = dots.length + (more > 0 ? 1 : 0) > 1;
     final row = kGlassSteps
         ? _Overlap(key: _dots, children: [
             for (final k in dots)
-              StepDot(k.kind, failed: k.failed, ringed: true),
-            if (more > 0) _MoreDot(more, ringed: true),
+              StepDot(k.kind, failed: k.failed, ringed: overlap),
+            if (more > 0) _MoreDot(more, ringed: overlap),
           ])
         : Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
             for (final (i, k) in dots.indexed) ...[
@@ -2267,7 +2281,7 @@ class _RunTagState extends State<RunTag>
         child: DisclosureChevron(
             open: open, down: true, size: 12, color: AppColors.fg2),
       ),
-      const SizedBox(width: 4),
+      const SizedBox(width: kTagPair),
       if (faces.isNotEmpty) ...[
         _Overlap(children: [
           for (final id in faces.take(3))
@@ -2276,9 +2290,9 @@ class _RunTagState extends State<RunTag>
                 child: Center(child: agentFace(id, size: StepDot.size))),
         ]),
         if (kCountsApart) ...[
-          const SizedBox(width: 6),
+          const SizedBox(width: kTagPair),
           Text('${notes.length}', style: quiet),
-          const SizedBox(width: 10),
+          const SizedBox(width: kTagBetween),
         ] else
           const SizedBox(width: 3),
       ],
@@ -2291,7 +2305,7 @@ class _RunTagState extends State<RunTag>
                     _from * (1 - Curves.easeOutCubic.transform(_glide!.value)),
                 child: row),
       ),
-      const SizedBox(width: 8),
+      const SizedBox(width: kTagPair),
       // The count stays where it is, open or shut: everything between the
       // two messages, or the steps alone when the faces keep their own.
       Text('$total', style: quiet),
@@ -2316,7 +2330,9 @@ class _RunTagState extends State<RunTag>
       label: [said, what].where((e) => e.isNotEmpty).join(': '),
       excludeSemantics: true,
       child: Transform.translate(
-        offset: const Offset(6, 0),
+        // The count ends on the chat's right line; the fill's end padding
+        // hangs past it.
+        offset: const Offset(_tagEnd, 0),
         child: FocusableActionDetector(
           onShowFocusHighlight: (v) => setState(() => _focus = v),
           onShowHoverHighlight: (v) => setState(() => _hover = v),
@@ -2336,7 +2352,9 @@ class _RunTagState extends State<RunTag>
               waitDuration: const Duration(milliseconds: 500),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 24),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                // Even at both ends: the arrow's glyph sits 2 inside its box,
+                // so the start is 2 shorter than the end.
+                padding: const EdgeInsets.fromLTRB(_tagEnd - 2, 3, _tagEnd, 3),
                 decoration: BoxDecoration(
                   color: lit ? Desk.hoverFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
