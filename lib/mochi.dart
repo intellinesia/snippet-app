@@ -115,6 +115,10 @@ Color? agentTileFor(String agentId) {
   return c == null ? null : tileForCharacterColor(c);
 }
 
+/// Faces this small or smaller sit beside words, centred by what shows of
+/// them; larger ones keep their place.
+const double kSmallFace = 20;
+
 class AgentMochi extends StatelessWidget {
   const AgentMochi(this.agentId,
       {super.key,
@@ -143,6 +147,8 @@ class AgentMochi extends StatelessWidget {
               state: state,
               staggerKey: agentId,
               badge: badge,
+              // A small face beside words sits on their line by what shows.
+              centreBody: size <= kSmallFace,
             );
           }
           final inner = size * 0.74;
