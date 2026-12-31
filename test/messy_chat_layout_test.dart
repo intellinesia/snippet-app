@@ -154,11 +154,21 @@ void main() {
             reason: 'two lines of work stacked at ${lines[i].top}');
       }
 
-      // Artifacts in a row are one stack with a name under it; a text
-      // message splits them; a lone one is a stack without arrows.
+      // Artifacts in a row are one stack; a text message splits them; a
+      // lone one is a stack without arrows.
       expect(find.byType(ArtifactStack), findsNWidgets(3));
       expect(find.text('1 of 4'), findsOneWidget);
-      expect(find.byKey(const ValueKey('stack-name')), findsNWidgets(2));
+      // A stack names its front one once: on its small card, or under it.
+      for (final e in find.byType(ArtifactStack).evaluate()) {
+        final under = find.descendant(
+            of: find.byElementPredicate((x) => x == e),
+            matching: find.byKey(const ValueKey('stack-name')));
+        final card = find.descendant(
+            of: find.byElementPredicate((x) => x == e),
+            matching: find.byType(ArtifactPlainCard));
+        expect(
+            under.evaluate().isNotEmpty && card.evaluate().isNotEmpty, isFalse);
+      }
       expect(find.byType(ArtifactRow), findsNothing);
 
       // Agents' reactions leave no line: the notes on both sides of them
@@ -187,9 +197,15 @@ void main() {
       // The notes' icons on one line and their words on another, with the
       // messages' words.
       final text = t.getTopLeft(find.textContaining('On it. I will check')).dx;
+      // Not the icons on the artifact cards, which sit inside their stack.
       double iconX(String name) => t
           .getCenter(find
-              .byWidgetPredicate((w) => w is AppIcon && w.name == name)
+              .byWidgetPredicate(
+                  (w) => w is AppIcon && w.name == name && w.size <= 14)
+              .evaluate()
+              .where((e) =>
+                  e.findAncestorWidgetOfExactType<ArtifactPlainCard>() == null)
+              .map((e) => find.byElementPredicate((x) => x == e))
               .first)
           .dx;
       final icon = iconX('file-diff');
