@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -150,10 +151,14 @@ class SwapText extends StatelessWidget {
 
 /// A soft highlight sweeping across its child, for text that is "in progress".
 class Shimmer extends StatefulWidget {
-  const Shimmer({super.key, required this.child, required this.color});
+  const Shimmer(
+      {super.key, required this.child, required this.color, this.peak});
 
   final Widget child;
   final Color color;
+
+  /// The sweep's brightest colour; a lighter [color] when not given.
+  final Color? peak;
 
   @override
   State<Shimmer> createState() => _ShimmerState();
@@ -190,8 +195,9 @@ class _ShimmerState extends State<Shimmer> {
         child: widget.child,
       );
     }
-    final base = widget.color.withValues(alpha: 0.6);
-    final peak = Color.lerp(widget.color, Colors.white, 0.55)!;
+    final own = widget.peak;
+    final base = own == null ? widget.color.withValues(alpha: 0.6) : widget.color;
+    final peak = own ?? Color.lerp(widget.color, Colors.white, 0.55)!;
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: _c,
@@ -212,6 +218,89 @@ class _ShimmerState extends State<Shimmer> {
       ),
     );
   }
+}
+
+/// A small ring that turns while work runs: a faint whole circle with a
+/// brighter quarter going round it, the same length every frame. Still, with
+/// the quarter at the top, when motion is reduced.
+class LiveRing extends StatefulWidget {
+  const LiveRing({super.key, this.size = 12, required this.color});
+  final double size;
+  final Color color;
+
+  @override
+  State<LiveRing> createState() => _LiveRingState();
+}
+
+class _LiveRingState extends State<LiveRing> {
+  final _c = AmbientLoop(const Duration(milliseconds: 1100));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _c.bind(context);
+    if (reduceMotion(context)) {
+      _c.stop();
+    } else {
+      _c.start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: SizedBox.square(
+          key: const ValueKey('live-ring'),
+          dimension: widget.size,
+          child: AnimatedBuilder(
+            animation: _c,
+            builder: (_, __) => CustomPaint(
+                painter: _RingPainter(
+                    reduceMotion(context) ? 0 : _c.value, widget.color)),
+          ),
+        ),
+      );
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.turn, this.color);
+  final double turn;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 1.6;
+    final r = Offset.zero & size;
+    final ring = r.deflate(stroke / 2);
+    canvas.drawArc(
+        ring,
+        0,
+        math.pi * 2,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = color.withValues(alpha: color.a * .25));
+    canvas.drawArc(
+        ring,
+        -math.pi / 2 + turn * math.pi * 2,
+        math.pi / 2,
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round
+          ..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.turn != turn || old.color != color;
 }
 
 /// Fades a tab in each time it becomes the shown one. The tree shape never

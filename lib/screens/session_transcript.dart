@@ -1,6 +1,37 @@
 part of 'session.dart';
 
+final _mdMarks = RegExp(r'[*_`#>\[\]]|\(https?://[^)]*\)');
+
+/// How wide the last line of a plain message runs at [width], or infinity
+/// when it ends in a list, code, a table or a picture, where nothing should
+/// sit beside it.
+double plainLastLine(String text, double width, TextScaler scaler) {
+  final paras = text.trim().split(RegExp(r'\n\s*\n'));
+  final last = paras.last;
+  if (last.isEmpty ||
+      RegExp(r'^\s*([-*+]|\d+\.|```|\||!\[)', multiLine: true)
+          .hasMatch(last)) {
+    return double.infinity;
+  }
+  final p = TextPainter(
+    text: TextSpan(text: last.replaceAll(_mdMarks, ''), style: readerBody()),
+    textDirection: TextDirection.ltr,
+    textScaler: scaler,
+  )..layout(maxWidth: width);
+  final lines = p.computeLineMetrics();
+  // A little slack: markdown can wrap a word earlier than plain text does.
+  return lines.isEmpty ? double.infinity : lines.last.width + 24;
+}
+
 extension _SessionScreenTranscriptExt on _SessionScreenState {
+  /// A session's transcript shows no faces, so it lays out without their
+  /// column; its builders run above the screen's own face setting.
+  TranscriptGrid get _sessionGrid => !kTightChat
+      ? TranscriptGrid.faces
+      : _bare
+          ? TranscriptGrid.plain
+          : TranscriptGrid.flat;
+
   List<Widget> _transcript(List<Map<String, dynamic>> events) {
     final view = classifySession(
       events,
@@ -177,8 +208,40 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         }
       }
     }
+    // Several lanes' quiet notes in a row fold into one line.
+    final laneAt = <String, List<LaneThreadItem>>{};
+    {
+      List<LaneThreadItem>? run;
+      for (final item in view.items) {
+        if (beside.contains(item.key)) continue;
+        if (!_quietLane(item)) {
+          run = null;
+          continue;
+        }
+        (run ??= laneAt[item.key] = []).add(item as LaneThreadItem);
+      }
+      laneAt.removeWhere((_, r) => r.length < 2);
+      for (final r in laneAt.values) {
+        beside.addAll(r.skip(1).map((e) => e.key));
+      }
+    }
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
+      if (laneAt[item.key] case final lanes?) {
+        out.add(KeyedSubtree(
+          key: ValueKey(item.key),
+          child: Padding(
+            padding: EdgeInsets.only(top: kMobile ? 6 : kBubbleWorkGap),
+            child: LaneNotesFold(
+              updates: lanes.fold(0, (n, l) => n + math.max(1, l.notes.length)),
+              lanes: {for (final l in lanes) l.laneId}.length,
+              lines: [for (final l in lanes) _laneCard(l, inFold: true)],
+            ),
+          ),
+        ));
+        before = item;
+        continue;
+      }
       if (stackAt[item.key] case final stack?) {
         out.add(KeyedSubtree(
             key: ValueKey(item.key), child: _artifactStack(stack)));
@@ -379,7 +442,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     return Stack(clipBehavior: Clip.none, children: [
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
-          padding: const EdgeInsets.only(left: kGridText, bottom: 2),
+          padding: EdgeInsets.only(left: _sessionGrid.text, bottom: 2),
           child: Row(children: [
             Flexible(
               child: Text(name,
@@ -468,6 +531,37 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   /// A session's own agent shows no face or name: it is the only one there.
   bool get _bare => kStepsRight && !_isLead;
+
+  /// A lane's notes, as its one quiet line.
+  Widget _laneCard(LaneThreadItem l, {bool inFold = false}) {
+    ensureAgentNames(widget.client);
+    final lane = l.lane;
+    return LaneMessageCard(
+      laneTitle: l.title,
+      notes: l.notes,
+      reply: l.reply,
+      replyAt: l.replyAt,
+      meId: _sessionAgentId,
+      meName: _meAgentName,
+      waiting: l.waiting,
+      failed: lane?.status == 'failed',
+      inFold: inFold,
+      onOpenLane: lane == null
+          ? null
+          : () => openLaneView(context, lane,
+              client: widget.client,
+              sessionId: widget.sessionId,
+              liveLanes: () => _state?.lanes ?? const <LaneInfo>[]),
+    );
+  }
+
+  /// A lane note that can fold in with others: not a question still
+  /// waiting for an answer, and not from a lane that failed.
+  bool _quietLane(TranscriptItem item) =>
+      item is LaneThreadItem &&
+      item.lane?.status != 'failed' &&
+      !(item.reply == null &&
+          laneStatusWord(notes: item.notes) == 'asks');
 
   Widget _deskRow(TranscriptItem item, List<Map<String, dynamic>> events,
       {TranscriptItem? before,
@@ -604,9 +698,15 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       attachments: attachments,
     );
     final agent = (_meAgentName ?? '').trim();
+    // A session's agent writes plain text: no bubble, its tools at the
+    // right of its last line when that line leaves room.
+    final plain = !mine && _bare;
+    final scaler = MediaQuery.textScalerOf(context);
     return ReaderBubble(
       key: key,
       mine: mine,
+      boxed: !plain,
+      lastLine: plain ? (w) => plainLastLine(text, w, scaler) : null,
       name: mine
           ? 'You'
           : _isLead
@@ -842,7 +942,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       );
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(kGridText, 10, 0, 10),
+      padding: EdgeInsets.fromLTRB(_sessionGrid.card, 10, 0, 10),
       child: Center(
         child: ArtifactStack(
           client: widget.client,
@@ -1019,23 +1119,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           ],
         );
       case LaneThreadItem l:
-        ensureAgentNames(widget.client);
-        final lane = l.lane;
-        return LaneMessageCard(
-          laneTitle: l.title,
-          notes: l.notes,
-          reply: l.reply,
-          replyAt: l.replyAt,
-          meId: _sessionAgentId,
-          meName: _meAgentName,
-          waiting: l.waiting,
-          onOpenLane: lane == null
-              ? null
-              : () => openLaneView(context, lane,
-                  client: widget.client,
-                  sessionId: widget.sessionId,
-                  liveLanes: () => _state?.lanes ?? const <LaneInfo>[]),
-        );
+        return _laneCard(l);
       case AgentMessageItem m:
         ensureAgentNames(widget.client);
         return AgentMessageCard(
@@ -1192,7 +1276,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         // What the agent showed, as one stack in the middle of the chat:
         // no bubble or name, between the text line and the right edge.
         return Padding(
-          padding: const EdgeInsets.fromLTRB(kGridText, 10, 0, 10),
+          padding: EdgeInsets.fromLTRB(_sessionGrid.card, 10, 0, 10),
           child: Center(
             child: PictureStack(
               client: widget.client,
@@ -1212,7 +1296,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Padding(
           // Tight: a file or artifact starts on the text line.
           padding: kTightChat && !kMobile
-              ? const EdgeInsets.fromLTRB(kGridText, 3, 0, 3)
+              ? EdgeInsets.fromLTRB(_sessionGrid.card, 3, 0, 3)
               : EdgeInsets.symmetric(vertical: S.s6),
           child: PhoneBubbleWidth(
             child: PresentedFiles(
@@ -1226,7 +1310,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Padding(
           // Tight: a file or artifact starts on the text line.
           padding: kTightChat && !kMobile
-              ? const EdgeInsets.fromLTRB(kGridText, 3, 0, 3)
+              ? EdgeInsets.fromLTRB(_sessionGrid.card, 3, 0, 3)
               : EdgeInsets.symmetric(vertical: S.s6),
           child: PhoneBubbleWidth(
             child: a.newest && artifactShowsInline(a.kind, a.display)

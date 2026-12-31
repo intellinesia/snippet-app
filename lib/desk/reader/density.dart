@@ -1,3 +1,7 @@
+import 'package:flutter/widgets.dart';
+
+import '../../chat/chat_faces.dart';
+
 /// How much room the desktop chat gives to work around the messages.
 ///
 /// TOOLS=now draws the roomy look from before, TOOLS=compact the first
@@ -28,3 +32,64 @@ const bool kSmallestTools = _tools == 'smallest';
 /// session's own agent shows no face or name. TOOLS=tight draws the step
 /// before it.
 const bool kStepsRight = kTightChat && _tools != 'tight' && _tools != 'smallest';
+
+/// Between a small icon and the words it leads, wherever a line in the
+/// transcript starts with one: lane notes, model switches, the live line.
+const double kInlineIconGap = 8;
+
+/// Where things sit across the transcript. A chat that shows faces keeps a
+/// column for them at the left; a session or a chat with one agent has no
+/// faces, so its messages start at the edge, under the message box's edge.
+class TranscriptGrid {
+  const TranscriptGrid._({
+    required this.bubbleLeft,
+    required this.text,
+    required this.iconLeft,
+    required this.card,
+  });
+
+  /// With faces: the old column, and icons just before the words.
+  static const faces = TranscriptGrid._(
+      bubbleLeft: kGridText - 12,
+      text: kGridText,
+      iconLeft: kGridText - kInlineIconGap - 16,
+      card: kGridText);
+
+  /// No faces: a bubble starts at the edge, its words 12 in; an icon starts
+  /// where those words do.
+  static const flat =
+      TranscriptGrid._(bubbleLeft: 0, text: 12, iconLeft: 12, card: 0);
+
+  /// A session: the agent writes plain text with no bubble, so its words,
+  /// and every line's icon, start at the edge.
+  static const plain =
+      TranscriptGrid._(bubbleLeft: 0, text: 0, iconLeft: 0, card: 0);
+
+  /// Where a bubble's fill starts.
+  final double bubbleLeft;
+
+  /// Where a message's words start, and anything with no icon of its own.
+  final double text;
+
+  /// Where a card, a file or a picture starts.
+  final double card;
+
+  /// Where a line's 16 wide icon box starts.
+  final double iconLeft;
+
+  /// Between that icon box and its words.
+  double get iconGap => kInlineIconGap;
+
+  /// Where the words after an icon start, and what hangs under them.
+  double get afterIcon => iconLeft + 16 + kInlineIconGap;
+
+  /// The centre of a line's icon.
+  double get icon => iconLeft + 8;
+
+  static TranscriptGrid of(BuildContext context) =>
+      !kTightChat || ChatFaces.of(context)
+          ? faces
+          : ChatFaces.plainOf(context)
+              ? plain
+              : flat;
+}

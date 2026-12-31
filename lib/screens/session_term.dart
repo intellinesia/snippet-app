@@ -180,22 +180,33 @@ class _ChurningStatusState extends State<_ChurningStatus> {
       final bare = kStepsRight && widget.agentId != 'lead';
       return Padding(
         padding: kTightChat
-            ? const EdgeInsets.only(left: kGridIconLeft, top: 2, bottom: 6)
+            ? EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft, top: 1, bottom: 1)
             : const EdgeInsets.only(top: 2, bottom: 6),
+        // The same line as a running step's: a turning ring, the words
+        // under a soft sweep, and the time after a dot.
         child: Row(children: [
           SizedBox(
               width: kTightChat ? 16 : 20,
+              height: 20,
               child: Center(
                   child: bare
-                      ? AppIcon('working', size: 12, color: AppColors.fg2)
+                      ? LiveRing(
+                          size: 12,
+                          color: AppColors.fg2.withValues(alpha: .85))
                       : AgentMochi(widget.agentId,
                           size: kTightChat ? 16 : 18,
                           state: AgentCharacterState.working))),
-          SizedBox(width: kTightChat ? kGridText - kGridIconLeft - 16 : 8),
-          SwapText(_verb, maxLines: 1, style: sans(12.5, color: AppColors.fg2)),
-          const SizedBox(width: 8),
+          SizedBox(width: kTightChat ? kInlineIconGap : 8),
+          Shimmer(
+            color: AppColors.fg3,
+            peak: AppColors.fg1,
+            child: SwapText(_verb,
+                maxLines: 1, style: sans(12, height: 18 / 12, color: AppColors.fg2)),
+          ),
+          Text(' \u00b7 ',
+              style: sans(12, height: 18 / 12, color: AppColors.fg3)),
           Text(_elapsed,
-              style: sans(12.5, color: AppColors.fg3, tabular: true)),
+              style: sans(12, height: 18 / 12, color: AppColors.fg3, tabular: true)),
         ]),
       );
     }

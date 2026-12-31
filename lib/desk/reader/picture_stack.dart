@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'density.dart' show kGridText, kGridIconLeft, kGridIconGap;
+import 'density.dart' show TranscriptGrid, kInlineIconGap;
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
@@ -213,13 +213,13 @@ class _PictureStackState extends State<PictureStack>
   /// The stack starts on the text line, so the line steps back to put its
   /// icon on the icon line and its words on the text line, as a note's.
   Widget _failedLine() => Transform.translate(
-      offset: const Offset(-(kGridText - kGridIconLeft), 0),
+      offset: Offset(-(TranscriptGrid.of(context).card - TranscriptGrid.of(context).iconLeft), 0),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(
             width: 16,
             child: Center(
                 child: AppIcon('image', size: 12, color: AppColors.fg3))),
-        const SizedBox(width: kGridIconGap),
+        const SizedBox(width: kInlineIconGap),
         Text('Couldn\u2019t load the picture',
             style: sans(12, height: 18 / 12, color: AppColors.fg3)),
         const SizedBox(width: 10),

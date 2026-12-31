@@ -15,10 +15,12 @@ import '../../chat/model/step_groups.dart';
 import '../../chat/tool_call_row.dart' show toolGroupSummary;
 import '../../desk_tokens.dart';
 import '../../keyboard_moves.dart';
+import '../../motion.dart' show LiveRing, Shimmer;
 import '../../panel.dart';
 import '../../screens/file_changes.dart' show FileChangesScreen;
 import '../../theme.dart';
 import '../../tool_activity.dart';
+export '../../tool_activity.dart' show readableCommand, shellParts;
 import '../../tool_views.dart';
 import '../../transcript.dart' show DenseToolRow;
 import '../../widgets.dart';
@@ -682,13 +684,13 @@ class _Line extends StatelessWidget {
     final below = scaler.scale(10) > 14;
     return Padding(
       padding: kTightChat
-          ? const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1)
+          ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1)
           : c
               ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
               : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(width: 16, height: line, child: icon),
-        const SizedBox(width: kTightChat ? kGridIconGap : 8),
+        const SizedBox(width: kTightChat ? kInlineIconGap : 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1062,7 +1064,7 @@ class _RowViewState extends State<_RowView> with KeyFocusMark {
         lines.skip(from < 0 ? 0 : from).take(kCompactTools ? 3 : 6).toList();
     return Container(
       margin: kTightChat
-          ? const EdgeInsets.fromLTRB(kGridText, 1, 0, 4)
+          ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).afterIcon, 1, 0, 4)
           : kCompactTools
               ? const EdgeInsets.fromLTRB(28, 1, 4, 4)
               : const EdgeInsets.fromLTRB(36, 2, 12, 6),
@@ -1271,103 +1273,24 @@ class RunningClockState extends State<RunningClock> {
   }
 }
 
-/// Programs whose second word says what they do: "git checkout".
-const _withSub = {
-  'git',
-  'gh',
-  'flutter',
-  'dart',
-  'npm',
-  'pnpm',
-  'yarn',
-  'cargo',
-  'go',
-  'docker',
-  'kubectl',
-  'make',
-  'brew',
-  'pip',
-  'pip3',
-  'uv',
-  'bun',
-  'deno',
-  'systemctl',
-  'journalctl',
-  'apt',
-  'apt-get',
-  'gcloud',
-  'aws',
-};
-
-final _quotes = RegExp('^[\'"]|[\'"]\$');
-
-/// A shell command as a few words to read at a glance: each part's program,
-/// its sub-command where it has one, and the file it acts on by name, with
-/// variables, flags, hashes and quoting left out. "C=61da…; git checkout -q
-/// --detach $C && git rev-parse HEAD" reads "git checkout, git rev-parse".
-/// Empty when nothing readable is left, so the caller keeps its own words.
-String readableCommand(String command) {
-  final parts = command
-      .split(RegExp(r'\n|;|&&|\|\||\|'))
-      .map((p) => p.trim())
-      .where((p) => p.isNotEmpty);
-  final said = <String>[];
-  for (final part in parts) {
-    final words =
-        part.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    var i = 0;
-    // Leading assignments and wrappers say nothing about what runs.
-    while (i < words.length &&
-        (RegExp(r'^[A-Za-z_][A-Za-z0-9_]*=').hasMatch(words[i]) ||
-            const {'sudo', 'env', 'time', 'exec', 'nohup', 'timeout'}
-                .contains(words[i]) ||
-            RegExp(r'^\d+[smh]?$').hasMatch(words[i]))) {
-      i++;
-    }
-    if (i >= words.length) continue;
-    final prog = words[i].split('/').last;
-    if (prog.isEmpty || prog.startsWith(r'$') || prog.startsWith('-')) {
-      continue;
-    }
-    // Moving about, and plumbing after the first part, add nothing to read.
-    if (prog == 'cd' ||
-        said.isNotEmpty &&
-            const {'echo', 'true', 'false', 'set', 'export', 'tail', 'head'}
-                .contains(prog)) {
-      continue;
-    }
-    String? arg(int from) {
-      for (var k = from; k < words.length; k++) {
-        final w = words[k];
-        if (w.startsWith('-') ||
-            w.startsWith(r'$') ||
-            w.contains('=') ||
-            w.startsWith('<') ||
-            w.startsWith('>') ||
-            w.startsWith('2>')) {
-          continue;
-        }
-        return w.replaceAll(_quotes, '');
-      }
-      return null;
-    }
-
-    var said1 = prog;
-    if (_withSub.contains(prog)) {
-      final sub = arg(i + 1);
-      if (sub != null) said1 = '$prog $sub';
-    } else {
-      final target = arg(i + 1);
-      if (target != null &&
-          (target.contains('/') || RegExp(r'\.\w{1,6}$').hasMatch(target))) {
-        final name = target.split('/').where((x) => x.isNotEmpty).lastOrNull;
-        if (name != null && name.length <= 32) said1 = '$prog $name';
-      }
-    }
-    if (!said.contains(said1)) said.add(said1);
-    if (said.length == 3) break;
+/// What the live line says a step under way is doing: the step's own
+/// description when it gave one, else the programs its command runs, else
+/// the step's row words.
+String liveRunLine(ToolStep step, WorkRow? row) {
+  final a = step.args is Map ? step.args as Map : const {};
+  String said(Object? v) => v is String ? v.trim().split('\n').first : '';
+  final own = [said(a['description']), said(a['label'])]
+      .firstWhere((t) => t.isNotEmpty, orElse: () => '');
+  if (own.isNotEmpty) {
+    return own.length > 1 ? own[0].toUpperCase() + own.substring(1) : own;
   }
-  return said.join(', ');
+  final cmd = a['command'];
+  if (cmd is String) {
+    final short = readableCommand(cmd);
+    return short.isEmpty ? 'Running a command' : 'Running $short';
+  }
+  if (row == null) return 'Working';
+  return row.subject.isEmpty ? row.verb : '${row.verb} ${row.subject}';
 }
 
 /// The ask a step of a run holds up, as the screen draws it, on the grid.
@@ -1508,13 +1431,7 @@ class _WorkFoldState extends State<WorkFold> {
     if (kCompactTools && running) {
       final now = steps.lastWhere((s) => s.running, orElse: () => steps.last);
       final row = workRows([('now', now)], live: true).firstOrNull;
-      final cmd = now.args is Map ? (now.args as Map)['command'] : null;
-      final short = cmd is String ? readableCommand(cmd) : '';
-      if (short.isNotEmpty) {
-        head2 = 'Running $short';
-      } else if (row != null) {
-        head2 = row.subject.isEmpty ? row.verb : '${row.verb} ${row.subject}';
-      }
+      head2 = liveRunLine(now, row);
       from = now.startMs ?? from;
     }
     // Tight: the line counts the steps; what they were shows on hover and
@@ -1560,7 +1477,7 @@ class _WorkFoldState extends State<WorkFold> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(kTightChat ? kGridIconLeft : 0,
+            padding: EdgeInsets.fromLTRB(kTightChat ? TranscriptGrid.of(context).iconLeft : 0,
                 kCompactTools ? 1 : 4, 0, kCompactTools ? 1 : 4),
             child: Row(children: [
               SizedBox(
@@ -1575,7 +1492,7 @@ class _WorkFoldState extends State<WorkFold> {
                         size: kCompactTools ? 12 : 14,
                         color: running ? AppColors.fg2 : AppColors.fg3)),
               ),
-              const SizedBox(width: kTightChat ? kGridIconGap : 8),
+              const SizedBox(width: kTightChat ? kInlineIconGap : 8),
               Flexible(
                 flex: kCompactTools && running ? 1 : 0,
                 fit: FlexFit.loose,
@@ -1668,33 +1585,34 @@ class _WorkFoldState extends State<WorkFold> {
           behavior: HitTestBehavior.opaque,
           onTap: kGlassSteps ? _openLive : null,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
+            // The ring starts where a message's words start, and the words
+            // follow at the line's usual icon gap.
+            padding: EdgeInsets.fromLTRB(
+                TranscriptGrid.of(context).iconLeft, 1, 0, 1),
             child: Row(children: [
               SizedBox(
                 width: 16,
                 height: 20,
-                child: OverflowBox(
-                    minWidth: StepDot.size,
-                    minHeight: StepDot.size,
-                    maxWidth: StepDot.size,
-                    maxHeight: StepDot.size,
-                    // A turning ring alone: the circles at the right already
-                    // name the kinds of step, so the tool is not shown twice.
-                    child: SizedBox.square(
-                      dimension: 12,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 1.4,
-                          color: AppColors.fg2.withValues(alpha: .7)),
-                    )),
+                // A turning ring alone: the circles at the right already
+                // name the kinds of step, so the tool is not shown twice.
+                child: Center(
+                    child: LiveRing(
+                        size: 12,
+                        color: AppColors.fg2.withValues(alpha: .85))),
               ),
-              const SizedBox(width: kGridIconGap),
+              const SizedBox(width: kInlineIconGap),
               Expanded(
                 child: Row(children: [
                   Flexible(
-                    child: Text(text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: quiet.copyWith(color: AppColors.fg2)),
+                    child: Shimmer(
+                      color: AppColors.fg3,
+                      peak: AppColors.fg1,
+                      child: Text(text,
+                          key: const ValueKey('live-line-words'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: quiet.copyWith(color: AppColors.fg2)),
+                    ),
                   ),
                   if (from != null) ...[
                     Text(' · ', style: quiet),
@@ -1814,7 +1732,7 @@ class GridNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
+        padding: EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
               width: 16,
@@ -1823,7 +1741,7 @@ class GridNote extends StatelessWidget {
                   ? null
                   : Center(
                       child: AppIcon(icon!, size: 12, color: AppColors.fg3))),
-          const SizedBox(width: kGridIconGap),
+          const SizedBox(width: kInlineIconGap),
           Expanded(
             child: Text(text,
                 style: sans(12, height: 18 / 12, color: AppColors.fg3)),
@@ -2572,7 +2490,7 @@ class _StepBubblesState extends State<StepBubbles> {
     m?.landing.clear();
     final n = rows.length;
     return Padding(
-      padding: const EdgeInsets.only(left: kGridText),
+      padding: EdgeInsets.only(left: TranscriptGrid.of(context).card),
       child: LayoutBuilder(
         builder: (context, box) => Wrap(
           spacing: 4,

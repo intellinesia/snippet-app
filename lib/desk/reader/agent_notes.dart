@@ -294,7 +294,7 @@ class _NoteBubblesState extends State<NoteBubbles> {
     m.landing.clear();
     final n = widget.notes.length;
     return Padding(
-      padding: const EdgeInsets.only(left: kGridText),
+      padding: EdgeInsets.only(left: TranscriptGrid.of(context).card),
       child: LayoutBuilder(
         builder: (context, box) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,

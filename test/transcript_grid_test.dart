@@ -111,7 +111,9 @@ void main() {
       final f = find.byWidgetPredicate(
           (w) => w is AppIcon && w.name == icon);
       expect(f, findsWidgets, reason: icon);
-      expect(cx(f), kGridIcon, reason: '$icon icon off the icon line');
+      // With faces, a row's icon sits just before its words.
+      expect(cx(f), TranscriptGrid.faces.icon,
+          reason: '$icon icon off the icon line');
     }
     // "1 file changed" is the line alone, with no file under it.
     expect(find.textContaining('a.dart', findRichText: true), findsNothing);
@@ -173,7 +175,8 @@ void main() {
       ),
     ));
     final left = t.getTopLeft(find.byKey(origin)).dx;
-    expect(t.getCenter(find.byType(AppIcon).first).dx - left, kGridIcon);
+    expect(t.getCenter(find.byType(AppIcon).first).dx - left,
+        TranscriptGrid.faces.icon);
     expect(t.getTopLeft(find.textContaining('Wake-up', findRichText: true)).dx - left,
         kGridText);
     debugDefaultTargetPlatformOverride = null;

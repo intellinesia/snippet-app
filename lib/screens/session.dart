@@ -21,6 +21,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import '../chat/lane_lines.dart' show LaneNotesFold;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
@@ -87,6 +88,8 @@ import '../desk/reader/work_log.dart'
         kGridIconLeft,
         kGridIconGap,
         kGridIcon,
+        TranscriptGrid,
+        kInlineIconGap,
         kStepsRight,
         RunTag,
         RunMotion,
@@ -2134,6 +2137,8 @@ class _SessionScreenState extends State<SessionScreen>
   // A session is a chat with one agent: its transcript shows no faces.
   Widget build(BuildContext context) => ChatFaces(
       show: false,
+      // Desktop: the agent's messages read as plain text, no bubble.
+      plain: !kMobile && kStepsRight && !_isLead,
       child: _isLead && kMobile
           ? ChatBubbleScope(child: _buildScreen(context))
           : _buildScreen(context));

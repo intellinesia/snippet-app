@@ -21,6 +21,7 @@ import '../chat/chat_style.dart'
     show chatMarkdownStyle, chatMarkdownExtensions, runRadius;
 import '../chat/draft_sink.dart';
 import '../chat/fold_card.dart';
+import '../chat/lane_lines.dart';
 import '../chat/signal_row.dart';
 import '../chat/system_notice.dart';
 import '../chat/woke_row.dart';
@@ -837,11 +838,19 @@ class LaneMessageCard extends StatefulWidget {
     this.meId,
     this.meName,
     this.waiting = false,
+    this.failed = false,
+    this.inFold = false,
     this.onOpenLane,
   });
 
+  /// One of several lanes' notes folded into one line.
+  final bool inFold;
+
   final String laneTitle;
   final List<LaneNote> notes;
+
+  /// The lane itself failed: its line says so and never folds away.
+  final bool failed;
   final String? reply;
   final dynamic replyAt;
   final String? meId;
@@ -912,53 +921,54 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
     final quiet = sans(13.5, height: 20 / 13.5, color: AppColors.fg3);
     Widget words(String text) => CardMarkdownBody(
         body: text, blockSpacing: 8, style: FoldCard.bodyStyle);
-    return FoldCard(
-      id: Object.hash('lane', widget.laneTitle, notes.firstOrNull?.at, reply),
+    // One quiet line: the lane, a status word when it asked or failed, and
+    // the start of its newest note. It opens to the whole of it.
+    return LaneNoteLine(
       icon: laneGlyph(widget.laneTitle),
       name: widget.laneTitle,
+      preview: _plain(latest),
+      count: notes.length,
+      asked: word == 'asks',
+      failed: widget.failed,
       status: widget.waiting && !kMobile ? _waitingFor() : '',
-      actions: [
-        if (!kMobile && widget.onOpenLane != null)
-          FoldAction('arrow-right', 'Open lane', widget.onOpenLane!),
-      ],
-      kind: notes.isEmpty
-          ? 'Told'
-          : '${notes.length} ${notes.length == 1 ? 'note' : 'notes'}'
-              '${word.startsWith('ask') ? ', asked' : ''}',
-      text: firstWords(latest),
-      more: notes.length > 1 ||
-          (notes.isNotEmpty && reply.isNotEmpty) ||
-          moreThanFirstWords(latest),
-      body: (_) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (i, n) in notes.indexed) ...[
-            if (i > 0) const SizedBox(height: 12),
-            if (notes.length > 1)
-              if (formatEventTime(n.at) case final time?)
-                Text(time, style: quiet),
-            words(n.body.trim()),
-          ],
-          if (reply.isNotEmpty) ...[
-            if (notes.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              AgentNamesBuilder(builder: (_, names) {
-                final given = widget.meName?.trim() ?? '';
-                final me = widget.meId?.trim() ?? '';
-                return Text(
-                    given.isNotEmpty
-                        ? given
-                        : (me.isEmpty ? 'You' : agentDisplayName(me, names)),
-                    style: quiet.copyWith(
-                        fontWeight: weightFor(FontWeight.w500),
-                        color: AppColors.fg1));
-              }),
-            ],
-            words(reply),
-          ],
+      onOpenLane: widget.onOpenLane,
+      inFold: widget.inFold,
+      body: _fullNotes(notes, reply, words, quiet),
+    );
+  }
+
+  /// Every note in full, with the parent's reply after them.
+  Widget _fullNotes(List<LaneNote> notes, String reply,
+      Widget Function(String) words, TextStyle quiet) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, n) in notes.indexed) ...[
+          if (i > 0) const SizedBox(height: 12),
+          if (notes.length > 1)
+            if (formatEventTime(n.at) case final time?)
+              Text(time, style: quiet),
+          words(n.body.trim()),
         ],
-      ),
+        if (reply.isNotEmpty) ...[
+          if (notes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            AgentNamesBuilder(builder: (_, names) {
+              final given = widget.meName?.trim() ?? '';
+              final me = widget.meId?.trim() ?? '';
+              return Text(
+                  given.isNotEmpty
+                      ? given
+                      : (me.isEmpty ? 'You' : agentDisplayName(me, names)),
+                  style: quiet.copyWith(
+                      fontWeight: weightFor(FontWeight.w500),
+                      color: AppColors.fg1));
+            }),
+          ],
+          words(reply),
+        ],
+      ],
     );
   }
 

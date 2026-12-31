@@ -128,29 +128,32 @@ void main() {
       _lane('b', 'Parity: tools pages', 'running'),
     ]);
 
+    // Three quiet lane rows in a row fold into one line.
+    expect(find.text('5 updates from 2 lanes'), findsOneWidget);
+    expect(find.byType(LaneMessageCard), findsNothing);
+    await t.tap(find.text('5 updates from 2 lanes'));
+    await t.pumpAndSettle();
     expect(find.byType(LaneMessageCard), findsNWidgets(3));
-    // The tools lane's three notes are one card, showing the newest.
+    // The tools lane's three notes are one line, showing the newest.
     expect(find.text('Terminals rendered directly.'), findsOneWidget);
-    expect(find.text('Agents page captured.'), findsNothing);
-    await t.tap(_card('Terminals rendered directly.'));
-    await t.pumpAndSettle();
     expect(find.text('3 notes'), findsOneWidget);
-    expect(find.text('Agents page captured.'), findsOneWidget);
-    expect(_card('Agents page captured.'), findsOneWidget);
-    expect(_card('Terminals rendered directly.').evaluate().single,
-        _card('Agents page captured.').evaluate().single);
-
-    // The reply sits in the asking lane's card, which now reads 'asked'.
-    await t.tap(_card('should Approvals open a sheet?'));
+    expect(find.text('Agents page captured.'), findsNothing);
+    await t.tap(find.text('Terminals rendered directly.'));
     await t.pumpAndSettle();
-    expect(find.text('1 note, asked'), findsOneWidget);
-    expect(_card('Round 5 wins.').evaluate().single,
-        _card('should Approvals open a sheet?').evaluate().single);
+    expect(find.text('Agents page captured.'), findsOneWidget);
+    expect(_card('Terminals rendered directly.').evaluate().toSet().single,
+        _card('Agents page captured.').evaluate().toSet().single);
+
+    // The reply sits in the asking lane's line, which no longer asks.
+    expect(find.text('Asked'), findsNothing);
+    await t.tap(find.text('Settings: should Approvals open a sheet?'));
+    await t.pumpAndSettle();
+    expect(_card('Round 5 wins.').evaluate().toSet().single,
+        _card('Settings: should Approvals open a sheet?').evaluate().toSet().single);
     expect(find.textContaining('Rook', findRichText: true), findsWidgets);
 
     // A later note to the lane with no lane message before it stands alone.
     expect(_card('Also check desktop.'), findsOneWidget);
-    expect(find.text('Open lane'), findsNothing);
     await _unmount(t);
   });
 
