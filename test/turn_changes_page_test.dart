@@ -41,13 +41,28 @@ Future<void> _open(WidgetTester t, Map<String, dynamic> e, List<String> opened) 
   await t.pump();
 }
 
+Future<void> _search(WidgetTester t) async {
+  await t.tap(find.bySemanticsLabel('Search files').first);
+  await t.pump();
+  expect(find.byType(TextField), findsOneWidget);
+}
+
 void main() {
   openingTests();
   testWidgets('900 files: grouped by folder, built as they scroll, with search', (t) async {
     final opened = <String>[];
     await _open(t, _event(910), opened);
     expect(find.text('910 files changed'), findsOneWidget);
-    expect(find.text('+96,603  \u221238,037'), findsOneWidget);
+    // The totals sit small in the bar, beside search.
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('turn-changes-totals')),
+            matching: find.text('+96,603')),
+        findsOneWidget);
+    expect(find.text('\u221238,037'), findsOneWidget);
+    // Search is an icon until it is opened.
+    expect(find.byType(TextField), findsNothing);
+    await _search(t);
     // Folder heads, and only the rows on screen are built.
     expect(find.text('lib/desk'), findsOneWidget);
     final built = find.byWidgetPredicate((w) => w.key is ValueKey<String> &&
@@ -71,6 +86,7 @@ void main() {
 
   testWidgets('deleted and new files say so', (t) async {
     await _open(t, _event(20), []);
+    await _search(t);
     await t.enterText(find.byType(TextField), 'f_1');
     await t.pump();
     expect(find.text('Deleted'), findsOneWidget);
@@ -82,7 +98,8 @@ void main() {
       (t) async {
     await _open(t, _event(910, newer: false), []);
     await t.drag(find.byType(CustomScrollView), const Offset(0, -2000));
-    await t.pump();
+    // The sheet bounces at its end, as Settings does, then settles.
+    await t.pumpAndSettle();
     expect(find.textContaining('898 smaller changes aren\u2019t listed'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });

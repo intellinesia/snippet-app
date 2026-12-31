@@ -14,6 +14,7 @@ import '../widgets.dart';
 import '../pull_refresh.dart';
 import 'compact_btn.dart';
 import 'pull_requests.dart' show openPullRequest, openPullRequests;
+import 'turn_changes_page.dart' show TurnDelta;
 
 /// Git for one session's workspace: status (staged / changed / untracked),
 /// per-file diff, stage/unstage/commit, branch switch, push/pull. All operations
@@ -1565,33 +1566,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
     final slash = widget.file.lastIndexOf('/');
     final parentDir = slash > 0 ? widget.file.substring(0, slash) : null;
 
-    final bar = SnAppBar(
-      title: name,
-      subtitle: parentDir,
-      onBack: () => Navigator.pop(context),
-      actions: [
-        if (_additions > 0 || _deletions > 0)
-          Padding(
-            padding: EdgeInsets.only(right: S.s8),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (_additions > 0)
-                Tag('+$_additions', tone: Tone.ok, mono: true),
-              if (_additions > 0 && _deletions > 0) SizedBox(width: S.s4),
-              if (_deletions > 0)
-                Tag('-$_deletions', tone: Tone.danger, mono: true),
-            ]),
-          ),
-        if (_patch != null && _patch!.isNotEmpty)
-          IconBtn('clipboard', tooltip: 'Copy diff', onTap: () {
-            Clipboard.setData(ClipboardData(text: _patch!));
-            toast(context, 'Diff copied');
-          }),
-      ],
-    );
-
-    final body = Column(children: [
-      if (!widget.embedded && kMobile) bar,
-      if (!kMobile) _diffHeader(name, parentDir, showBack: !widget.embedded),
+    final content = <Widget>[
       if (_loading)
         Expanded(
           child: Center(child: DelayedSpinner(size: 22)),
@@ -1616,12 +1591,60 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         )
       else
         Expanded(child: _diffBody()),
+    ];
+    final body = Column(children: [
+      if (!kMobile) _diffHeader(name, parentDir, showBack: !widget.embedded),
+      ...content,
     ]);
 
     if (widget.embedded) {
       return kMobile
           ? ColoredBox(color: AppColors.pageCanvas, child: body)
           : body;
+    }
+    if (kMobile) {
+      // The Settings shell: back, the file's name, its totals and Copy at the
+      // right, and the diff on the sheet under its folder.
+      return Scaffold(
+        backgroundColor: AppColors.bg,
+        body: MkSheetPage(
+          title: name,
+          leading: mkBackButton(() => Navigator.maybePop(context)),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (_additions > 0 || _deletions > 0)
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: TurnDelta(_additions, _deletions,
+                    key: const ValueKey('diff-totals'), size: 13),
+              ),
+            if (_patch != null && _patch!.isNotEmpty)
+              MkActionCluster(actions: [
+                MkAction('clipboard', 'Copy diff', () {
+                  Clipboard.setData(ClipboardData(text: _patch!));
+                  toast(context, 'Diff copied');
+                }),
+              ])
+            else
+              const SizedBox(width: 12),
+          ]),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (parentDir != null)
+                  Padding(
+                    key: const ValueKey('diff-folder'),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 6),
+                    child: Text(parentDir,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: mono(12.5, color: AppColors.fg3)),
+                  )
+                else
+                  const SizedBox(height: 10),
+                ...content,
+              ]),
+        ),
+      );
     }
     return Scaffold(
       backgroundColor: kMobile ? AppColors.pageCanvas : Colors.transparent,

@@ -9,7 +9,7 @@ import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'controls.dart';
-import 'index.dart' show MkIndexSheet;
+import 'index.dart' show MkIndexSheet, MkSubPageSheet;
 import 'tokens.dart';
 
 /// Compact tab header (quiet mobile L1): the 20 semibold title on the same
@@ -127,13 +127,7 @@ class _MkPageState extends State<MkPage> {
         (widget.actions.isEmpty
             ? null
             : MkActionCluster(actions: widget.actions));
-    final back = widget.onBack == null
-        ? null
-        : MkIconButton(
-            icon: a ? 'arrow-left' : 'chevron-left',
-            label: 'Back',
-            onTap: widget.onBack,
-          );
+    final back = widget.onBack == null ? null : mkBackButton(widget.onBack);
     // A pushed phone page (it has a back) wears the same header as Settings:
     // the title beside the back arrow, actions at the top right, content on
     // the rounded sheet. The large folding title is for roots only.
@@ -297,22 +291,52 @@ class _MkPageState extends State<MkPage> {
       removeTop: true,
       child: scroll,
     );
+    return MkSheetPage(
+        title: widget.title,
+        leading: back,
+        trailing: trailing,
+        sheet: sheet,
+        child: scroll);
+  }
+}
+
+/// The back arrow of a pushed phone page, as Settings has it.
+Widget mkBackButton(VoidCallback? onBack) => MkIconButton(
+      icon: kAndroidLook ? 'arrow-left' : 'chevron-left',
+      label: 'Back',
+      onTap: onBack,
+    );
+
+/// The Settings shell: the compact header (back arrow, title, actions at the
+/// right) over the body on the rounded sheet, which scrolls under its top
+/// edge. [MkPage] draws its compact and pushed pages with it; a page whose
+/// body is not a list of slivers, such as a diff, uses it directly.
+class MkSheetPage extends StatelessWidget {
+  const MkSheetPage({
+    super.key,
+    required this.title,
+    this.leading,
+    this.trailing,
+    this.sheet = true,
+    required this.child,
+  });
+  final String title;
+  final Widget? leading;
+  final Widget? trailing;
+  final bool sheet;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    final body =
+        MediaQuery.removePadding(context: context, removeTop: true, child: child);
     return ColoredBox(
       color: AppColors.bg,
       child: Column(children: [
         SizedBox(height: top),
-        MkCompactHeader(title: widget.title, leading: back, trailing: trailing),
-        Expanded(
-          child: sheet
-              ? MkIndexSheet(
-                  child: ClipRRect(
-                    borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(26)),
-                    child: scroll,
-                  ),
-                )
-              : scroll,
-        ),
+        MkCompactHeader(title: title, leading: leading, trailing: trailing),
+        Expanded(child: sheet ? MkSubPageSheet(child: body) : body),
       ]),
     );
   }

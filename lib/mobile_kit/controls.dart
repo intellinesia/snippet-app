@@ -712,3 +712,89 @@ class MkIconTap extends StatelessWidget {
         ),
       );
 }
+
+/// The search field of a page in the Settings shell. It opens at the top of
+/// the sheet when the header's search turns into a cross, and sits on the
+/// sheet like one of its tiles: the same fill and side inset as the rows
+/// below, so it reads as a box you can type in.
+class MkSheetSearch extends StatelessWidget {
+  const MkSheetSearch({
+    super.key,
+    required this.controller,
+    required this.focusNode,
+    required this.hint,
+    this.fieldKey,
+    this.onChanged,
+    this.onSubmitted,
+  });
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final String hint;
+  final Key? fieldKey;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        child: Semantics(
+          textField: true,
+          label: hint,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: focusNode.requestFocus,
+            child: Container(
+              key: fieldKey,
+              constraints: const BoxConstraints(minHeight: 52),
+              decoration: BoxDecoration(
+                color: mkTileFill(context),
+                borderRadius: BorderRadius.circular(kAndroidLook ? 26 : 14),
+              ),
+              child: Row(children: [
+                const SizedBox(width: 18),
+                AppIcon('search', size: 20, color: AppColors.fg3),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    autofocus: true,
+                    style: sans(15.5, color: AppColors.fg1),
+                    cursorColor: AppColors.accent,
+                    cursorWidth: 2,
+                    textInputAction: TextInputAction.search,
+                    onChanged: onChanged,
+                    onSubmitted: onSubmitted,
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                      hintText: hint,
+                      hintStyle: sans(15.5, color: AppColors.fg3),
+                    ),
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: controller,
+                  builder: (context, _) => controller.text.isNotEmpty
+                      ? MkIconButton(
+                          icon: 'x',
+                          label: 'Clear search',
+                          bare: true,
+                          size: 44,
+                          onTap: () {
+                            controller.clear();
+                            onChanged?.call('');
+                          },
+                        )
+                      : const SizedBox(width: 16),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
