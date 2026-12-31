@@ -379,6 +379,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         if (!_quietWork(item)) said = item;
         continue;
       }
+      // A held step shows in its ask, so its run has no row and no gap.
+      if (kMobile && item is ToolRunItem && _heldOnPhone(item)) continue;
       out.add(KeyedSubtree(
         key: ValueKey(item.key),
         child: Padding(
@@ -1378,11 +1380,14 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     }
   }
 
+  bool _heldOnPhone(ToolRunItem run) =>
+      !run.live && run.steps.every((s) => s.running);
+
   Widget _toolRun(ToolRunItem run) {
     // With no message beside it, a finished run still keeps its circles
     // and count at the right, on a line of its own.
     // Phone: a step held for your answer shows in the ask itself.
-    if (kMobile && !run.live && run.steps.every((s) => s.running)) {
+    if (kMobile && _heldOnPhone(run)) {
       return const SizedBox.shrink();
     }
     if (kMobile && _tagged(run)) {

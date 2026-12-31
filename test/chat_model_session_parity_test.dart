@@ -458,7 +458,18 @@ void main() {
                 mediaKindOf(it.files.first.path) == MediaKind.image;
       }
 
+      // Phone: a run whose step is held for your answer shows in the ask,
+      // with no row of its own.
+      bool held(int i) {
+        final it = view.items[i];
+        return phone &&
+            it is ToolRunItem &&
+            !it.live &&
+            it.steps.every((s) => s.running);
+      }
+
       bool beside(int i) =>
+          held(i) ||
           host.containsKey(i) ||
           (part(i) && part(i - 1)) ||
           (note(i) && !rendered.containsKey(view.items[i].key));
@@ -470,7 +481,7 @@ void main() {
       ]);
       for (var i = 0; i < view.items.length; i++) {
         // Stacked artifacts are inside the first one's stack, not a tag.
-        if (!beside(i) || !host.containsKey(i) && part(i)) continue;
+        if (!beside(i) || held(i) || !host.containsKey(i) && part(i)) continue;
         expect(
             find.descendant(
                 of: find.byElementPredicate(
