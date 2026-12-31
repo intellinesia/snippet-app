@@ -37,6 +37,7 @@ class WakesScreen extends StatefulWidget {
 }
 
 class WakesScreenState extends State<WakesScreen> {
+  final _desk = GlobalKey<DesktopWakesState>();
   WakeFeed? _live;
   WakeFeed get _feed => _live ??= WakeFeed(widget.client);
 
@@ -61,7 +62,7 @@ class WakesScreenState extends State<WakesScreen> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    if (!kMobile) return DesktopWakes(client: widget.client);
+    if (!kMobile) return DesktopWakes(key: _desk, client: widget.client);
     return ListenableBuilder(
         listenable: _feed, builder: (context, _) => _phone(context));
   }
@@ -194,6 +195,8 @@ class WakesScreenState extends State<WakesScreen> {
 
   /// Starts the owner picker for a new wake when the machine list is loaded.
   void createWake() {
+    // Desktop: the Wakes page's own dialog.
+    if (!kMobile) return _desk.currentState?.newWake();
     final agents = _feed.agents;
     if (agents != null) _newWake(context, agents);
   }

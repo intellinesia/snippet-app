@@ -23,19 +23,42 @@ import 'wake_reader.dart';
 import 'wakes_list.dart';
 import 'wakes_model.dart';
 
+/// Desktop: makes a wake in the same dialog the Wakes page uses, from
+/// anywhere, such as an agent's page. [owner] starts it for that agent.
+Future<WakeSchedule?> showWakeDialog(BuildContext context, DaemonClient client,
+    {String? owner}) async {
+  final model = WakesModel(client);
+  try {
+    await model.refresh();
+    if (!context.mounted) return null;
+    return await showDeskDialog<WakeSchedule?>(context,
+        label: 'New wake',
+        builder: (dialog) => WakeEditor(
+            model: model,
+            owner: owner,
+            dialog: true,
+            onDone: (w) => Navigator.of(dialog).pop(w)));
+  } finally {
+    model.dispose();
+  }
+}
+
 /// Desktop Wakes: its list takes the inbox's place, this is the reader.
 class DesktopWakes extends StatefulWidget {
   const DesktopWakes({super.key, required this.client});
   final DaemonClient client;
 
   @override
-  State<DesktopWakes> createState() => _DesktopWakesState();
+  State<DesktopWakes> createState() => DesktopWakesState();
 }
 
 /// What the reader shows in place of a wake.
 enum _Page { create, edit, reports, runs }
 
-class _DesktopWakesState extends State<DesktopWakes> {
+class DesktopWakesState extends State<DesktopWakes> {
+  /// Starts a new wake, as the list's plus does.
+  void newWake() => _new();
+
   late final _model = WakesModel(widget.client);
   late final ({String place, WidgetBuilder list}) _tool = (
     place: 'wakes',
@@ -154,8 +177,33 @@ class _DesktopWakesState extends State<DesktopWakes> {
   }
 
   void _go(_Page page, [WakeEntry? e]) {
+    // Making or changing a wake opens over the page, which stays as it was.
+    if (page == _Page.create || page == _Page.edit) {
+      unawaited(_editIn(e));
+      return;
+    }
     setState(() => _page = (page, e));
     DeskSeam.instance.closeListOver?.call();
+  }
+
+  bool _editorOpen = false;
+
+  Future<void> _editIn(WakeEntry? e) async {
+    if (_editorOpen) return;
+    final wake = e == null ? null : _model.schedule(e);
+    if (e != null && wake == null) return;
+    _editorOpen = true;
+    final saved = await showDeskDialog<WakeSchedule?>(context,
+        label: wake == null ? 'New wake' : 'Edit wake',
+        builder: (dialog) => WakeEditor(
+            key: ValueKey(e == null ? 'new-wake' : 'edit-${wakeKey(e)}'),
+            model: _model,
+            wake: wake,
+            title: wake?.givenName ?? '',
+            dialog: true,
+            onDone: (w) => Navigator.of(dialog).pop(w)));
+    _editorOpen = false;
+    if (mounted) _saved(saved);
   }
 
   void _leavePage() {
@@ -322,18 +370,9 @@ class _DesktopWakesState extends State<DesktopWakes> {
     switch (page) {
       case null:
         return null;
-      case _Page.create:
-        return WakeEditor(
-            key: const ValueKey('new-wake'), model: _model, onDone: _saved);
-      case _Page.edit:
-        final wake = _model.schedule(e!);
-        if (wake == null) return null;
-        return WakeEditor(
-            key: ValueKey('edit-${wakeKey(e)}'),
-            model: _model,
-            wake: wake,
-            title: wake.givenName,
-            onDone: _saved);
+      case _Page.create || _Page.edit:
+        // These open as a dialog; see [_editIn].
+        return null;
       case _Page.reports || _Page.runs when e!.type == WakeType.watch:
         return _watchPage(e);
       case _Page.reports || _Page.runs:

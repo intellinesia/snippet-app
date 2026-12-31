@@ -244,10 +244,14 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('wake-edit')));
       await t.pumpAndSettle();
-      final header = find.byKey(const ValueKey('reader-header')).last;
-      expect(_in(header, title), findsOneWidget);
-      await t.tap(find.byKey(const Key('wake-edit-back')));
+      // It opens as a dialog over the wake, which stays as it was.
+      expect(find.byKey(const ValueKey('desk-dialog')), findsOneWidget);
+      expect(_reader, findsOneWidget);
+      expect(
+          _in(find.byKey(const Key('wake-editor')), title), findsOneWidget);
+      await t.tap(find.byKey(const Key('wake-cancel')));
       await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('desk-dialog')), findsNothing);
       expect(_reader, findsOneWidget);
     }
   });
@@ -279,8 +283,17 @@ void main() {
     expect(find.textContaining("Couldn't save"), findsOneWidget);
     expect(_in(find.byType(WakeEditor), '10:30'), findsOneWidget);
 
-    // Leaving asks before the draft goes.
-    await t.tap(find.byKey(const Key('wake-edit-back')));
+    // Leaving asks before the draft goes, by Cancel, Escape or a click
+    // outside.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keep editing'));
+    await t.pumpAndSettle();
+    await t.tapAt(const Offset(4, 4));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keep editing'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('wake-cancel')));
     await t.pumpAndSettle();
     await t.tap(find.text('Keep editing'));
     await t.pumpAndSettle();
@@ -289,6 +302,50 @@ void main() {
     await t.pumpAndSettle();
     expect(c.puts.single['schedule'], 'weekdays 10:30');
     expect(_reader, findsOneWidget);
+  });
+
+  _desk('a new wake opens as a dialog, starts in its name and shows selected',
+      (t) async {
+    final c = _client();
+    await _pump(t, c);
+    await t.tap(find.byKey(const Key('wake-new')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('desk-dialog')), findsOneWidget);
+    expect(find.text('New wake'), findsWidgets);
+    final name = find.descendant(
+        of: find.byKey(const Key('wake-name')),
+        matching: find.byType(EditableText));
+    expect(t.widget<EditableText>(name).focusNode.hasFocus, isTrue,
+        reason: 'focus starts in the first field');
+    // Nothing typed: a click outside closes it without asking.
+    await t.tapAt(const Offset(4, 4));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('desk-dialog')), findsNothing);
+    expect(find.text('Discard this wake?'), findsNothing);
+
+    await t.tap(find.byKey(const Key('wake-new')));
+    await t.pumpAndSettle();
+    await t.enterText(name, 'Morning report');
+    // Enter creates it, as the button does.
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(c.puts, isNotEmpty);
+    expect(c.puts.last['name'], 'morning-report');
+    expect(find.byKey(const ValueKey('desk-dialog')), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  _desk('the wake dialog scrolls inside itself on a short window', (t) async {
+    t.view.physicalSize = const Size(1200, 520);
+    await _pump(t, _client());
+    await t.tap(find.byKey(const Key('wake-new')));
+    await t.pumpAndSettle();
+    final box = t.getRect(find.byKey(const ValueKey('desk-dialog')));
+    expect(box.top, greaterThanOrEqualTo(16));
+    expect(box.bottom, lessThanOrEqualTo(520 - 16));
+    expect(find.byKey(const Key('wake-save')).hitTestable(), findsOneWidget,
+        reason: 'the buttons stay in view');
+    expect(t.takeException(), isNull);
   });
 
   _desk('a refused pause stays on the wake with Retry', (t) async {

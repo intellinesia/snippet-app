@@ -14,6 +14,7 @@ import '../chat/chat_info.dart'
 import '../models.dart';
 import '../plain_error.dart';
 import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/wakes/desktop_wakes.dart' show showWakeDialog;
 import '../desk/panels/panel_parts.dart' show DeskPanelRow;
 import '../platform.dart';
 import '../inline_flow.dart';
@@ -397,6 +398,15 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   Future<void> _newWake() async {
+    // Desktop: the same dialog as the Wakes page, for this agent.
+    if (!kMobile) {
+      final saved =
+          await showWakeDialog(context, widget.client, owner: widget.owner);
+      if (saved == null || !mounted) return;
+      await _load();
+      if (mounted) _select(saved.name);
+      return;
+    }
     final raw = await dockedPromptText(context,
         title: 'New wake',
         hint: 'Name, for example linkedin-sync',
