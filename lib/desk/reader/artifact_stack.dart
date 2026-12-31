@@ -100,7 +100,10 @@ void _soon(State s, VoidCallback f) {
 /// The quiet words for something with no preview: its kind, and a version
 /// when it has one.
 String kindLine(StackArtifact a) {
-  final kind = artifactKindLabel(a.kind);
+  var kind = artifactKindLabel(a.kind);
+  // A video says how long it runs, once that's known.
+  final length = a.kind == 'video' ? videoLengths.value[a.id] : null;
+  if (length != null) kind = '$kind \u00b7 ${videoClock(length)}';
   return a.version > 0 ? '$kind \u00b7 v${a.version}' : kind;
 }
 
@@ -247,67 +250,70 @@ class _ArtifactStackState extends State<ArtifactStack> {
   }
 
   @override
-  Widget build(BuildContext context) => PictureStack(
-        client: widget.client,
-        items: widget.items,
-        plain: _plain,
-        // A picture that shows itself needs no name under it; one that
-        // didn't load keeps its name, as documents and pages do.
-        picture: (item) {
-          final a = widget.artifacts[item.path];
-          if (a == null) return mediaKindOf(item.path) == MediaKind.image;
-          return const {'image', 'svg', 'canvas', 'video'}
-                  .contains(effectiveKind(a)) &&
-              !_noPreview.contains(item.path);
-        },
-        onOpen: (item) {
-          final a = widget.artifacts[item.path];
-          if (a == null) return widget.onOpenFile(item);
-          openStackArtifact(context, widget.client, a);
-        },
-        onDownload: widget.onDownload == null
-            ? null
-            : (item) {
-                if (!widget.artifacts.containsKey(item.path)) {
-                  widget.onDownload!(item);
-                }
-              },
-        cover: (item, small, onSize) {
-          final a = widget.artifacts[item.path];
-          if (a == null) return null;
-          if (_plain(item)) {
-            // Among previews it takes the stack's size and shows its kind;
-            // its name is under the stack. Alone, it is a small card.
-            return widget.items.every(_plain)
-                ? ArtifactPlainCard(
-                    key: ValueKey('plain ${item.path}'),
-                    artifact: a,
-                    small: small)
-                : _KindSheet(
-                    key: ValueKey('kind ${item.path}'),
-                    artifact: a,
-                    small: small,
-                    failed: _noPreview.contains(item.path));
-          }
-          if (a.kind == 'canvas') {
-            return _canvasCover(widget.client, a,
-                key: ValueKey('cover ${item.path}'),
-                onSize: onSize,
-                onLost: () => _lost(item));
-          }
-          return _ArtifactCover(
-              key: ValueKey('cover ${item.path}'),
-              client: widget.client,
-              artifact: _withKind(a),
-              small: small,
-              onSize: onSize,
-              onLost: () => _lost(item));
-        },
-        meta: (item) {
-          final a = widget.artifacts[item.path];
-          return a == null ? '' : kindLine(_withKind(a));
-        },
-      );
+  Widget build(BuildContext context) => ValueListenableBuilder(
+      // A video's caption gains its length once its first frame loads.
+      valueListenable: videoLengths,
+      builder: (context, _, __) => PictureStack(
+            client: widget.client,
+            items: widget.items,
+            plain: _plain,
+            // A picture that shows itself needs no name under it; one that
+            // didn't load keeps its name, as documents and pages do.
+            picture: (item) {
+              final a = widget.artifacts[item.path];
+              if (a == null) return mediaKindOf(item.path) == MediaKind.image;
+              return const {'image', 'svg', 'canvas'}
+                      .contains(effectiveKind(a)) &&
+                  !_noPreview.contains(item.path);
+            },
+            onOpen: (item) {
+              final a = widget.artifacts[item.path];
+              if (a == null) return widget.onOpenFile(item);
+              openStackArtifact(context, widget.client, a);
+            },
+            onDownload: widget.onDownload == null
+                ? null
+                : (item) {
+                    if (!widget.artifacts.containsKey(item.path)) {
+                      widget.onDownload!(item);
+                    }
+                  },
+            cover: (item, small, onSize) {
+              final a = widget.artifacts[item.path];
+              if (a == null) return null;
+              if (_plain(item)) {
+                // Among previews it takes the stack's size and shows its kind;
+                // its name is under the stack. Alone, it is a small card.
+                return widget.items.every(_plain)
+                    ? ArtifactPlainCard(
+                        key: ValueKey('plain ${item.path}'),
+                        artifact: a,
+                        small: small)
+                    : _KindSheet(
+                        key: ValueKey('kind ${item.path}'),
+                        artifact: a,
+                        small: small,
+                        failed: _noPreview.contains(item.path));
+              }
+              if (a.kind == 'canvas') {
+                return _canvasCover(widget.client, a,
+                    key: ValueKey('cover ${item.path}'),
+                    onSize: onSize,
+                    onLost: () => _lost(item));
+              }
+              return _ArtifactCover(
+                  key: ValueKey('cover ${item.path}'),
+                  client: widget.client,
+                  artifact: _withKind(a),
+                  small: small,
+                  onSize: onSize,
+                  onLost: () => _lost(item));
+            },
+            meta: (item) {
+              final a = widget.artifacts[item.path];
+              return a == null ? '' : kindLine(_withKind(a));
+            },
+          ));
 }
 
 /// The artifact with the kind its file shows it to be.
@@ -477,6 +483,7 @@ class _ArtifactCoverState extends State<_ArtifactCover> {
             return VideoCover(
                 uri: widget.client.artifactUri(d.url!),
                 small: widget.small,
+                lengthKey: _a.id,
                 onSize: widget.onSize);
           }
           if (d.url != null) {
@@ -533,17 +540,32 @@ class ArtifactTextPreview extends StatelessWidget {
   Widget build(BuildContext context) => ColoredBox(
         key: ValueKey('preview-$kind'),
         color: AppColors.surface2,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-              small ? 8 : 18, small ? 7 : 14, small ? 8 : 18, small ? 6 : 12),
-          // Ends at the last whole line, so the edge never halves a line.
-          child: LineFitClip(
-            child: switch (kind) {
-              'csv' => _table(),
-              'code' => _lines(
-                  mono(small ? 7 : 11.5, height: 1.5, color: AppColors.fg2)),
-              _ => _document(context),
-            },
+        // A wide table or a long line fades out at the right edge rather
+        // than stopping partway through a letter.
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) {
+            final fade = small ? 22.0 : 34.0;
+            final from = r.width <= fade ? 0.0 : (r.width - fade) / r.width;
+            return LinearGradient(
+                colors: const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+                stops: [from, 1]).createShader(r);
+          },
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+                small ? 8 : 18, small ? 7 : 14, small ? 8 : 18, small ? 6 : 12),
+            // Ends at the last whole line, so the edge never halves a line.
+            child: LineFitClip(
+              headings: kind == 'csv' || kind == 'code'
+                  ? const {}
+                  : _headingStyles(context),
+              child: switch (kind) {
+                'csv' => _table(),
+                'code' => _lines(
+                    mono(small ? 7 : 11.5, height: 1.5, color: AppColors.fg2)),
+                _ => _document(context),
+              },
+            ),
           ),
         ),
       );
@@ -557,12 +579,24 @@ class ArtifactTextPreview extends StatelessWidget {
   /// The document drawn as the chat draws Markdown, small: headings, lists,
   /// bold, links, quotes, code and tables. Links don't open; a tap anywhere
   /// opens the file.
+  TextStyle _head(double big, double little) => sans(small ? little : big,
+      height: 1.3, weight: W.label, color: AppColors.fg1);
+
+  Set<TextStyle> _headingStyles(BuildContext context) => {
+        for (final (big, little) in const [
+          (16.0, 9.5),
+          (14.0, 9.0),
+          (13.0, 8.5),
+          (12.5, 8.0)
+        ])
+          _head(big, little)
+      };
+
   Widget _document(BuildContext context) {
     final body = sans(small ? 8 : 12.5, height: 1.45, color: AppColors.fg2);
     final strong =
         body.copyWith(color: AppColors.fg1, fontWeight: weightFor(W.strong));
-    TextStyle head(double big, double little) => sans(small ? little : big,
-        height: 1.3, weight: W.label, color: AppColors.fg1);
+    final head = _head;
     final code = mono(small ? 7 : 11, height: 1.45, color: AppColors.fg2);
     final line = AppColors.fg3.withValues(alpha: .22);
     final sheet = markdownStyle(context).copyWith(
@@ -860,10 +894,9 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
   bool _picture(StackItem item) {
     final a = widget.artifacts[item.path];
     if (a == null) return mediaKindOf(item.path) == MediaKind.image;
-    // A canvas's frame shows its own heading, so it needs no name either;
-    // a video is a picture that moves.
-    return const {'image', 'svg', 'canvas', 'video'}
-            .contains(effectiveKind(a)) &&
+    // A canvas's frame shows its own heading, so it needs no name either.
+    // A video keeps its name, since its tile may show only a play button.
+    return const {'image', 'svg', 'canvas'}.contains(effectiveKind(a)) &&
         !_noPreview.contains(item.path);
   }
 
@@ -975,11 +1008,23 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
                             color: AppColors.fg1
                                 .withValues(alpha: dark ? .08 : .07))),
                   ),
-                  child: Text(_name(item),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(small ? 10.5 : 12,
-                          height: 1.2, color: AppColors.fg3)),
+                  child: ValueListenableBuilder(
+                    valueListenable: videoLengths,
+                    builder: (context, lengths, _) {
+                      final a = widget.artifacts[item.path];
+                      final length = a != null && effectiveKind(a) == 'video'
+                          ? lengths[a.id]
+                          : null;
+                      return Text(
+                          length == null
+                              ? _name(item)
+                              : '${_name(item)}  \u00b7  ${videoClock(length)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(small ? 10.5 : 12,
+                              height: 1.2, color: AppColors.fg3));
+                    },
+                  ),
                 ),
             ]),
           ),

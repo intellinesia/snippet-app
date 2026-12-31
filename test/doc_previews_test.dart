@@ -212,7 +212,64 @@ void main() {
           platform: phone ? TargetPlatform.android : TargetPlatform.linux);
       expect(find.byKey(const ValueKey('video-play')), findsOneWidget);
       expect(find.text('File'), findsNothing);
+      // An empty tile still says what it is: its name, as documents do.
+      expect(
+          find.byKey(ValueKey(phone ? 'phone-tile-name' : 'stack-name')),
+          findsOneWidget);
+      // Once its length is known, the caption gives it too.
+      videoLengths.value = {'v': const Duration(seconds: 83)};
+      await t.pump();
+      expect(find.textContaining('1:23', findRichText: true), findsOneWidget);
+      videoLengths.value = {};
       await _done(t);
     });
   }
+
+  testWidgets('a heading with nothing under it in view is left out',
+      (t) async {
+    const text = '# Title\n\nOne short line.\n\n## What to show\n\n'
+        'A paragraph under the heading that will not fit in the box.';
+    await _pump(
+        t,
+        const SizedBox(
+            width: 300,
+            height: 92,
+            child: ArtifactTextPreview(kind: 'markdown', text: text)));
+    final clip = t.renderObject<RenderLineFitClip>(find.byType(LineFitClip));
+    final heading = find.text('What to show', findRichText: true);
+    expect(heading, findsOneWidget);
+    final top = t.getTopLeft(heading).dy -
+        t.getTopLeft(find.byType(LineFitClip)).dy;
+    expect(clip.cut, lessThanOrEqualTo(top + 0.5),
+        reason: 'the cut ends above the lone heading');
+    expect(clip.cut, greaterThan(0));
+    await _done(t);
+  });
+
+  testWidgets('several previews line up with the text, front and caption',
+      (t) async {
+    final c = _Client({
+      'a': (kind: 'markdown', entry: 'a.md', text: _doc),
+      'b': (kind: 'markdown', entry: 'b.md', text: _doc),
+    });
+    final a = _a('a', 'markdown'), b = _a('b', 'markdown');
+    final ia = stackItemOf(a), ib = stackItemOf(b);
+    await _pump(
+        t,
+        SizedBox(
+          width: 700,
+          child: ArtifactStack(
+              client: c,
+              items: [ia, ib],
+              artifacts: {ia.path: a, ib.path: b},
+              onOpenFile: (_) {}),
+        ));
+    final cards = find.byKey(const ValueKey('preview-markdown'));
+    expect(cards, findsNWidgets(2));
+    final lefts = [for (final e in cards.evaluate()) t.getTopLeft(find.byWidget(e.widget)).dx];
+    expect(lefts.reduce((x, y) => x < y ? x : y), lessThan(2));
+    expect(
+        t.getTopLeft(find.byKey(const ValueKey('stack-name'))).dx, lessThan(2));
+    await _done(t);
+  });
 }
