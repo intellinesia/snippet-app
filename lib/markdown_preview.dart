@@ -30,7 +30,8 @@ String _count(int n, String one, String many) => n == 1 ? one : '$n $many';
 /// ("Voice note · …", "Photo", "File report.pdf"). With [labels] false the
 /// markers are dropped and the labels only stand in for an empty text.
 /// [field] is the message's `attachments` field; markers stand in without it.
-String describeAttachments(String raw, {bool labels = true, Object? field}) {
+String describeAttachments(String raw,
+    {bool labels = true, Object? field}) {
   final listed = MessageAttachment.listFrom(field);
   if (listed.isEmpty &&
       !raw.contains('[attached ') &&
@@ -58,8 +59,7 @@ String describeAttachments(String raw, {bool labels = true, Object? field}) {
   }
   final hasTranscript =
       _transcript.hasMatch(raw) || _transcriptCut.hasMatch(raw);
-  if (voice + filesWithAudio == 0 &&
-      (hasTranscript || _noTranscript.hasMatch(raw))) {
+  if (voice + filesWithAudio == 0 && (hasTranscript || _noTranscript.hasMatch(raw))) {
     filesWithAudio = 1;
   }
   final text = raw
@@ -82,6 +82,7 @@ String describeAttachments(String raw, {bool labels = true, Object? field}) {
   return '$label · $text';
 }
 
+/// One line of text from markdown: block syntax goes, inline marks stay.
 final _tableRule = RegExp(
     r'^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$',
     multiLine: true);
@@ -97,7 +98,6 @@ String unTable(String raw) => raw.replaceAll(_tableRule, '').replaceAllMapped(
         .where((c) => c.isNotEmpty)
         .join(' · '));
 
-/// One line of text from markdown: block syntax goes, inline marks stay.
 String flattenMarkdown(String raw) => unTable(describeAttachments(raw))
     .replaceAll(_fence, '')
     .replaceAllMapped(_link, (m) => m[1] ?? '')
@@ -117,7 +117,8 @@ String plainPreview(String raw) => flattenMarkdown(raw).replaceAll(_emph, '');
 
 // [ \t] not \s: these keep the blank lines between paragraphs.
 final _unordered = RegExp(r'^[ \t]*[-*+][ \t]+', multiLine: true);
-final _rule = RegExp(r'^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$', multiLine: true);
+final _rule =
+    RegExp(r'^[ \t]*([-*_])(?:[ \t]*\1){2,}[ \t]*$', multiLine: true);
 final _lineHeading = RegExp(r'^[ \t]{0,3}#{1,6}[ \t]+', multiLine: true);
 final _lineQuote = RegExp(r'^[ \t]*>[ \t]?', multiLine: true);
 
@@ -132,8 +133,8 @@ String plainMultilineMarkdown(String raw) {
       .replaceAll(_lineHeading, '')
       .replaceAll(_unordered, '• ')
       .replaceAll(_lineQuote, '')
-      .replaceAllMapped(
-          _inline, (m) => [for (var i = 1; i <= 6; i++) m[i]].nonNulls.first);
+      .replaceAllMapped(_inline,
+          (m) => [for (var i = 1; i <= 6; i++) m[i]].nonNulls.first);
   final lines = <String>[];
   for (final l in text.split('\n')) {
     final line = l.replaceAll(_ws, ' ').trim();

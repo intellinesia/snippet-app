@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -983,7 +984,12 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
           // A web page's picture has the browser window's shape.
           final s = _sizes[item.path];
           final ratio = s == null || s.isEmpty ? 4 / 3 : s.width / s.height;
-          final h = (w / ratio).clamp(120.0, w * 1.25);
+          // Never taller than most of the screen, so the chat around it
+          // still shows.
+          final screen = MediaQuery.sizeOf(context).height;
+          final h = (w / ratio)
+              .clamp(120.0, math.max(120.0, math.min(w * 1.25, screen * .6)))
+              .toDouble();
           return SizedBox(
               key: const ValueKey('phone-one'),
               width: w,
