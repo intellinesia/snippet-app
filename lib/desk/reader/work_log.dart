@@ -3139,9 +3139,10 @@ class _StepsGlassState extends State<_StepsGlass> {
   }
 }
 
-/// Messages and steps counted apart on a run's tag ("face 3, tools 12"),
-/// to compare with one total. COUNTS=apart draws it.
-const bool kCountsApart = String.fromEnvironment('COUNTS') == 'apart';
+/// Messages and steps counted apart on a run's tag ("faces 6, tools 9 · 1
+/// failed"), so the failures read against the steps they belong to and each
+/// count matches what the panel lists. COUNTS=total draws one total instead.
+const bool kCountsApart = String.fromEnvironment('COUNTS') != 'total';
 
 /// One writer's messages among the steps: their face in the circles' place,
 /// their name, then the words, all on the steps' text line. A message this
