@@ -1184,7 +1184,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return TurnChangesCard(
           event: event,
           onOpenFile: _openChangedFile,
-          onOpenChange: openChange,
           onOpenAll: () => kMobile
               ? openTurnChanges(context, event: event, onOpenFile: openChange)
               : _openTurnPanel(event, null),

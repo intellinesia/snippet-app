@@ -113,9 +113,8 @@ void main() {
       expect(f, findsWidgets, reason: icon);
       expect(cx(f), kGridIcon, reason: '$icon icon off the icon line');
     }
-    // A changed file sits under "1 file changed", its name on the text line.
-    expect(x(find.textContaining('a.dart', findRichText: true)), kGridText,
-        reason: 'file name');
+    // "1 file changed" is the line alone, with no file under it.
+    expect(find.textContaining('a.dart', findRichText: true), findsNothing);
     final command = find.text('git push');
     expect(x(command), greaterThanOrEqualTo(kGridText), reason: 'command box');
     debugDefaultTargetPlatformOverride = null;
