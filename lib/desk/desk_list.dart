@@ -511,12 +511,14 @@ class _DeskListState extends State<DeskList> {
       lines: widget.filter == DeskFilter.sessions,
       renameField: _rename(item),
       focusNode: _node(item.key),
-      // A session leads with the model it runs on; its agent is the very
-      // small face before its status.
-      lead: item.session == null
+      // A session's title starts at the left edge; under it, the agent's
+      // small face, then the model it runs on, then its status.
+      mark: item.session == null
           ? null
           : DeskProfileMark(
-              client: widget.client, profile: item.session!.profile),
+              client: widget.client,
+              profile: item.session!.profile,
+              size: 14),
       onOpen: () =>
           picking != null ? picking.onToggle(id!) : widget.onOpen(item),
       onOpenNew: () => widget.onOpenNew(item),

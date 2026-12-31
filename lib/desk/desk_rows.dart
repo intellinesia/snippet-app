@@ -301,6 +301,7 @@ class DeskListRow extends StatefulWidget {
     this.lines = true,
     this.renameField,
     this.focusNode,
+    this.mark,
   });
 
   final DeskItem item;
@@ -312,8 +313,13 @@ class DeskListRow extends StatefulWidget {
   final Widget? face;
 
   /// A small glyph on the title's line in place of the face, for the calm
-  /// task and session rows.
+  /// task rows.
   final Widget? lead;
+
+  /// A small mark after the agent's face on the second line, such as the
+  /// model's provider. A calm row with a mark and no [lead] has no face
+  /// column: its title starts at the row's left edge.
+  final Widget? mark;
 
   /// At the end of the title's line, such as the time.
   final Widget? titleEnd;
@@ -349,6 +355,9 @@ class DeskListRow extends StatefulWidget {
 class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
   bool _hover = false;
 
+  /// The quiet task and session rows: a status line under the title.
+  bool get _calm => widget.lead != null || widget.mark != null;
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
@@ -382,10 +391,10 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                         overflow: TextOverflow.ellipsis,
                         style: deskRowTitle(ink, strong: strong)),
                     // A calm row says what it waits on in its status.
-                    ask: widget.lead == null ? item.ask : null),
+                    ask: _calm ? null : item.ask),
                 lit ? null : widget.titleEnd ?? _calmEnd(strong)),
         widget.second?.call(context, second, lit) ??
-            (widget.lead != null
+            (_calm
                 ? _calmSecond(context, second)
                 : _secondLine(context, second, lit)),
       ],
@@ -431,23 +440,26 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
                       10,
-                      widget.lead == null ? 5 : 7,
+                      _calm ? 7 : 5,
                       lit ? 16 + 34.0 * buttons.length : 10,
-                      widget.lead == null ? 5 : 7),
+                      _calm ? 7 : 5),
                   child: Row(
                       crossAxisAlignment:
-                          largeDesktopText(context) || widget.lead != null
+                          largeDesktopText(context) || _calm
                               ? CrossAxisAlignment.start
                               : CrossAxisAlignment.center,
                       children: [
                     if (picking) ...[
-                      _onTitle(context, _Check(widget.checked!),
-                          widget.lead != null),
+                      _onTitle(context, _Check(widget.checked!), _calm),
                       const SizedBox(width: 10),
                     ],
                     if (widget.lead case final lead?) ...[
                       _onTitle(context, lead, true),
                       const SizedBox(width: 10),
+                    ] else if (widget.mark != null) ...[
+                      // The title starts at the left edge, in line with the
+                      // day headings; the agent and model are on the line
+                      // under it.
                     ] else ...[
                       _levelWithTitle(
                           context, widget.face ?? _face(context, item)),
@@ -473,7 +485,7 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
 
   /// A calm row's time, or what is new, at the end of its title's line.
   Widget? _calmEnd(bool strong) {
-    if (widget.lead == null) return null;
+    if (!_calm) return null;
     final item = widget.item;
     final unread = item.unread && !widget.draft;
     final age = widget.draft
@@ -521,10 +533,19 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
         ),
     };
     final diff = widget.lines ? deskDiff(item) : null;
-    final face = item.faces.isEmpty
+    final agent = item.faces.isEmpty
         ? null
         : AgentMochi(item.faces.first,
             key: const ValueKey('row-small-face'), size: 14, tile: false);
+    // The agent's face, then the model it runs on, the same height.
+    final mark = widget.mark;
+    final face = agent == null && mark == null
+        ? null
+        : Row(mainAxisSize: MainAxisSize.min, children: [
+            if (agent != null) agent,
+            if (agent != null && mark != null) const SizedBox(width: 4),
+            if (mark != null) mark,
+          ]);
     return Row(children: [
       Expanded(
         child: DeskStatusLine(
