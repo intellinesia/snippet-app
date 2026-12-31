@@ -1097,7 +1097,10 @@ class _RenderMarksBeside extends RenderBox
     final shown = drawn == null || lane == null
         ? line.size.width
         : math.min(line.size.width, drawn!(lane!));
-    if (shown + 8 + side.size.width <= width) {
+    // What the icons draw, though their row may fill the lane at the right.
+    final tag = math.min(side.size.width,
+        side.getMaxIntrinsicWidth(side.size.height));
+    if (shown + 8 + tag <= width) {
       // Centred on the bubble's last line of text.
       final y = math.max(0.0, line.size.height - 19 - side.size.height / 2);
       sd.offset = Offset(width - side.size.width, y);
