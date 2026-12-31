@@ -249,6 +249,22 @@ Widget _levelWithTitle(BuildContext context, Widget face) =>
             child: Center(widthFactor: 1, child: face))
         : face;
 
+/// On the title's line: always for a small lead glyph.
+Widget _onTitle(BuildContext context, Widget child, bool always) => always
+    ? SizedBox(
+        height: math.max(18, scaledChrome(context, 18)),
+        child: Center(widthFactor: 1, child: child))
+    : _levelWithTitle(context, child);
+
+/// A title with [end] at the right of its line.
+Widget _withEnd(Widget title, Widget? end) => end == null
+    ? title
+    : Row(children: [
+        Expanded(child: title),
+        const SizedBox(width: 10),
+        end,
+      ]);
+
 Widget _face(BuildContext context, DeskItem item) {
   final size = deskRowFace(context);
   return SizedBox(
@@ -275,6 +291,8 @@ class DeskListRow extends StatefulWidget {
     this.onOpenNew,
     this.onMenu,
     this.face,
+    this.lead,
+    this.titleEnd,
     this.second,
     this.spoken,
     this.strong,
@@ -294,6 +312,13 @@ class DeskListRow extends StatefulWidget {
 
   /// In place of the item's face, in the same 24 box.
   final Widget? face;
+
+  /// A small glyph on the title's line in place of the face, for the calm
+  /// task and session rows.
+  final Widget? lead;
+
+  /// At the end of the title's line, such as the time.
+  final Widget? titleEnd;
 
   /// In place of the second line; gets its colour and whether [buttons] show.
   final Widget Function(BuildContext context, Color color, bool lit)? second;
@@ -351,13 +376,15 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widget.renameField ??
-            _TitleWithTag(
-                title: Text(item.title,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: deskRowTitle(ink, strong: strong)),
-                ask: item.ask),
+            _withEnd(
+                _TitleWithTag(
+                    title: Text(item.title,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: deskRowTitle(ink, strong: strong)),
+                    ask: item.ask),
+                lit ? null : widget.titleEnd),
         widget.second?.call(context, second, lit) ??
             _secondLine(context, second, lit),
       ],
@@ -402,19 +429,29 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                 constraints: const BoxConstraints(minHeight: 46),
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(
-                      10, 5, lit ? 16 + 34.0 * buttons.length : 10, 5),
+                      10,
+                      widget.lead == null ? 5 : 7,
+                      lit ? 16 + 34.0 * buttons.length : 10,
+                      widget.lead == null ? 5 : 7),
                   child: Row(
-                      crossAxisAlignment: largeDesktopText(context)
-                          ? CrossAxisAlignment.start
-                          : CrossAxisAlignment.center,
+                      crossAxisAlignment:
+                          largeDesktopText(context) || widget.lead != null
+                              ? CrossAxisAlignment.start
+                              : CrossAxisAlignment.center,
                       children: [
                     if (picking) ...[
-                      _levelWithTitle(context, _Check(widget.checked!)),
+                      _onTitle(context, _Check(widget.checked!),
+                          widget.lead != null),
                       const SizedBox(width: 10),
                     ],
-                    _levelWithTitle(
-                        context, widget.face ?? _face(context, item)),
-                    const SizedBox(width: 11),
+                    if (widget.lead case final lead?) ...[
+                      _onTitle(context, lead, true),
+                      const SizedBox(width: 10),
+                    ] else ...[
+                      _levelWithTitle(
+                          context, widget.face ?? _face(context, item)),
+                      const SizedBox(width: 11),
+                    ],
                     Expanded(child: text),
                   ]),
                 ),

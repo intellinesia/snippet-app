@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../models.dart';
 import '../../screens/tasks/task_phone.dart' show taskOwnerAgent;
 import '../../screens/tasks/task_view.dart';
@@ -20,9 +25,11 @@ enum DeskTaskFilter {
       };
 }
 
-/// The sections of the desktop Tasks list, in order.
+/// The sections of the desktop Tasks list, in order: what needs the user
+/// first, then what is stuck, then what is moving.
 enum DeskTaskSection {
   needsYou('Needs you'),
+  blocked('Blocked'),
   working('Working'),
   todo('To do'),
   done('Done'),
@@ -31,27 +38,75 @@ enum DeskTaskSection {
   const DeskTaskSection(this.label);
   final String label;
 
-  /// Finished work folds to its latest few rows.
-  bool get folds => this == done || this == cancelled;
+  /// Finished work starts closed; the user can open it.
+  bool get closedAtFirst => this == done || this == cancelled;
 
   List<TaskStatus> get statuses => [
         for (final s in TaskStatus.values)
           if (of(s) == this) s
       ];
 
-  /// Only a verdict needs the user here. A blocked task waits with the ones
-  /// not started, a failed one sits with the ones that came to nothing.
+  /// A review needs the user's verdict. A blocked task cannot move until
+  /// someone frees it, so it sits just under, above the work going on.
   static DeskTaskSection of(TaskStatus s) => switch (s) {
         TaskStatus.inReview => needsYou,
+        TaskStatus.blocked => blocked,
         TaskStatus.inProgress => working,
-        TaskStatus.todo || TaskStatus.blocked => todo,
+        TaskStatus.todo => todo,
         TaskStatus.done => done,
         TaskStatus.failed || TaskStatus.cancelled => cancelled,
       };
 }
 
-/// How many rows a folded section keeps.
-const deskTaskKeep = 3;
+/// Which sections the user opened or closed, kept on this device.
+class DeskTaskFolds {
+  DeskTaskFolds._();
+  static final instance = DeskTaskFolds._();
+  static const _key = 'desk_task_sections';
+
+  final _set = <DeskTaskSection, bool>{};
+  bool _loaded = false;
+
+  bool isOpen(DeskTaskSection s) => _set[s] ?? !s.closedAtFirst;
+
+  Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      for (final e in p.getStringList(_key) ?? const <String>[]) {
+        final [name, open] = e.split('=');
+        final s = DeskTaskSection.values.where((v) => v.name == name);
+        if (s.isNotEmpty) _set[s.first] = open == '1';
+      }
+    } catch (_) {}
+  }
+
+  void toggle(DeskTaskSection s) {
+    _set[s] = !isOpen(s);
+    unawaited(_save());
+  }
+
+  void open(DeskTaskSection s) {
+    if (isOpen(s)) return;
+    _set[s] = true;
+    unawaited(_save());
+  }
+
+  Future<void> _save() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setStringList(_key,
+          [for (final e in _set.entries) '${e.key.name}=${e.value ? 1 : 0}']);
+    } catch (_) {}
+  }
+
+  @visibleForTesting
+  void reset() {
+    _set.clear();
+    _loaded = false;
+  }
+}
 
 typedef DeskTaskGroup = ({DeskTaskSection section, List<TaskItem> tasks});
 

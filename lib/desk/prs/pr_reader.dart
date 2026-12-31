@@ -491,13 +491,13 @@ class _PrReaderState extends State<_PrReader> {
       key: ValueKey('pr-tab-${tab.name}'),
       label: label,
       selected: on,
-      radius: Desk.buttonRadius(30),
+      radius: Desk.pillRadius(30),
       fill: on ? Desk.tabSelected : null,
       hoverFill: Desk.tabSelected.fade( on ? 1 : 0.5),
       onTap: () => _go(tab),
       child: Container(
         constraints: const BoxConstraints(minHeight: 30),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Center(
           widthFactor: 1,
           heightFactor: 1,

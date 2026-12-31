@@ -18,6 +18,7 @@ import 'desk_list_model.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
 import 'desk_rows.dart';
+import 'desk_status_row.dart' show deskCount;
 import 'desk_seam.dart';
 import 'desk_tip.dart';
 
@@ -712,22 +713,22 @@ class DeskFilterChip extends StatelessWidget {
     final style = sans(13.5,
         weight: W.label, color: selected ? Desk.onSelected : Desk.railText);
     return DeskPress(
-      label: count == null ? label : '$label, $count',
+      label: count == null ? label : '$label, ${deskCount(count!)}',
       selected: selected,
       onTap: onTap,
       onMenu: onMenu,
       builder: (context, state) => AnimatedContainer(
         duration: deskFade(context),
         constraints: const BoxConstraints(minHeight: 30),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
             color: selected
                 ? Desk.selectedFill
                 : state.hover
                     ? Desk.hoverFill
                     : (Desk.glass ? Colors.transparent : AppColors.windowChrome),
-            borderRadius: BorderRadius.circular(9)),
-        foregroundDecoration: deskFocusRing(state.focus, 9),
+            borderRadius: BorderRadius.circular(Desk.pillRadius(30))),
+        foregroundDecoration: deskFocusRing(state.focus, Desk.pillRadius(30)),
         child: Center(
           widthFactor: 1,
           heightFactor: 1,
@@ -739,7 +740,8 @@ class DeskFilterChip extends StatelessWidget {
                 Text(label, style: style),
                 if (count != null) ...[
                   const SizedBox(width: 5),
-                  Text('$count', style: deskCountStyle(selected: selected)),
+                  Text(deskCount(count!),
+                      style: deskCountStyle(selected: selected)),
                 ],
               ]),
         ),
