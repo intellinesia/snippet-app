@@ -13,6 +13,7 @@ import 'theme.dart';
 import 'screens/action_list.dart' show ActionGroup, ActionRow;
 import 'settings_form.dart' show GroupedTiles;
 import 'mobile_kit/index.dart' show MkIndexSheet, MkSubPageSheet;
+import 'fill_decoration.dart';
 import 'widgets.dart'
     show AppIcon, Btn, BtnVariant, PressKind, Pressable, StatusDot;
 
@@ -1128,7 +1129,7 @@ class SelectCheck extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           shape: BoxShape.circle,
           color: selected ? AppColors.accentFill : Colors.transparent,
           border: Border.all(

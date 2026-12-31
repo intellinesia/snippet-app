@@ -32,6 +32,7 @@ import '../motion.dart';
 import '../snippet_icons.dart';
 import '../swr.dart';
 import '../tap_detector.dart';
+import '../fill_decoration.dart';
 
 /// The agent team, as a sidebar panel — the reference app's "People with
 /// access" slot, holding our agents instead of collaborators.
@@ -1624,7 +1625,7 @@ class _NestedSessionState extends State<_NestedSession> {
         child: AnimatedContainer(
           duration: reduceMotion(context) ? Duration.zero : Motion.quick,
           height: 26,
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: _hover ? AppColors.hoverPlate : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
           ),

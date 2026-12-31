@@ -50,6 +50,7 @@ import 'panel.dart' show presentScreen;
 import 'screens/mobile_chrome.dart';
 import 'tap_detector.dart';
 import 'text_size.dart';
+import 'fill_decoration.dart';
 
 export 'components.dart';
 export 'empty_mochi.dart' show EmptyMood, EmptyMochi;
@@ -1561,7 +1562,7 @@ class _HoverSurfaceState extends State<HoverSurface>
                       ? Duration.zero
                       : Motion.quick,
                   curve: Curves.easeOut,
-                  decoration: BoxDecoration(color: color, borderRadius: r),
+                  decoration: FillDecoration(color: color, borderRadius: r),
                   child: Material(
                     type: MaterialType.transparency,
                     child: InkWell(
@@ -1755,7 +1756,7 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> with KeyFocusMark {
                   duration: Motion.quick,
                   width: widget.ink,
                   height: widget.ink,
-                  decoration: BoxDecoration(
+                  decoration: FillDecoration(
                     color: fill,
                     borderRadius: BorderRadius.circular(R.sm),
                   ),
@@ -3292,7 +3293,7 @@ class AppSwitch extends StatelessWidget {
               curve: Motion.enter,
               width: width,
               height: height,
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: on
                     ? (AppColors.quietDesk
                         ? AppColors.surface3

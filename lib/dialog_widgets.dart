@@ -12,6 +12,7 @@ import 'desk/desk_rail.dart' show deskFocusRing;
 import 'desk_tokens.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'fill_decoration.dart';
 
 class AppField extends StatefulWidget {
   final String? label;
@@ -93,7 +94,7 @@ class _AppFieldState extends State<AppField> {
             horizontal: kMobile ? S.of(14) : S.of(11),
           ),
           constraints: BoxConstraints(minHeight: kMobile ? 48 : 34),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(kMobile ? 16 : R.md),
             border: Border.all(
@@ -1056,7 +1057,7 @@ class _FieldWellState extends State<FieldWell> {
           constraints: BoxConstraints(minHeight: widget.minHeight),
           alignment: widget.alignment,
           padding: widget.padding,
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: AppColors.surface1,
             borderRadius: BorderRadius.circular(R.of(14)),
             border: Border.all(

@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
+import '../fill_decoration.dart';
 
 /// The calm two-line rows of the Tasks and Sessions lists: a small glyph on
 /// the title's line, the title with its time at the right, and under it a
@@ -280,7 +281,7 @@ class DeskFoldHeading extends StatelessWidget {
               duration: deskFade(context),
               constraints: const BoxConstraints(minHeight: 30),
               padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                   color: state.hover
                       ? Desk.hoverFill
                       : Desk.hoverFill.withValues(alpha: 0),

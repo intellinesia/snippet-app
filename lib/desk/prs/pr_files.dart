@@ -217,7 +217,7 @@ class _PrFilesViewState extends State<_PrFilesView> {
         duration: deskFade(context),
         constraints: const BoxConstraints(minHeight: 28),
         padding: const EdgeInsets.fromLTRB(22, 2, 10, 2),
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
             color: on
                 ? Desk.tabSelected
                 : Desk.tabSelected.fade(state.hover ? 0.5 : 0),

@@ -18,6 +18,7 @@ import 'shell_models.dart' show RightTab;
 import 'tasks/task_common.dart' show TaskEmptyNote;
 import '../tap_detector.dart';
 import '../clock.dart';
+import '../fill_decoration.dart';
 
 class MissionBoardPanel extends StatefulWidget {
   const MissionBoardPanel({
@@ -318,7 +319,7 @@ class _MissionBoardPanelState extends State<MissionBoardPanel> {
                     duration: Motion.quick,
                     height: 32,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
+                    decoration: FillDecoration(
                       color: _filter == f
                           ? AppColors.surface3
                           : Colors.transparent,

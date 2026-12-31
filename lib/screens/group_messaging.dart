@@ -71,6 +71,7 @@ import '../tap_detector.dart';
 import '../chat/unsend.dart';
 import '../chat/unsend_action.dart';
 import '../clock.dart';
+import '../fill_decoration.dart';
 
 /// The post a group message quotes. The server stores `in_reply_to`; local
 /// echoes may carry the direct-thread `reply_to` too.
@@ -801,7 +802,7 @@ class _AgentPickRow extends StatelessWidget {
                 duration: Motion.quick,
                 width: 22,
                 height: 22,
-                decoration: BoxDecoration(
+                decoration: FillDecoration(
                   shape: BoxShape.circle,
                   color: selected ? AppColors.accent : Colors.transparent,
                   border: Border.all(
@@ -842,7 +843,7 @@ class _AgentPickChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: Motion.fast,
           padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.s6),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: selected ? AppColors.accent : AppColors.surface2,
             borderRadius: BorderRadius.circular(R.of(16)),
             border:

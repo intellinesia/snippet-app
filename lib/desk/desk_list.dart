@@ -23,6 +23,7 @@ import 'desk_rows.dart';
 import 'desk_status_row.dart' show deskCount, DeskProfileMark;
 import 'desk_seam.dart';
 import 'desk_tip.dart';
+import '../fill_decoration.dart';
 
 /// Picking several sessions at once.
 class DeskPicking {
@@ -641,7 +642,7 @@ class _DeskSearchState extends State<DeskSearch> {
           duration: deskFade(context),
           constraints: const BoxConstraints(minHeight: 36),
           padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
               color: Desk.searchFill, borderRadius: BorderRadius.circular(10)),
           foregroundDecoration: deskFocusRing(state.focus, 10),
           child: Row(children: [
@@ -677,7 +678,7 @@ class DeskNew extends StatelessWidget {
           builder: (context, state) => AnimatedContainer(
             duration: deskFade(context),
             constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 // No fill at rest: on the glass a solid square read as a patch.
                 color: state.hover
                         ? Desk.raisedFill
@@ -735,7 +736,7 @@ class DeskFilterChip extends StatelessWidget {
         duration: deskFade(context),
         constraints: const BoxConstraints(minHeight: 30),
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
             color: selected
                 ? Desk.selectedFill
                 : state.hover

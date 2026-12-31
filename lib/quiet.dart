@@ -11,6 +11,7 @@ import 'platform.dart';
 import 'theme.dart';
 import 'toast_avoid.dart';
 import 'widgets.dart';
+import 'fill_decoration.dart';
 
 // Quiet design language: shared pieces. Surfaces separate by tone, hairlines
 // only where structure needs them, amber only for "needs you" (with the hand
@@ -151,7 +152,7 @@ class _QuietRowState extends State<QuietRow> {
     final body = AnimatedContainer(
       duration: Motion.press,
       margin: EdgeInsets.symmetric(horizontal: S.s4),
-      decoration: BoxDecoration(
+      decoration: FillDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(14),
       ),

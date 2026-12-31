@@ -18,6 +18,7 @@ import '../text_size.dart';
 import '../app_activity.dart';
 import 'composer_layout.dart';
 import 'composer_wait_line.dart';
+import '../fill_decoration.dart';
 
 /// Desktop composer surfaces: one calm card, pinned cards above it. The phone
 /// keeps the pill in composer_card.dart.
@@ -159,7 +160,7 @@ class _DeskButtonState extends State<DeskButton> {
           padding: widget.padding,
           // A bare alignment would stretch a sizeless button to the full row.
           alignment: widget.size == null ? null : Alignment.center,
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(widget.radius ?? R.of(6)),
             border: widget.border == null
