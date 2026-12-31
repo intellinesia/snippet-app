@@ -53,17 +53,17 @@ class EventLine extends StatelessWidget {
     final lineHeight = MediaQuery.textScalerOf(context).scale(grid ? 18 : 20);
     final tap = onTap;
     Widget row = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: grid ? 20 : 26),
+      constraints: BoxConstraints(minHeight: grid ? 20 : (kMobile ? kQuietPhoneRow : 26)),
       child: Padding(
         padding: grid
-            ? const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1)
-            : EdgeInsets.symmetric(horizontal: side, vertical: 3),
+            ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1)
+            : EdgeInsets.symmetric(horizontal: side, vertical: kMobile ? kQuietTapPad : 3),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
               width: grid ? 16 : leadWidth,
               height: lineHeight,
               child: Center(child: grid ? Transform.scale(scale: 12 / 14, child: lead) : lead)),
-          SizedBox(width: grid ? kGridIconGap : 8),
+          SizedBox(width: grid ? kInlineIconGap : 8),
           Expanded(
               child: Text.rich(TextSpan(children: words),
                   style: grid
@@ -116,7 +116,7 @@ class EventLine extends StatelessWidget {
         row,
         Padding(
           padding: grid
-              ? const EdgeInsets.fromLTRB(kGridText, 0, 0, 4)
+              ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).afterIcon, 0, 0, 4)
               : EdgeInsets.fromLTRB(side + leadWidth + 8, 0, side, 6),
           child: under,
         ),

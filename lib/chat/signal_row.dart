@@ -2,6 +2,7 @@
 // errors, coordination envelopes. A dot (a glyph only for trouble), one sentence, an optional
 // time, one optional action and a sub line.
 
+import '../desk/reader/density.dart' show kQuietPhoneRow;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -122,7 +123,7 @@ class SignalRow extends StatelessWidget {
     if (!kMobile && !center) return _event();
     final trouble = tone == SignalTone.danger;
     final base = sans(kMobile ? 14 : 13,
-        height: 1.35,
+        height: kMobile ? 20 / 14 : 1.35,
         weight: trouble ? FontWeight.w500 : null,
         color: trouble ? AppColors.fg1 : AppColors.fg2);
     final sentence = Text.rich(
@@ -162,7 +163,7 @@ class SignalRow extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onAction,
             child: SizedBox(
-              height: kMobile ? 44 : 28,
+              height: kMobile ? kQuietPhoneRow : 28,
               child: Center(
                 child: Text(action!,
                     style: sans(12, weight: FontWeight.w500, color: AppColors.fg1)),
@@ -175,12 +176,10 @@ class SignalRow extends StatelessWidget {
     final padded = ConstrainedBox(
       // Only a row you can tap needs the 48 target; a plain notice keeps
       // the transcript's rhythm so one-line and two-line rows space evenly.
-      constraints: BoxConstraints(
-          minHeight: !kMobile
-              ? 28
-              : onTap != null || action != null
-                  ? 48
-                  : 32),
+      // On the phone every quiet line is one height, its tap area running
+      // into the gaps above and below its words.
+      constraints:
+          BoxConstraints(minHeight: !kMobile ? 28 : kQuietPhoneRow),
       child: Align(
           alignment: center ? Alignment.center : Alignment.centerLeft,
           child: row),

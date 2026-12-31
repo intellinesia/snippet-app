@@ -22,6 +22,7 @@ import '../chat/grouped_card.dart';
 import '../chat/chat_style.dart';
 import '../chat/message_body.dart' show ChatMessageBody;
 import '../desk/reader/reader_bubble.dart' show ReaderBubble;
+import '../desk/reader/density.dart' show kInlineIconGap;
 import '../desk/desk_status_row.dart'
     show DeskGlyph, DeskStatusGlyph, DeskStatusInk;
 import '../media_views.dart';
@@ -1887,7 +1888,8 @@ class TaskStatusLine extends StatefulWidget {
 }
 
 class _TaskStatusLineState extends State<TaskStatusLine> {
-  static double get _inset => kMobile ? 13 : 11;
+  // The mark starts where the words in the bubble below do.
+  static double get _inset => kMobile ? 14 : 12;
   bool _hover = false;
   bool _focus = false;
 
@@ -1903,7 +1905,7 @@ class _TaskStatusLineState extends State<TaskStatusLine> {
           key: const ValueKey('task-line-mark'),
           color: ink,
           size: kMobile ? 13 : 12),
-      const SizedBox(width: 6),
+      const SizedBox(width: kInlineIconGap),
       if (status.isNotEmpty) ...[
         Text(status,
             key: const ValueKey('task-line-status'),
