@@ -1676,7 +1676,7 @@ class _WorkFoldState extends State<WorkFold> {
                     // A turning ring alone: the circles at the right already
                     // name the kinds of step, so the tool is not shown twice.
                     child: SizedBox.square(
-                      dimension: StepDot.size - 4,
+                      dimension: 12,
                       child: CircularProgressIndicator(
                           strokeWidth: 1.4,
                           color: AppColors.fg2.withValues(alpha: .7)),
