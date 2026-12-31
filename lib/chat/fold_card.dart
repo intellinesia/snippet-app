@@ -271,9 +271,9 @@ class _FoldCardState extends State<FoldCard> {
         ),
         foregroundDecoration: FillDecoration(
           borderRadius: radius,
-          border: flat || !_folds || desk && widget.tonal
-              ? null
-              : Border.all(color: desk ? Desk.factsLine : AppColors.border),
+          // No outline: shut, it is a quiet line; open or pressed, its
+          // fill holds what it shows.
+          border: null,
         ),
         child: SizeChangedLayoutNotifier(
           child: Column(

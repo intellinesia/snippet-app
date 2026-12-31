@@ -1,0 +1,226 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/chat/chat_faces.dart';
+import 'package:snippet/chat/event_line.dart';
+import 'package:snippet/chat/lane_lines.dart';
+import 'package:snippet/chat/model/step.dart';
+import 'package:snippet/chat/woke_row.dart';
+import 'package:snippet/desk/approval_card.dart';
+import 'package:snippet/desk/reader/density.dart';
+import 'package:snippet/desk/reader/reader_bubble.dart';
+import 'package:snippet/desk/reader/work_log.dart' show RunTag;
+import 'package:snippet/transcript.dart' show ActivityFold, DenseToolRow;
+import 'package:snippet/theme.dart';
+import 'package:snippet/turn_changes_card.dart';
+import 'package:snippet/widgets.dart';
+
+// Every kind of row in a desktop transcript, in each layout (a group with
+// faces, a chat with one agent, a session's plain text), on the same edges:
+// one text edge for words, icons in the margin just before it, one right
+// edge for the agent's rows with the round icons beyond it, and the three
+// shared gaps. A new kind of row added here can't drift.
+
+ToolStep _bash(String c, {int code = 0}) => ToolStep(
+    tool: 'bash',
+    args: {'command': c},
+    result: {
+      'status': 'ok',
+      'data': {'exit_code': code, 'stdout': code == 0 ? 'ok' : 'Expected: 1'}
+    },
+    startMs: 1000,
+    endMs: 4000);
+
+const double _width = 800;
+
+Widget _rows({required bool plain}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ReaderBubble(
+            name: 'Snippet',
+            mine: false,
+            faceId: 'snippet',
+            // A session's agent writes plain text; its icons sit beside its
+            // last line when that leaves room.
+            boxed: !plain,
+            lastLine: plain ? (_) => 120 : null,
+            trailing: RunTag(
+                key: const ValueKey('marks'),
+                steps: [_bash('make'), _bash('make test', code: 1)],
+                open: false,
+                run: 'marks',
+                onTap: () {}),
+            child: Text('Agent message ' * 30, key: const ValueKey('said'))),
+        AgentEdge(
+          child: EventLine(
+              key: const ValueKey('row-note'),
+              lead: AppIcon('info', size: 14),
+              words: const [TextSpan(text: 'Lead denied a push')]),
+        ),
+        const AgentEdge(
+          child: WokeRow(
+              key: ValueKey('row-woke'),
+              label: 'Woke on schedule',
+              time: 'Thu 14:43',
+              parts: [
+                ('Changed', ['Plan the retention guard \u00b7 done'])
+              ]),
+        ),
+        AgentEdge(
+          child: EventLine(
+              key: const ValueKey('row-aloud'),
+              lead: AppIcon('volume', size: 14),
+              words: const [TextSpan(text: 'Said aloud')],
+              body: const Text('Morning. The plan is finished.')),
+        ),
+        AgentEdge(
+          child: LaneNoteLine(
+              key: const ValueKey('row-lane'),
+              icon: 'layers',
+              name: 'Section headers',
+              preview: 'Should the headers stay pinned?',
+              asked: true,
+              body: const Text('Should the headers stay pinned?')),
+        ),
+        AgentEdge(
+          child: ActivityFold(
+            rows: [DenseToolRow(_bash('make'), key: const ValueKey('a'))],
+            running: false,
+            open: true,
+            onTap: () {},
+          ),
+        ),
+        const AgentEdge(
+          child: TurnChangesCard(event: {
+            'status': 'done',
+            'add': 3,
+            'del': 1,
+            'total_files': 1,
+            'files': [
+              {'path': 'lib/a.dart', 'add': 3, 'del': 1}
+            ]
+          }),
+        ),
+        AgentEdge(
+          child: ApprovalCard(
+            inStep: true,
+            words: (
+              title: 'Run this command?',
+              reason: 'Push the branch',
+              command: 'git push',
+              secrets: const <String>[],
+              count: null,
+              at: 0,
+            ),
+            footer: ApprovalFooter(start: true, onDecide: (_) {}),
+          ),
+        ),
+      ],
+    );
+
+void main() {
+  for (final (name, faces, plain) in [
+    ('a group, with faces', true, false),
+    ('a chat with one agent', false, false),
+    ('a session, plain text', false, true),
+  ]) {
+    testWidgets('every row kind sits on the edges in $name', (t) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      SharedPreferences.setMockInitialValues({});
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1000, 1600);
+      addTearDown(t.view.reset);
+      final origin = GlobalKey();
+      late TranscriptGrid grid;
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.only(left: 60),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: ChatFaces(
+                show: faces,
+                plain: plain,
+                child: Builder(builder: (context) {
+                  grid = TranscriptGrid.of(context);
+                  return SizedBox(key: origin, width: _width, child: _rows(plain: plain));
+                }),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.pump(const Duration(milliseconds: 400));
+      final left = t.getTopLeft(find.byKey(origin)).dx;
+      double x(Finder f) => t.getTopLeft(f.first).dx - left;
+      double cx(Finder f) => t.getCenter(f.first).dx - left;
+
+      // Words: every row's words start on the text edge.
+      final words = {
+        'message': find.byKey(const ValueKey('said')),
+        'note': find.textContaining('Lead denied', findRichText: true),
+        'wake': find.textContaining('Woke on schedule', findRichText: true),
+        'what a wake changed':
+            find.textContaining('Plan the retention', findRichText: true),
+        'said aloud': find.textContaining('Said aloud', findRichText: true),
+        'what was said': find.textContaining('Morning.', findRichText: true),
+        'lane': find.textContaining('Section headers', findRichText: true),
+        'files changed': find.textContaining('changed', findRichText: true),
+        'ask': find.textContaining('Push the branch', findRichText: true),
+      };
+      for (final MapEntry(key: kind, value: f) in words.entries) {
+        expect(f, findsWidgets, reason: kind);
+        expect(x(f), closeTo(grid.text, 0.5),
+            reason: '$kind starts off the text edge in $name');
+      }
+      // Icons: centred in the margin just before the words.
+      for (final icon in ['info', 'volume', 'file-diff']) {
+        final f = find.byWidgetPredicate((w) => w is AppIcon && w.name == icon);
+        expect(f, findsWidgets, reason: icon);
+        expect(cx(f), closeTo(grid.text - kInlineIconGap - 8, 0.5),
+            reason: '$icon off the icon line in $name');
+      }
+      // Right edge: the agent's rows end where its bubbles may, and the
+      // round icons sit beyond, beside the message, at the column's edge.
+      final right = grid.right(_width);
+      for (final key in ['row-note', 'row-woke', 'row-aloud', 'row-lane']) {
+        expect(t.getTopRight(find.byKey(ValueKey(key))).dx - left,
+            lessThanOrEqualTo(right + 0.5),
+            reason: '$key runs past the agent\u2019s right edge in $name');
+      }
+      final marks = t.getRect(find.byKey(const ValueKey('marks')));
+      expect(marks.right - left, closeTo(_width, 0.5), reason: 'marks edge');
+      final said = t.getRect(find.byKey(const ValueKey('said')));
+      expect(marks.top, lessThan(said.bottom),
+          reason: 'the round icons sit beside the message, not under it');
+      expect(said.right - left, lessThanOrEqualTo(right + 0.5),
+          reason: 'the message runs past the agent\u2019s right edge');
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  test('every gap between two rows is one of the three shared gaps', () {
+    const kinds = [null, ...RowKind.values];
+    for (final a in kinds) {
+      for (final b in RowKind.values) {
+        final g = rowGap(a, b);
+        expect([0.0, kGapSmall, kGapMedium, kGapLarge], contains(g),
+            reason: '$a then $b');
+        if (a != null) expect(g, isNot(0.0), reason: '$a then $b');
+      }
+    }
+  });
+
+  test('every layout keeps a line\u2019s words on the message text edge', () {
+    for (final g in [
+      TranscriptGrid.faces,
+      TranscriptGrid.flat,
+      TranscriptGrid.plain
+    ]) {
+      expect(g.afterIcon, g.text);
+      expect(g.iconLeft + 16 + kInlineIconGap, g.text);
+    }
+  });
+}

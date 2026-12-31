@@ -118,6 +118,7 @@ final _all = [
 String _name(String id) => id.toUpperCase();
 
 void main() {
+  _runsAcrossTime();
   tearDown(() => debugDefaultTargetPlatformOverride = null);
 
   test('verdict shows its title and reason, not internal ids', () {
@@ -350,5 +351,34 @@ void main() {
         const ThreadCtx(surface: ThreadSurface.group, desktop: true));
     expect([for (final i in view.items) i.first], [true, false, false, false]);
     expect(view.stacks[a.first.eventId], a);
+  });
+}
+
+// One speaker's messages are one run, however long between them, and a
+// quiet line folded into the round icons does not break it.
+void _runsAcrossTime() {
+  test('one agent\u2019s messages stay one run across time and quiet lines', () {
+    final events = [
+      _ev({'body': 'Understood.'}, actorId: 'acra', minute: 0),
+      _ev({'body': 'Duke joined the chat', 'kind': 'system'},
+          actorId: 'duke', minute: 2),
+      _ev({'body': 'Here is the contract.'}, actorId: 'acra', minute: 5),
+      _ev({'body': 'Progress, not done yet.'}, actorId: 'acra', minute: 25),
+      _ev({'body': 'Thanks'}, actorKind: 'human', actorId: 'local', minute: 26),
+      _ev({'body': 'On it.'}, actorId: 'acra', minute: 27),
+    ];
+    final view = classifyThread(
+        events, const ThreadCtx(surface: ThreadSurface.group, desktop: true));
+    final firsts = [
+      for (final i in view.items)
+        if (i is ThreadMessage) (i.text, i.first)
+    ];
+    expect(firsts, [
+      ('Understood.', true),
+      ('Here is the contract.', false),
+      ('Progress, not done yet.', false),
+      ('Thanks', true),
+      ('On it.', true),
+    ]);
   });
 }
