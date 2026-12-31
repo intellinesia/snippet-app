@@ -277,7 +277,7 @@ Future<void> openArtifact(
   );
 }
 
-String _artifactKindLabel(String kind) => switch (kind) {
+String artifactKindLabel(String kind) => switch (kind) {
       'html' => 'Web page',
       'markdown' => 'Document',
       'image' || 'svg' => 'Image',
@@ -342,7 +342,7 @@ class _ArtifactRowState extends State<ArtifactRow> {
       id: widget.id,
       version: widget.version);
 
-  String get _meta => '${_artifactKindLabel(widget.kind)} · v${widget.version}';
+  String get _meta => '${artifactKindLabel(widget.kind)} · v${widget.version}';
 
   Widget _header(BuildContext context) => GroupedCardHeader(
         icon: artifactIcon(widget.kind),
@@ -529,7 +529,7 @@ class _ArtifactInlineState extends State<ArtifactInline> {
               },
             ),
       name: widget.title,
-      kind: '${_artifactKindLabel(widget.kind)}, version ${widget.version}',
+      kind: '${artifactKindLabel(widget.kind)}, version ${widget.version}',
       phoneKind: 'Version ${widget.version}',
       text: widget.caption,
       onGo: () => openArtifact(context,
@@ -1188,7 +1188,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
     final a = _artifact;
     final v = _version;
     final sub = [
-      if (a != null) _artifactKindLabel(a.kind),
+      if (a != null) artifactKindLabel(a.kind),
       if (v != null) 'v${v.n}',
     ].join(' \u00b7 ');
     return ToastAvoid(
@@ -1244,7 +1244,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       return PreviewBarSlot(PreviewBar(
         icon: artifactIcon(a?.kind ?? ''),
         title: a?.title ?? 'Artifact',
-        meta: a == null ? null : _artifactKindLabel(a.kind),
+        meta: a == null ? null : artifactKindLabel(a.kind),
         leading: [
           const SizedBox(width: 6),
           _versionButton(),
@@ -1289,7 +1289,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
                         decoration: BoxDecoration(
                             color: AppColors.tint1,
                             borderRadius: BorderRadius.circular(R.of(5))),
-                        child: Text(_artifactKindLabel(a.kind),
+                        child: Text(artifactKindLabel(a.kind),
                             style: sans(11.5, color: AppColors.fg3)),
                       ),
                     ],

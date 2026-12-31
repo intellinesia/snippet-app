@@ -309,4 +309,29 @@ void main() {
     ]);
     expect(stepStatus(steps.first, live: false), StepStatus.pending);
   });
+
+  test('artifacts in a row from one agent: one stack, name and time once', () {
+    final a = [
+      for (final (i, k) in ['image', 'html', 'markdown'].indexed)
+        _ev({
+          'artifact': {'id': 'art$i', 'title': 'A$i', 'kind': k, 'version': 1}
+        }, minute: 1)
+    ];
+    final text = _ev({'body': 'Here they are.'}, minute: 2);
+    final lone = _ev({
+      'artifact': {'id': 'art9', 'title': 'Last', 'kind': 'code'}
+    }, minute: 2);
+    final view = classifyThread([...a, text, lone],
+        const ThreadCtx(surface: ThreadSurface.dm, desktop: true));
+    // A picture or page stays in the sender's run: one name and time.
+    expect([for (final i in view.items) i.first], [true, false, false, false, false]);
+    expect(view.stacks[a.first.eventId], a);
+    expect(view.stacks[lone.eventId], [lone]);
+    expect(view.inStack(a[1]), isTrue);
+    expect(view.inStack(text), isFalse);
+    // The phone keeps its cards.
+    final phone = classifyThread([...a],
+        const ThreadCtx(surface: ThreadSurface.dm, desktop: false));
+    expect(phone.stacks, isEmpty);
+  });
 }

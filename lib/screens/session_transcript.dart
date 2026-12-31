@@ -154,8 +154,34 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         }
       }
     }
+    // Desktop: artifacts and pictures shown one after another are one stack,
+    // on the first one's row, in the order they came.
+    final stackAt = <String, List<TranscriptItem>>{};
+    if (!kMobile && kStepsRight) {
+      List<TranscriptItem>? run;
+      for (final item in view.items) {
+        final part = item is ArtifactItem ||
+            (item is PresentedFilesItem && _stacked(item.files));
+        if (!part) {
+          run = null;
+          continue;
+        }
+        if (run == null) {
+          run = stackAt[item.key] = [item];
+        } else {
+          run.add(item);
+          beside.add(item.key);
+        }
+      }
+    }
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
+      if (stackAt[item.key] case final stack?) {
+        out.add(KeyedSubtree(
+            key: ValueKey(item.key), child: _artifactStack(stack)));
+        before = item;
+        continue;
+      }
       if (liveAt[item.key] case final group? when group.length > 1) {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
@@ -766,6 +792,52 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         took: run.took,
         run: run.key,
         onTap: () {});
+  }
+
+  /// Artifacts and pictures in a row as one stack, in the middle of the
+  /// chat between the text line and the right edge, with no bubble or name.
+  Widget _artifactStack(List<TranscriptItem> stack) {
+    final items = <StackItem>[];
+    final artifacts = <String, StackArtifact>{};
+    for (final it in stack) {
+      if (it is ArtifactItem) {
+        final a = (
+          session: widget.sessionId,
+          id: it.id,
+          version: it.version,
+          title: it.title,
+          kind: it.kind,
+          caption: it.caption,
+        );
+        final si = stackItemOf(a);
+        items.add(si);
+        artifacts[si.path] = a;
+      } else if (it is PresentedFilesItem) {
+        items.addAll(it.files);
+      }
+    }
+    final files = [
+      for (final i in items)
+        if (!artifacts.containsKey(i.path)) i.path
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(kGridText, 10, 0, 10),
+      child: Center(
+        child: ArtifactStack(
+          client: widget.client,
+          items: items,
+          artifacts: artifacts,
+          onOpenFile: (f) =>
+              openMedia(context, widget.client, f.path, gallery: files),
+          onDownload: (f) async {
+            final msg = await downloadRemoteFileWithCancel(
+                context, widget.client,
+                path: f.path, name: baseName(f.path));
+            if (msg != null && mounted) toast(context, msg);
+          },
+        ),
+      ),
+    );
   }
 
   Widget _runTag(ToolRunItem run, {bool stopped = false}) => RunTag(

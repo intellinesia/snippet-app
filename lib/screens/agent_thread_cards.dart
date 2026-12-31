@@ -1,3 +1,5 @@
+import '../desk/reader/artifact_stack.dart';
+import '../desk/reader/picture_stack.dart' show StackItem;
 import '../diagnostics.dart';
 import 'package:flutter/material.dart';
 import '../chat/fold_card.dart';
@@ -205,6 +207,38 @@ Widget _audioCard(
     duration: duration,
     words: transcriptText,
   );
+}
+
+/// An artifact message as one card of a stack: the artifact, or the file it
+/// names when it has no id. Null when it names neither.
+({StackItem item, StackArtifact? artifact})? artifactStackPart(
+    CoordinationEvent e, String agentId) {
+  final artifact = e.payload['artifact'];
+  if (artifact is! Map) return null;
+  final id = (artifact['id'] ?? '').toString().trim();
+  final rawSession = (artifact['session'] ?? '').toString().trim();
+  final originSession = (e.payload['origin_session'] ?? '').toString().trim();
+  final session = rawSession.isNotEmpty
+      ? rawSession
+      : (originSession.isNotEmpty ? originSession : 'inbox-$agentId');
+  final rawTitle = (artifact['title'] ?? '').toString().trim();
+  final title =
+      rawTitle.isNotEmpty ? rawTitle : (id.isNotEmpty ? id : 'Artifact');
+  if (id.isEmpty) {
+    final path = (artifact['path'] ?? artifact['url'] ?? '').toString().trim();
+    if (path.isEmpty) return null;
+    return (item: (path: path, caption: title), artifact: null);
+  }
+  final kind = (artifact['kind'] ?? 'file').toString().trim();
+  final a = (
+    session: session,
+    id: id,
+    version: (artifact['version'] as num?)?.toInt() ?? 1,
+    title: title,
+    kind: kind.isEmpty ? 'file' : kind,
+    caption: (artifact['caption'] ?? '').toString().trim(),
+  );
+  return (item: stackItemOf(a), artifact: a);
 }
 
 Widget _artifactCard(

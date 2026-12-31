@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/desk/reader/agent_notes.dart' show FaceDot, NoteTag;
+import 'package:snippet/desk/reader/artifact_stack.dart';
 import 'package:snippet/desk/reader/density.dart';
+import 'package:snippet/screens/artifact_viewer.dart' show ArtifactRow;
 import 'package:snippet/desk/reader/work_log.dart'
     show RunTag, StepDot, WorkFold, kNoteKind;
 import 'package:snippet/screens/session.dart';
@@ -151,6 +153,13 @@ void main() {
         expect(lines[i].top - lines[i - 1].bottom, greaterThan(8),
             reason: 'two lines of work stacked at ${lines[i].top}');
       }
+
+      // Artifacts in a row are one stack with a name under it; a text
+      // message splits them; a lone one is a stack without arrows.
+      expect(find.byType(ArtifactStack), findsNWidgets(3));
+      expect(find.text('1 of 4'), findsOneWidget);
+      expect(find.byKey(const ValueKey('stack-name')), findsNWidgets(2));
+      expect(find.byType(ArtifactRow), findsNothing);
 
       // Agents' reactions leave no line: the notes on both sides of them
       // stay one group.

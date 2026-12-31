@@ -74,6 +74,8 @@ import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
 import '../chat/chat_faces.dart';
+import '../desk/reader/artifact_stack.dart';
+import '../desk/reader/picture_stack.dart' show PictureStack, StackItem;
 import '../desk/reader/work_log.dart'
     show
         WorkLogScope,
@@ -147,7 +149,6 @@ import '../composer/composer_tray.dart';
 import '../composer/voice_note.dart';
 import '../composer/slash_menu.dart';
 import '../media_views.dart';
-import '../desk/reader/picture_stack.dart' show PictureStack;
 import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/reader/agent_notes.dart'
     show AgentNote, NoteTag, NoteBubbles, faceFlyer, kNotesRight;

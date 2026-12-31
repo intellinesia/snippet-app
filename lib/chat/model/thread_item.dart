@@ -119,8 +119,20 @@ class ThreadSystemLine extends ThreadItem {
 
 class ThreadView {
   const ThreadView(
-      {required this.items, required this.byId, required this.reactions});
+      {required this.items,
+      required this.byId,
+      required this.reactions,
+      this.stacks = const {}});
   final List<ThreadItem> items;
+
+  /// Artifacts one agent sent one after another, as one stack: the first
+  /// one's event holds them all, in order; the rest show nothing of their
+  /// own. Only where the chat draws stacks.
+  final Map<String, List<CoordinationEvent>> stacks;
+
+  /// Whether [e] is drawn inside an earlier artifact's stack.
+  bool inStack(CoordinationEvent e) =>
+      stacks.values.any((s) => s.length > 1 && s.skip(1).contains(e));
   final Map<String, CoordinationEvent> byId;
   final Map<String, List<ReactionGroup>> reactions;
 

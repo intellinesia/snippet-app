@@ -209,6 +209,39 @@ List<Map<String, dynamic>> messyChat() => [
         'text':
             'The redaction fix is in, and 49 of 50 test runs passed on the first try. The one that failed now passes.'
       }),
+      // Artifacts shown one after another: a picture, a web page, a
+      // document and code, then a text message, then a lone one.
+      _ev('artifact_presented', {
+        'id': 'art-shot',
+        'version': 1,
+        'title': 'Transcript C, agent chat',
+        'artifact_kind': 'image',
+      }),
+      _ev('artifact_presented', {
+        'id': 'art-page',
+        'version': 2,
+        'title': 'Cadence setup directions',
+        'artifact_kind': 'html',
+      }),
+      _ev('artifact_presented', {
+        'id': 'art-doc',
+        'version': 1,
+        'title': 'Release notes for alpha.19',
+        'artifact_kind': 'markdown',
+      }),
+      _ev('artifact_presented', {
+        'id': 'art-code',
+        'version': 1,
+        'title': 'redact.rs',
+        'artifact_kind': 'code',
+      }),
+      _ev('assistant_text', {'text': 'The four are above. One more:'}),
+      _ev('artifact_presented', {
+        'id': 'art-table',
+        'version': 1,
+        'title': 'Test runs by lane',
+        'artifact_kind': 'csv',
+      }),
       // Agents' check marks on what they read, delivered to this session as
       // reactions: notes to the agent, never lines in the chat.
       _ev('user_input', {
