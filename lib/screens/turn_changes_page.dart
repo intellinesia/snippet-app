@@ -5,8 +5,7 @@ import '../file_icons.dart';
 import '../desk/desk_press.dart';
 import '../desk_tokens.dart';
 import '../desk/panels/panel_parts.dart';
-import '../mobile_kit/search.dart';
-import '../mobile_kit/tokens.dart';
+import '../mobile_kit.dart';
 import '../motion_routes.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
@@ -137,39 +136,111 @@ void openTurnChanges(
   );
 }
 
-/// The phone page around [TurnChangesList].
-class TurnChangesPage extends StatelessWidget {
+/// The phone page of a turn's files, in the Settings shell: back arrow,
+/// title, the totals and search at the right, and the files on the sheet.
+class TurnChangesPage extends StatefulWidget {
   const TurnChangesPage(
       {super.key, required this.event, required this.onOpenFile});
   final Map<String, dynamic> event;
   final void Function(TurnFileChange file) onOpenFile;
 
   @override
+  State<TurnChangesPage> createState() => _TurnChangesPageState();
+}
+
+class _TurnChangesPageState extends State<TurnChangesPage> {
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'turn-changes-search');
+  late List<TurnFileChange> _files = turnChangeFiles(widget.event);
+  bool _searchOpen = false;
+  String _query = '';
+
+  @override
+  void didUpdateWidget(TurnChangesPage old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.event, widget.event)) {
+      _files = turnChangeFiles(widget.event);
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searchOpen = !_searchOpen;
+      if (!_searchOpen) {
+        _search.clear();
+        _query = '';
+      }
+    });
+    if (!_searchOpen) _searchFocus.unfocus();
+  }
+
+  @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final add = (event['add'] as num?)?.toInt() ?? 0;
-    final del = (event['del'] as num?)?.toInt() ?? 0;
-    return Scaffold(
-      backgroundColor: AppColors.pageCanvas,
-      body: SafeArea(
-        bottom: false,
-        child: Column(children: [
-          SnAppBar(
-            title: turnChangesTitle(event),
-            subtitle: [
-              if (add > 0) '+${groupDigits(add)}',
-              if (del > 0) '\u2212${groupDigits(del)}',
-            ].join('  '),
-            bordered: false,
-            background: AppColors.pageCanvas,
-            onBack: () => Navigator.pop(context),
-          ),
-          Expanded(child: TurnChangesList(event: event, onOpenFile: onOpenFile)),
-        ]),
+    final add = (widget.event['add'] as num?)?.toInt() ?? 0;
+    final del = (widget.event['del'] as num?)?.toInt() ?? 0;
+    final n = (widget.event['total_files'] as num?)?.toInt() ?? 0;
+    final unlisted = (n > 0 ? n : _files.length) - _files.length;
+    return PopScope(
+      // Back closes search first, as on Settings.
+      canPop: !_searchOpen,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _searchOpen) _toggleSearch();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.bg,
+        body: MkPage(
+          title: turnChangesTitle(widget.event),
+          onBack: () => Navigator.maybePop(context),
+          compact: true,
+          sheet: true,
+          bottomClearance: false,
+          headerTrailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            // The totals, small, beside search: the bar stays Settings' height.
+            if (!_searchOpen && (add > 0 || del > 0))
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: TurnDelta(add, del,
+                    key: const ValueKey('turn-changes-totals'), size: 13),
+              ),
+            MkActionCluster(actions: [
+              MkAction(_searchOpen ? 'x' : 'search',
+                  _searchOpen ? 'Close search' : 'Search files', _toggleSearch),
+            ]),
+          ]),
+          filters: _searchOpen
+              ? Builder(
+                  builder: (context) => MkSheetSearch(
+                    fieldKey: const ValueKey('turn-changes-search'),
+                    controller: _search,
+                    focusNode: _searchFocus,
+                    hint: 'Search files',
+                    onChanged: (v) => setState(() => _query = v),
+                  ),
+                )
+              : null,
+          slivers: turnChangesSlivers(context,
+              files: _files,
+              query: _query,
+              unlisted: unlisted,
+              side: _side,
+              onOpenFile: widget.onOpenFile),
+        ),
       ),
     );
   }
 }
+
+/// On the phone's sheet: the edge Settings sets its group names on, so the
+/// folder names and the file icons start where its names start.
+const double _side = 24;
 
 /// How many files a turn changed, as the list's title says it.
 String turnChangesTitle(Map<String, dynamic> event) {
@@ -232,35 +303,10 @@ class _TurnChangesListState extends State<TurnChangesList> {
     super.dispose();
   }
 
-  List<_Item> _items() {
-    final q = _query.trim().toLowerCase();
-    final shown = q.isEmpty
-        ? _files
-        : [
-            for (final f in _files)
-              if (f.path.toLowerCase().contains(q) ||
-                  (f.from?.toLowerCase().contains(q) ?? false))
-                f
-          ];
-    final byFolder = <String, List<TurnFileChange>>{};
-    for (final f in shown) {
-      byFolder.putIfAbsent(f.folder, () => []).add(f);
-    }
-    final folders = byFolder.keys.toList()..sort();
-    return [
-      for (final d in folders) ...[
-        _Folder(d, byFolder[d]!.length),
-        for (final f in byFolder[d]!..sort((a, b) => a.name.compareTo(b.name)))
-          _File(f),
-      ]
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
     final desk = !kMobile;
-    final items = _items();
     final unlisted = _total - _files.length;
     final side = desk ? kPanelSide : MK.edge + 4;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -287,47 +333,89 @@ class _TurnChangesListState extends State<TurnChangesList> {
         child: CustomScrollView(
           key: const ValueKey('turn-changes-list'),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            if (items.isEmpty && _query.trim().isNotEmpty)
-              SliverToBoxAdapter(
-                  child: MkSearchNoResults(_query,
-                      padding: EdgeInsets.symmetric(
-                          horizontal: side, vertical: 14)))
-            else
-              // Rows are built as they scroll into view, so a turn of
-              // two thousand files opens as fast as one of ten.
-              SliverList.builder(
-                itemCount: items.length,
-                itemBuilder: (context, i) => switch (items[i]) {
-                  _Folder f => _FolderHead(f.path, f.count, side: side),
-                  _File f => desk
-                      ? _DeskFileRow(f.file,
-                          onTap: () => widget.onOpenFile(f.file))
-                      : _FileRow(f.file,
-                          onTap: () => widget.onOpenFile(f.file)),
-                },
-              ),
-            if (unlisted > 0 && _query.trim().isEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  key: const ValueKey('turn-changes-unlisted'),
-                  padding: EdgeInsets.fromLTRB(side, 16, side, 0),
-                  child: Text(
-                      '${groupDigits(unlisted)} smaller ${unlisted == 1 ? 'change isn\u2019t' : 'changes aren\u2019t'} listed. '
-                      'A newer Snippet on your computer lists every file.',
-                      style: desk
-                          ? panelText(color: AppColors.fg3)
-                          : sans(13.5, height: 1.4, color: AppColors.fg3)),
-                ),
-              ),
-            SliverToBoxAdapter(
-                child: SizedBox(
-                    height: MediaQuery.paddingOf(context).bottom + 24)),
-          ],
+          slivers: turnChangesSlivers(context,
+              files: _files,
+              query: _query,
+              unlisted: unlisted,
+              side: side,
+              onOpenFile: widget.onOpenFile),
         ),
       ),
     ]);
   }
+}
+
+
+/// The files a turn changed that match [query], each folder's name above
+/// its files.
+List<_Item> _turnItems(List<TurnFileChange> files, String query) {
+  final q = query.trim().toLowerCase();
+  final shown = q.isEmpty
+      ? files
+      : [
+          for (final f in files)
+            if (f.path.toLowerCase().contains(q) ||
+                (f.from?.toLowerCase().contains(q) ?? false))
+              f
+        ];
+  final byFolder = <String, List<TurnFileChange>>{};
+  for (final f in shown) {
+    byFolder.putIfAbsent(f.folder, () => []).add(f);
+  }
+  final folders = byFolder.keys.toList()..sort();
+  return [
+    for (final d in folders) ...[
+      _Folder(d, byFolder[d]!.length),
+      for (final f in byFolder[d]!..sort((a, b) => a.name.compareTo(b.name)))
+        _File(f),
+    ]
+  ];
+}
+
+/// The list of a turn's files, for the phone's page and the desktop's panel.
+List<Widget> turnChangesSlivers(
+  BuildContext context, {
+  required List<TurnFileChange> files,
+  required String query,
+  required int unlisted,
+  required double side,
+  required void Function(TurnFileChange file) onOpenFile,
+}) {
+  final desk = !kMobile;
+  final items = _turnItems(files, query);
+  return [
+    if (items.isEmpty && query.trim().isNotEmpty)
+      SliverToBoxAdapter(
+          child: MkSearchNoResults(query,
+              padding: EdgeInsets.symmetric(horizontal: side, vertical: 14)))
+    else
+      // Rows are built as they scroll into view, so a turn of two thousand
+      // files opens as fast as one of ten.
+      SliverList.builder(
+        itemCount: items.length,
+        itemBuilder: (context, i) => switch (items[i]) {
+          _Folder f => _FolderHead(f.path, f.count, side: side),
+          _File f => desk
+              ? _DeskFileRow(f.file, onTap: () => onOpenFile(f.file))
+              : _FileRow(f.file, side: side, onTap: () => onOpenFile(f.file)),
+        },
+      ),
+    if (unlisted > 0 && query.trim().isEmpty)
+      SliverToBoxAdapter(
+        child: Padding(
+          key: const ValueKey('turn-changes-unlisted'),
+          padding: EdgeInsets.fromLTRB(side, 16, side, 0),
+          child: Text(
+              '${groupDigits(unlisted)} smaller ${unlisted == 1 ? 'change isn\u2019t' : 'changes aren\u2019t'} listed. '
+              'A newer Snippet on your computer lists every file.',
+              style: desk
+                  ? panelText(color: AppColors.fg3)
+                  : sans(13.5, height: 1.4, color: AppColors.fg3)),
+        ),
+      ),
+    SliverToBoxAdapter(
+        child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 24)),
+  ];
 }
 
 class _FolderHead extends StatelessWidget {
@@ -359,8 +447,9 @@ class _FolderHead extends StatelessWidget {
 }
 
 class _FileRow extends StatelessWidget {
-  const _FileRow(this.file, {required this.onTap});
+  const _FileRow(this.file, {required this.onTap, required this.side});
   final TurnFileChange file;
+  final double side;
   final VoidCallback onTap;
 
   @override
@@ -374,15 +463,13 @@ class _FileRow extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: note == null ? 48 : 58),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(MK.edge + 4, 8, MK.edge + 4, 8),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 8),
           child: Row(children: [
-            SizedBox(
-                width: 22,
-                child: Center(
-                    child: Opacity(
-                        opacity: gone ? 0.5 : 1,
-                        child: FileGlyph(file.name, size: 17)))),
-            const SizedBox(width: 12),
+            // The icon starts on the folder name's edge.
+            Opacity(
+                opacity: gone ? 0.5 : 1,
+                child: FileGlyph(file.name, size: 17)),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

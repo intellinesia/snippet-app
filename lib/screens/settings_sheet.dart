@@ -247,68 +247,19 @@ class _SettingsSheetState extends State<SettingsSheet> {
     );
   }
 
-  // The field sits on the sheet like one of its tiles: the same fill and
-  // side inset as the rows below, so it reads as a box you can type in.
-  Widget _searchField() => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-        child: Semantics(
-          textField: true,
-          label: 'Search settings',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _searchFocus.requestFocus,
-            // WHY: Builder so the fill reads the sheet scope MkPage puts
-            // around this slot, not the one above the page.
-            child: Builder(builder: (context) => Container(
-              key: const Key('settings-sheet-search'),
-              constraints: const BoxConstraints(minHeight: 52),
-              decoration: BoxDecoration(
-                color: mkTileFill(context),
-                borderRadius: BorderRadius.circular(kAndroidLook ? 26 : 14),
-              ),
-              child: Row(children: [
-                const SizedBox(width: 18),
-                AppIcon('search', size: 20, color: AppColors.fg3),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: TextField(
-                    controller: _query,
-                    focusNode: _searchFocus,
-                    autofocus: true,
-                    style: sans(15.5, color: AppColors.fg1),
-                    cursorColor: AppColors.accent,
-                    cursorWidth: 2,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: (_) {
-                      final r =
-                          searchSettingsPages(_query.text, values: _values);
-                      if (r.isNotEmpty) _open(r.first.row.page);
-                    },
-                    decoration: InputDecoration(
-                      isCollapsed: true,
-                      filled: false,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 15),
-                      hintText: 'Search settings',
-                      hintStyle: sans(15.5, color: AppColors.fg3),
-                    ),
-                  ),
-                ),
-                if (_query.text.isNotEmpty)
-                  MkIconButton(
-                    icon: 'x',
-                    label: 'Clear search',
-                    bare: true,
-                    size: 44,
-                    onTap: () => _query.clear(),
-                  )
-                else
-                  const SizedBox(width: 16),
-              ]),
-            )),
-          ),
+  // The shell's shared search field, as the files page uses too.
+  Widget _searchField() => Builder(
+        // WHY: Builder so the fill reads the sheet scope MkPage puts around
+        // this slot, not the one above the page.
+        builder: (context) => MkSheetSearch(
+          fieldKey: const Key('settings-sheet-search'),
+          controller: _query,
+          focusNode: _searchFocus,
+          hint: 'Search settings',
+          onSubmitted: (_) {
+            final r = searchSettingsPages(_query.text, values: _values);
+            if (r.isNotEmpty) _open(r.first.row.page);
+          },
         ),
       );
 
