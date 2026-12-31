@@ -10,6 +10,7 @@ import '../../settings_form.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../tap_detector.dart';
+import '../../fill_decoration.dart';
 
 /// A new task goes to Lead as a request: it files the task, picks
 /// or starts the session, and offers it to the chosen agent.
@@ -124,7 +125,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
             duration: Motion.fast,
             height: PaneRow.pill,
             padding: const EdgeInsets.symmetric(horizontal: 9),
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: selected ? PaneRow.plate : Grouped.card,
               border: Border.all(
                   color: selected ? AppColors.lineStrong : Grouped.cardBorder),
@@ -157,7 +158,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
                 duration: Motion.fast,
                 width: 44,
                 height: 44,
-                decoration: BoxDecoration(
+                decoration: FillDecoration(
                   shape: BoxShape.circle,
                   color: AppColors.fg1.withValues(alpha: 0.06),
                   border: Border.all(

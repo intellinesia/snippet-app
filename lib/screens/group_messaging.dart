@@ -73,6 +73,7 @@ import '../tap_detector.dart';
 import '../chat/unsend.dart';
 import '../chat/unsend_action.dart';
 import '../clock.dart';
+import '../fill_decoration.dart';
 
 /// The post a group message quotes. The server stores `in_reply_to`; local
 /// echoes may carry the direct-thread `reply_to` too.
@@ -803,7 +804,7 @@ class _AgentPickRow extends StatelessWidget {
                 duration: Motion.quick,
                 width: 22,
                 height: 22,
-                decoration: BoxDecoration(
+                decoration: FillDecoration(
                   shape: BoxShape.circle,
                   color: selected ? AppColors.accent : Colors.transparent,
                   border: Border.all(
@@ -844,7 +845,7 @@ class _AgentPickChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: Motion.fast,
           padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.s6),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: selected ? AppColors.accent : AppColors.surface2,
             borderRadius: BorderRadius.circular(R.of(16)),
             border:
@@ -2525,7 +2526,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     final topGap = index == 0
         ? 0.0
         : kMobile
-            ? (run.first ? 28.0 : ChatColors.runGap)
+            ? (run.first ? ChatColors.groupGap : ChatColors.runGap)
             : (run.first || stamp != null ? kBubbleTurnGap : kBubbleRunGap);
     if (sys != null) {
       final at = _eventTime(e);
@@ -2583,9 +2584,15 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             : _deskQuote(replyToId, quotedTarget),
       );
     }
+    // An agent's reply that opens a run reads quote first, then who
+    // wrote it, then the bubble: its line rises from the 18 point face.
+    final quoteFirst = replyToId != null && !mine && run.first;
     final quote = replyToId == null
         ? null
         : ReplyContextLine(
+            spineX: quoteFirst ? 9 : 6,
+            indent: quoteFirst ? 24 : null,
+            reach: quoteFirst ? 5 : 9,
             text: quotedTarget != null
                 ? quotePreviewText(quotedTarget.body,
                     field: quotedTarget.payload['attachments'])
@@ -2610,9 +2617,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             ),
             child: quote,
           );
-    // An agent's reply that opens a run reads quote first, then who
-    // wrote it, then the bubble.
-    final quoteFirst = quote != null && !mine && run.first;
     Widget buildContent({bool withQuote = true}) =>
         card ??
         ChatMessageWithAttachments(
@@ -2656,7 +2660,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           if (stamp != null) _dayDivider(stamp),
           if (quoteFirst)
             Padding(
-              padding: const EdgeInsets.only(top: 2, left: 12),
+              padding: const EdgeInsets.only(top: 2),
               child: quote,
             ),
           if (!mine && run.first)

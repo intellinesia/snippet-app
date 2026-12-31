@@ -265,7 +265,13 @@ class ComposerPillSurface extends StatelessWidget {
       this.highlight = false,
       this.fill,
       this.radius,
-      this.quiet = false});
+      this.quiet = false,
+      this.clip = false});
+
+  /// Clips what's inside to the pill's inside edge, following its rounded
+  /// corners, so a row that scrolls sideways (the phone's attachments) ends
+  /// at the edge instead of running past it.
+  final bool clip;
 
   final Widget child;
   final bool highlight;
@@ -281,24 +287,46 @@ class ComposerPillSurface extends StatelessWidget {
     // Board: a 56 glass capsule on iPhone; a 52 filled s3 field on Android.
     if (kMobile && fill == null && !highlight) {
       if (quiet) {
+        final edge = Border.all(color: AppColors.border2, width: 1);
+        if (clip) {
+          // The hairline drawn over the clipped content, so anything that
+          // reaches the edge sits inside it. Same size as without the clip.
+          return Container(
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(28),
+            ),
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              border: edge,
+            ),
+            child: child,
+          );
+        }
         return Container(
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           decoration: BoxDecoration(
             color: AppColors.surface2,
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: AppColors.border2, width: 1),
+            border: edge,
           ),
           child: child,
         );
       }
       final r = radius ?? (kAndroidLook ? 26.0 : C7.pillRadius);
-      final body = Container(
+      Widget body = Container(
         constraints: BoxConstraints(minHeight: kAndroidLook ? 52 : 56),
         padding:
             EdgeInsets.symmetric(horizontal: 6, vertical: kAndroidLook ? 2 : 6),
         child: child,
       );
+      if (clip) {
+        body = ClipRRect(borderRadius: BorderRadius.circular(r), child: body);
+      }
       return kAndroidLook
           ? DecoratedBox(
               decoration: BoxDecoration(
@@ -307,15 +335,23 @@ class ComposerPillSurface extends StatelessWidget {
               child: body)
           : MkGlass(radius: r, child: body);
     }
+    final ring =
+        highlight ? Border.all(color: AppColors.accent, width: 1.5) : null;
+    final round = BorderRadius.circular(radius ?? C7.pillRadius);
     return Container(
       constraints: BoxConstraints(minHeight: C7.pill),
-      padding: const EdgeInsets.all(4),
+      // With the clip the ring is drawn over the content, so the padding
+      // takes its width to keep the same size.
+      padding: EdgeInsets.all(clip && highlight ? 5.5 : 4),
+      clipBehavior: clip ? Clip.antiAlias : Clip.none,
       decoration: BoxDecoration(
         color: fill ?? (kMobile ? AppColors.surface2 : C7.row),
-        borderRadius: BorderRadius.circular(radius ?? C7.pillRadius),
-        border:
-            highlight ? Border.all(color: AppColors.accent, width: 1.5) : null,
+        borderRadius: round,
+        border: clip ? null : ring,
       ),
+      foregroundDecoration: clip && ring != null
+          ? BoxDecoration(borderRadius: round, border: ring)
+          : null,
       child: child,
     );
   }
@@ -401,77 +437,77 @@ class ComposerVoicePill extends StatelessWidget {
           Expanded(
             child: _HintFade(
               builder: (shown) => _SlideToCancel(
-              onCancel: onDiscard,
-              builder: (dx, progress, armed) {
-                // The hint shows for the first second, then leaves the wave
-                // alone; sliding brings it back.
-                final hintOn = math.max(shown, progress > 0 ? 1.0 : 0.0);
-                final hint = armed ? 'Release to cancel' : 'Slide to cancel';
-                final style = sans(13,
-                    height: 18 / 13,
-                    weight: armed ? FontWeight.w500 : null,
-                    color: armed ? AppColors.fg1 : AppColors.fg2);
-                final tp = TextPainter(
-                    text: TextSpan(text: hint, style: style),
-                    textDirection: TextDirection.ltr,
-                    maxLines: 1)
-                  ..layout();
-                final labelW = tp.width + 16;
-                tp.dispose();
-                // Timer and wave ride the finger; the hint glides to the
-                // left edge instead, so "Release to cancel" stays readable.
-                return Row(children: [
-                  Transform.translate(
-                    offset: Offset(dx, 0),
-                    child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: timer),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: SizedBox(
-                        height: 28,
-                        child: Stack(children: [
-                          Positioned.fill(
-                            child: Transform.translate(
-                              offset: Offset(dx, 0),
-                              child: Opacity(
-                                opacity: (1 - 1.6 * progress).clamp(0.0, 1.0),
-                                child: hintOn <= 0
-                                    ? wave
-                                    : ShaderMask(
-                                        blendMode: BlendMode.dstIn,
-                                        shaderCallback: (r) =>
-                                            _hintGap(r, (labelW + 16) * hintOn),
-                                        child: wave,
-                                      ),
+                onCancel: onDiscard,
+                builder: (dx, progress, armed) {
+                  // The hint shows for the first second, then leaves the wave
+                  // alone; sliding brings it back.
+                  final hintOn = math.max(shown, progress > 0 ? 1.0 : 0.0);
+                  final hint = armed ? 'Release to cancel' : 'Slide to cancel';
+                  final style = sans(13,
+                      height: 18 / 13,
+                      weight: armed ? FontWeight.w500 : null,
+                      color: armed ? AppColors.fg1 : AppColors.fg2);
+                  final tp = TextPainter(
+                      text: TextSpan(text: hint, style: style),
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1)
+                    ..layout();
+                  final labelW = tp.width + 16;
+                  tp.dispose();
+                  // Timer and wave ride the finger; the hint glides to the
+                  // left edge instead, so "Release to cancel" stays readable.
+                  return Row(children: [
+                    Transform.translate(
+                      offset: Offset(dx, 0),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: timer),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: SizedBox(
+                          height: 28,
+                          child: Stack(children: [
+                            Positioned.fill(
+                              child: Transform.translate(
+                                offset: Offset(dx, 0),
+                                child: Opacity(
+                                  opacity: (1 - 1.6 * progress).clamp(0.0, 1.0),
+                                  child: hintOn <= 0
+                                      ? wave
+                                      : ShaderMask(
+                                          blendMode: BlendMode.dstIn,
+                                          shaderCallback: (r) => _hintGap(
+                                              r, (labelW + 16) * hintOn),
+                                          child: wave,
+                                        ),
+                                ),
                               ),
                             ),
-                          ),
-                          Align(
-                            alignment: Alignment(-progress, 0),
-                            child: IgnorePointer(
-                              child: Opacity(
-                                opacity: hintOn,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    AppIcon('chevron-left',
-                                        size: 14, color: style.color),
-                                    const SizedBox(width: 2),
-                                    Text(hint, maxLines: 1, style: style),
-                                  ]),
+                            Align(
+                              alignment: Alignment(-progress, 0),
+                              child: IgnorePointer(
+                                child: Opacity(
+                                  opacity: hintOn,
+                                  child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AppIcon('chevron-left',
+                                            size: 14, color: style.color),
+                                        const SizedBox(width: 2),
+                                        Text(hint, maxLines: 1, style: style),
+                                      ]),
+                                ),
                               ),
                             ),
-                          ),
-                        ]),
+                          ]),
+                        ),
                       ),
                     ),
-                  ),
-                ]);
-              },
-            ),
+                  ]);
+                },
+              ),
             ),
           )
         else ...[

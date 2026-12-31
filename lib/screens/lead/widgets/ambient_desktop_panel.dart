@@ -9,6 +9,7 @@ import '../../../theme.dart';
 import '../../../widgets.dart';
 import 'ambient_stage.dart' show AmbientHeardLine;
 import '../../../tap_detector.dart';
+import '../../../fill_decoration.dart';
 
 /// Desktop body of the ambient stage: header, live caption, recent heard rows.
 class AmbientDesktopPanel extends StatelessWidget {
@@ -163,7 +164,7 @@ class _CallButton extends StatelessWidget {
             duration: Motion.fast,
             width: 52,
             height: 52,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               shape: BoxShape.circle,
               color: color.withValues(alpha: enabled ? 1 : 0.4),
             ),

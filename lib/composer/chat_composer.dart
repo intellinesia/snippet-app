@@ -161,7 +161,9 @@ class ChatComposer extends StatelessWidget {
   Widget? _notice() {
     if (highlight) {
       return const ComposerWaitLine(
-          key: ValueKey('composer-drop'), icon: 'upload', text: 'Drop to attach');
+          key: ValueKey('composer-drop'),
+          icon: 'upload',
+          text: 'Drop to attach');
     }
     if (offline) return null;
     final problem = fileProblem?.call();
@@ -204,7 +206,8 @@ class ChatComposer extends StatelessWidget {
     if (canSend()) onSend();
   }
 
-  Widget _phoneCard() => ComposerCard(
+  Widget _phoneCard({Widget? files}) => ComposerCard(
+        files: files,
         highlight: highlight,
         quiet: quietCapsule,
         text: input,
@@ -359,9 +362,7 @@ class ChatComposer extends StatelessWidget {
           child: ConstrainedBox(
             // The gutter sits outside the column so it lines up with the rows.
             constraints: BoxConstraints(
-                maxWidth: kMobile
-                    ? double.infinity
-                    : kChatMeasure + 2 * 24),
+                maxWidth: kMobile ? double.infinity : kChatMeasure + 2 * 24),
             child: LiveCaptionAnchor(
               padding: EdgeInsets.fromLTRB(
                   kMobile ? 12 : 24,
@@ -371,7 +372,8 @@ class ChatComposer extends StatelessWidget {
                   // Over the keyboard it sits 8 off; the gap eases between
                   // the two as the keyboard moves, so it never snaps.
                   kMobile
-                      ? _dockGap(keyboard, math.max(26.0, mq.padding.bottom - 8))
+                      ? _dockGap(
+                          keyboard, math.max(26.0, mq.padding.bottom - 8))
                       : 18),
               child: ListenableBuilder(
                 listenable: Listenable.merge([voice, input, listen]),
@@ -389,7 +391,8 @@ class ChatComposer extends StatelessWidget {
                       // Rows over the card (mentions, queue, reply, files)
                       // open and close by growing from the card's top edge.
                       AnimatedSize(
-                        duration: reduceMotion(context) ? Duration.zero : Motion.base,
+                        duration:
+                            reduceMotion(context) ? Duration.zero : Motion.base,
                         curve: Motion.enter,
                         alignment: Alignment.bottomCenter,
                         child: Column(
@@ -406,12 +409,12 @@ class ChatComposer extends StatelessWidget {
                                     alignment: Alignment.centerLeft,
                                     child: notice),
                               ),
-                            if (attachmentBar != null && (kMobile || recording))
-                              kMobile
-                                  ? attachmentBar
-                                  : Padding(
-                                      padding: const EdgeInsets.only(bottom: 8),
-                                      child: attachmentBar),
+                            // Phone: the files sit inside the card, above the
+                            // words; over the recorder they stay above it.
+                            if (attachmentBar != null && recording)
+                              Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: attachmentBar),
                           ],
                         ),
                       ),
@@ -437,7 +440,7 @@ class ChatComposer extends StatelessWidget {
                                         child: KeyedSubtree(
                                           key: cardKey,
                                           child: kMobile
-                                              ? _phoneCard()
+                                              ? _phoneCard(files: attachmentBar)
                                               : _deskCard(files: attachmentBar),
                                         ),
                                       ),
@@ -446,7 +449,7 @@ class ChatComposer extends StatelessWidget {
                                 : KeyedSubtree(
                                     key: cardKey,
                                     child: kMobile
-                                        ? _phoneCard()
+                                        ? _phoneCard(files: attachmentBar)
                                         : _deskCard(files: attachmentBar)),
                       ),
                     ],

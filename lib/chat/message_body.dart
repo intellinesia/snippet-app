@@ -6,7 +6,7 @@ import 'package:markdown/markdown.dart' as md;
 import '../api.dart';
 import '../canvas/canvas_link.dart';
 import '../desk/reader/reader_markdown.dart';
-import '../canvas/artifact_link_card.dart' show linkCardFor;
+import '../canvas/artifact_link_card.dart' show linkCardFor, linkCardsFor;
 import '../media_views.dart';
 import '../message_reactions.dart';
 import '../plain_text.dart';
@@ -89,6 +89,22 @@ class _LinkSegment extends _BodySegment {
 class _CanvasSegment extends _BodySegment {
   _CanvasSegment(this.card);
   final CanvasMarkdownSegment card;
+}
+
+/// Segments in runs: each canvas or artifact link run is one group, every
+/// other segment a group of its own.
+List<List<_BodySegment>> _runs(List<_BodySegment> segs) {
+  final out = <List<_BodySegment>>[];
+  for (final s in segs) {
+    if (s is _CanvasSegment &&
+        out.isNotEmpty &&
+        out.last.first is _CanvasSegment) {
+      out.last.add(s);
+    } else {
+      out.add([s]);
+    }
+  }
+  return out;
 }
 
 List<_BodySegment> _splitBodySegments(String shown) {
@@ -772,16 +788,18 @@ class ChatMessageBody extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var i = 0; i < segments.length; i++) ...[
+          for (final (i, run) in _runs(segments).indexed) ...[
             if (i > 0)
               SizedBox(
                 height: kMobile ? S.s6 : 16,
               ),
-            switch (segments[i]) {
+            switch (run.first) {
               _MarkdownSegment(:final text) => prose(text),
               _LinkSegment(:final url, :final uri) =>
                 _LinkCard(url: url, uri: uri),
-              _CanvasSegment(:final card) => linkCardFor(card, client),
+              // Shared things one after another: one stack, or one row.
+              _CanvasSegment() => linkCardsFor(
+                  [for (final c in run) (c as _CanvasSegment).card], client),
             },
           ],
         ],
@@ -902,8 +920,13 @@ List<ChatBodyPiece>? chatBodyPieces(String body) {
       } else {
         out.add(ChatTextPiece(s.text));
       }
+    } else if (s is _CanvasSegment &&
+        out.isNotEmpty &&
+        out.last is ChatCardPiece &&
+        (out.last as ChatCardPiece)._seg is List<_CanvasSegment>) {
+      ((out.last as ChatCardPiece)._seg as List<_CanvasSegment>).add(s);
     } else {
-      out.add(ChatCardPiece(s));
+      out.add(ChatCardPiece(s is _CanvasSegment ? <_CanvasSegment>[s] : s));
     }
   }
   return out;
@@ -914,6 +937,8 @@ Widget chatCardFor(ChatCardPiece piece, DaemonClient client) =>
     switch (piece._seg) {
       _LinkSegment(:final url, :final uri) => _LinkCard(url: url, uri: uri),
       _CanvasSegment(:final card) => linkCardFor(card, client),
+      final List<_CanvasSegment> run =>
+        linkCardsFor([for (final c in run) c.card], client),
       _ => const SizedBox.shrink(),
     };
 

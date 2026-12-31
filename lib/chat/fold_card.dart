@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'event_line.dart';
 import 'open_cards.dart';
+import '../fill_decoration.dart';
 
 /// The corner of every transcript card.
 const double kCardRadius = 10;
@@ -264,11 +265,11 @@ class _FoldCardState extends State<FoldCard> {
       child: AnimatedContainer(
         duration: desk ? deskFade(context) : Duration.zero,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           color: _fill.fade( (lit || desk && widget.tonal) && !flat ? 1 : 0),
           borderRadius: radius,
         ),
-        foregroundDecoration: BoxDecoration(
+        foregroundDecoration: FillDecoration(
           borderRadius: radius,
           border: flat || !_folds || desk && widget.tonal
               ? null
@@ -741,11 +742,11 @@ class CardRowPress extends StatelessWidget {
           onTap: onTap,
           builder: (context, s) => AnimatedContainer(
             duration: deskFade(context),
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: Desk.cardFill.fade( !kMobile && s.hover ? 1 : 0),
               borderRadius: BorderRadius.circular(kCardRadius),
             ),
-            foregroundDecoration: BoxDecoration(
+            foregroundDecoration: FillDecoration(
               borderRadius: BorderRadius.circular(kCardRadius),
               color: s.focus ? Desk.focusFill : null,
             ),

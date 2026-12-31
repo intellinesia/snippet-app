@@ -1989,13 +1989,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final isStamp = item.dayBreak || item.gapBefore;
-            final origin = _hasTaskOrigin(ev);
+            // A task update names its task itself, so it needs no origin
+            // note and stays in the agent's run.
+            final origin =
+                _hasTaskOrigin(ev) && !(item is ThreadCard && item.namesTask);
             final first = item.first || isStamp || origin;
             final last = item.last ||
                 (at + 1 < n &&
                     (items[at + 1].dayBreak ||
                         items[at + 1].gapBefore ||
-                        _hasTaskOrigin(items[at + 1].event)));
+                        (_hasTaskOrigin(items[at + 1].event) &&
+                            !(items[at + 1] is ThreadCard &&
+                                (items[at + 1] as ThreadCard).namesTask))));
             final topGap = at == 0
                 ? 0.0
                 : !kMobile
@@ -2296,7 +2301,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             _messageContent(item, mine: mine))
         : card is DeskApprovalCard ||
                 card is DecidedCard ||
-                card is AgentQuestionsCard
+                card is AgentQuestionsCard ||
+                (item is ThreadCard && item.taskUpdate)
             ? card
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440), child: card);

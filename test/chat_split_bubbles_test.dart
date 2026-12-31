@@ -133,7 +133,7 @@ void main() {
     await t.pump();
     expect(bubbles, 2);
     final first = t.getRect(find.byKey(const ValueKey('bubble-1')));
-    final card = t.getRect(find.byType(ArtifactLinkCard));
+    final card = t.getRect(find.byType(LinkedPreviews));
     final second = t.getRect(find.byKey(const ValueKey('bubble-2')));
     expect(first.bottom, lessThanOrEqualTo(card.top));
     expect(card.bottom, lessThanOrEqualTo(second.top));
@@ -141,7 +141,7 @@ void main() {
     expect(
         find.descendant(
             of: find.byKey(const ValueKey('bubble-1')),
-            matching: find.byType(ArtifactLinkCard)),
+            matching: find.byType(LinkedPreviews)),
         findsNothing);
     // Each bubble hugs its own run.
     expect(find.byType(ChatPieceText), findsNWidgets(2));

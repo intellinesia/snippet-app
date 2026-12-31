@@ -18,6 +18,7 @@ import 'shell_models.dart';
 import 'shell_nav.dart';
 import 'shell_window_bar.dart';
 import '../tap_detector.dart';
+import '../fill_decoration.dart';
 
 /// The container surface for a desktop split pane with corner rounding and drop highlight.
 class PaneSurface extends StatelessWidget {
@@ -237,7 +238,7 @@ class ReadoutChip extends StatelessWidget {
               constraints: compact ? BoxConstraints(maxWidth: width) : null,
               padding: EdgeInsets.fromLTRB(
                   compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: active && !compact
                     ? AppColors.surface2
                     : Colors.transparent,
@@ -369,7 +370,7 @@ class PaneTabChip extends StatelessWidget {
               constraints: compact ? BoxConstraints(maxWidth: width) : null,
               padding: EdgeInsets.fromLTRB(
                   compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: active && !compact
                     ? AppColors.surface2
                     : Colors.transparent,

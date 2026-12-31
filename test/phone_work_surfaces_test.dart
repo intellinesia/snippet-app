@@ -71,27 +71,25 @@ void main() {
     resetPlatform();
   });
 
-  testWidgets('phone turn changes: a few files sit under one quiet line',
+  testWidgets('phone turn changes: one file is the same quiet line, opening the list',
       (tester) async {
     usePhone();
     final opened = <String>[];
     await tester.pumpWidget(wrap(TurnChangesCard(
       event: const {
-        'total_files': 2,
+        'total_files': 1,
         'add': 12,
         'del': 3,
         'files': [
-          {'path': 'lib/a.dart', 'add': 10, 'del': 2},
-          {'path': 'lib/b.dart', 'add': 2, 'del': 1, 'status': 'added'},
+          {'path': 'lib/a.dart', 'add': 12, 'del': 3},
         ],
       },
-      onOpenChange: (f) => opened.add(f.path),
       onOpenAll: () => opened.add('all'),
     )));
     await tester.pump();
 
-    expect(find.text('2 files changed'), findsOneWidget);
-    expect(find.text('Review changes'), findsNothing);
+    expect(find.text('1 file changed'), findsOneWidget);
+    expect(find.text('+12'), findsOneWidget);
     // No box around it, on the transcript like the work lines.
     expect(
         find.descendant(
@@ -99,11 +97,10 @@ void main() {
             matching: find.byWidgetPredicate((w) =>
                 w is Container && w.decoration is BoxDecoration)),
         findsNothing);
-    expect(find.textContaining('a.dart', findRichText: true), findsOneWidget);
-    expect(find.textContaining('new file', findRichText: true), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('turn-change-lib/b.dart')));
-    await tester.tap(find.text('2 files changed'));
-    expect(opened, ['lib/b.dart'], reason: 'the line opens nothing for a few files');
+    // No files under the line, however few.
+    expect(find.textContaining('a.dart', findRichText: true), findsNothing);
+    await tester.tap(find.text('1 file changed'));
+    expect(opened, ['all']);
     resetPlatform();
   });
 

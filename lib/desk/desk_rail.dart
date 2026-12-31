@@ -6,6 +6,7 @@ import 'desk_faces.dart';
 import 'desk_press.dart';
 import 'desk_seam.dart';
 import 'desk_tip.dart';
+import '../fill_decoration.dart';
 
 /// One agent or group on the rail.
 class DeskRailFace {
@@ -237,7 +238,7 @@ class _RailItem extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 40),
             padding: const EdgeInsets.symmetric(vertical: 5),
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: fill, borderRadius: BorderRadius.circular(10)),
             foregroundDecoration: deskFocusRing(state.focus, 10),
             child: Stack(clipBehavior: Clip.none, children: [
@@ -270,7 +271,7 @@ class _RailItem extends StatelessWidget {
 /// never draws it. [outside] is kept for callers and no longer changes it.
 BoxDecoration? deskFocusRing(bool on, double radius, {bool outside = false}) =>
     on
-        ? BoxDecoration(
+        ? FillDecoration(
             borderRadius: BorderRadius.circular(radius), color: Desk.focusFill)
         : null;
 
@@ -308,7 +309,7 @@ class DeskToolButton extends StatelessWidget {
                 duration: deskFade(context),
                 constraints: const BoxConstraints(minWidth: 26, minHeight: 30),
                 padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
+                decoration: FillDecoration(
                   color: selected
                       ? Desk.stripSelected
                       : state.hover

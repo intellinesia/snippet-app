@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/chat/reply_focus.dart' show ReplyContextLine;
 import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/fold_card.dart';
 import 'package:snippet/chat/message_body.dart';
@@ -87,7 +88,7 @@ void main() {
     expect(t.getRect(_box).width, kAgentBubbleWidth);
   });
 
-  desk('a quote, a file and the text share one edge inside the bubble',
+  desk('a quote is one line above the bubble; the file and text share its edge',
       (t) async {
     await _pump(
         t,
@@ -107,7 +108,6 @@ void main() {
         ));
     // An agent's reply has its grey fill, so its parts share the inset edge.
     final edge = t.getRect(_box).left + (kTightChat ? 12 : 14);
-    expect(t.getRect(find.byType(ReaderQuote)).left, edge);
     expect(t.getRect(find.byType(FileChip)).left, edge);
     expect(
         t
@@ -115,10 +115,13 @@ void main() {
                 findRichText: true))
             .left,
         edge);
-    expect(find.text('You'), findsOneWidget);
+    // The quote sits above the bubble, with only its words.
+    expect(find.byType(ReplyContextLine), findsOneWidget);
+    expect(t.getRect(find.byType(ReplyContextLine)).bottom,
+        lessThanOrEqualTo(t.getRect(_box).top + 1));
+    expect(find.text('You'), findsNothing);
+    expect(find.text('Please send the original export.'), findsOneWidget);
     expect(find.byTooltip('Download orders.csv'), findsOneWidget);
-    expect(t.getRect(find.byType(ReaderQuote)).bottom,
-        lessThan(t.getRect(find.byType(FileChip)).top));
   });
 
   desk('paragraphs in a bubble sit 8 apart', (t) async {

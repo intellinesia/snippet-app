@@ -6,6 +6,7 @@ import '../platform.dart';
 import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../fill_decoration.dart';
 
 Color sidebarTitleInk() {
   return AppColors.quietDesk ? Desk.listText : AppColors.fg2;
@@ -344,7 +345,7 @@ class _SectionBtnState extends State<_SectionBtn> with KeyFocusMark {
                     width: 24,
                     height: 24,
                     decoration:
-                        BoxDecoration(color: fill, borderRadius: radius),
+                        FillDecoration(color: fill, borderRadius: radius),
                     child: Center(
                       child: AppIcon(widget.icon,
                           size: widget.iconSize,
@@ -443,7 +444,7 @@ class _SidebarNavRowState extends State<SidebarNavRow> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
+                decoration: FillDecoration(
                   color: fill,
                   borderRadius: BorderRadius.circular(R.of(7)),
                 ),

@@ -155,8 +155,12 @@ void main() {
       _a('runs', 'csv'),
     ]));
     await _load(t);
-    expect(find.text('Release notes'), findsOneWidget);
-    expect(find.text('•  Faster sidebar'), findsOneWidget);
+    expect(find.textContaining('Release notes', findRichText: true),
+        findsOneWidget);
+    // A real list item, with no mark left in its words.
+    expect(find.textContaining('Faster sidebar', findRichText: true),
+        findsOneWidget);
+    expect(find.textContaining('- Faster', findRichText: true), findsNothing);
     await t.tap(find.byTooltip('Next'));
     await t.pumpAndSettle();
     await _load(t);
@@ -231,19 +235,15 @@ void main() {
       expect(find.byKey(const ValueKey('phone-tile-name')), findsNothing);
     });
 
-    testWidgets('code and tables carry a small name, clear of their text',
+    testWidgets('code and tables fill their tile, with no name over them',
         (t) async {
       for (final (name, kind) in const [('redact', 'code'), ('runs', 'csv')]) {
         await t.pumpWidget(phone(_Machine('p2$name'), [_a(name, kind)]));
         await settleImages(t);
-        final label = find.byKey(const ValueKey('phone-tile-name'));
-        expect(label, findsOneWidget, reason: kind);
-        final strip = t.getRect(label);
-        expect(strip.height, lessThanOrEqualTo(30));
-        // The preview sits wholly above the name.
-        final cover = t.getRect(find.byWidgetPredicate(
-            (w) => '${w.runtimeType}' == '_ArtifactCover'));
-        expect(cover.bottom, lessThanOrEqualTo(strip.top + 0.5), reason: kind);
+        expect(find.byKey(const ValueKey('phone-tile-name')), findsNothing,
+            reason: kind);
+        expect(find.byKey(ValueKey('preview-$kind')), findsOneWidget,
+            reason: kind);
       }
     });
 
@@ -313,7 +313,7 @@ void main() {
       expect(find.byType(ArtifactPlainCard), findsOneWidget);
     });
 
-    testWidgets('on the phone, a web page fills the width with its name',
+    testWidgets('on the phone, a web page fills the width, with no name',
         (t) async {
       final m = _Machine('still4')..stills = true;
       final page = _a('page', 'html');
@@ -340,7 +340,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 30));
       }
       expect(find.byKey(const ValueKey('phone-one')), findsOneWidget);
-      expect(find.byKey(const ValueKey('phone-tile-name')), findsOneWidget);
+      expect(find.byKey(const ValueKey('phone-tile-name')), findsNothing);
     });
   });
 }

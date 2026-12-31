@@ -366,7 +366,7 @@ class _ApprovalCardState extends State<ApprovalCard>
             mainAxisSize: MainAxisSize.min,
             children: [
               Padding(
-                padding: const EdgeInsets.only(left: kGridIconLeft),
+                padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
                 child: Row(children: [
                   SizedBox(
                     width: 16,
@@ -379,7 +379,7 @@ class _ApprovalCardState extends State<ApprovalCard>
                               color: Desk.needsLabel, shape: BoxShape.circle)),
                     ),
                   ),
-                  const SizedBox(width: kGridIconGap),
+                  const SizedBox(width: kInlineIconGap),
                   Expanded(
                     child: Text(say,
                         maxLines: 1,
@@ -395,7 +395,7 @@ class _ApprovalCardState extends State<ApprovalCard>
               ),
               const SizedBox(height: 4),
               Padding(
-                padding: const EdgeInsets.only(left: kGridText),
+                padding: EdgeInsets.only(left: TranscriptGrid.of(context).afterIcon),
                 child: LayoutBuilder(builder: (context, box) {
                   final command = w.command.isEmpty
                       ? const SizedBox.shrink()

@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'usage.dart';
 import '../clock.dart';
+import '../fill_decoration.dart';
 
 enum _Range { day, week, month, all }
 
@@ -237,7 +238,7 @@ class _Chip extends StatelessWidget {
             height: 28,
             padding: EdgeInsets.symmetric(horizontal: S.of(10)),
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: selected ? AppColors.surface3 : AppColors.surface2,
               borderRadius: BorderRadius.circular(R.of(7)),
             ),
@@ -526,7 +527,7 @@ class _Segmented extends StatelessWidget {
                   height: 24,
                   padding: EdgeInsets.symmetric(horizontal: S.of(10)),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
+                  decoration: FillDecoration(
                     color: s == value ? AppColors.tint3 : Colors.transparent,
                     borderRadius: BorderRadius.circular(R.of(6)),
                   ),
