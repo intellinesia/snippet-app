@@ -41,7 +41,8 @@ void main() {
     }
   }
 
-  Future<void> show(WidgetTester t, {double width = 1100}) async {
+  Future<void> show(WidgetTester t,
+      {double width = 1100, bool ended = false}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(width, 6000);
     addTearDown(t.view.reset);
@@ -62,7 +63,22 @@ void main() {
         'wire': 'snapshot',
         'session_id': 'polish',
         'status': 'running',
-        'events': messyChat(),
+        'events': [
+          ...messyChat(),
+          if (ended) ...[
+            {
+              'kind': 'tool_result',
+              'tool_name': 'bash',
+              'result': {
+                'data': {
+                  'exit_code': 0,
+                  'stdout': 'Built app-arm64-v8a-release.apk'
+                }
+              }
+            },
+            {'kind': 'assistant_text', 'text': 'The APK is built.'},
+          ],
+        ],
       });
     }
     await settle(t);
@@ -74,14 +90,30 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   }
 
+  testWidgets('once the run ends, its group is one line beside the message',
+      (t) async {
+    await show(t, ended: true);
+    expect(find.byType(WorkFold), findsNothing);
+    expect(find.text('Running flutter build'), findsNothing);
+    final last = t.getRect(find.text('The APK is built.'));
+    final beside = [
+      ...find.byType(RunTag).evaluate(),
+      ...find.byType(NoteTag).evaluate(),
+    ]
+        .map((e) => t.getRect(find.byWidget(e.widget)))
+        .where((r) => r.top < last.bottom + 4 && r.bottom > last.top - 4)
+        .toList();
+    expect(beside, hasLength(1));
+    await close(t);
+  });
+
   for (final width in [1100.0, 760.0]) {
     testWidgets('the messy chat holds together at $width', (t) async {
       await show(t, width: width);
       expect(find.textContaining('Here is where it stands'), findsOneWidget);
 
       // No list of step rows anywhere, live or done.
-      expect(
-          find.byWidgetPredicate((w) => '${w.runtimeType}' == '_RowView'),
+      expect(find.byWidgetPredicate((w) => '${w.runtimeType}' == '_RowView'),
           findsNothing);
 
       // Nothing outlined at rest: no ring of 1.5pt or more, but a circle's.
@@ -92,9 +124,13 @@ void main() {
           d.border!.top.width >= 1.5;
       expect(
           [
-            for (final c in t.widgetList<Container>(find.byType(Container)))
-              ...[c.decoration, c.foregroundDecoration],
-            for (final b in t.widgetList<DecoratedBox>(find.byType(DecoratedBox)))
+            for (final c
+                in t.widgetList<Container>(find.byType(Container))) ...[
+              c.decoration,
+              c.foregroundDecoration
+            ],
+            for (final b
+                in t.widgetList<DecoratedBox>(find.byType(DecoratedBox)))
               b.decoration,
           ].where(ringed),
           isEmpty);
@@ -104,8 +140,11 @@ void main() {
       final lines = [
         ...find.byType(RunTag).evaluate(),
         ...find.byType(NoteTag).evaluate(),
+        ...find.byType(WorkFold).evaluate(),
       ].map((e) => t.getRect(find.byWidget(e.widget))).toList()
         ..sort((a, b) => a.top.compareTo(b.top));
+      // Two finished groups, and the live line, which carries the last
+      // group's messages too while its run goes on.
       expect(lines.length, 3);
       for (var i = 1; i < lines.length; i++) {
         expect(lines[i].top - lines[i - 1].bottom, greaterThan(8),
@@ -115,12 +154,15 @@ void main() {
       // The live run is one line, in readable words.
       expect(find.byType(WorkFold), findsOneWidget);
       expect(find.text('Running flutter build'), findsOneWidget);
+      expect(t.widget<WorkFold>(find.byType(WorkFold)).notes, hasLength(2));
 
       // The notes' icons on one line and their words on another, with the
       // messages' words.
       final text = t.getTopLeft(find.textContaining('On it. I will check')).dx;
       double iconX(String name) => t
-          .getCenter(find.byWidgetPredicate((w) => w is AppIcon && w.name == name).first)
+          .getCenter(find
+              .byWidgetPredicate((w) => w is AppIcon && w.name == name)
+              .first)
           .dx;
       final icon = iconX('file-diff');
       for (final words in [

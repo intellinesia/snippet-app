@@ -102,6 +102,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     // other agents alike, is one line beside the message it led to.
     final groupAt = <String, List<TranscriptItem>>{};
     final groupAlone = <String, List<TranscriptItem>>{};
+    final liveAt = <String, List<TranscriptItem>>{};
     if (!kMobile && kStepsRight && kNotesRight) {
       final items = view.items;
       ledTo.clear();
@@ -110,12 +111,40 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       beside.clear();
       for (final g in groupWork(items.length,
           isWork: (i) =>
-              (items[i] is ToolRunItem && _tagged(items[i] as ToolRunItem)) ||
+              (items[i] is ToolRunItem &&
+                  (_tagged(items[i] as ToolRunItem) ||
+                      _liveWork(items[i] as ToolRunItem))) ||
               _noteOf(items[i]) != null,
-          canHost: (i) => items[i] is AgentReplyItem &&
+          canHost: (i) =>
+              items[i] is AgentReplyItem &&
               !(items[i] as AgentReplyItem).quiet)) {
         final held = [for (final i in g.items) items[i]];
         final host = g.host;
+        // A group with a run still going is its live line, where that run
+        // stands: what it is doing now and the time, then the faces,
+        // circles and counts of the whole group so far. Its message holds
+        // no line of its own until the run ends.
+        final live = held.lastWhere((e) => e is ToolRunItem && _liveWork(e),
+            orElse: () => held.first);
+        if (live is ToolRunItem && _liveWork(live)) {
+          // Only the stretch the run belongs to: work on the far side of the
+          // message stays beside that message.
+          final after = [
+            for (final k in g.items)
+              if (host == null || k > host) items[k]
+          ];
+          final before = [
+            for (final k in g.items)
+              if (host != null && k < host) items[k]
+          ];
+          liveAt[live.key] = after;
+          beside.addAll(after.where((e) => e != live).map((e) => e.key));
+          if (before.isNotEmpty && host != null) {
+            groupAt[items[host].key] = before;
+            beside.addAll(before.map((e) => e.key));
+          }
+          continue;
+        }
         if (host != null) {
           groupAt[items[host].key] = held;
           beside.addAll(held.map((e) => e.key));
@@ -127,6 +156,16 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     }
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
+      if (liveAt[item.key] case final group? when group.length > 1) {
+        out.add(KeyedSubtree(
+          key: ValueKey(item.key),
+          child: Padding(
+              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              child: _liveGroup(item as ToolRunItem, group)),
+        ));
+        before = item;
+        continue;
+      }
       if (groupAlone[item.key] case final group?) {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
@@ -292,8 +331,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           ? 8
           : transcriptGap;
 
-
-
   /// A change of speaker stands apart, one speaker's messages sit close, and
   /// work keeps its own gap.
   /// Work and notices that sit quietly between messages.
@@ -376,14 +413,24 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           s.mark == StepMark.waiting ||
           (s.args is Map && (s.args as Map)['to'] == 'human'));
 
+  /// A run under way that can share a line with the work beside it: not
+  /// docked, holding no ask and sending nothing to you.
+  bool _liveWork(ToolRunItem r) =>
+      kStepsRight &&
+      !r.docked &&
+      r.live &&
+      r.steps.isNotEmpty &&
+      !r.steps.any((s) =>
+          s.mark == StepMark.waiting ||
+          (s.args is Map && (s.args as Map)['to'] == 'human'));
+
   /// Pictures, or several things shown at once, go in a stack; one file
   /// that is not a picture keeps its quiet row.
   bool _stacked(List<({String path, String caption})> files) =>
       !kMobile &&
       kStepsRight &&
       files.isNotEmpty &&
-      (files.length > 1 ||
-          mediaKindOf(files.first.path) == MediaKind.image);
+      (files.length > 1 || mediaKindOf(files.first.path) == MediaKind.image);
 
   /// A session's own agent shows no face or name: it is the only one there.
   bool get _bare => kStepsRight && !_isLead;
@@ -542,13 +589,13 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       trailing: group != null
           ? _groupTag(group)
           : steps == null && notes == null
-          ? null
-          : Row(mainAxisSize: MainAxisSize.min, children: [
-              if (notes != null) _noteTag(notes),
-              // Messages and tools read apart: a little room between them.
-              if (notes != null && steps != null) const SizedBox(width: 2),
-              if (steps != null) _runTag(steps, stopped: steps.stopped),
-            ]),
+              ? null
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (notes != null) _noteTag(notes),
+                  // Messages and tools read apart: a little room between them.
+                  if (notes != null && steps != null) const SizedBox(width: 2),
+                  if (steps != null) _runTag(steps, stopped: steps.stopped),
+                ]),
       below: steps == null && notes == null
           ? null
           : Column(
@@ -680,6 +727,30 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         run: runs.first.key,
         stopped: runs.last.stopped,
         took: took == Duration.zero ? null : took,
+        onTap: () {});
+  }
+
+  /// The live line for a group with a run under way: the run's step now
+  /// and its time, then every face, circle and count in the group so far.
+  Widget _liveGroup(ToolRunItem run, List<TranscriptItem> group) {
+    final notes = <(int, AgentNote)>[];
+    final steps = <ToolStep>[];
+    for (final item in group) {
+      if (item is ToolRunItem) {
+        steps.addAll(item.steps);
+      } else if (_noteOf(item) case final n?) {
+        notes.add((steps.length, n));
+      }
+    }
+    ensureAgentNames(widget.client);
+    return WorkFold(
+        key: ValueKey('live-group-${run.key}'),
+        steps: steps,
+        notes: notes,
+        open: false,
+        running: true,
+        took: run.took,
+        run: run.key,
         onTap: () {});
   }
 

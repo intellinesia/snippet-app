@@ -1272,9 +1272,30 @@ class RunningClockState extends State<RunningClock> {
 
 /// Programs whose second word says what they do: "git checkout".
 const _withSub = {
-  'git', 'gh', 'flutter', 'dart', 'npm', 'pnpm', 'yarn', 'cargo', 'go',
-  'docker', 'kubectl', 'make', 'brew', 'pip', 'pip3', 'uv', 'bun', 'deno',
-  'systemctl', 'journalctl', 'apt', 'apt-get', 'gcloud', 'aws',
+  'git',
+  'gh',
+  'flutter',
+  'dart',
+  'npm',
+  'pnpm',
+  'yarn',
+  'cargo',
+  'go',
+  'docker',
+  'kubectl',
+  'make',
+  'brew',
+  'pip',
+  'pip3',
+  'uv',
+  'bun',
+  'deno',
+  'systemctl',
+  'journalctl',
+  'apt',
+  'apt-get',
+  'gcloud',
+  'aws',
 };
 
 final _quotes = RegExp('^[\'"]|[\'"]\$');
@@ -1377,6 +1398,7 @@ class WorkFold extends StatefulWidget {
     this.running = false,
     this.stopped = false,
     this.run,
+    this.notes = const [],
   });
 
   final List<ToolStep> steps;
@@ -1388,6 +1410,11 @@ class WorkFold extends StatefulWidget {
 
   /// The run's key, so its circles glide to the message once it lands.
   final String? run;
+
+  /// Messages with other agents in the same stretch, each after that many
+  /// [steps]: the live line carries the whole group so far, so their faces
+  /// sit with the circles and nothing else stands for the group.
+  final List<(int, AgentNote)> notes;
 
   @override
   State<WorkFold> createState() => _WorkFoldState();
@@ -1410,7 +1437,11 @@ class _WorkFoldState extends State<WorkFold> {
         : at.right;
     final live = _liveSteps = ValueNotifier(widget.steps);
     await showStepsGlass(context,
-        from: at.inflate(3), right: right, steps: const [], live: live);
+        from: at.inflate(3),
+        right: right,
+        steps: const [],
+        live: live,
+        notes: widget.notes);
     _liveSteps = null;
     live.dispose();
   }
@@ -1492,14 +1523,22 @@ class _WorkFoldState extends State<WorkFold> {
     if (kTightChat) {
       head2 = running && anyRunning
           ? head2
-          : stopped
-              ? 'Stopped · $count'
-              : took != null && took.inSeconds > 0 && !running
-                  ? '$count · ${formatWorkDuration(took)}'
-                  : count;
-      if (!(running && anyRunning)) from = null;
+          // Between two steps of a run still going: it is working, and its
+          // time counts from the run's start.
+          : running && kStepsRight
+              ? 'Working'
+              : stopped
+                  ? 'Stopped · $count'
+                  : took != null && took.inSeconds > 0 && !running
+                      ? '$count · ${formatWorkDuration(took)}'
+                      : count;
+      if (running && !anyRunning && kStepsRight) {
+        from = _from;
+      } else if (!(running && anyRunning)) {
+        from = null;
+      }
     }
-    if (kStepsRight && running && anyRunning) {
+    if (kStepsRight && running) {
       return _live(head2, from, quiet, failed);
     }
     final line = Semantics(
@@ -1591,97 +1630,134 @@ class _WorkFoldState extends State<WorkFold> {
   /// its time, and at the right a circle for each kind used so far.
   Widget _live(String text, int? from, TextStyle quiet, int failed) {
     final steps = widget.steps;
-    final now = steps.lastWhere((s) => s.running, orElse: () => steps.last);
     final kinds = runKinds(steps);
     final shown = kinds.length > _maxDots
         ? _keepFailed(kinds.reversed.toList(), _maxDots - 1).reversed.toList()
         : kinds;
     final more = kinds.length - shown.length;
+    // Who wrote: each agent once, in the order they first did.
+    final faces = <String>[
+      for (final (_, n) in widget.notes)
+        if (!n.outbound) n.agentId,
+    ].toSet().toList();
+    if (faces.isEmpty && widget.notes.isNotEmpty) {
+      faces.add(widget.notes.first.$2.agentId);
+    }
     if (widget.run != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _mark());
     }
     return Semantics(
       liveRegion: false,
-      label: [text, '${steps.length} steps', if (failed > 0) '$failed failed']
-          .join(', '),
+      label: [
+        text,
+        if (widget.notes.isNotEmpty)
+          '${widget.notes.length} ${widget.notes.length == 1 ? 'message' : 'messages'}',
+        '${steps.length} steps',
+        if (failed > 0) '$failed failed'
+      ].join(', '),
       excludeSemantics: true,
       // The whole line opens the steps so far, not only its circles.
       child: MouseRegion(
-       cursor: kGlassSteps ? SystemMouseCursors.click : MouseCursor.defer,
-       child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: kGlassSteps ? _openLive : null,
-        child: Padding(
-        padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
-        child: Row(children: [
-          SizedBox(
-            width: 16,
-            height: 20,
-            child: OverflowBox(
-                minWidth: StepDot.size,
-                minHeight: StepDot.size,
-                maxWidth: StepDot.size,
-                maxHeight: StepDot.size,
-                child: StepDot(toolKind(now), ring: true)),
-          ),
-          const SizedBox(width: kGridIconGap),
-          Expanded(
+        cursor: kGlassSteps ? SystemMouseCursors.click : MouseCursor.defer,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: kGlassSteps ? _openLive : null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(kGridIconLeft, 1, 0, 1),
             child: Row(children: [
-              Flexible(
-                child: Text(text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: quiet.copyWith(color: AppColors.fg2)),
+              SizedBox(
+                width: 16,
+                height: 20,
+                child: OverflowBox(
+                    minWidth: StepDot.size,
+                    minHeight: StepDot.size,
+                    maxWidth: StepDot.size,
+                    maxHeight: StepDot.size,
+                    // A turning ring alone: the circles at the right already
+                    // name the kinds of step, so the tool is not shown twice.
+                    child: SizedBox.square(
+                      dimension: StepDot.size - 4,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 1.4,
+                          color: AppColors.fg2.withValues(alpha: .7)),
+                    )),
               ),
-              if (from != null) ...[
-                Text(' · ', style: quiet),
-                RunningClock(from: from, style: quiet, always: true),
+              const SizedBox(width: kGridIconGap),
+              Expanded(
+                child: Row(children: [
+                  Flexible(
+                    child: Text(text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: quiet.copyWith(color: AppColors.fg2)),
+                  ),
+                  if (from != null) ...[
+                    Text(' · ', style: quiet),
+                    RunningClock(from: from, style: quiet, always: true),
+                  ],
+                ]),
+              ),
+              const SizedBox(width: 12),
+              if (kGlassSteps)
+                _liveTap(Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (faces.isNotEmpty) ...[
+                    _Overlap(children: [
+                      for (final id in faces.take(3))
+                        SizedBox.square(
+                            dimension: StepDot.size,
+                            child: Center(
+                                child: agentFace(id, size: StepDot.size))),
+                    ]),
+                    if (kCountsApart) ...[
+                      const SizedBox(width: 6),
+                      Text('${widget.notes.length}', style: quiet),
+                      const SizedBox(width: 10),
+                    ] else
+                      const SizedBox(width: 3),
+                  ],
+                  _liveDots(more, shown),
+                  const SizedBox(width: 8),
+                  Text(
+                      '${kCountsApart ? steps.length : steps.length + widget.notes.length}',
+                      style: quiet),
+                  if (failed > 0) ...[
+                    Text(' · ', style: quiet),
+                    Text('$failed failed',
+                        style: quiet.copyWith(color: AppColors.danger)),
+                  ],
+                ]))
+              else ...[
+                Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
+                  if (more > 0) ...[_MoreDot(more), const SizedBox(width: 3)],
+                  for (final (i, k) in shown.indexed) ...[
+                    if (i > 0) const SizedBox(width: 3),
+                    // Each kind appears as it is first used.
+                    TweenAnimationBuilder<double>(
+                      key: ValueKey(k.kind),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, v, child) => Opacity(
+                          opacity: v,
+                          child: Transform.scale(
+                              scale: .6 + .4 * v, child: child)),
+                      child: StepDot(k.kind, failed: k.failed),
+                    ),
+                  ],
+                ]),
+                const SizedBox(width: 8),
+                Text('${steps.length}', style: quiet),
+                if (failed > 0) ...[
+                  Text(' · ', style: quiet),
+                  Text('$failed failed',
+                      style: quiet.copyWith(color: AppColors.danger)),
+                ],
               ],
             ]),
           ),
-          const SizedBox(width: 12),
-          if (kGlassSteps)
-            _liveTap(Row(mainAxisSize: MainAxisSize.min, children: [
-              _liveDots(more, shown),
-              const SizedBox(width: 8),
-              Text('${steps.length}', style: quiet),
-              if (failed > 0) ...[
-                Text(' · ', style: quiet),
-                Text('$failed failed',
-                    style: quiet.copyWith(color: AppColors.danger)),
-              ],
-            ]))
-          else ...[
-          Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
-            if (more > 0) ...[_MoreDot(more), const SizedBox(width: 3)],
-            for (final (i, k) in shown.indexed) ...[
-              if (i > 0) const SizedBox(width: 3),
-              // Each kind appears as it is first used.
-              TweenAnimationBuilder<double>(
-                key: ValueKey(k.kind),
-                tween: Tween(begin: 0, end: 1),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                builder: (_, v, child) => Opacity(
-                    opacity: v,
-                    child: Transform.scale(scale: .6 + .4 * v, child: child)),
-                child: StepDot(k.kind, failed: k.failed),
-              ),
-            ],
-          ]),
-          const SizedBox(width: 8),
-          Text('${steps.length}', style: quiet),
-          if (failed > 0) ...[
-            Text(' · ', style: quiet),
-            Text('$failed failed',
-                style: quiet.copyWith(color: AppColors.danger)),
-          ],
-          ],
-        ]),
-      ),
-      ),
+        ),
       ),
     );
   }
@@ -2008,7 +2084,8 @@ class RunTag extends StatefulWidget {
   State<RunTag> createState() => _RunTagState();
 }
 
-class _RunTagState extends State<RunTag> with SingleTickerProviderStateMixin, OneLit {
+class _RunTagState extends State<RunTag>
+    with SingleTickerProviderStateMixin, OneLit {
   bool _hover = false;
   bool _focus = false;
   AnimationController? _glide;
@@ -3007,6 +3084,7 @@ class _StepsGlassState extends State<_StepsGlass> {
         out.add((row: null, group: null, inner: false, notes: run));
       }
     }
+
     final cuts = {0, steps.length, for (final (at, _) in notes) at};
     final bounds = cuts.where((c) => c >= 0 && c <= steps.length).toList()
       ..sort();
@@ -3016,8 +3094,8 @@ class _StepsGlassState extends State<_StepsGlass> {
       if (b + 1 >= bounds.length) break;
       final to = bounds[b + 1];
       final stretch = [for (var i = from; i < to; i++) steps[i].$2];
-      for (final g0 in foldSteps(stretch,
-          live: live, fold: steps.length > kFoldAbove)) {
+      for (final g0
+          in foldSteps(stretch, live: live, fold: steps.length > kFoldAbove)) {
         final g = g0.shift(from);
         final rows = [
           for (var i = g.first; i < g.end; i++) ..._rowsFor(steps[i], live),
@@ -3032,7 +3110,8 @@ class _StepsGlassState extends State<_StepsGlass> {
         out.add((row: null, group: g, inner: false, notes: null));
         if (_unfolded.contains(g.key)) {
           out.addAll([
-            for (final r in rows) (row: r, group: null, inner: true, notes: null)
+            for (final r in rows)
+              (row: r, group: null, inner: true, notes: null)
           ]);
         }
       }
@@ -3067,8 +3146,9 @@ class _StepsGlassState extends State<_StepsGlass> {
         steps: steps,
         open: _unfolded.contains(g.key),
         autofocus: i == 0,
-        onTap: () => setState(() =>
-            _unfolded.contains(g.key) ? _unfolded.remove(g.key) : _unfolded.add(g.key)),
+        onTap: () => setState(() => _unfolded.contains(g.key)
+            ? _unfolded.remove(g.key)
+            : _unfolded.add(g.key)),
       );
     }
     final r = l.row!;
@@ -3176,7 +3256,8 @@ class _GlassNotes extends StatelessWidget {
           // A step row's gap after its circle, so the words share its line.
           const SizedBox(width: 10),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(out ? 'To $name' : name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -3225,7 +3306,8 @@ class _GlassGroupState extends State<_GlassGroup> with OneLit {
   Widget build(BuildContext context) {
     final said = foldedSentence(widget.group.kind, widget.steps);
     final lit = this.lit(_hover, _focus);
-    final figures = sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
+    final figures =
+        sans(12, height: 16 / 12, color: AppColors.fg3, tabular: true);
     return Semantics(
       button: true,
       expanded: widget.open,

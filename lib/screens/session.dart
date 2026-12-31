@@ -76,6 +76,7 @@ import '../desk/reader/session_report.dart';
 import '../desk/reader/work_log.dart'
     show
         WorkLogScope,
+        WorkFold,
         kCompactTools,
         kTightChat,
         GridNote,
