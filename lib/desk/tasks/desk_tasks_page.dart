@@ -739,7 +739,8 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                         padding: EdgeInsets.fromLTRB(
                             16 + deskTopClear(context), kDeskTopInset, 10, 0),
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 30),
+                          constraints: const BoxConstraints(
+                              minHeight: kDeskHeaderHeight),
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: Padding(

@@ -261,11 +261,17 @@ class _DeskListState extends State<DeskList> {
             padding: EdgeInsets.fromLTRB(
                 16 + deskTopClear(context), kDeskTopInset, 10, 0),
             child: picking?.bar ??
-                Row(children: [
-                  Expanded(child: _heading()),
-                  const SizedBox(width: 4),
-                  DeskNew(onTap: widget.onNew),
-                ]),
+                // The header keeps its height with the smaller New, so the
+                // title stays level with the Mac's window buttons.
+                ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minHeight: kDeskHeaderHeight),
+                  child: Row(children: [
+                    Expanded(child: _heading()),
+                    const SizedBox(width: 4),
+                    DeskNew(onTap: widget.onNew),
+                  ]),
+                ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
@@ -307,8 +313,8 @@ class _DeskListState extends State<DeskList> {
 
   /// The section's name, what narrows it, and the agent it is narrowed to.
   Widget _heading() {
-    final sessions = widget.filter == DeskFilter.all ||
-        widget.filter == DeskFilter.sessions;
+    final sessions =
+        widget.filter == DeskFilter.all || widget.filter == DeskFilter.sessions;
     final face = widget.face == null
         ? null
         : widget.items.where((i) => i.key == widget.face).firstOrNull;
@@ -326,34 +332,37 @@ class _DeskListState extends State<DeskList> {
             alignment: Alignment.centerLeft,
             child: sessions
                 ? Builder(
-            builder: (anchor) => DeskPress(
-              key: const ValueKey('desk-filter-sessions'),
-              label: [_title, if (_narrowed != null) _narrowed!, 'Change which sessions show']
-                  .join(', '),
-              onTap: () => _sessionsMenu(anchor),
-              builder: (context, state) => Container(
-                padding: const EdgeInsets.fromLTRB(6, 3, 4, 3),
-                decoration: BoxDecoration(
-                    color: state.hover ? Desk.hoverFill : null,
-                    borderRadius: BorderRadius.circular(7)),
-                foregroundDecoration: deskFocusRing(state.focus, 7),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Flexible(child: title),
-                  if (_narrowed case final n?) ...[
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(n,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(13, color: Desk.secondText)),
+                    builder: (anchor) => DeskPress(
+                      key: const ValueKey('desk-filter-sessions'),
+                      label: [
+                        _title,
+                        if (_narrowed != null) _narrowed!,
+                        'Change which sessions show'
+                      ].join(', '),
+                      onTap: () => _sessionsMenu(anchor),
+                      builder: (context, state) => Container(
+                        padding: const EdgeInsets.fromLTRB(6, 3, 4, 3),
+                        decoration: BoxDecoration(
+                            color: state.hover ? Desk.hoverFill : null,
+                            borderRadius: BorderRadius.circular(7)),
+                        foregroundDecoration: deskFocusRing(state.focus, 7),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Flexible(child: title),
+                          if (_narrowed case final n?) ...[
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(n,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sans(13, color: Desk.secondText)),
+                            ),
+                          ],
+                          const SizedBox(width: 3),
+                          AppIcon('down', size: 13, color: Desk.secondText),
+                        ]),
+                      ),
                     ),
-                  ],
-                  const SizedBox(width: 3),
-                  AppIcon('down', size: 13, color: Desk.secondText),
-                ]),
-              ),
-            ),
-          )
+                  )
                 : Padding(
                     padding: const EdgeInsets.only(left: 6), child: title),
           ),
@@ -517,9 +526,7 @@ class _DeskListState extends State<DeskList> {
       mark: item.session == null
           ? null
           : DeskProfileMark(
-              client: widget.client,
-              profile: item.session!.profile,
-              size: 14),
+              client: widget.client, profile: item.session!.profile, size: 14),
       onOpen: () =>
           picking != null ? picking.onToggle(id!) : widget.onOpen(item),
       onOpenNew: () => widget.onOpenNew(item),
@@ -581,11 +588,7 @@ class _DeskListState extends State<DeskList> {
           'No sessions of your own yet',
           'Sessions you start show up here.'
         ),
-      _ => (
-          'sessions',
-          'No sessions yet',
-          'Start one and it shows up here.'
-        ),
+      _ => ('sessions', 'No sessions yet', 'Start one and it shows up here.'),
     };
     final start = everything ||
         widget.face == null && widget.filter == DeskFilter.sessions;
@@ -659,6 +662,9 @@ class _DeskSearchState extends State<DeskSearch> {
       );
 }
 
+/// The height of a list's top row: its title, and New or Refresh.
+const double kDeskHeaderHeight = 36;
+
 /// The small square button at the end of a list's top row: New, Refresh.
 class DeskNew extends StatelessWidget {
   const DeskNew(
@@ -683,10 +689,10 @@ class DeskNew extends StatelessWidget {
             decoration: FillDecoration(
                 // No fill at rest: on the glass a solid square read as a patch.
                 color: state.hover
-                        ? Desk.raisedFill
-                        : (Desk.glass
-                            ? Colors.transparent
-                            : AppColors.windowChrome),
+                    ? Desk.raisedFill
+                    : (Desk.glass
+                        ? Colors.transparent
+                        : AppColors.windowChrome),
                 borderRadius: BorderRadius.circular(8)),
             foregroundDecoration: deskFocusRing(state.focus, 8),
             child: Center(
@@ -743,7 +749,9 @@ class DeskFilterChip extends StatelessWidget {
                 ? Desk.selectedFill
                 : state.hover
                     ? Desk.hoverFill
-                    : (Desk.glass ? Colors.transparent : AppColors.windowChrome),
+                    : (Desk.glass
+                        ? Colors.transparent
+                        : AppColors.windowChrome),
             borderRadius: BorderRadius.circular(Desk.pillRadius(30))),
         foregroundDecoration: deskFocusRing(state.focus, Desk.pillRadius(30)),
         child: Center(
