@@ -9,6 +9,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/chat/item_reader.dart';
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/message_items.dart';
+import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/media_views.dart' show FileChip;
@@ -247,20 +248,21 @@ void main() {
                     width: 480,
                     child:
                         MessageItemStrip(attachments: tray, input: input))))));
-    expect(find.text('Attached'), findsOneWidget);
+    // An attached item says nothing, but its arrow still says so aloud.
+    final attached =
+        find.bySemanticsLabel('costs.csv: Attached. Change how it shows');
+    expect(find.text('Attached'), findsNothing);
+    expect(attached, findsOneWidget);
     expect(find.text('Hidden'), findsOneWidget);
     Future<void> choose(String from, String to) async {
-      await t.tap(find.text(from).first);
+      await t.tap(from == 'Attached' ? attached : find.text(from).first);
       await t.pumpAndSettle();
       await t.tap(find.text(to).last);
       await t.pumpAndSettle();
     }
 
-    const hiddenHint =
-        'Hidden is not private. Anyone in this chat can open it.';
     Object? sentAttach() =>
         tray.outgoing(input.text).map((a) => a.toSend()['attach']).toList();
-    expect(find.text(hiddenHint), findsOneWidget);
     expect(sentAttach(), [true, null]);
 
     // Stopping halfway changes nothing.
@@ -284,7 +286,7 @@ void main() {
     // Losing the words puts the item back where it was.
     input.text = 'grew';
     await t.pumpAndSettle();
-    expect(find.text('Attached'), findsOneWidget);
+    expect(attached, findsOneWidget);
     expect(sentAttach(), [true, null]);
 
     input.text = '[Old uploads](meta:costs) grew';
@@ -292,6 +294,30 @@ void main() {
     await choose('In your words', 'Hidden');
     expect(input.text, 'Old uploads grew');
     expect(sentAttach(), [null, null]);
+  });
+
+  _on('on a phone the type opens the menu, which says who can open Hidden',
+      TargetPlatform.android, (t) async {
+    final tray = ComposerAttachmentController(
+        client: _Daemon(), onToast: (_, {danger = false}) {})
+      ..restore([
+        const DraftAttachment(
+            name: 'costs.csv', itemId: 'costs', uploadRef: 'upload:a')
+      ]);
+    addTearDown(tray.dispose);
+    await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(body: MessageItemStrip(attachments: tray))));
+    expect(t.getSize(find.byType(ComposerAttachmentBar)).height,
+        ComposerAttachmentBar.phoneSide);
+    await t.tap(
+        find.bySemanticsLabel('costs.csv: Attached. Change how it shows'));
+    await t.pumpAndSettle();
+    expect(find.text('Not shown, but anyone here can open it'), findsOneWidget);
+    await t.tap(find.text('Hidden'));
+    await t.pumpAndSettle();
+    expect(find.text('Hidden'), findsOneWidget);
+    expect(tray.items.single.attach, isFalse);
   });
 
   _on('a linked PDF names itself and opens in the viewer, not fetched first',

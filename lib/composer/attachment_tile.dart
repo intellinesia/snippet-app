@@ -83,6 +83,8 @@ class ComposerAttachmentTile extends StatelessWidget {
     this.icon,
     this.detail,
     this.state,
+    this.onType,
+    this.typeLabel,
   });
 
   /// Set for a note or something from Snippet, which have no file type.
@@ -91,6 +93,10 @@ class ComposerAttachmentTile extends StatelessWidget {
 
   /// How it shows with the message, as a control; null where it cannot change.
   final Widget? state;
+
+  /// Phone: the type in the corner opens a menu, spoken as [typeLabel].
+  final void Function(BuildContext anchor)? onType;
+  final String? typeLabel;
 
   final bool missing;
   final bool voiceNote;
@@ -287,8 +293,29 @@ class _PhoneTile extends StatelessWidget {
             left: 6,
             top: 6,
             child: _Label(label,
-                danger: failed || tile.missing, onPicture: picture != null),
+                danger: failed || tile.missing,
+                onPicture: picture != null,
+                menu: tile.onType != null),
           ),
+          if (tile.onType case final open?)
+            Positioned(
+              left: 0,
+              top: 0,
+              width: _side - 36,
+              height: 40,
+              child: Builder(
+                builder: (anchor) => Semantics(
+                  button: true,
+                  label: tile.typeLabel,
+                  excludeSemantics: true,
+                  onTap: () => open(anchor),
+                  child: TapDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => open(anchor),
+                      child: const SizedBox.expand()),
+                ),
+              ),
+            ),
           if (failed)
             Center(
               child: Semantics(
@@ -422,15 +449,19 @@ class _PhoneTile extends StatelessWidget {
 /// The type in the tile's top left: a small rounded label that reads over a
 /// picture as well as over a plain tile.
 class _Label extends StatelessWidget {
-  const _Label(this.text, {required this.danger, required this.onPicture});
+  const _Label(this.text,
+      {required this.danger, required this.onPicture, this.menu = false});
   final String text;
   final bool danger;
   final bool onPicture;
+  final bool menu;
+
+  Color get _ink => danger || onPicture ? Colors.white : AppColors.fg1;
 
   @override
   Widget build(BuildContext context) => Container(
         constraints: const BoxConstraints(maxWidth: 52),
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: EdgeInsets.fromLTRB(menu ? 5 : 6, 2, menu ? 3 : 6, 2),
         decoration: BoxDecoration(
           color: danger
               ? AppColors.danger
@@ -439,13 +470,22 @@ class _Label extends StatelessWidget {
                   : AppColors.surface3,
           borderRadius: BorderRadius.circular(7),
         ),
-        child: Text(text,
-            maxLines: 1,
-            overflow: TextOverflow.fade,
-            softWrap: false,
-            style: sans(10.5,
-                height: 14 / 10.5,
-                color: danger || onPicture ? Colors.white : AppColors.fg1)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+              // Beside the arrow a longer type gets a little smaller, not cut.
+              child: FittedBox(
+                  fit: menu ? BoxFit.scaleDown : BoxFit.none,
+                  alignment: Alignment.centerLeft,
+                  clipBehavior: Clip.hardEdge,
+                  child: Text(text,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: sans(10.5, height: 14 / 10.5, color: _ink)))),
+          if (menu) ...[
+            const SizedBox(width: 1),
+            AppIcon('down', size: 9, color: _ink),
+          ],
+        ]),
       );
 }
 

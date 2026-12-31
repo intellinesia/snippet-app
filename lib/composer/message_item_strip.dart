@@ -185,7 +185,7 @@ class _MessageItemStripState extends State<MessageItemStrip> {
         for (final (label, detail) in const [
           ('Attached', 'Shows with the message'),
           ('In your words', 'Opens from words you pick'),
-          ('Hidden', 'Nothing shows in the message'),
+          ('Hidden', 'Not shown, but anyone here can open it'),
         ])
           appMenuItem(
               value: label, label: label, detail: detail, selected: now == label),
@@ -241,6 +241,12 @@ class _MessageItemStripState extends State<MessageItemStrip> {
   Widget _tile(ComposerAttachment a, Set<String> linked) {
     final item = a.item, pasted = a.pastedText, remote = a.remotePath;
     final insert = widget.onInsertText;
+    final fixed = pasted != null || a.voiceNote || a.failed;
+    final state = _state(a, linked);
+    // Attached is what anyone expects, so a phone says nothing under it and
+    // the type in the tile's corner opens the menu.
+    final quiet = kMobile && state == 'Attached';
+    void choose(BuildContext anchor) => unawaited(_choose(anchor, a));
     return ComposerAttachmentTile(
       name: a.name,
       isImage: a.isImage,
@@ -258,12 +264,11 @@ class _MessageItemStripState extends State<MessageItemStrip> {
       imageProvider: remote == null ? null : _all.client.imageProvider(remote),
       icon: item == null ? null : messageItemIcon(item),
       detail: item == null ? null : messageItemKind(item),
-      state: pasted != null || a.voiceNote || a.failed
+      state: fixed || quiet
           ? null
-          : _StateButton(
-              name: a.name,
-              state: _state(a, linked),
-              onTap: (anchor) => unawaited(_choose(anchor, a))),
+          : _StateButton(name: a.name, state: state, onTap: choose),
+      onType: fixed || !quiet || a.uploading ? null : choose,
+      typeLabel: _StateButton.spoken(a.name, state),
       body: pasted == null ? null : PastedAttachmentBody(text: pasted),
       onOpen: () => _open(a),
       onRemove: () => _remove(a),
@@ -283,16 +288,10 @@ class _MessageItemStripState extends State<MessageItemStrip> {
             style: sans(12, height: 16 / 12, color: AppColors.fg2)),
       );
 
-  /// Picking the words for an item, or what Hidden does not mean.
-  Widget? _hint(Set<String> linked) {
+  /// Picking the words for an item.
+  Widget? _hint() {
     final wanted = _all.items.where((a) => a.itemId == _linking).firstOrNull;
-    if (wanted == null) {
-      final hidden = _all.items.any((a) =>
-          a.pastedText == null && !a.failed && _state(a, linked) == 'Hidden');
-      return hidden
-          ? _say('Hidden is not private. Anyone in this chat can open it.')
-          : null;
-    }
+    if (wanted == null) return null;
     final range = widget.input!.selection;
     final picked = range.isValid &&
         range.end <= _text.length &&
@@ -328,7 +327,7 @@ class _MessageItemStripState extends State<MessageItemStrip> {
             children: [
               ComposerAttachmentBar(
                   tiles: [for (final a in _all.items) _tile(a, linked)]),
-              if (_hint(linked) case final hint?) hint,
+              if (_hint() case final hint?) hint,
             ],
           );
         },
@@ -342,21 +341,28 @@ class _StateButton extends StatelessWidget {
   final String state;
   final void Function(BuildContext anchor) onTap;
 
-  // Under an 84 tile on a phone there is room for two short words.
+  static String spoken(String name, String state) =>
+      '$name: $state. Change how it shows';
+
+  // An attached item needs no word, only the arrow. Under an 84 tile on a
+  // phone there is room for two short words.
   Widget _face(Color color) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Flexible(
-            child: Text(kMobile && state == 'In your words' ? 'In words' : state,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(kMobile ? 12 : 13,
-                    height: kMobile ? 16 / 12 : 20 / 13, color: color))),
-        const SizedBox(width: 3),
+        if (state != 'Attached') ...[
+          Flexible(
+              child: Text(
+                  kMobile && state == 'In your words' ? 'In words' : state,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(kMobile ? 12 : 13,
+                      height: kMobile ? 16 / 12 : 20 / 13, color: color))),
+          const SizedBox(width: 3),
+        ],
         AppIcon('down', size: 11, color: color),
       ]);
 
   @override
   Widget build(BuildContext context) {
-    final label = '$name: $state. Change how it shows';
+    final label = spoken(name, state);
     if (!kMobile) {
       return DeskPress(
         label: label,
