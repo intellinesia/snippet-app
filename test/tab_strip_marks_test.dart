@@ -129,9 +129,14 @@ void main() {
     // Every open tab shows, each wide enough to read, and the row scrolls
     // sideways for those past its edge. There is no list under an arrow.
     expect(find.byType(TopWorkspaceTabChip), findsNWidgets(tabs.length));
-    for (final e in find.byType(TopWorkspaceTabChip).evaluate()) {
-      expect(t.getSize(find.byWidget(e.widget)).width, greaterThanOrEqualTo(100));
-    }
+    // Each tab is as wide as its name, so the gaps between names are even:
+    // names of one length, with nothing else to show, take one width.
+    double w(String title) => t
+        .getSize(find.ancestor(
+            of: find.text(title), matching: find.byType(TopWorkspaceTabChip)))
+        .width;
+    expect({for (var i = 2; i < 7; i++) w('Work $i')}.length, 1);
+    expect(w('Work 2'), lessThan(100));
     expect(find.byKey(const ValueKey('tab-strip-more')), findsNothing);
     // A tab that needs you says so on the tab itself.
     expect(
@@ -145,6 +150,11 @@ void main() {
     set(() => front = tabs[11]);
     await t.pumpAndSettle();
     inView(front);
+    // The last tab in front sits at the very end, with no fade over it.
+    final strip = t.widget<SingleChildScrollView>(
+        find.byKey(const ValueKey('tab-strip-scroll')));
+    expect(strip.controller!.offset,
+        closeTo(strip.controller!.position.maxScrollExtent, 0.5));
     // A mouse wheel moves the row sideways.
     final scroll = t.widget<SingleChildScrollView>(
         find.byKey(const ValueKey('tab-strip-scroll')));

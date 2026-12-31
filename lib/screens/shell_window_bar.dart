@@ -121,6 +121,13 @@ class TopWorkspaceTabChip extends StatefulWidget {
   State<TopWorkspaceTabChip> createState() => _TopWorkspaceTabChipState();
 }
 
+/// Whether a tab shows something before its name: a mark that says what is
+/// happening, or else what kind of tab it is. A session with nothing to say
+/// is its name alone.
+bool tabShowsLead(ShellTab t, TabMark mark) =>
+    mark != TabMark.none ||
+    !(t.isSessionChat && !(t.sessionId ?? '').startsWith('inbox-'));
+
 class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
     with KeyFocusMark, KeyFocusRing {
   bool _hover = false;
@@ -174,10 +181,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                     shape: BoxShape.circle,
                     border: Border.all(color: Desk.badgeIcon, width: 1.5)))),
         // An agent's own chat still shows whose it is.
-        TabMark.none => widget.tab.isSessionChat &&
-                !(widget.tab.sessionId ?? '').startsWith('inbox-')
-            ? null
-            : _icon(),
+        TabMark.none => tabShowsLead(widget.tab, mark) ? _icon() : null,
       };
 
   @override
@@ -189,15 +193,33 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
         asks: widget.tab.isLead && widget.attentionCount > 0);
     final lead = _lead(mark);
     final group = tabGroupAgentIds(t);
-    // A tab squeezed to its mark keeps no room for a close it doesn't show.
-    final closable = widget.canClose &&
-        widget.onClose != null &&
-        (active || widget.width >= 96);
-    final showClose = closable && (active || keyFocus);
+    final closable = widget.canClose && widget.onClose != null;
+    // Every tab keeps the same room after its name for its close, so the
+    // gaps between names are even; the close shows there on the tab in
+    // front, under the pointer and with the keyboard, and nothing moves.
+    final showClose = closable && (active || _hover || keyFocus);
     final folder = widget.folder?.trim();
     final tip = folder != null && folder.isNotEmpty && !t.isLead
         ? '$_label\n$folder'
         : _label;
+
+    Widget close() => Semantics(
+          container: true,
+          child: IconName(
+            'Close $_label',
+            child: TapDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: showClose ? widget.onClose : null,
+              child: SizedBox(
+                width: scaledChrome(context, 28),
+                height: double.infinity,
+                child: Center(
+                  child: AppIcon('x', size: 12, color: AppColors.fg2),
+                ),
+              ),
+            ),
+          ),
+        );
 
     final chip = FocusableActionDetector(
       onFocusChange: focusChanged,
@@ -257,6 +279,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                           _label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          softWrap: false,
                           style: sans(13,
                               weight: active ? W.label : W.body,
                               color: active ? AppColors.fg1 : AppColors.fg2),
@@ -264,28 +287,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
                       ),
                     ),
                     if (closable)
-                      Opacity(
-                        opacity: showClose ? 1 : 0,
-                        // Its own node, so the tab's name doesn't absorb it.
-                        child: Semantics(
-                          container: true,
-                          child: IconName(
-                            'Close $_label',
-                            child: TapDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: showClose ? widget.onClose : null,
-                              child: SizedBox(
-                                width: scaledChrome(context, 28),
-                                height: double.infinity,
-                                child: Center(
-                                  child: AppIcon('x',
-                                      size: 12, color: AppColors.fg2),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
+                      Opacity(opacity: showClose ? 1 : 0, child: close())
                     else
                       const SizedBox(width: 10),
                   ]),
@@ -393,7 +395,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
 
   /// The narrowest a tab gets: its mark and enough of its name to read.
   /// Past that, the row scrolls.
-  static const _least = 84.0;
+  static const _least = 52.0;
 
   /// Room kept clear at the row's end, so there is always somewhere to
   /// double-click for a new session and to drag the window by.
@@ -415,9 +417,11 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     if (!mounted || !_scroll.hasClients) return;
     final at = _scroll.position;
     if (!at.hasContentDimensions) return;
+    // A fade only where a tab is hidden past that edge: the last tab's own
+    // trailing gap is no tab.
     final now = (
-      at.pixels > at.minScrollExtent + 0.5,
-      at.pixels < at.maxScrollExtent - 0.5
+      at.pixels > at.minScrollExtent + _gap + 0.5,
+      at.pixels < at.maxScrollExtent - _gap - 0.5
     );
     if (now != _edges) setState(() => _edges = now);
   }
@@ -493,19 +497,27 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   }
 
   double _tabWidth(BuildContext context, ShellTab t) {
+    final active = t == widget.activeTab;
     final painter = TextPainter(
-      text: TextSpan(text: tabName(t), style: sans(13, weight: W.label)),
+      text: TextSpan(
+          text: tabName(t), style: sans(13, weight: active ? W.label : W.body)),
       maxLines: 1,
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    final extra = tabGroupAgentIds(t) == null ? 0 : _groupFaceWidth - 16;
-    // The chip's own room: 10 before, its mark and 6 after it, and the
-    // close button, so a name that fits is never cut.
-    final chrome =
-        10 + scaledChrome(context, 16) + 6 + scaledChrome(context, 28);
-    return (painter.width + chrome + 2 + extra).clamp(_least, 200.0).toDouble();
+    final lead = tabShowsLead(t, _markOf(t));
+    final face = tabGroupAgentIds(t) == null ? 16.0 : _groupFaceWidth;
+    // Its own room only: 10 before, its mark and 6 after it where it has
+    // one, and the room its close shows in after the name, so the gap
+    // between any two names is the same.
+    final closes = widget.canCloseTab(t) ? scaledChrome(context, 28) : 10.0;
+    final chrome = 10 + (lead ? scaledChrome(context, face) + 6 : 0) + closes;
+    return (painter.width + chrome + 1).clamp(_least, 220.0).toDouble();
   }
+
+  TabMark _markOf(ShellTab t) => tabMark(widget.statusForTab(t),
+      unread: widget.unreadFor?.call(t) ?? false,
+      asks: t.isLead && widget.mcAttentionCount > 0);
 
   /// Brings the tab in front into view when it or the room changes. Closing
   /// other tabs leaves the row where it is.
@@ -518,9 +530,11 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     void bring({required bool again}) {
       if (!mounted || !_scroll.hasClients) return;
       final at = _scroll.position;
+      // Clear of the fades at either edge, where there is room.
       var x = at.pixels;
-      if (to > x + at.viewportDimension) x = to - at.viewportDimension;
-      if (from < x) x = from;
+      final end = to + _fade + _gap;
+      if (end > x + at.viewportDimension) x = end - at.viewportDimension;
+      if (from - _fade < x) x = from - _fade;
       x = x.clamp(at.minScrollExtent, at.maxScrollExtent);
       if (x != at.pixels) {
         first || again || reduceMotion(context)
