@@ -437,11 +437,13 @@ void main() {
       tasksById: {'t-100': task},
     );
 
-    // Earlier event is an agent bubble; latest event is the task card.
-    expect(find.byType(ChatBubble), findsOneWidget);
+    // Earlier event is an agent bubble; the latest is the task's line with
+    // the agent's words in their own bubble under it.
+    expect(find.byType(ChatBubble), findsNWidgets(2));
     expect(find.text('Started working on it.'), findsOneWidget);
+    expect(find.text('v5 delivered: ISE spoken as Ice.'), findsOneWidget);
     expect(find.text('XDR+ISE demo: fix TTS acronyms'), findsOneWidget);
-    expect(find.textContaining('Task in review'), findsOneWidget);
+    expect(find.text('In review'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Send back'), findsOneWidget);
     expect(client.getTaskCalls['t-100'], 1);
