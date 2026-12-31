@@ -810,7 +810,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             duration: deskFade(context),
             height: 32,
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: state.hover ? Desk.hoverFill : Desk.hoverFill.fade(0),
                 borderRadius: BorderRadius.circular(8)),
             foregroundDecoration: deskFocusRing(state.focus, 8),
@@ -880,7 +880,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             duration: deskFade(context),
             width: 30,
             height: 30,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: on
                     ? Desk.selectedFill
                     : state.hover
