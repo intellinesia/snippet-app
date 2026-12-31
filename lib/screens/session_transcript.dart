@@ -215,21 +215,26 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         }
       }
     }
-    // Several lanes' quiet notes in a row fold into one line.
-    final laneAt = <String, List<LaneThreadItem>>{};
+    // The quiet rows between two messages (lane notes, model switches,
+    // system notes, loose tool counts) fold into one line once there are
+    // two or more. What waits on you, and a lane that failed, stay out.
+    final foldAt = <String, List<_FoldPart>>{};
     {
-      List<LaneThreadItem>? run;
+      List<_FoldPart>? run;
       for (final item in view.items) {
+        if (kMobile && item is ToolRunItem && _heldOnPhone(item)) continue;
         if (beside.contains(item.key)) continue;
-        if (!_quietLane(item)) {
+        final part = _foldPart(item,
+            group: groupAlone[item.key], notes: notesAlone[item.key]);
+        if (part == null) {
           run = null;
           continue;
         }
-        (run ??= laneAt[item.key] = []).add(item as LaneThreadItem);
+        (run ??= foldAt[item.key] = []).add(part);
       }
-      laneAt.removeWhere((_, r) => r.length < 2);
-      for (final r in laneAt.values) {
-        beside.addAll(r.skip(1).map((e) => e.key));
+      foldAt.removeWhere((_, r) => r.length < 2);
+      for (final r in foldAt.values) {
+        beside.addAll(r.skip(1).map((p) => p.item.key));
       }
     }
     // The row before, for the gap above each row: three gaps, everywhere.
@@ -245,16 +250,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
-      if (laneAt[item.key] case final lanes?) {
+      if (foldAt[item.key] case final parts?) {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
             padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
-            child: LaneNotesFold(
-              updates: lanes.fold(0, (n, l) => n + math.max(1, l.notes.length)),
-              lanes: {for (final l in lanes) l.laneId}.length,
-              lines: [for (final l in lanes) _laneCard(l, inFold: true)],
-            ),
+            child: _quietFold(parts, events),
           ),
         ));
         before = item;
@@ -599,6 +600,85 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   /// A lane note that can fold in with others: not a question still
   /// waiting for an answer, and not from a lane that failed.
+  /// One row that can go in the fold, or null if it must stay out.
+  _FoldPart? _foldPart(TranscriptItem item,
+      {List<TranscriptItem>? group, List<AgentNote>? notes}) {
+    if (_quietLane(item)) {
+      final l = item as LaneThreadItem;
+      return _FoldPart(item, updates: math.max(1, l.notes.length), lane: l);
+    }
+    if (group != null) {
+      final steps = [
+        for (final r in group.whereType<ToolRunItem>()) ...r.steps
+      ];
+      if (group.any((r) => r is ToolRunItem && (r.live || !_tagged(r)))) {
+        return null;
+      }
+      return _FoldPart(item,
+          updates: group.where((g) => _noteOf(g) != null).length,
+          tools: steps.length,
+          failed: steps.where((s) => s.failed).length,
+          group: group);
+    }
+    if (notes != null) {
+      return _FoldPart(item, updates: notes.length, notes: notes);
+    }
+    switch (item) {
+      case ToolRunItem r when kMobile && _tagged(r):
+        return _FoldPart(item,
+            tools: r.steps.length,
+            failed: r.steps.where((s) => s.failed).length);
+      case SignalItem(:final kind)
+          when kind != SignalKind.limitWait:
+        return _FoldPart(item, updates: 1);
+      case NoticeItem(:final error) when !error:
+        return _FoldPart(item, updates: 1);
+      case SystemLineItem() || QuietWakesItem() || AgentEventItem():
+        return _FoldPart(item, updates: 1);
+      default:
+        return null;
+    }
+  }
+
+  Widget _quietFold(List<_FoldPart> parts, List<Map<String, dynamic>> events) {
+    final g = _sessionGrid;
+    // Lines inside start where a lane's name does, under the fold's words.
+    final inset = kMobile ? 28.0 : g.afterIcon - g.iconLeft;
+    Widget line(_FoldPart p) {
+      if (p.lane case final l?) return _laneCard(l, inFold: true);
+      if (p.group case final group?) {
+        return Align(alignment: Alignment.centerRight, child: _groupTag(group));
+      }
+      if (p.notes case final notes?) {
+        return kMobile
+            ? PhoneRunTag(notes: notes, client: widget.client)
+            : _notesRow(notes);
+      }
+      final row = kMobile
+          ? _transcriptRow(p.item, events)
+          : _deskRow(p.item, events);
+      if (p.item is ToolRunItem) return row;
+      return Padding(padding: EdgeInsets.only(left: inset), child: row);
+    }
+
+    final lanes = [for (final p in parts) if (p.lane != null) p.lane!];
+    final updates = parts.fold(0, (n, p) => n + p.updates);
+    final tools = parts.fold(0, (n, p) => n + p.tools);
+    final failed = parts.fold(0, (n, p) => n + p.failed);
+    final summary = lanes.length == parts.length
+        ? '$updates updates from ${{for (final l in lanes) l.laneId}.length} '
+            '${{for (final l in lanes) l.laneId}.length == 1 ? 'lane' : 'lanes'}'
+        : [
+            if (updates > 0) '$updates ${updates == 1 ? 'update' : 'updates'}',
+            if (tools > 0) '$tools ${tools == 1 ? 'tool' : 'tools'}',
+          ].join(', ');
+    return LaneNotesFold(
+      summary: summary,
+      failed: failed,
+      lines: [for (final p in parts) line(p)],
+    );
+  }
+
   bool _quietLane(TranscriptItem item) =>
       item is LaneThreadItem &&
       item.lane?.status != 'failed' &&
@@ -2068,4 +2148,22 @@ class _LiveBatch implements ValueListenable<ToolBatch> {
 
   @override
   void removeListener(VoidCallback listener) => view.removeListener(listener);
+}
+
+/// A row in a fold of quiet rows, and what it adds to the fold's count.
+class _FoldPart {
+  const _FoldPart(this.item,
+      {this.updates = 0,
+      this.tools = 0,
+      this.failed = 0,
+      this.lane,
+      this.group,
+      this.notes});
+  final TranscriptItem item;
+  final int updates;
+  final int tools;
+  final int failed;
+  final LaneThreadItem? lane;
+  final List<TranscriptItem>? group;
+  final List<AgentNote>? notes;
 }

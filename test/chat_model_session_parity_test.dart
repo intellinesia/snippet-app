@@ -13,6 +13,7 @@ import 'package:snippet/chat/model/envelopes.dart';
 import 'package:snippet/chat/model/step.dart';
 import 'package:snippet/desk/reader/work_log.dart' show RunTag, kStepsRight;
 import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
+import 'package:snippet/chat/lane_lines.dart' show LaneNotesFold;
 import 'package:snippet/media_views.dart' show MediaKind, mediaKindOf;
 import 'package:snippet/screens/artifact_viewer.dart' show artifactShowsInline;
 import 'package:snippet/screens/session.dart';
@@ -468,7 +469,42 @@ void main() {
             it.steps.every((s) => s.running);
       }
 
+      // Quiet rows between two messages fold into one line: the fold sits on
+      // the first one's row, and the rest have no row of their own.
+      bool folds(Element e) => find
+          .descendant(
+              of: find.byElementPredicate((x) => x == e),
+              matching: find.byType(LaneNotesFold))
+          .evaluate()
+          .isNotEmpty;
+      final folded = <int>{};
+      final foldHeads = <int>{};
+      {
+        var inFold = false;
+        for (var i = 0; i < view.items.length; i++) {
+          final it = view.items[i];
+          final row = rendered[it.key];
+          if (row != null) {
+            inFold = folds(row);
+            if (inFold) foldHeads.add(i);
+            continue;
+          }
+          final quiet = it is LaneThreadItem ||
+              it is SignalItem ||
+              it is NoticeItem ||
+              it is SystemLineItem ||
+              it is QuietWakesItem ||
+              it is AgentEventItem ||
+              it is ToolRunItem ||
+              // Words between agents with no message beside them.
+              it is AgentMessageItem ||
+              it is EnvelopeItem;
+          if (inFold && quiet) folded.add(i);
+        }
+      }
+
       bool beside(int i) =>
+          folded.contains(i) ||
           held(i) ||
           host.containsKey(i) ||
           (part(i) && part(i - 1)) ||
@@ -481,7 +517,9 @@ void main() {
       ]);
       for (var i = 0; i < view.items.length; i++) {
         // Stacked artifacts are inside the first one's stack, not a tag.
-        if (!beside(i) || held(i) || !host.containsKey(i) && part(i)) continue;
+        if (!beside(i) || held(i) || folded.contains(i) || !host.containsKey(i) && part(i)) {
+          continue;
+        }
         expect(
             find.descendant(
                 of: find.byElementPredicate(
@@ -501,6 +539,7 @@ void main() {
         }
 
         rendered[item.key]!.visitChildren(visit);
+        if (names.contains('LaneNotesFold')) continue;
         // Words between agents may stand alone as their faces at the right.
         if (kStepsRight &&
             names.contains(phone ? 'PhoneRunTag' : 'NoteTag')) {

@@ -74,7 +74,7 @@ void main() {
   testWidgets('several lanes fold into one line that opens with the keyboard',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    await t.pumpWidget(_app(LaneNotesFold(updates: 5, lanes: 4, lines: [
+    await t.pumpWidget(_app(LaneNotesFold(summary: '5 updates from 4 lanes', lines: [
       for (final n in ['A', 'B'])
         LaneNoteLine(
             icon: 'layers', name: n, preview: '$n words', body: const SizedBox(),

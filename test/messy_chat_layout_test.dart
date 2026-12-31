@@ -14,6 +14,7 @@ import 'package:snippet/desk/reader/work_log.dart'
     show RunTag, StepDot, WorkFold, kNoteKind;
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
+import 'package:snippet/chat/lane_lines.dart' show LaneNotesFold;
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
 import 'package:stream_channel/stream_channel.dart';
@@ -114,7 +115,8 @@ void main() {
           {'path': 'lib/a.dart', 'add': 3, 'del': 1}
         ],
       },
-      lane('Rows', 'Rows are tighter now.'),
+      // A lane that asks stays out of a fold, so these rows show each.
+      lane('Rows', 'Rows are tighter now, should I keep going?'),
       {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
       {'kind': 'assistant_text', 'text': 'Third message.'},
       {'kind': 'user_input', 'text': 'Thanks.'},
@@ -150,9 +152,10 @@ void main() {
         {'kind': 'agent_message', 'agent_id': 'lane «$id»', 'body': body};
     await show(t, width: 393, events: [
       {'kind': 'assistant_text', 'text': 'First message.'},
-      lane('Rows', 'Rows are tighter now.'),
+      // Lanes that ask stay out of a fold, so these rows show each.
+      lane('Rows', 'Rows are tighter now, should I keep going?'),
       {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
-      lane('Icons', 'Icons export cleanly.'),
+      lane('Icons', 'Icons export cleanly, want the PNGs too?'),
       {'kind': 'assistant_text', 'text': 'Second message.'},
       {'kind': 'assistant_text', 'text': 'Third message.'},
     ]);
@@ -195,6 +198,75 @@ void main() {
     final tags = find.byType(PhoneRunTag);
     expect(tags, findsOneWidget, reason: 'no count on a row of its own');
     expect(t.widget<PhoneRunTag>(tags).notes, hasLength(4));
+    await close(t);
+  });
+
+  for (final phone in [false, true]) {
+    testWidgets(
+        'quiet rows between two messages fold into one line '
+        '(${phone ? 'phone' : 'desktop'})', (t) async {
+      if (phone) debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      Map<String, dynamic> lane(String id, String body) =>
+          {'kind': 'agent_message', 'agent_id': 'lane «$id»', 'body': body};
+      final events = [
+        {'kind': 'user_input', 'text': 'Tidy the sidebar.'},
+        {'kind': 'assistant_text', 'text': 'First message.'},
+        lane('Rows', 'Rows are tighter now.'),
+        lane('Icons', 'Icons export cleanly.'),
+        {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
+        lane('Headers', 'Should the headers stay pinned?'),
+        {'kind': 'assistant_text', 'text': 'Second message.'},
+      ];
+      await show(t, width: phone ? 393 : 1100, events: events);
+      final words = find.byKey(const ValueKey('lane-fold-words'));
+      expect(words, findsOneWidget);
+      expect(find.textContaining('3 updates', findRichText: true),
+          findsOneWidget);
+      expect(find.textContaining('Rows are tighter', findRichText: true),
+          findsNothing);
+      // What waits on you stays out of the fold.
+      expect(find.textContaining('Should the headers', findRichText: true),
+          findsOneWidget);
+      await t.tap(words);
+      await t.pumpAndSettle();
+      expect(find.textContaining('Rows are tighter', findRichText: true),
+          findsOneWidget);
+      expect(find.textContaining('hit its limit', findRichText: true),
+          findsOneWidget);
+      // A new row joining the fold leaves it open.
+      for (final s in sockets) {
+        if (s.closed || !s.uri.path.contains('attach')) continue;
+        s.add({
+          'wire': 'snapshot',
+          'session_id': 'polish',
+          'status': 'running',
+          'events': [
+            ...events.take(5),
+            lane('Icons', 'PNGs are in the folder.'),
+            ...events.skip(5),
+          ],
+        });
+      }
+      await settle(t);
+      expect(find.textContaining('4 updates', findRichText: true),
+          findsOneWidget);
+      expect(find.textContaining('PNGs are in the folder', findRichText: true),
+          findsOneWidget);
+      expect(find.textContaining('Rows are tighter', findRichText: true),
+          findsOneWidget);
+      await close(t);
+    });
+  }
+
+  testWidgets('a single quiet row shows as itself, with no fold', (t) async {
+    await show(t, events: [
+      {'kind': 'assistant_text', 'text': 'First message.'},
+      {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
+      {'kind': 'assistant_text', 'text': 'Second message.'},
+    ]);
+    expect(find.byType(LaneNotesFold), findsNothing);
+    expect(find.textContaining('hit its limit', findRichText: true),
+        findsOneWidget);
     await close(t);
   });
 
@@ -249,6 +321,8 @@ void main() {
         ...find.byType(RunTag).evaluate(),
         ...find.byType(NoteTag).evaluate(),
         ...find.byType(WorkFold).evaluate(),
+        // Loose work between two messages, folded with the quiet rows.
+        ...find.byType(LaneNotesFold).evaluate(),
       ].map((e) => t.getRect(find.byWidget(e.widget))).toList()
         ..sort((a, b) => a.top.compareTo(b.top));
       // Two finished groups, and the live line, which carries the last
@@ -314,6 +388,12 @@ void main() {
               .first)
           .dx;
       final icon = iconX('file-diff');
+      // Open the folds of quiet rows; a line inside one starts under the
+      // fold's words, one icon and its gap further in.
+      for (final f in find.byKey(const ValueKey('lane-fold-words')).evaluate().toList()) {
+        await t.tap(find.byElementPredicate((e) => e == f));
+        await t.pumpAndSettle();
+      }
       for (final words in [
         'Reply still owed',
         '16 files changed',
@@ -324,7 +404,14 @@ void main() {
         expect(f, findsWidgets, reason: words);
         // A line's icon starts where a message's words do, and its own
         // words follow at the icon gap.
-        expect(t.getTopLeft(f.first).dx, closeTo(text + 16 + kInlineIconGap, 0.5),
+        final inFold = find
+            .ancestor(of: f.first, matching: find.byType(LaneNotesFold))
+            .evaluate()
+            .isNotEmpty;
+        expect(
+            t.getTopLeft(f.first).dx,
+            closeTo(text + 16 + kInlineIconGap + (inFold ? 16 + kInlineIconGap : 0),
+                0.5),
             reason: words);
       }
       expect(icon - text, closeTo(8, 0.5));

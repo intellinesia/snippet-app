@@ -230,11 +230,14 @@ class _TextLinkState extends State<TextLink> {
 
 /// Several lanes' notes in a row as one line, "5 updates from 4 lanes",
 /// that opens in place to each lane's own line.
+/// Quiet rows between two messages, folded into one line: what they add up
+/// to, and a tap opens them in place. A failure among them shows in the
+/// line's own words.
 class LaneNotesFold extends StatefulWidget {
   const LaneNotesFold(
-      {super.key, required this.updates, required this.lanes, required this.lines});
-  final int updates;
-  final int lanes;
+      {super.key, required this.summary, this.failed = 0, required this.lines});
+  final String summary;
+  final int failed;
   final List<Widget> lines;
 
   @override
@@ -252,8 +255,9 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
     final size = kMobile ? 14.0 : 13.0;
     final style = sans(size, height: (kMobile ? 20 : 18) / size);
     final lit = _hover || _focus;
-    final text = '${widget.updates} updates from ${widget.lanes} '
-        '${widget.lanes == 1 ? 'lane' : 'lanes'}';
+    final text = widget.summary;
+    final failed = widget.failed > 0 ? '${widget.failed} failed' : '';
+    final spoken = failed.isEmpty ? text : '$text, $failed';
     void toggle() => setState(() => _open = !_open);
     final left = kMobile ? 0.0 : g.iconLeft;
     return Column(
@@ -264,7 +268,7 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
         Semantics(
           button: true,
           expanded: _open,
-          label: text,
+          label: spoken,
           excludeSemantics: true,
           child: FocusableActionDetector(
             mouseCursor: SystemMouseCursors.click,
@@ -296,10 +300,21 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
                               size: kMobile ? 15 : 14,
                               color: lit ? AppColors.fg1 : AppColors.fg2))),
                   const SizedBox(width: kInlineIconGap),
-                  Text(text,
-                      key: const ValueKey('lane-fold-words'),
-                      style: style.copyWith(
-                          color: lit ? AppColors.fg1 : AppColors.fg2)),
+                  Flexible(
+                    child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: text),
+                          if (failed.isNotEmpty)
+                            TextSpan(
+                                text: '  \u00b7  $failed',
+                                style: TextStyle(color: AppColors.danger)),
+                        ]),
+                        key: const ValueKey('lane-fold-words'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style.copyWith(
+                            color: lit ? AppColors.fg1 : AppColors.fg2)),
+                  ),
                   const SizedBox(width: 6),
                   DisclosureChevron(
                       open: _open,
