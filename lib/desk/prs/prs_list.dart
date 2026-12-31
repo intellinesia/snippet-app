@@ -276,13 +276,12 @@ class _RepoLabel extends StatelessWidget {
         label: loading ? '$label, loading' : label,
         excludeSemantics: true,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 2),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 28),
+            constraints: const BoxConstraints(minHeight: 30),
             child: Row(children: [
               Text(label,
-                  style: sans(12.5, color: Desk.secondText)
-                      .copyWith(fontWeight: FontWeight.w500)),
+                  style: sans(13.5, weight: W.label, color: Desk.listTitle)),
               if (loading) ...[
                 const SizedBox(width: 8),
                 DelayedSpinner(
@@ -290,11 +289,6 @@ class _RepoLabel extends StatelessWidget {
                     color: Desk.secondText,
                     delay: const Duration(milliseconds: 300)),
               ],
-              const SizedBox(width: 12),
-              Expanded(
-                child: SizedBox(
-                    height: 1, child: ColoredBox(color: Desk.sectionLine)),
-              ),
             ]),
           ),
         ),

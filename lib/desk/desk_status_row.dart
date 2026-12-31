@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../api.dart' show DaemonClient;
 import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -74,7 +75,7 @@ class _DeskStatusGlyphState extends State<DeskStatusGlyph>
   }
 
   void _sync() {
-    final go = _turns && !reduceMotion(context) && TickerMode.of(context);
+    final go = _turns && !reduceMotion(context) && TickerMode.valuesOf(context).enabled;
     if (go && !_spin.isAnimating) {
       _spin.repeat();
     } else if (!go && _spin.isAnimating) {
@@ -195,8 +196,11 @@ class DeskStatusLine extends StatelessWidget {
     final words = detailColor ?? Desk.secondText;
     final text = Text.rich(
       TextSpan(children: [
-        TextSpan(text: status, style: style(color, strong: true)),
-        if (detail.isNotEmpty) ...[
+        if (status.isNotEmpty)
+          TextSpan(text: status, style: style(color, strong: true)),
+        if (status.isEmpty && detail.isNotEmpty)
+          TextSpan(text: detail, style: style(words))
+        else if (detail.isNotEmpty) ...[
           TextSpan(text: '  ·  ', style: style(words.withValues(alpha: 0.6))),
           TextSpan(text: detail, style: style(words)),
         ],
@@ -325,4 +329,104 @@ class DeskLoadingRow extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// The inference profile a session runs on, as its provider's small mark.
+///
+/// No profile means the machine's default, so it shows the default's mark.
+/// A profile that is no longer set up shows the mark its name suggests,
+/// faded; a profile whose provider has no mark shows a plain chip.
+class DeskProfileMark extends StatefulWidget {
+  const DeskProfileMark({super.key, required this.client, this.profile});
+  final DaemonClient? client;
+  final String? profile;
+
+  @override
+  State<DeskProfileMark> createState() => _DeskProfileMarkState();
+
+  /// Profile name to provider, and the default's name, per machine.
+  static final _known =
+      <String, ({Map<String, String> providers, String? active})>{};
+
+  @visibleForTesting
+  static void forget() => _known.clear();
+
+  /// What a row shows for [profile]: the provider to draw, whether the
+  /// profile is gone, and the words to say.
+  static ({String? provider, bool gone, String spoken}) resolve(
+      String? baseUrl, String? profile) {
+    final name = profile?.trim() ?? '';
+    final known = baseUrl == null ? null : _known[baseUrl];
+    if (known == null) {
+      return (
+        provider: name.isEmpty ? null : name,
+        gone: false,
+        spoken: name.isEmpty ? 'Default profile' : name
+      );
+    }
+    if (name.isEmpty) {
+      final active = known.active;
+      return (
+        provider: active == null ? null : known.providers[active],
+        gone: false,
+        spoken: 'Default profile${active == null ? '' : ', $active'}'
+      );
+    }
+    final provider = known.providers[name];
+    if (provider != null) return (provider: provider, gone: false, spoken: name);
+    return (provider: name, gone: true, spoken: '$name, no longer set up');
+  }
+}
+
+class _DeskProfileMarkState extends State<DeskProfileMark> {
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(DeskProfileMark old) {
+    super.didUpdateWidget(old);
+    if (old.client != widget.client) _load();
+  }
+
+  Future<void> _load() async {
+    final client = widget.client;
+    if (client == null ||
+        DeskProfileMark._known.containsKey(client.baseUrl)) {
+      return;
+    }
+    try {
+      final cfg = await client.getConfig();
+      DeskProfileMark._known[client.baseUrl] = (
+        providers: {for (final p in cfg.profiles) p.name: p.provider},
+        active: cfg.active ??
+            cfg.profiles.where((p) => p.active).firstOrNull?.name,
+      );
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = DeskProfileMark.resolve(widget.client?.baseUrl, widget.profile);
+    final ink = Desk.secondText.withValues(alpha: r.gone ? 0.45 : 1);
+    final mark = providerLogoAsset(r.provider) == null
+        ? Container(
+            key: const ValueKey('profile-mark-plain'),
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: ink, width: 1.4)),
+          )
+        : ProviderLogo(r.provider,
+            key: const ValueKey('profile-mark'), size: 14, color: ink);
+    return Semantics(
+      label: 'Model ${r.spoken}',
+      child: SizedBox.square(
+          dimension: kDeskGlyph, child: Center(child: mark)),
+    );
+  }
 }

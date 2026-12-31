@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
+
+import '../api.dart' show DaemonClient;
 import 'package:flutter/services.dart';
 
 import '../desk_tokens.dart';
@@ -18,7 +20,7 @@ import 'desk_list_model.dart';
 import 'desk_press.dart';
 import 'desk_rail.dart' show deskFocusRing;
 import 'desk_rows.dart';
-import 'desk_status_row.dart' show deskCount;
+import 'desk_status_row.dart' show deskCount, DeskProfileMark;
 import 'desk_seam.dart';
 import 'desk_tip.dart';
 
@@ -66,7 +68,11 @@ class DeskList extends StatefulWidget {
     this.renameField,
     this.draftIds = const {},
     this.onNearEnd,
+    this.client,
   });
+
+  /// The machine, for the profile marks on session rows.
+  final DaemonClient? client;
 
   final List<DeskItem> items;
   final String? selectedKey;
@@ -505,6 +511,12 @@ class _DeskListState extends State<DeskList> {
       lines: widget.filter == DeskFilter.sessions,
       renameField: _rename(item),
       focusNode: _node(item.key),
+      // A session leads with the model it runs on; its agent is the very
+      // small face before its status.
+      lead: item.session == null
+          ? null
+          : DeskProfileMark(
+              client: widget.client, profile: item.session!.profile),
       onOpen: () =>
           picking != null ? picking.onToggle(id!) : widget.onOpen(item),
       onOpenNew: () => widget.onOpenNew(item),
