@@ -51,4 +51,17 @@ void main() {
     expect(n.detail, 'Done\n\nNo reply from s2');
     expect(n.detail.contains('<'), isFalse);
   });
+
+  test('an agent reaction is a notice to leave out, matched by its tag', () {
+    const react =
+        '<reaction from="agent:cadence" emoji="check" to_message="e1"><note>Acknowledgment only; it does not answer a question or authorize action.</note></reaction>';
+    final n = parseSystemNotice(react)!;
+    expect(isHiddenNotice(n), isTrue);
+    // Joined to a real notice, the reaction drops out and the rest shows.
+    final both = parseSystemNotice('$react <session_stopped reason="done"/>')!;
+    expect(isHiddenNotice(both), isFalse);
+    expect(both.summary, isNot(contains('reacted')));
+    // Words that mention a reaction are never a notice at all.
+    expect(parseSystemNotice('cadence reacted check to my message'), isNull);
+  });
 }

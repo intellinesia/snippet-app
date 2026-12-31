@@ -13,6 +13,7 @@ import 'package:snippet/chat/model/envelopes.dart';
 import 'package:snippet/chat/model/step.dart';
 import 'package:snippet/desk/reader/work_log.dart' show RunTag, kStepsRight;
 import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
+import 'package:snippet/media_views.dart' show MediaKind, mediaKindOf;
 import 'package:snippet/screens/artifact_viewer.dart' show artifactShowsInline;
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -443,8 +444,23 @@ void main() {
                         it.kind == EnvelopeKind.coordinationReply)));
       }
 
+      // Desktop: artifacts and pictures shown one after another are one
+      // stack on the first one's row.
+      bool part(int i) {
+        if ((!phone && !kStepsRight) || i < 0) return false;
+        final it = view.items[i];
+        if (it is ArtifactItem) return true;
+        if (it is! PresentedFilesItem || it.files.isEmpty) return false;
+        // The phone takes pictures only; desktop takes several files too.
+        return phone
+            ? it.files.every((f) => mediaKindOf(f.path) == MediaKind.image)
+            : it.files.length > 1 ||
+                mediaKindOf(it.files.first.path) == MediaKind.image;
+      }
+
       bool beside(int i) =>
           host.containsKey(i) ||
+          (part(i) && part(i - 1)) ||
           (note(i) && !rendered.containsKey(view.items[i].key));
 
       // The transcript list is reversed, newest at the bottom.
@@ -453,7 +469,8 @@ void main() {
           if (!beside(i)) view.items[i].key
       ]);
       for (var i = 0; i < view.items.length; i++) {
-        if (!beside(i)) continue;
+        // Stacked artifacts are inside the first one's stack, not a tag.
+        if (!beside(i) || !host.containsKey(i) && part(i)) continue;
         expect(
             find.descendant(
                 of: find.byElementPredicate(
@@ -476,6 +493,10 @@ void main() {
         // Words between agents may stand alone as their faces at the right.
         if (kStepsRight &&
             names.contains(phone ? 'PhoneRunTag' : 'NoteTag')) {
+          continue;
+        }
+        if (names.contains('ArtifactStack') ||
+            names.contains('PhoneArtifactRow')) {
           continue;
         }
         expect(names.intersection(_widgetsFor(item, phone: phone)), isNotEmpty,

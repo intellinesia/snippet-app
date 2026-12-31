@@ -142,6 +142,10 @@ abstract final class Desk {
   static double buttonRadius(double height) =>
       (height * 0.40).roundToDouble();
 
+  /// A tab or filter pill's corners: fully round, so the pills that pick a
+  /// view read apart from the buttons that do something.
+  static double pillRadius(double height) => height / 2;
+
   /// Keyboard focus: a soft fill, as hover's but a step stronger, so it shows
   /// over a button's own fill too. Nothing outlines a focused thing.
   static Color get focusFill =>

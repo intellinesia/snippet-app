@@ -7,7 +7,9 @@ import 'package:snippet/api.dart';
 import 'package:snippet/desk/desk_press.dart';
 import 'package:snippet/desk/desk_rows.dart' show DeskCardButton;
 import 'package:snippet/desk/desk_seam.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/desk/tasks/desk_tasks_page.dart';
+import 'package:snippet/desk/tasks/task_sections.dart' show DeskTaskFolds;
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/tasks/task_detail_screen.dart';
 import 'package:snippet/theme.dart';
@@ -91,6 +93,12 @@ class _Fake extends DaemonClient {
 }
 
 Future<void> _open(WidgetTester t, _Fake client) async {
+  // Finished work starts closed; these tests work with it opened, as the
+  // user left it.
+  SharedPreferences.setMockInitialValues({
+    'desk_task_sections': ['done=1', 'cancelled=1'],
+  });
+  DeskTaskFolds.instance.reset();
   debugDefaultTargetPlatformOverride = TargetPlatform.linux;
   t.view.devicePixelRatio = 1;
   t.view.physicalSize = const Size(1300, 900);

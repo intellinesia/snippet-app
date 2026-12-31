@@ -154,8 +154,37 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         }
       }
     }
+    // Desktop: artifacts and pictures shown one after another are one stack,
+    // on the first one's row, in the order they came.
+    // Phone: the same runs, as one row of rounded tiles to swipe, or one
+    // that fills the message width.
+    final stackAt = <String, List<TranscriptItem>>{};
+    if (kMobile || kStepsRight) {
+      List<TranscriptItem>? run;
+      for (final item in view.items) {
+        final part = item is ArtifactItem ||
+            (item is PresentedFilesItem &&
+                (kMobile ? _allPictures(item.files) : _stacked(item.files)));
+        if (!part) {
+          run = null;
+          continue;
+        }
+        if (run == null) {
+          run = stackAt[item.key] = [item];
+        } else {
+          run.add(item);
+          beside.add(item.key);
+        }
+      }
+    }
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
+      if (stackAt[item.key] case final stack?) {
+        out.add(KeyedSubtree(
+            key: ValueKey(item.key), child: _artifactStack(stack)));
+        before = item;
+        continue;
+      }
       if (liveAt[item.key] case final group? when group.length > 1) {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
@@ -367,11 +396,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         ),
         child,
       ]),
-      Positioned(
-        left: kGridIcon - 14,
-        top: 18 + 2 + 10 - 14,
-        child: AgentMochi(face, size: 28, tile: false),
-      ),
+      if (ChatFaces.of(context))
+        Positioned(
+          left: kGridIcon - 14,
+          top: 18 + 2 + 10 - 14,
+          child: AgentMochi(face, size: 28, tile: false),
+        ),
     ]);
   }
 
@@ -426,6 +456,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   /// Pictures, or several things shown at once, go in a stack; one file
   /// that is not a picture keeps its quiet row.
+  bool _allPictures(List<({String path, String caption})> files) =>
+      files.isNotEmpty &&
+      files.every((f) => mediaKindOf(f.path) == MediaKind.image);
+
   bool _stacked(List<({String path, String caption})> files) =>
       !kMobile &&
       kStepsRight &&
@@ -711,7 +745,20 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         notes.add((steps.length, n));
       }
     }
-    if (runs.isEmpty) return _noteTag([for (final (_, n) in notes) n]);
+    // With faces, messages alone keep their own tag of faces; without, they
+    // are circles like the steps, on the same tag.
+    if (runs.isEmpty && ChatFaces.of(context)) {
+      return _noteTag([for (final (_, n) in notes) n]);
+    }
+    if (runs.isEmpty) {
+      return RunTag(
+          key: ValueKey('group-${group.first.key}'),
+          steps: const [],
+          notes: notes,
+          open: false,
+          run: group.first.key,
+          onTap: () {});
+    }
     if (notes.isEmpty && runs.length == 1) {
       return _runTag(runs.single, stopped: runs.single.stopped);
     }
@@ -752,6 +799,66 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         took: run.took,
         run: run.key,
         onTap: () {});
+  }
+
+  /// Artifacts and pictures in a row as one stack, in the middle of the
+  /// chat between the text line and the right edge, with no bubble or name.
+  Widget _artifactStack(List<TranscriptItem> stack) {
+    final items = <StackItem>[];
+    final artifacts = <String, StackArtifact>{};
+    for (final it in stack) {
+      if (it is ArtifactItem) {
+        final a = (
+          session: widget.sessionId,
+          id: it.id,
+          version: it.version,
+          title: it.title,
+          kind: it.kind,
+          caption: it.caption,
+        );
+        final si = stackItemOf(a);
+        items.add(si);
+        artifacts[si.path] = a;
+      } else if (it is PresentedFilesItem) {
+        items.addAll(it.files);
+      }
+    }
+    final files = [
+      for (final i in items)
+        if (!artifacts.containsKey(i.path)) i.path
+    ];
+    if (kMobile) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: S.s6),
+        child: PhoneBubbleWidth(
+          child: PhoneArtifactRow(
+            client: widget.client,
+            items: items,
+            artifacts: artifacts,
+            onOpenFile: (f) =>
+                openMedia(context, widget.client, f.path, gallery: files),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(kGridText, 10, 0, 10),
+      child: Center(
+        child: ArtifactStack(
+          client: widget.client,
+          items: items,
+          artifacts: artifacts,
+          onOpenFile: (f) =>
+              openMedia(context, widget.client, f.path, gallery: files),
+          onDownload: (f) async {
+            final msg = await downloadRemoteFileWithCancel(
+                context, widget.client,
+                path: f.path, name: baseName(f.path));
+            if (msg != null && mounted) toast(context, msg);
+          },
+        ),
+      ),
+    );
   }
 
   Widget _runTag(ToolRunItem run, {bool stopped = false}) => RunTag(
@@ -1005,7 +1112,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               builder: (_, names) => SignalRow(
                 icon: 'send',
                 tone: SignalTone.accent,
-                leading: by.isEmpty
+                leading: by.isEmpty || !ChatFaces.of(context)
                     ? null
                     : AgentMochi(by.replaceFirst('agent:', ''), size: 20),
                 text: '**${agentDisplayName(by, names)}** dispatched '

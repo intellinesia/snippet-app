@@ -1,4 +1,7 @@
 import '../error_text.dart';
+import '../desk/reader/picture_stack.dart' show StackItem;
+import '../desk/reader/artifact_stack.dart' show ArtifactStack, PhoneArtifactRow;
+import '../media_views.dart' show openMedia;
 import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
 import '../connection_strip.dart';
@@ -62,7 +65,7 @@ import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_card.dart' show AgentRowShell, LitTile, TeamRow, agentRowTime;
 import '../chat/decided_card.dart' show DecidedCard;
-import 'agent_thread_cards.dart' show agentThreadEventCard;
+import 'agent_thread_cards.dart' show agentThreadEventCard, artifactStackPart;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
 import '../chat/unsend.dart';
@@ -2175,6 +2178,45 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         continue;
       }
       if (card != null) cards[item.event] = card;
+    }
+    // Desktop: artifacts one agent sent one after another, in separate
+    // messages, show as one stack on the first one's row, as in a chat with
+    // one agent; the rest leave no row.
+    for (final stack in view.stacks.values) {
+      final parts = [
+        for (final e in stack)
+          if (artifactStackPart(e, e.actorId) case final p?) p
+      ];
+      if (parts.isEmpty) continue;
+      final items = [for (final p in parts) p.item];
+      final artifacts = {
+        for (final p in parts)
+          if (p.artifact != null) p.item.path: p.artifact!
+      };
+      void openFile(StackItem f) =>
+          openMedia(context, widget.client, f.path, gallery: [
+            for (final p in parts)
+              if (p.artifact == null) p.item.path
+          ]);
+      // The phone: one row of rounded tiles to swipe, or one that fills the
+      // message width.
+      cards[stack.first] = kMobile
+          ? PhoneArtifactRow(
+              key: ValueKey('stack-${stack.first.eventId}'),
+              client: widget.client,
+              items: items,
+              artifacts: artifacts,
+              onOpenFile: openFile)
+          : ArtifactStack(
+              key: ValueKey('stack-${stack.first.eventId}'),
+              client: widget.client,
+              items: items,
+              artifacts: artifacts,
+              onOpenFile: openFile,
+            );
+      for (final e in stack.skip(1)) {
+        cards[e] = const SizedBox.shrink(key: ValueKey('settled'));
+      }
     }
     return _threadDerived = (source: _events, view: view, cards: cards);
   }

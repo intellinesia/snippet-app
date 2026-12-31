@@ -24,6 +24,7 @@ import '../../transcript.dart' show DenseToolRow;
 import '../../widgets.dart';
 import '../../app_popover.dart' show DeskGlass;
 import '../desk_rail.dart' show deskFocusRing;
+import '../../chat/chat_faces.dart';
 import 'agent_notes.dart' show AgentNote, agentFace, agentNoteName;
 import 'density.dart';
 import 'step_page.dart';
@@ -1441,7 +1442,8 @@ class _WorkFoldState extends State<WorkFold> {
         right: right,
         steps: const [],
         live: live,
-        notes: widget.notes);
+        notes: widget.notes,
+        faces: ChatFaces.of(context));
     _liveSteps = null;
     live.dispose();
   }
@@ -1630,17 +1632,20 @@ class _WorkFoldState extends State<WorkFold> {
   /// its time, and at the right a circle for each kind used so far.
   Widget _live(String text, int? from, TextStyle quiet, int failed) {
     final steps = widget.steps;
-    final kinds = runKinds(steps);
+    final showFaces = ChatFaces.of(context);
+    final kinds =
+        showFaces ? runKinds(steps) : runKindsWith(steps, widget.notes);
     final shown = kinds.length > _maxDots
         ? _keepFailed(kinds.reversed.toList(), _maxDots - 1).reversed.toList()
         : kinds;
     final more = kinds.length - shown.length;
     // Who wrote: each agent once, in the order they first did.
     final faces = <String>[
-      for (final (_, n) in widget.notes)
-        if (!n.outbound) n.agentId,
+      if (showFaces)
+        for (final (_, n) in widget.notes)
+          if (!n.outbound) n.agentId,
     ].toSet().toList();
-    if (faces.isEmpty && widget.notes.isNotEmpty) {
+    if (showFaces && faces.isEmpty && widget.notes.isNotEmpty) {
       faces.add(widget.notes.first.$2.agentId);
     }
     if (widget.run != null) {
@@ -1709,16 +1714,16 @@ class _WorkFoldState extends State<WorkFold> {
                                 child: agentFace(id, size: StepDot.size))),
                     ]),
                     if (kCountsApart) ...[
-                      const SizedBox(width: 6),
+                      const SizedBox(width: kTagPair),
                       Text('${widget.notes.length}', style: quiet),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: kTagBetween),
                     ] else
                       const SizedBox(width: 3),
                   ],
                   _liveDots(more, shown),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: kTagPair),
                   Text(
-                      '${kCountsApart ? steps.length : steps.length + widget.notes.length}',
+                      '${showFaces && kCountsApart ? steps.length : steps.length + widget.notes.length}',
                       style: quiet),
                   if (failed > 0) ...[
                     Text(' · ', style: quiet),
@@ -1776,11 +1781,13 @@ class _WorkFoldState extends State<WorkFold> {
         ),
       );
 
-  Widget _liveDots(int more, List<({String kind, bool failed, int n})> shown) =>
-      _Overlap(key: _dots, children: [
-        for (final k in shown) StepDot(k.kind, failed: k.failed, ringed: true),
-        if (more > 0) _MoreDot(more, ringed: true),
-      ]);
+  Widget _liveDots(int more, List<({String kind, bool failed, int n})> shown) {
+    final overlap = shown.length + (more > 0 ? 1 : 0) > 1;
+    return _Overlap(key: _dots, children: [
+      for (final k in shown) StepDot(k.kind, failed: k.failed, ringed: overlap),
+      if (more > 0) _MoreDot(more, ringed: overlap),
+    ]);
+  }
 }
 
 /// The steps of a run in one soft panel: a fill and no outline.
@@ -1848,6 +1855,49 @@ List<({String kind, bool failed, int n})> runKinds(List<ToolStep> steps) {
     if (!n.containsKey(k)) order.add(k);
     n[k] = (n[k] ?? 0) + 1;
     if (s.failed && !stepStopped(s)) failed[k] = true;
+  }
+  return [
+    for (final k in order) (kind: k, failed: failed[k] ?? false, n: n[k]!)
+  ];
+}
+
+/// What a message with another agent shows as among the circles, where the
+/// chat shows no faces: the chat bubble that tools which read or send chats
+/// already use, so the two share one circle.
+const String kNoteKind = 'sessions';
+
+/// The grouped line's spacing: a count sits this close to its icons...
+const double kTagPair = 5;
+
+/// ...and the pairs (faces and their count, circles and theirs) this far
+/// apart. The arrow at the start sits from the first icon as a count does.
+const double kTagBetween = 12;
+
+/// The grouped line's fill pads its end this much.
+const double _tagEnd = 8;
+
+/// [runKinds] with the messages beside the steps counted in as [kNoteKind],
+/// each where it came.
+List<({String kind, bool failed, int n})> runKindsWith(
+    List<ToolStep> steps, List<(int, AgentNote)> notes) {
+  final order = <String>[];
+  final failed = <String, bool>{};
+  final n = <String, int>{};
+  void add(String k, bool f) {
+    if (!n.containsKey(k)) order.add(k);
+    n[k] = (n[k] ?? 0) + 1;
+    if (f) failed[k] = true;
+  }
+
+  var j = 0;
+  for (var i = 0; i <= steps.length; i++) {
+    while (j < notes.length && notes[j].$1 <= i) {
+      add(kNoteKind, false);
+      j++;
+    }
+    if (i < steps.length) {
+      add(toolKind(steps[i]), steps[i].failed && !stepStopped(steps[i]));
+    }
   }
   return [
     for (final k in order) (kind: k, failed: failed[k] ?? false, n: n[k]!)
@@ -2161,11 +2211,14 @@ class _RunTagState extends State<RunTag>
     final lit = this.lit(_hover, _focus);
     final quiet = sans(12,
         height: 16 / 12, color: lit ? AppColors.fg2 : Desk.time, tabular: true);
-    final kinds = runKinds(steps);
+    final notes = widget.notes;
+    // A chat with one agent shows no faces: its messages are circles too,
+    // counted with the steps.
+    final showFaces = ChatFaces.of(context);
+    final kinds = showFaces ? runKinds(steps) : runKindsWith(steps, notes);
     final what = [
       for (final k in kinds) '${k.n} ${_kindName(k.kind)}',
     ].join(', ');
-    final notes = widget.notes;
     final count = '${steps.length} ${steps.length == 1 ? 'step' : 'steps'}';
     final words = notes.isEmpty
         ? count
@@ -2178,10 +2231,15 @@ class _RunTagState extends State<RunTag>
     ].join(', ');
     // Who wrote: each agent once, in the order they first did.
     final faces = <String>[
-      for (final (_, n) in notes)
-        if (!n.outbound) n.agentId,
+      if (showFaces)
+        for (final (_, n) in notes)
+          if (!n.outbound) n.agentId,
     ].toSet().toList();
-    if (faces.isEmpty && notes.isNotEmpty) faces.add(notes.first.$2.agentId);
+    if (showFaces && faces.isEmpty && notes.isNotEmpty) {
+      faces.add(notes.first.$2.agentId);
+    }
+    final total =
+        showFaces && kCountsApart ? steps.length : steps.length + notes.length;
     final m = widget.motion;
     final hidden = m != null && !m.reduced && t > 0;
     // The circles: one per kind, or one per step to compare.
@@ -2198,11 +2256,13 @@ class _RunTagState extends State<RunTag>
       return KeyedSubtree(key: _dotPerStep ? null : key, child: child);
     }
 
+    // A ring of the chat's ground only keeps overlapping circles apart.
+    final overlap = dots.length + (more > 0 ? 1 : 0) > 1;
     final row = kGlassSteps
         ? _Overlap(key: _dots, children: [
             for (final k in dots)
-              StepDot(k.kind, failed: k.failed, ringed: true),
-            if (more > 0) _MoreDot(more, ringed: true),
+              StepDot(k.kind, failed: k.failed, ringed: overlap),
+            if (more > 0) _MoreDot(more, ringed: overlap),
           ])
         : Row(key: _dots, mainAxisSize: MainAxisSize.min, children: [
             for (final (i, k) in dots.indexed) ...[
@@ -2221,7 +2281,7 @@ class _RunTagState extends State<RunTag>
         child: DisclosureChevron(
             open: open, down: true, size: 12, color: AppColors.fg2),
       ),
-      const SizedBox(width: 4),
+      const SizedBox(width: kTagPair),
       if (faces.isNotEmpty) ...[
         _Overlap(children: [
           for (final id in faces.take(3))
@@ -2230,9 +2290,9 @@ class _RunTagState extends State<RunTag>
                 child: Center(child: agentFace(id, size: StepDot.size))),
         ]),
         if (kCountsApart) ...[
-          const SizedBox(width: 6),
+          const SizedBox(width: kTagPair),
           Text('${notes.length}', style: quiet),
-          const SizedBox(width: 10),
+          const SizedBox(width: kTagBetween),
         ] else
           const SizedBox(width: 3),
       ],
@@ -2245,11 +2305,10 @@ class _RunTagState extends State<RunTag>
                     _from * (1 - Curves.easeOutCubic.transform(_glide!.value)),
                 child: row),
       ),
-      const SizedBox(width: 8),
+      const SizedBox(width: kTagPair),
       // The count stays where it is, open or shut: everything between the
       // two messages, or the steps alone when the faces keep their own.
-      Text('${kCountsApart ? steps.length : steps.length + notes.length}',
-          style: quiet),
+      Text('$total', style: quiet),
       if (failed > 0) ...[
         Text(' · ', style: quiet),
         // The failure count opens the steps at the first failure.
@@ -2271,7 +2330,9 @@ class _RunTagState extends State<RunTag>
       label: [said, what].where((e) => e.isNotEmpty).join(': '),
       excludeSemantics: true,
       child: Transform.translate(
-        offset: const Offset(6, 0),
+        // The count ends on the chat's right line; the fill's end padding
+        // hangs past it.
+        offset: const Offset(_tagEnd, 0),
         child: FocusableActionDetector(
           onShowFocusHighlight: (v) => setState(() => _focus = v),
           onShowHoverHighlight: (v) => setState(() => _hover = v),
@@ -2291,7 +2352,9 @@ class _RunTagState extends State<RunTag>
               waitDuration: const Duration(milliseconds: 500),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 24),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                // Even at both ends: the arrow's glyph sits 2 inside its box,
+                // so the start is 2 shorter than the end.
+                padding: const EdgeInsets.fromLTRB(_tagEnd - 2, 3, _tagEnd, 3),
                 decoration: BoxDecoration(
                   color: lit ? Desk.hoverFill : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
@@ -2741,18 +2804,25 @@ Future<void> showStepsGlass(
   ValueListenable<List<ToolStep>>? live,
   bool atFailure = false,
   List<(int, AgentNote)> notes = const [],
-}) =>
-    Navigator.of(context).push(_GlassRoute(
-      from: from,
-      right: right,
-      builder: (appear) => _StepsGlass(
-          steps: steps,
-          took: took,
-          appear: appear,
-          live: live,
-          notes: notes,
-          atFailure: atFailure),
-    ));
+  bool? faces,
+}) {
+  // The glass floats over the chat, outside it: it takes the chat's word on
+  // faces with it.
+  final show = faces ?? ChatFaces.of(context);
+  return Navigator.of(context).push(_GlassRoute(
+    from: from,
+    right: right,
+    builder: (appear) => ChatFaces(
+        show: show,
+        child: _StepsGlass(
+            steps: steps,
+            took: took,
+            appear: appear,
+            live: live,
+            notes: notes,
+            atFailure: atFailure)),
+  ));
+}
 
 /// Any floating glass grown out of a small cluster at [from]: tool steps,
 /// messages with other agents.
@@ -3248,9 +3318,13 @@ class _GlassNotes extends StatelessWidget {
             width: StepDot.size,
             height: 20,
             child: Center(
-              child: out
-                  ? AppIcon('arrow-right', size: 13, color: AppColors.fg3)
-                  : agentFace(first.agentId, size: StepDot.size),
+              // Without faces a message has the chat bubble's circle, as
+              // on the tag; the name says who, and "To" which way.
+              child: !ChatFaces.of(context)
+                  ? StepDot(kNoteKind)
+                  : out
+                      ? AppIcon('arrow-right', size: 13, color: AppColors.fg3)
+                      : agentFace(first.agentId, size: StepDot.size),
             ),
           ),
           // A step row's gap after its circle, so the words share its line.

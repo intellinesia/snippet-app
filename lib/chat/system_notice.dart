@@ -416,6 +416,24 @@ SystemNotice? parseSystemNotice(String raw) {
       if (_parseSingleNotice(e) case final notice?) notice,
   ];
   if (notices.isEmpty) return null;
+  // An agent's reaction to a message (a check mark on what it read) is a
+  // note to that agent: it says nothing to the person. Reactions show on
+  // the message itself, so the line goes, and with only reactions the whole
+  // notice reads as one to leave out.
+  final kept = [
+    for (final n in notices)
+      if (n.kind != 'reaction') n
+  ];
+  if (kept.isEmpty) return notices.first;
+  if (kept.length < notices.length) return _merge(kept);
+  if (notices.length == 1) return notices.first;
+  return _merge(notices);
+}
+
+/// The reaction an agent sent another agent: never shown in a chat.
+bool isHiddenNotice(SystemNotice n) => n.kind == 'reaction';
+
+SystemNotice _merge(List<SystemNotice> notices) {
   if (notices.length == 1) return notices.first;
   return SystemNotice(
     notices.first.icon,

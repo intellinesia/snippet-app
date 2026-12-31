@@ -6,9 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
-import 'package:snippet/desk/reader/agent_notes.dart' show NoteTag;
+import 'package:snippet/desk/reader/agent_notes.dart' show FaceDot, NoteTag;
+import 'package:snippet/desk/reader/artifact_stack.dart';
 import 'package:snippet/desk/reader/density.dart';
-import 'package:snippet/desk/reader/work_log.dart' show RunTag, WorkFold;
+import 'package:snippet/screens/artifact_viewer.dart' show ArtifactRow;
+import 'package:snippet/desk/reader/work_log.dart'
+    show RunTag, StepDot, WorkFold, kNoteKind;
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
@@ -151,17 +154,58 @@ void main() {
             reason: 'two lines of work stacked at ${lines[i].top}');
       }
 
+      // Artifacts in a row are one stack; a text message splits them; a
+      // lone one is a stack without arrows.
+      expect(find.byType(ArtifactStack), findsNWidgets(3));
+      expect(find.text('1 of 4'), findsOneWidget);
+      // A stack names its front one once: on its small card, or under it.
+      for (final e in find.byType(ArtifactStack).evaluate()) {
+        final under = find.descendant(
+            of: find.byElementPredicate((x) => x == e),
+            matching: find.byKey(const ValueKey('stack-name')));
+        final card = find.descendant(
+            of: find.byElementPredicate((x) => x == e),
+            matching: find.byType(ArtifactPlainCard));
+        expect(
+            under.evaluate().isNotEmpty && card.evaluate().isNotEmpty, isFalse);
+      }
+      expect(find.byType(ArtifactRow), findsNothing);
+
+      // Agents' reactions leave no line: the notes on both sides of them
+      // stay one group.
+      expect(find.textContaining('reacted'), findsNothing);
+      expect(find.textContaining('agent:cadence'), findsNothing);
+
       // The live run is one line, in readable words.
       expect(find.byType(WorkFold), findsOneWidget);
       expect(find.text('Running flutter build'), findsOneWidget);
       expect(t.widget<WorkFold>(find.byType(WorkFold)).notes, hasLength(2));
 
+      // A chat with one agent shows no faces: its messages with other
+      // agents are the chat bubble's circle, in one count with the steps.
+      expect(find.byType(FaceDot), findsNothing);
+      expect(
+          find.descendant(
+              of: find.byType(WorkFold),
+              matching: find.byWidgetPredicate(
+                  (w) => w is StepDot && w.icon == kNoteKind)),
+          findsOneWidget);
+      expect(
+          find.descendant(of: find.byType(WorkFold), matching: find.text('3')),
+          findsOneWidget);
+
       // The notes' icons on one line and their words on another, with the
       // messages' words.
       final text = t.getTopLeft(find.textContaining('On it. I will check')).dx;
+      // Not the icons on the artifact cards, which sit inside their stack.
       double iconX(String name) => t
           .getCenter(find
-              .byWidgetPredicate((w) => w is AppIcon && w.name == name)
+              .byWidgetPredicate(
+                  (w) => w is AppIcon && w.name == name && w.size <= 14)
+              .evaluate()
+              .where((e) =>
+                  e.findAncestorWidgetOfExactType<ArtifactPlainCard>() == null)
+              .map((e) => find.byElementPredicate((x) => x == e))
               .first)
           .dx;
       final icon = iconX('file-diff');

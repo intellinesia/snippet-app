@@ -2618,12 +2618,21 @@ class ArtifactVersion {
   final String entry;
   final String source;
   final String url;
+
+  /// A picture of a web page's top, once the server has taken it.
+  final String? stillUrl;
+
+  /// The server takes stills of web pages (an older one doesn't), so a page
+  /// with none yet may have one shortly.
+  final bool stillsOffered;
   const ArtifactVersion({
     required this.n,
     required this.createdAt,
     required this.entry,
     required this.source,
     required this.url,
+    this.stillUrl,
+    this.stillsOffered = false,
   });
   factory ArtifactVersion.fromJson(Map<String, dynamic> j) => ArtifactVersion(
         n: (j['n'] as num?)?.toInt() ?? 0,
@@ -2631,6 +2640,10 @@ class ArtifactVersion {
         entry: j['entry'] as String? ?? '',
         source: j['source'] as String? ?? '',
         url: j['url'] as String? ?? '',
+        stillUrl: (j['still_url'] as String?)?.trim().isEmpty ?? true
+            ? null
+            : j['still_url'] as String,
+        stillsOffered: j.containsKey('still_url'),
       );
 }
 

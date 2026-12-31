@@ -540,19 +540,22 @@ class DeskComposerLine extends StatelessWidget {
           if (p.trim().isNotEmpty) p.trim(),
     ];
     final style = sans(12, height: 16 / 12, color: Desk.time);
+    // The words start under the + in the box: its glyph's left edge is the
+    // box's 1 of edge and 6 of padding, half the room its 30 slot leaves
+    // round the 17pt icon, and the glyph's own side bearing (40 of 256).
+    final icon = scaledChrome(context, 17);
+    final plus =
+        1 + 6 + (scaledChrome(context, 30) - icon) / 2 + icon * 40 / 256;
     // The place shortens first; the model keeps its name unless the line is
     // very narrow.
     return Padding(
       key: const ValueKey('desk-composer-line'),
-      // The model's edge sits under send's.
-      padding: const EdgeInsets.fromLTRB(18, 6, 0, 0),
+      padding: EdgeInsets.fromLTRB(hasPlace ? plus : 18, 6, 0, 0),
       child: LayoutBuilder(
           builder: (context, box) => Row(children: [
         if (!hasPlace) const Spacer(),
-        // No mark in the margin: the words start on the transcript's text
-        // line, and the line only speaks up when the machine can't be
-        // reached.
-        if (hasPlace && kTightChat) const SizedBox(width: kGridText - 18),
+        // No mark in the margin, and the line only speaks up when the
+        // machine can't be reached.
         if (hasPlace)
           Expanded(
             child: Text.rich(

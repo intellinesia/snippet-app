@@ -568,6 +568,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     // The Sessions count is of all of them, so the rest load without a scroll.
     if (_mayHaveOlder && !_olderFailed) scheduleMicrotask(_loadOlder);
     return DeskList(
+      client: widget.client,
       items: _deskItems(panel),
       selectedKey: _openKey,
       filter: _deskFilter,

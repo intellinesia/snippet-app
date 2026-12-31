@@ -241,7 +241,11 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final review = t.status == TaskStatus.inReview;
     final brief = t.description.trim().isNotEmpty ? t.description : t.plan;
     final note = _note(t);
-    final line = (note.step ?? note.reason ?? note.replacedBy ?? '').trim();
+    // A stalled task says so in its status, not again under the title.
+    final stalled = (t.statusReason ?? '').trim() == 'stalled';
+    final line =
+        (note.step ?? (stalled ? null : note.reason) ?? note.replacedBy ?? '')
+            .trim();
     final files = _changedFiles();
     final commits = [for (final turn in turns) ...turn.commits];
     return Column(
@@ -280,8 +284,9 @@ extension _DeskTaskView on _TaskDetailScreenState {
           const SizedBox(height: 14),
           Container(height: 1, color: Desk.factsLine),
         ],
+        // Everything under the title starts on the title's own line.
         Padding(
-          padding: const EdgeInsets.only(left: kGridText),
+          padding: EdgeInsets.zero,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -308,8 +313,14 @@ extension _DeskTaskView on _TaskDetailScreenState {
           Text('No brief yet.',
               style: readerBody(color: Desk.time, bubble: true))
         else
+          // A brief keeps the lines it was written in ("Tier: standard" on
+          // a line of its own), as markdown would otherwise run them on.
           ChatMessageBody(
-              client: widget.client, body: brief, mine: false, blockGap: 12),
+              client: widget.client,
+              body: brief,
+              mine: false,
+              blockGap: 12,
+              softLineBreak: true),
         TaskChecklistSection(t, foldEarlier: true),
         if (_artifacts.isNotEmpty) ...[
           _deskHead('Artifacts'),
@@ -417,9 +428,16 @@ extension _DeskTaskView on _TaskDetailScreenState {
     // One person who is both owner and worker is named once.
     final sameOwner = all && workers.length == 1 && workers.contains(owner);
     final working = t.status == TaskStatus.inProgress;
+    // One status: the service marks a task it has heard nothing from in a
+    // while as stalled, though it is still in progress. Said here, once.
+    final stalled = (t.statusReason ?? '').trim() == 'stalled';
     final status = (
       'Status',
-      text(working ? 'Working' : t.status.label)
+      text(stalled
+          ? 'Stalled, no recent activity'
+          : working
+              ? 'Working'
+              : t.status.label)
     );
     return [
       if (!all) status,
@@ -760,8 +778,22 @@ extension _DeskTaskView on _TaskDetailScreenState {
     Object? attachments,
   }) {
     final files = parseSentAttachments(body, field: attachments).length;
-    final words = hideAttachmentMarkers(body);
     final name = _agentName(agentId);
+    // The name already shows above: "cadence claimed the task" under
+    // "Cadence" reads as "Claimed the task".
+    var words = hideAttachmentMarkers(body).trim();
+    if (agentId.isNotEmpty) {
+      final low = words.toLowerCase();
+      for (final who in {agentId.toLowerCase(), name.toLowerCase()}) {
+        if (who.isNotEmpty && low.startsWith('$who ')) {
+          final rest = words.substring(who.length + 1).trimLeft();
+          if (rest.isNotEmpty) {
+            words = rest[0].toUpperCase() + rest.substring(1);
+          }
+          break;
+        }
+      }
+    }
     final card = FoldCard(
       folds: true,
       tonal: true,
@@ -779,7 +811,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
           attachments: attachments,
           mine: false),
     );
-    if (agentId.isEmpty) return card;
+    // No box: an update reads as a line under its writer's name, on the
+    // title's left line, and opens in place when there is more.
+    final plain = InBubble(child: card);
+    if (agentId.isEmpty) return plain;
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -788,7 +823,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (first) ReaderSpeaker(id: agentId, name: name),
-          card,
+          plain,
         ],
       ),
     );

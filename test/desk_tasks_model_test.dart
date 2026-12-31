@@ -41,7 +41,8 @@ String _say(TaskUpdate u) => switch (u) {
     };
 
 void main() {
-  test('only a review needs the user, and empty sections are left out', () {
+  test('a review needs the user, a blocked task sits under it, and empty '
+      'sections are left out', () {
     final groups = deskTaskGroups([
       _task('c', 'cancelled'),
       _task('f', 'failed'),
@@ -52,7 +53,7 @@ void main() {
       for (final g in groups) g.section
     ], [
       DeskTaskSection.needsYou,
-      DeskTaskSection.todo,
+      DeskTaskSection.blocked,
       DeskTaskSection.cancelled,
     ]);
     expect(

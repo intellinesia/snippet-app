@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../api.dart';
 import '../../desk_prefs.dart' show ChatMeasure;
 import '../../desk_tokens.dart';
+import '../../mochi.dart' show AgentMochi;
 import '../../models.dart';
 import '../../motion.dart' show TabEnter;
 import '../../plain_error.dart';
@@ -16,7 +17,6 @@ import '../../screens/tasks/task_view.dart';
 import '../../shell_panel.dart' show openSessionInTab;
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../desk_faces.dart';
 import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_lights.dart' show deskTopClear;
 import '../desk_list.dart';
@@ -27,6 +27,7 @@ import '../desk_rail.dart' show deskFocusRing;
 import '../desk_rows.dart';
 import '../desk_search_field.dart';
 import '../desk_seam.dart';
+import '../desk_status_row.dart';
 import '../desk_tip.dart';
 import '../reader/reader_header.dart';
 import 'task_sections.dart';
@@ -90,7 +91,10 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
   Set<String> _peopleTasks = const {};
   String? _selected;
   final _checked = <String>{};
-  final _unfolded = <DeskTaskSection>{};
+  final _folds = DeskTaskFolds.instance;
+
+  /// Sections whose older rows are on their way.
+  final _loadingOlder = <DeskTaskSection>{};
   bool _creating = false;
   bool _full = false;
   Map<String, String> _agentNames = const {};
@@ -108,6 +112,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     _takeAgents();
     if (!_feed.loading) _settle();
     unawaited(_loadContext());
+    unawaited(_folds.load().then((_) => _set(() {})));
     _publish();
   }
 
@@ -263,7 +268,19 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             t
       ], _sort);
 
-  List<TaskItem> get _ordered => [for (final g in _groups) ...g.tasks];
+  /// Whether a section shows its rows. A search opens them all, and a tab
+  /// that leaves one section shows it.
+  bool _isOpen(DeskTaskSection s, int sections) =>
+      sections == 1 || _query.trim().isNotEmpty || _folds.isOpen(s);
+
+  /// The rows on show, in order: what J and K move through.
+  List<TaskItem> get _ordered {
+    final groups = _groups;
+    return [
+      for (final g in groups)
+        if (_isOpen(g.section, groups.length)) ...g.tasks
+    ];
+  }
 
   TaskItem? get _current =>
       _feed.tasks.where((t) => t.id == _selected).firstOrNull;
@@ -296,12 +313,6 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     _set(() {
       _selected = to.id;
       _creating = false;
-      final section = DeskTaskSection.of(to.status);
-      final group = _groups.firstWhere((g) => g.section == section);
-      if (section.folds &&
-          group.tasks.indexWhere((t) => t.id == to.id) >= deskTaskKeep) {
-        _unfolded.add(section);
-      }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final row = _rowKeys[to.id]?.currentContext;
@@ -707,8 +718,9 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                     : state.hover
                         ? Desk.hoverFill
                         : Desk.hoverFill.fade( 0),
-                borderRadius: BorderRadius.circular(9)),
-            foregroundDecoration: deskFocusRing(state.focus, 9),
+                borderRadius: BorderRadius.circular(Desk.pillRadius(30))),
+            foregroundDecoration:
+                deskFocusRing(state.focus, Desk.pillRadius(30)),
             child: Center(
               child: AppIcon('filter',
                   size: 16,
@@ -757,29 +769,33 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     }
     final groups = _groups;
     if (groups.isEmpty) return _none();
+    final all = _feed.tasks;
     final children = <Widget>[];
     for (final (:section, :tasks) in groups) {
-      final folded = section.folds &&
-          !_unfolded.contains(section) &&
-          tasks.length > deskTaskKeep;
-      children.add(DeskSectionLabel(section.label));
-      final shown = folded ? tasks.take(deskTaskKeep).toList() : tasks;
-      for (final (i, t) in shown.indexed) {
-        children.add(Padding(
+      final open = _isOpen(section, groups.length);
+      final more = section.statuses.any(_feed.hasMore);
+      children.add(DeskFoldHeading(
+        key: ValueKey('desk-tasks-head-${section.name}'),
+        label: section.label,
+        count: deskCount(tasks.length, more: more),
+        open: open,
+        onTap: () => _set(() => _folds.toggle(section)),
+      ));
+      if (!open) continue;
+      for (final (i, t) in tasks.indexed) {
+        final last = i == tasks.length - 1;
+        children.add(_Built(
           key: _rowKey(t.id),
-          padding: EdgeInsets.only(bottom: i == shown.length - 1 ? 0 : 1),
-          child: _row(t),
+          // Near the end of a section with older rows, load them.
+          onBuilt: last && more ? () => _loadOlder(section) : null,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: last ? 0 : 1),
+            child: _row(t, all),
+          ),
         ));
       }
-      if (folded) {
-        children.add(DeskMoreButton('Show ${tasks.length - deskTaskKeep} more',
-            onTap: () => _set(() => _unfolded.add(section))));
-      } else if (section.statuses.any(_feed.hasMore)) {
-        children.add(DeskMoreButton('Load older',
-            onTap: () => unawaited(Future.wait([
-                  for (final s in section.statuses)
-                    if (_feed.hasMore(s)) _feed.loadMore(s),
-                ]))));
+      if (more && _loadingOlder.contains(section)) {
+        children.add(const DeskLoadingRow());
       }
     }
     return ListView.builder(
@@ -790,19 +806,42 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
     );
   }
 
-  Widget _row(TaskItem t) {
+  /// Loads a section's older rows once its last row is in reach.
+  void _loadOlder(DeskTaskSection section) {
+    if (_loadingOlder.contains(section)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _loadingOlder.contains(section)) return;
+      _set(() => _loadingOlder.add(section));
+      unawaited(Future.wait([
+        for (final s in section.statuses)
+          if (_feed.hasMore(s)) _feed.loadMore(s),
+      ]).catchError((_) => const <void>[]).whenComplete(
+          () => _set(() => _loadingOlder.remove(section))));
+    });
+  }
+
+  Widget _row(TaskItem t, List<TaskItem> all) {
     final owner = _owner(t);
     final section = DeskTaskSection.of(t.status);
-    final needs = section == DeskTaskSection.needsYou;
-    final working = section == DeskTaskSection.working;
-    final state = needs
-        ? 'Ready for your review'
-        : working
-            ? 'Working'
-            : t.status.label;
-    final repo = _workspace(t);
+    final stalled = t.statusReason == 'stalled';
+    final (glyph, state) = switch (section) {
+      DeskTaskSection.needsYou => (DeskGlyph.needs, 'Needs your review'),
+      DeskTaskSection.blocked => (DeskGlyph.blocked, 'Blocked'),
+      DeskTaskSection.working =>
+        (DeskGlyph.working, stalled ? 'Stalled' : 'Working'),
+      DeskTaskSection.todo => (DeskGlyph.todo, 'To do'),
+      DeskTaskSection.done => (DeskGlyph.done, 'Done'),
+      DeskTaskSection.cancelled => t.status == TaskStatus.failed
+          ? (DeskGlyph.failed, 'Failed')
+          : (DeskGlyph.cancelled, 'Cancelled'),
+    };
+    final ink = stalled ? DeskStatusInk.needs : DeskStatusInk.of(glyph);
+    final detail = _detail(t, all);
     final age = taskAge(t);
     final selected = t.id == _selected && !_creating;
+    final needs = section == DeskTaskSection.needsYou ||
+        section == DeskTaskSection.blocked;
+    final working = section == DeskTaskSection.working;
     return DeskListRow(
       item: DeskItem(key: 'task:${t.id}', title: t.title),
       selected: selected,
@@ -811,47 +850,58 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       spoken: [
         t.title,
         state,
-        if (working) repo,
+        detail,
         owner.isEmpty ? '' : _agent(owner),
         age
       ].where((s) => s.isNotEmpty).join(', '),
       buttons: const [],
       onOpen: () => _checked.isEmpty ? _select(t) : _toggleCheck(t),
       onMenu: (point) => unawaited(_rowMenu(t, point)),
-      face: SizedBox(
-        width: deskRowFace(context),
-        child: Center(
-          child: owner.isEmpty
-              ? AppIcon('task', size: 18, color: Desk.secondText)
-              : DeskFaces(
-                  ids: [owner],
-                  size: deskRowFace(context),
-                  groupFace: 0,
-                  groupSize: Size.zero),
-        ),
-      ),
-      second: (context, color, _) {
-        final live = selected ? Desk.onSelected : Desk.working;
-        Widget line(String text, Color ink) =>
-            DeskSecondStatus(text, style: deskRowSecond(ink));
-        // No icon before the words: every second line starts on the same
-        // edge, and the section is already headed Needs you.
-        final said = Row(children: [
-          if (working) ...[
-            Text(state, style: deskRowSecond(live, strong: true)),
-            const SizedBox(width: 8),
-          ],
-          Expanded(
-            child: working
-                ? line(repo, color)
-                : line(state, needs ? Desk.needsLabel : color),
+      lead: DeskStatusGlyph(glyph, color: ink),
+      titleEnd: age.isEmpty
+          ? null
+          : Text(age,
+              style: deskRowSecond(
+                  selected ? Desk.rowSelectedSecond : Desk.secondText)),
+      second: (context, color, _) => Row(children: [
+        Expanded(
+          child: DeskStatusLine(
+            status: state,
+            color: ink,
+            detail: detail,
+            detailColor: color,
           ),
-        ]);
-        return DeskSecondLine(said: said, facts: [
-          if (age.isNotEmpty) Text(age, style: deskRowSecond(color)),
-        ]);
-      },
+        ),
+        if (owner.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          DeskTip(
+            title: _agent(owner),
+            below: true,
+            child: AgentMochi(owner,
+                key: const ValueKey('task-row-face'), size: 14, tile: false),
+          ),
+        ],
+      ]),
     );
+  }
+
+  /// A few words after the status: where it stands, else what it is.
+  String _detail(TaskItem t, List<TaskItem> all) {
+    final note = noteForTask(t, all);
+    // The reasons that only repeat the status are left out.
+    const same = {
+      'Working', 'In review', 'Queued', 'Blocked', 'Stalled, no recent activity'
+    };
+    final line = note.step ??
+        (same.contains(note.reason) ? null : note.reason) ??
+        note.replacedBy;
+    if (line != null && line.isNotEmpty) return line;
+    if (t.status == TaskStatus.inProgress) {
+      final repo = _workspace(t);
+      if (repo.isNotEmpty) return repo;
+    }
+    final about = t.description.trim().split('\n').first.trim();
+    return about.replaceAll(RegExp(r'^[#>*\-\s]+'), '');
   }
 
   // Reader ---------------------------------------------------------------
@@ -913,4 +963,30 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       ]);
 }
 
-/// "Show 97 more", in line with the titles above it.
+/// Calls [onBuilt] after it is laid out: the list builds rows as they come
+/// into reach, so the last row of a section asks for older ones.
+class _Built extends StatefulWidget {
+  const _Built({super.key, required this.child, this.onBuilt});
+  final Widget child;
+  final VoidCallback? onBuilt;
+
+  @override
+  State<_Built> createState() => _BuiltState();
+}
+
+class _BuiltState extends State<_Built> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onBuilt?.call();
+  }
+
+  @override
+  void didUpdateWidget(_Built old) {
+    super.didUpdateWidget(old);
+    if (old.onBuilt == null) widget.onBuilt?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

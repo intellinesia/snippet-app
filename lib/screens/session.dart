@@ -73,6 +73,9 @@ import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_search.dart';
 import '../desk/reader/session_report.dart';
+import '../chat/chat_faces.dart';
+import '../desk/reader/artifact_stack.dart';
+import '../desk/reader/picture_stack.dart' show PictureStack, StackItem;
 import '../desk/reader/work_log.dart'
     show
         WorkLogScope,
@@ -146,7 +149,6 @@ import '../composer/composer_tray.dart';
 import '../composer/voice_note.dart';
 import '../composer/slash_menu.dart';
 import '../media_views.dart';
-import '../desk/reader/picture_stack.dart' show PictureStack;
 import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk/reader/agent_notes.dart'
     show AgentNote, NoteTag, NoteBubbles, faceFlyer, kNotesRight;
@@ -2126,9 +2128,12 @@ class _SessionScreenState extends State<SessionScreen>
 
   @override
   // Phones keep Lead as a chat; desktop reads it like any session.
-  Widget build(BuildContext context) => _isLead && kMobile
-      ? ChatBubbleScope(child: _buildScreen(context))
-      : _buildScreen(context);
+  // A session is a chat with one agent: its transcript shows no faces.
+  Widget build(BuildContext context) => ChatFaces(
+      show: false,
+      child: _isLead && kMobile
+          ? ChatBubbleScope(child: _buildScreen(context))
+          : _buildScreen(context));
 
   // Phones draw the flat rounded thread surface of the approved design.
   Widget _chatBackdrop(Widget body) =>
