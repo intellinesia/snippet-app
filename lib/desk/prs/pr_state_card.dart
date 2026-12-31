@@ -160,14 +160,16 @@ class _PrStateCardState extends _PrMergeBoxState {
           constraints: const BoxConstraints(minHeight: 28),
           child: Row(children: [
             SizedBox(
-              width: kGridText,
-              child: Padding(
-                padding: const EdgeInsets.only(left: kGridIconLeft + 1),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: AppIcon(icon,
-                      size: 14,
-                      color: warn ? AppColors.danger : Desk.readerIcon),
+              width: kPrText,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox(
+                  width: kPrLead,
+                  child: Center(
+                    child: AppIcon(icon,
+                        size: 14,
+                        color: warn ? AppColors.danger : Desk.readerIcon),
+                  ),
                 ),
               ),
             ),
@@ -369,11 +371,11 @@ class _PrStateCardState extends _PrMergeBoxState {
               size: 13, color: st.warn ? AppColors.danger : Desk.readerIcon),
     );
     final lead = SizedBox(
-      width: kGridText,
+      width: kPrText,
       child: Align(
         alignment: Alignment.centerLeft,
         child: Padding(
-          padding: const EdgeInsets.only(left: kGridIcon - 13),
+          padding: EdgeInsets.zero,
           child: checksShown.isEmpty
               ? ring
               : DeskTip(
@@ -417,14 +419,14 @@ class _PrStateCardState extends _PrMergeBoxState {
                 ),
                 if (below)
                   Padding(
-                      padding: const EdgeInsets.only(left: kGridText, top: 6),
+                      padding: const EdgeInsets.only(left: kPrText, top: 6),
                       child: buttons),
               ]);
         }),
         if (_checksOpen) ..._checkRows(),
         if (_confirming && v.act != PrAct.none)
           Padding(
-              padding: const EdgeInsets.only(left: kGridText),
+              padding: const EdgeInsets.only(left: kPrText),
               child: _form()),
       ]),
     );

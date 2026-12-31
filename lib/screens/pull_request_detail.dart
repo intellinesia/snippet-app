@@ -37,7 +37,6 @@ import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart' show Grouped, GroupedTiles;
 import '../text_size.dart' show desktopTextScale;
-import '../desk/reader/density.dart' show kGridIcon, kGridIconLeft, kGridText;
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_chrome.dart';

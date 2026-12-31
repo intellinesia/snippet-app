@@ -6,7 +6,6 @@ import '../../widgets.dart';
 import '../../desk_prefs.dart' show DeskPrefs;
 import '../../desk_tokens.dart';
 import '../desk_lines.dart';
-import '../reader/density.dart' show kGridIconLeft, kGridText;
 import '../reader/reader_header.dart';
 import '../reader/reader_markdown.dart' show readerStrong;
 import 'wake_words.dart';
@@ -164,10 +163,10 @@ class WakeReader extends StatelessWidget {
                       _line(facts, key: const Key('wake-facts')),
                       const SizedBox(height: 14),
                       Container(height: 1, color: Desk.factsLine),
-                      // Under the title, the chats' text line, as on the
+                      // Under the title, on the title's own line, as on the
                       // task and pull request pages.
                       Padding(
-                        padding: const EdgeInsets.only(left: kGridText),
+                        padding: EdgeInsets.zero,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -175,7 +174,8 @@ class WakeReader extends StatelessWidget {
                               const SizedBox(height: 14),
                               Stack(clipBehavior: Clip.none, children: [
                                 Positioned(
-                                  left: kGridIconLeft + 1 - kGridText,
+                                  // Its icon hangs in the margin.
+                                  left: -20,
                                   top: 2,
                                   child: AppIcon('alert-circle',
                                       size: 14, color: AppColors.danger),

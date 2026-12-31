@@ -1219,16 +1219,19 @@ class _PrPost extends StatelessWidget {
     // The chats' form: a small face, the name and what they did on one
     // quiet line, the words under it.
     final quiet = sans(12, height: 18 / 12, color: Desk.time);
-    // The chats' grid: the face centred on the icon line, the name and the
-    // words on the text line.
+    // The page's own lines: the face from the title's line, centred where
+    // the status ring is, and the name and words close beside it.
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SizedBox(
-        width: kGridText,
+        width: kPrText,
         child: Align(
           alignment: Alignment.topLeft,
-          child: Transform.translate(
-              offset: const Offset(kGridIcon - 10, -1),
-              child: _PrFace(name, size: 20)),
+          child: SizedBox(
+              width: kPrLead,
+              child: Center(
+                  child: Transform.translate(
+                      offset: const Offset(0, -1),
+                      child: _PrFace(name, size: 20)))),
         ),
       ),
       Expanded(
@@ -1281,3 +1284,9 @@ List<(String, String)> prReviewStates(PrDetail pr) {
     ];
   }
 
+
+/// A pull request page's two lines: the faces and the status ring start on
+/// the title's line in a column as wide as the ring, and the words start a
+/// small gap after it.
+const double kPrLead = 26;
+const double kPrText = kPrLead + 10;

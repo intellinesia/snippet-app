@@ -356,11 +356,14 @@ class _FoldCardState extends State<FoldCard> {
     final desk = !kMobile;
     final kind = !desk && widget.phoneKind == null ? widget.kind : '';
     final voice = widget.top != null;
+    // In a bubble the line has no side padding, so the words open where
+    // the closed line's did.
+    final side = InBubble.of(context) ? 0.0 : 12.0;
     final padding = widget.edgeToEdge
         ? EdgeInsets.zero
         : desk
-            ? EdgeInsets.fromLTRB(
-                voice || !_hasLead ? 12 : 41, 2, voice ? 12 : 40, 16)
+            ? EdgeInsets.fromLTRB(voice || !_hasLead ? side : 41, 2,
+                voice ? side : 40, 16)
             : const EdgeInsets.fromLTRB(14, 0, 14, 14);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
