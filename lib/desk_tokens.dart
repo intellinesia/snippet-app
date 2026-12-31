@@ -136,6 +136,12 @@ abstract final class Desk {
   static Color get hoverFill => wash(0.07, 0.05, _c(0xFF232325, 0xFFE2E2E4));
   static Color get focusRing => _c(0xFF9A9BA0, 0xFF707076);
 
+  /// A button's corners, from its height: one setting for every desktop
+  /// button, so a small one and a large one look related. A bit round, never
+  /// a pill: 10 at 28, 11 at 32, 12 at 34.
+  static double buttonRadius(double height) =>
+      (height * 0.34).roundToDouble();
+
   /// Keyboard focus: a soft fill, as hover's but a step stronger, so it shows
   /// over a button's own fill too. Nothing outlines a focused thing.
   static Color get focusFill =>

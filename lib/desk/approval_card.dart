@@ -702,9 +702,11 @@ class DeskNeedsButton extends StatelessWidget {
                   color: primary && on && state.hover
                       ? fill.fade(0.88)
                       : fill,
-                  borderRadius: BorderRadius.circular(tall ? 9 : 8)),
-              foregroundDecoration:
-                  deskFocusRing(state.focus, tall ? 9 : 8, outside: primary),
+                  borderRadius:
+                      BorderRadius.circular(Desk.buttonRadius(tall ? 32 : 28))),
+              foregroundDecoration: deskFocusRing(
+                  state.focus, Desk.buttonRadius(tall ? 32 : 28),
+                  outside: primary),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (leading != null) ...[leading!, const SizedBox(width: 6)],
                 Text(label,

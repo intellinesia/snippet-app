@@ -642,11 +642,11 @@ class _NewCanvasButton extends StatelessWidget {
   Widget build(BuildContext context) => ReaderPressable(
         label: 'New canvas',
         onTap: onTap == null ? null : () => onTap!(context),
-        radius: 9,
+        radius: Desk.buttonRadius(32),
         fill: AppColors.accent,
         hoverFill: AppColors.accent.withValues(alpha: 0.88),
         child: Stack(children: [
-          const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
+          Positioned.fill(child: ReaderPrimaryEdge(radius: Desk.buttonRadius(32))),
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 32),
             child: Padding(

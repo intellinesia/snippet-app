@@ -188,8 +188,9 @@ class _DeskMoreButtonState extends State<DeskMoreButton> {
                             : state.hover
                                 ? 0.075
                                 : 0.045),
-                borderRadius: BorderRadius.circular(_radius - 2)),
-            foregroundDecoration: deskFocusRing(state.focus, _radius - 2),
+                borderRadius: BorderRadius.circular(Desk.buttonRadius(30))),
+            foregroundDecoration:
+                deskFocusRing(state.focus, Desk.buttonRadius(30)),
             child: Text(widget.busy ? 'Loading' : widget.label,
                 textAlign: TextAlign.center,
                 style: sans(13,
@@ -564,8 +565,9 @@ class DeskRowButton extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
                 color: state.hover ? Desk.selectedFill : Desk.rowSelected,
-                borderRadius: BorderRadius.circular(8)),
-            foregroundDecoration: deskFocusRing(state.focus, 8),
+                borderRadius: BorderRadius.circular(Desk.buttonRadius(30))),
+            foregroundDecoration:
+                deskFocusRing(state.focus, Desk.buttonRadius(30)),
             child: AppIcon(icon, size: 16, color: Desk.onSelected),
           ),
         ),
@@ -884,10 +886,12 @@ class DeskCardButton extends StatelessWidget {
                     : primary
                         ? Desk.amber
                         : Desk.denyFill,
-                borderRadius: BorderRadius.circular(9)),
-            foregroundDecoration:
-                deskFocusRing(state.focus, 9, outside: primary) ??
-                    Desk.buttonOutline(9, onTap != null && !primary),
+                borderRadius: BorderRadius.circular(Desk.buttonRadius(32))),
+            foregroundDecoration: deskFocusRing(
+                    state.focus, Desk.buttonRadius(32),
+                    outside: primary) ??
+                Desk.buttonOutline(
+                    Desk.buttonRadius(32), onTap != null && !primary),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,

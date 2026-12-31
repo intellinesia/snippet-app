@@ -118,7 +118,7 @@ class AskButton extends StatelessWidget {
     return ReaderPressable(
       label: label,
       onTap: enabled ? onTap : null,
-      radius: 9,
+      radius: Desk.buttonRadius(32),
       fill: fill,
       outlined: variant == AskButtonVariant.secondary,
       hoverFill: fill == null
@@ -126,7 +126,7 @@ class AskButton extends StatelessWidget {
           : fill.fade(primary ? 0.88 : 0.86),
       child: Stack(children: [
         if (primary && enabled)
-          const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
+          Positioned.fill(child: ReaderPrimaryEdge(radius: Desk.buttonRadius(32))),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 32),
           child: Padding(

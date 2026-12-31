@@ -2904,7 +2904,7 @@ class StateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = kMobile;
-    final r = BorderRadius.circular(phone ? 24 : 8);
+    final r = BorderRadius.circular(phone ? 24 : Desk.buttonRadius(34));
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.35,
       child: Semantics(
