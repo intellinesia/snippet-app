@@ -2561,9 +2561,15 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             : _deskQuote(replyToId, quotedTarget),
       );
     }
+    // An agent's reply that opens a run reads quote first, then who
+    // wrote it, then the bubble: its line rises from the 18 point face.
+    final quoteFirst = replyToId != null && !mine && run.first;
     final quote = replyToId == null
         ? null
         : ReplyContextLine(
+            spineX: quoteFirst ? 9 : 6,
+            indent: quoteFirst ? 24 : null,
+            reach: quoteFirst ? 5 : 9,
             text: quotedTarget != null
                 ? quotePreviewText(quotedTarget.body,
                     field: quotedTarget.payload['attachments'])
@@ -2588,9 +2594,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             ),
             child: quote,
           );
-    // An agent's reply that opens a run reads quote first, then who
-    // wrote it, then the bubble.
-    final quoteFirst = quote != null && !mine && run.first;
     Widget buildContent({bool withQuote = true}) =>
         card ??
         ChatMessageWithAttachments(
@@ -2632,7 +2635,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           if (stamp != null) _dayDivider(stamp),
           if (quoteFirst)
             Padding(
-              padding: const EdgeInsets.only(top: 2, left: 12),
+              padding: const EdgeInsets.only(top: 2),
               child: quote,
             ),
           if (!mine && run.first)
