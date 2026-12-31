@@ -234,8 +234,7 @@ class _NoteTagState extends State<NoteTag> with OneLit {
                                     left: i * (FaceDot.size - 4),
                                     child: FaceDot(shown[i],
                                         ringed: true,
-                                        out: allOut,
-                                        fresh: widget.fresh && i == 0),
+                                        out: allOut),
                                   ),
                               ]),
                             )
@@ -245,9 +244,7 @@ class _NoteTagState extends State<NoteTag> with OneLit {
                               KeyedSubtree(
                                 key: m.dots.putIfAbsent(id, GlobalKey.new),
                                 child: FaceDot(id,
-                                    out: allOut,
-                                    fresh:
-                                        widget.fresh && i == shown.length - 1),
+                                    out: allOut),
                               ),
                             ],
                           if (who.length > shown.length) ...[
@@ -257,7 +254,13 @@ class _NoteTagState extends State<NoteTag> with OneLit {
                         ]),
                   ),
                   const SizedBox(width: 8),
-                  Text('${notes.length}', style: quiet),
+                  // New and not answered yet: the count is lit, and no mark
+                  // sits on a face, where it read as a glitch.
+                  Text('${notes.length}',
+                      style: widget.fresh
+                          ? quiet.copyWith(
+                              color: AppColors.fg1, fontWeight: FontWeight.w500)
+                          : quiet),
                 ]),
               ),
             ),
