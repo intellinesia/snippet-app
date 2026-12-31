@@ -209,7 +209,10 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_items.isNotEmpty) _items.buildBar(context, input: _note),
+            if (_items.isNotEmpty)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _items.buildBar(context, input: _note)),
             frame?.call(row) ?? row,
           ],
         ),

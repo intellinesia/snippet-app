@@ -79,7 +79,10 @@ class CanvasItemsField extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (items.isNotEmpty) items.buildBar(context, input: input),
+          if (items.isNotEmpty)
+            Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: items.buildBar(context, input: input)),
           if (plus)
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               ItemsPlusButton(items),

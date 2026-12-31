@@ -15,6 +15,7 @@ import '../drafts.dart';
 import '../media_views.dart' show pastedTextBlock;
 import '../plain_error.dart';
 import '../platform.dart';
+import '../screens/artifacts_screen.dart' show openArtifactsList;
 import '../widgets.dart';
 import 'attachment_preview.dart';
 import 'attachment_tile.dart';
@@ -272,14 +273,8 @@ class ComposerAttachmentController extends ChangeNotifier {
       await pickFiles();
       return;
     }
-    final choice = await showAttachMenu(context,
-        anchor: anchor ?? context);
+    final choice = await showAttachMenu(context, anchor: anchor ?? context);
     if (!context.mounted) return;
-    await pickAttachChoice(context, choice);
-  }
-
-  /// Runs one row of [showAttachMenu].
-  Future<void> pickAttachChoice(BuildContext context, String? choice) async {
     switch (choice) {
       case 'camera':
         await _pickCamera(context);
@@ -287,6 +282,8 @@ class ComposerAttachmentController extends ChangeNotifier {
         await _pickPhotos(context);
       case 'files':
         await pickFiles();
+      case 'artifacts':
+        openArtifactsList(context);
     }
   }
 

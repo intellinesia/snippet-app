@@ -9,9 +9,10 @@ import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/drafts.dart';
-import 'package:snippet/media_views.dart' show FileChip;
+import 'package:snippet/media_views.dart' show DaemonScope, FileChip;
 import 'package:snippet/composer/desk_plus_menu.dart' show ItemsPlusButton;
 import 'package:snippet/composer/message_item_strip.dart';
+import 'package:snippet/screens/artifacts_screen.dart' show ArtifactsScreen;
 import 'package:snippet/theme.dart';
 
 class _Daemon extends DaemonClient {
@@ -295,6 +296,26 @@ void main() {
       expect(find.text('From Snippet'), findsNothing);
     });
   }
+
+  _on('Artifacts in the phone + menu opens the list', TargetPlatform.android,
+      (t) async {
+    final daemon = _Daemon();
+    final tray = ComposerAttachmentController(
+        client: daemon, onToast: (_, {danger = false}) {});
+    addTearDown(tray.dispose);
+    await t.pumpWidget(DaemonScope(
+        client: daemon,
+        child: MaterialApp(
+            theme: buildAppTheme(),
+            home: Scaffold(body: Center(child: ItemsPlusButton(tray))))));
+    await t.tap(find.byType(ItemsPlusButton));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Artifacts'));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(ArtifactsScreen), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
 
   test('a note named by its number reads as a note; an agent\'s name stays', () {
     String title(String id, [String? title]) => messageItemTitle(MessageItem(
