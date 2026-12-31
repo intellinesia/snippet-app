@@ -10,6 +10,7 @@ import 'keyboard_moves.dart';
 import 'screens/artifact_viewer.dart' show MermaidDiagram, canRenderMermaid;
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
+import 'markdown_preview.dart' show unTable;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -49,7 +50,8 @@ class MarkdownPreview extends StatelessWidget {
   });
 
   static String plain(String md) {
-    var t = md.replaceAll(RegExp(r'```[a-zA-Z0-9_-]*'), '');
+    var t = unTable(md);
+    t = t.replaceAll(RegExp(r'```[a-zA-Z0-9_-]*'), '');
     t = t.replaceAllMapped(
         RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m.group(1) ?? '');
     t = t.replaceAllMapped(RegExp(r'^\s{0,3}#{1,6}\s+(.*)$', multiLine: true),
@@ -343,39 +345,42 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
     if (kMobile && !_expanded) {
       return SizeEase(
         child: Padding(
-        padding: EdgeInsets.symmetric(vertical: S.s8),
-        child: Material(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
+          padding: EdgeInsets.symmetric(vertical: S.s8),
+          child: Material(
+            color: AppColors.surface2,
             borderRadius: BorderRadius.circular(8),
-            onTap: () => setState(() => _expanded = true),
-            child: SizedBox(
-              height: 52,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(children: [
-                  AppIcon('file-code', size: 14, color: AppColors.fg2),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13,
-                            weight: FontWeight.w500, color: AppColors.fg1)),
-                  ),
-                  Text('+${parsed.adds} -${parsed.dels}',
-                      style: codeMono(13, color: AppColors.fg2)),
-                  const SizedBox(width: 10),
-                  DisclosureChevron(
-                      open: false, down: true, size: 14, color: AppColors.fg2),
-                ]),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => setState(() => _expanded = true),
+              child: SizedBox(
+                height: 52,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(children: [
+                    AppIcon('file-code', size: 14, color: AppColors.fg2),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(13,
+                              weight: FontWeight.w500, color: AppColors.fg1)),
+                    ),
+                    Text('+${parsed.adds} -${parsed.dels}',
+                        style: codeMono(13, color: AppColors.fg2)),
+                    const SizedBox(width: 10),
+                    DisclosureChevron(
+                        open: false,
+                        down: true,
+                        size: 14,
+                        color: AppColors.fg2),
+                  ]),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
     }
 
     Widget buildRows({required bool wrapped}) {
@@ -398,107 +403,108 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
             borderRadius: BorderRadius.circular(8),
             border: null,
           ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: kMobile
-                  ? EdgeInsets.fromLTRB(S.s12, S.s6, S.s6, S.s6)
-                  : EdgeInsets.fromLTRB(S.s12, S.of(7), S.s6, S.of(7)),
-              child: Row(children: [
-                AppIcon('file-code', size: 13, color: AppColors.fg3),
-                SizedBox(width: S.s6),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: codeMono(12, color: AppColors.fg2),
-                  ),
-                ),
-                if (parsed.adds > 0) ...[
-                  SizedBox(width: S.s6),
-                  Text('+${parsed.adds}',
-                      style: codeMono(11,
-                          weight: FontWeight.w500, color: AppColors.fg2)),
-                ],
-                if (parsed.dels > 0) ...[
-                  SizedBox(width: S.s6),
-                  Text('-${parsed.dels}',
-                      style: codeMono(11,
-                          weight: FontWeight.w500, color: AppColors.fg2)),
-                ],
-                SizedBox(width: S.s6),
-                IconBtn(
-                  'wrap',
-                  size: 28,
-                  iconSize: 13,
-                  active: _wrap,
-                  tooltip: _wrap ? 'Unwrap lines' : 'Wrap lines',
-                  onTap: () => setState(() => _wrap = !_wrap),
-                ),
-                SizedBox(width: S.s2),
-                IconBtn(
-                  'copy',
-                  size: 28,
-                  iconSize: 13,
-                  tooltip: 'Copy diff',
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: widget.code));
-                    toast(context, 'Diff copied');
-                  },
-                ),
-              ]),
-            ),
-            Divider(
-                height: 1, color: kMobile ? AppColors.line : AppColors.border),
-            if (_wrap)
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Padding(
-                padding: EdgeInsets.symmetric(vertical: S.s4),
-                child: SizeEase(child: buildRows(wrapped: true)),
-              )
-            else
-              _HorizontalFadeScrollView(
-                padding: EdgeInsets.symmetric(vertical: S.s4),
-                fade: !kMobile,
-                child: IntrinsicWidth(
-                    child: SizeEase(child: buildRows(wrapped: false))),
+                padding: kMobile
+                    ? EdgeInsets.fromLTRB(S.s12, S.s6, S.s6, S.s6)
+                    : EdgeInsets.fromLTRB(S.s12, S.of(7), S.s6, S.of(7)),
+                child: Row(children: [
+                  AppIcon('file-code', size: 13, color: AppColors.fg3),
+                  SizedBox(width: S.s6),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: codeMono(12, color: AppColors.fg2),
+                    ),
+                  ),
+                  if (parsed.adds > 0) ...[
+                    SizedBox(width: S.s6),
+                    Text('+${parsed.adds}',
+                        style: codeMono(11,
+                            weight: FontWeight.w500, color: AppColors.fg2)),
+                  ],
+                  if (parsed.dels > 0) ...[
+                    SizedBox(width: S.s6),
+                    Text('-${parsed.dels}',
+                        style: codeMono(11,
+                            weight: FontWeight.w500, color: AppColors.fg2)),
+                  ],
+                  SizedBox(width: S.s6),
+                  IconBtn(
+                    'wrap',
+                    size: 28,
+                    iconSize: 13,
+                    active: _wrap,
+                    tooltip: _wrap ? 'Unwrap lines' : 'Wrap lines',
+                    onTap: () => setState(() => _wrap = !_wrap),
+                  ),
+                  SizedBox(width: S.s2),
+                  IconBtn(
+                    'copy',
+                    size: 28,
+                    iconSize: 13,
+                    tooltip: 'Copy diff',
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: widget.code));
+                      toast(context, 'Diff copied');
+                    },
+                  ),
+                ]),
               ),
-            if (canCollapse) ...[
               Divider(
                   height: 1,
                   color: kMobile ? AppColors.line : AppColors.border),
-              InkWell(
-                onTap: () => setState(() => _expanded = !_expanded),
-                child: Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: S.s12, vertical: S.s8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      DisclosureChevron(
-                          open: _expanded,
-                          down: true,
-                          size: 13,
-                          color: AppColors.accent),
-                      SizedBox(width: S.s6),
-                      Text(
-                        _expanded
-                            ? 'Show less'
-                            : 'Show $hiddenCount more lines',
-                        style: sans(12,
-                            weight: FontWeight.w500, color: AppColors.accent),
-                      ),
-                    ],
+              if (_wrap)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: S.s4),
+                  child: SizeEase(child: buildRows(wrapped: true)),
+                )
+              else
+                _HorizontalFadeScrollView(
+                  padding: EdgeInsets.symmetric(vertical: S.s4),
+                  fade: !kMobile,
+                  child: IntrinsicWidth(
+                      child: SizeEase(child: buildRows(wrapped: false))),
+                ),
+              if (canCollapse) ...[
+                Divider(
+                    height: 1,
+                    color: kMobile ? AppColors.line : AppColors.border),
+                InkWell(
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: S.s12, vertical: S.s8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        DisclosureChevron(
+                            open: _expanded,
+                            down: true,
+                            size: 13,
+                            color: AppColors.accent),
+                        SizedBox(width: S.s6),
+                        Text(
+                          _expanded
+                              ? 'Show less'
+                              : 'Show $hiddenCount more lines',
+                          style: sans(12,
+                              weight: FontWeight.w500, color: AppColors.accent),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
   }
 
   /// In a chat the block is a card that closes to its file name and counts.
@@ -565,18 +571,8 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
           AppColors.fg3,
           '-'
         ),
-      _MdDiffKind.add => (
-          wash,
-          AppColors.fg1,
-          AppColors.fg3,
-          '+'
-        ),
-      _MdDiffKind.del => (
-          null,
-          AppColors.fg3,
-          AppColors.fg3,
-          '-'
-        ),
+      _MdDiffKind.add => (wash, AppColors.fg1, AppColors.fg3, '+'),
+      _MdDiffKind.del => (null, AppColors.fg3, AppColors.fg3, '-'),
       _ => (null, AppColors.fg2, AppColors.fg3, ' '),
     };
     final numStr = (l.newNum ?? l.oldNum)?.toString() ?? '';
@@ -794,7 +790,8 @@ extension on _MdCodeBlockState {
             padding: EdgeInsets.only(top: flat ? 8 : 10, bottom: flat ? 4 : 12),
             child: _wrap
                 ? Padding(
-                    padding: EdgeInsets.fromLTRB(side, 0, right, 0), child: text)
+                    padding: EdgeInsets.fromLTRB(side, 0, right, 0),
+                    child: text)
                 : _HorizontalFadeScrollView(
                     padding: EdgeInsets.fromLTRB(side, 0, right, 0),
                     fade: !kMobile,
@@ -804,7 +801,6 @@ extension on _MdCodeBlockState {
       ),
     );
   }
-
 
   /// Desktop RC-12: a quiet surface-one block, language header and 28-point
   /// wrap/copy affordances.
@@ -845,8 +841,7 @@ extension on _MdCodeBlockState {
                     height: 20 / 12.5))
                 : _HorizontalFadeScrollView(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: SelectableText.rich(highlightedCodeSpan(
-                        widget.code,
+                    child: SelectableText.rich(highlightedCodeSpan(widget.code,
                         language: widget.language,
                         fontSize: 12.5,
                         height: 20 / 12.5)),
@@ -888,26 +883,30 @@ class _HoverToolsState extends State<_HoverTools> {
               top: 4,
               right: 4,
               child: KeyFocusWithin(
-                builder: (_, focused) => AnimatedOpacity(
-                opacity: _hover || focused ? 1 : 0,
-                duration: Motion.quick,
-                child: IgnorePointer(
-                  ignoring: !_hover,
-                  child: Row(children: [
-                    IconBtn('wrap',
-                        size: 26,
-                        iconSize: 13,
-                        active: widget.wrap,
-                        tooltip: widget.wrap ? 'Unwrap lines' : 'Wrap lines',
-                        onTap: widget.onWrap),
-                    IconBtn('copy', size: 26, iconSize: 13, tooltip: 'Copy',
-                        onTap: () {
-                      Clipboard.setData(ClipboardData(text: widget.code));
-                      toast(context, 'Copied');
-                    }),
-                  ]),
-                ),
-              )),
+                  builder: (_, focused) => AnimatedOpacity(
+                        opacity: _hover || focused ? 1 : 0,
+                        duration: Motion.quick,
+                        child: IgnorePointer(
+                          ignoring: !_hover,
+                          child: Row(children: [
+                            IconBtn('wrap',
+                                size: 26,
+                                iconSize: 13,
+                                active: widget.wrap,
+                                tooltip:
+                                    widget.wrap ? 'Unwrap lines' : 'Wrap lines',
+                                onTap: widget.onWrap),
+                            IconBtn('copy',
+                                size: 26,
+                                iconSize: 13,
+                                tooltip: 'Copy', onTap: () {
+                              Clipboard.setData(
+                                  ClipboardData(text: widget.code));
+                              toast(context, 'Copied');
+                            }),
+                          ]),
+                        ),
+                      )),
             ),
           ]),
         ),

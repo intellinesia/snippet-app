@@ -21,9 +21,9 @@ const double kStackMaxWidth = 500;
 const double kStackPlainWidth = 360;
 const double kStackPlainHeight = 60;
 
-/// With a frame, the front picture sits on a light border like a print;
-/// without one, the picture alone with a soft edge. STACK_FRAME=none.
-const bool _framed = String.fromEnvironment('STACK_FRAME') != 'none';
+/// Every preview is the picture or page alone, with rounded corners and one
+/// thin outline. STACK_FRAME=print brings back the old light print border.
+const bool _framed = String.fromEnvironment('STACK_FRAME') == 'print';
 
 /// One thing an agent showed: a picture, a page or any other file.
 typedef StackItem = ({String path, String caption});
@@ -55,8 +55,8 @@ class PictureStack extends StatefulWidget {
   /// file, which shows the picture or a cover.
   /// [onSize] takes the preview's own size, such as a picture's, once it
   /// is known, so the card takes its shape.
-  final Widget? Function(
-      StackItem item, bool small, ValueChanged<Size> onSize)? cover;
+  final Widget? Function(StackItem item, bool small, ValueChanged<Size> onSize)?
+      cover;
 
   /// Quiet words after the name under the stack, such as "Web page · v2".
   final String Function(StackItem item)? meta;
@@ -89,6 +89,7 @@ class _PictureStackState extends State<PictureStack>
 
   List<StackItem> get _items => widget.items;
   bool get _many => _items.length > 1;
+
   /// Small cards only when every one is: in a stack with previews, a card
   /// with none takes the stack's size and its name goes under it.
   bool _isPlain(StackItem i) =>
@@ -103,6 +104,7 @@ class _PictureStackState extends State<PictureStack>
       if (mounted) setState(() => _sizes[item.path] = s);
     });
   }
+
   bool get _still => MediaQuery.disableAnimationsOf(context);
 
   @override
@@ -177,7 +179,8 @@ class _PictureStackState extends State<PictureStack>
   Size _box(double maxW, [int? index]) {
     final w = math.min(maxW, kStackMaxWidth);
     final item = _items[index ?? _front];
-    if (_isPlain(item)) return Size(math.min(w, kStackPlainWidth), kStackPlainHeight);
+    if (_isPlain(item))
+      return Size(math.min(w, kStackPlainWidth), kStackPlainHeight);
     final s = _sizes[item.path];
     if (s == null || s.isEmpty) {
       return Size(math.min(w, 420), math.min(kStackMaxHeight, 420 * .62));
@@ -276,18 +279,21 @@ class _PictureStackState extends State<PictureStack>
               ? '${_items.length} pictures and files, '
                   '${_front + 1} of ${_items.length}: ${_name(_items[_front])}'
               : _name(_items[_front]),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            MouseRegion(
-              onEnter: (_) => setState(() => _hover = true),
-              onExit: (_) => setState(() => _hover = false),
-              child: stage,
-            ),
-            if (spread == 0 &&
-                !_isPlain(_items[_front]) &&
-                !_isPicture(_items[_front]))
-              _nameLine(box.width),
-            if (_many) _controls(),
-          ]),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MouseRegion(
+                  onEnter: (_) => setState(() => _hover = true),
+                  onExit: (_) => setState(() => _hover = false),
+                  child: stage,
+                ),
+                if (spread == 0 &&
+                    !_isPlain(_items[_front]) &&
+                    !_isPicture(_items[_front]))
+                  _nameLine(c.maxWidth - (_many ? 16 : 0)),
+                if (_many) _controls(),
+              ]),
         ),
       );
     });
@@ -298,9 +304,10 @@ class _PictureStackState extends State<PictureStack>
     final item = _items[_front];
     final meta = widget.meta?.call(item) ?? '';
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      // Starts where the preview starts.
+      padding: EdgeInsets.only(top: 8, left: _many ? 16 : 0),
       child: SizedBox(
-        width: math.max(width, 200),
+        width: width,
         child: Text.rich(
           TextSpan(children: [
             TextSpan(text: _name(item)),
@@ -309,7 +316,7 @@ class _PictureStackState extends State<PictureStack>
                   text: '  \u00b7  $meta', style: TextStyle(color: Desk.time)),
           ]),
           key: const ValueKey('stack-name'),
-          textAlign: TextAlign.center,
+          textAlign: TextAlign.start,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: sans(13, height: 18 / 13, color: AppColors.fg2),
@@ -344,8 +351,10 @@ class _PictureStackState extends State<PictureStack>
     final t = Curves.easeInOutCubic.transform(_flip?.value ?? 0);
     final show = math.min(n, 4);
     final out = <(double z, Widget w)>[];
-    final left = (width - box.width) / 2;
-    final gridLeft = (width - gridW) / 2;
+    // At the message text's left edge. With several, the one behind that
+    // leans left still starts at the edge.
+    final left = n > 1 ? 16.0 : 0.0;
+    const gridLeft = 0.0;
     final g = Curves.easeOutCubic.transform(spread);
     for (var k = 0; k < (spread > 0 ? n : show); k++) {
       final idx = (_front + k) % n;
@@ -449,21 +458,31 @@ class _PictureStackState extends State<PictureStack>
             : _Page(item: item, small: small));
     final radius = BorderRadius.circular(framed ? 6 : 12);
     Widget card = DecoratedBox(
-      decoration: BoxDecoration(
-        color: framed ? frame : Desk.cardFill,
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? .45 : .12),
-              blurRadius: front ? (framed ? 18 : 10) : 8,
-              offset: Offset(0, framed ? 4 : 2)),
-        ],
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(framed && !small ? 5 : 0),
-        child: ClipRRect(
-            borderRadius: BorderRadius.circular(framed ? 2.5 : 12),
-            child: SizedBox.expand(child: pic)),
+      // One thin outline, the same on every preview, over its edge.
+      position: DecorationPosition.foreground,
+      decoration: framed
+          ? const BoxDecoration()
+          : BoxDecoration(
+              borderRadius: radius,
+              border: Border.all(
+                  color: AppColors.fg1.withValues(alpha: dark ? .12 : .10))),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: framed ? frame : Desk.cardFill,
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? .45 : .12),
+                blurRadius: front ? (framed ? 18 : 10) : 8,
+                offset: Offset(0, framed ? 4 : 2)),
+          ],
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(framed && !small ? 5 : 0),
+          child: ClipRRect(
+              borderRadius: BorderRadius.circular(framed ? 2.5 : 12),
+              child: SizedBox.expand(child: pic)),
+        ),
       ),
     );
     if (far > 0) {
@@ -516,7 +535,7 @@ class _PictureStackState extends State<PictureStack>
             {bool on = false}) =>
         DeskTipButton(icon: icon, tip: tip, onTap: onTap, on: on);
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 10, left: 16),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         button('chevron-left', 'Previous', _grid ? null : () => _go(-1)),
         const SizedBox(width: 10),
