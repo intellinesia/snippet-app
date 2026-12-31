@@ -962,7 +962,7 @@ class QuestionBarState extends State<QuestionBar> {
         mainAxisSize: MainAxisSize.min,
         children: [
           GridPad(
-            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconStart),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
                 width: 16,
@@ -1241,7 +1241,7 @@ class QuestionBarState extends State<QuestionBar> {
             ),
           const SizedBox(height: 4),
           GridPad(
-            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconStart),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(
                 width: 16,

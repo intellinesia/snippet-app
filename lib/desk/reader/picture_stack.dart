@@ -236,12 +236,11 @@ class _PictureStackState extends State<PictureStack>
     return KeyEventResult.ignored;
   }
 
-  /// A lone picture that could not load: the small line, as before.
-  ///
-  /// The stack starts on the text line, so the line steps back to put its
-  /// icon on the icon line and its words on the text line, as a note's.
-  Widget _failedLine() => Transform.translate(
-      offset: Offset(-(TranscriptGrid.of(context).card - TranscriptGrid.of(context).iconLeft), 0),
+  /// A lone picture that could not load: the small line, as before. Its
+  /// icon starts on the message box's edge, where the stack would, and its
+  /// words follow as a note's do.
+  Widget _failedLine() => Padding(
+      padding: EdgeInsets.zero,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(
             width: 16,

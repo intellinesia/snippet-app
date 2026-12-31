@@ -119,7 +119,7 @@ class _LaneNoteLineState extends State<LaneNoteLine> {
     void toggle() => setState(() => _open = !_open);
     final left = widget.inFold
         ? (kMobile ? _iconBox + kInlineIconGap : g.afterIcon)
-        : (kMobile ? 0.0 : g.iconLeft);
+        : (kMobile ? 0.0 : g.iconStart);
     final press = Semantics(
       button: true,
       expanded: _open,
@@ -259,7 +259,7 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
     final text = '${widget.updates} updates from ${widget.lanes} '
         '${widget.lanes == 1 ? 'lane' : 'lanes'}';
     void toggle() => setState(() => _open = !_open);
-    final left = kMobile ? 0.0 : g.iconLeft;
+    final left = kMobile ? 0.0 : g.iconStart;
     return Column(
       key: const ValueKey('lane-fold'),
       crossAxisAlignment: CrossAxisAlignment.stretch,

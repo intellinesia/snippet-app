@@ -693,7 +693,7 @@ class _Line extends StatelessWidget {
     final below = scaler.scale(10) > 14;
     return GridPad(
       padding: kTightChat
-          ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1)
+          ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconStart, 1, 0, 1)
           : c
               ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
               : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -1487,7 +1487,7 @@ class _WorkFoldState extends State<WorkFold> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: GridPad(
-            padding: EdgeInsets.fromLTRB(kTightChat ? TranscriptGrid.of(context).iconLeft : 0,
+            padding: EdgeInsets.fromLTRB(kTightChat ? TranscriptGrid.of(context).iconStart : 0,
                 kCompactTools ? 1 : 4, 0, kCompactTools ? 1 : 4),
             child: Row(children: [
               SizedBox(
@@ -1599,7 +1599,7 @@ class _WorkFoldState extends State<WorkFold> {
             // message box's left edge, and the words follow at the usual
             // icon gap.
             padding: EdgeInsets.fromLTRB(
-                TranscriptGrid.of(context).text, 1, 0, 1),
+                TranscriptGrid.of(context).iconStart, 1, 0, 1),
             child: Row(children: [
               // The mark alone: the circles at the right already name the
               // kinds of step, so the tool is not shown twice. The words stay
@@ -1734,7 +1734,7 @@ class GridNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GridPad(
-        padding: EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1),
+        padding: EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconStart, 1, 0, 1),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
               width: 16,

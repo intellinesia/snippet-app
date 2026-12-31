@@ -106,15 +106,17 @@ void main() {
       faces = TranscriptGrid.of(c);
       return const SizedBox();
     })));
-    // Words start on the message text edge; the icon sits just before it.
+    // Nothing starts left of the message box: an icon starts on its edge,
+    // the words after it.
     expect(plain.text, 0);
-    expect(plain.iconLeft, -16 - kInlineIconGap);
+    expect(plain.iconStart, 0);
     expect(flat.bubbleLeft, 0);
-    expect(flat.iconLeft, flat.text - 16 - kInlineIconGap);
+    expect(flat.iconStart, 0);
     expect(faces.bubbleLeft, kGridText - 12);
     for (final g in [plain, flat, faces]) {
+      expect(g.iconStart, greaterThanOrEqualTo(g.bubbleLeft));
       expect(g.iconGap, kInlineIconGap);
-      expect(g.afterIcon, g.iconLeft + 16 + kInlineIconGap);
+      expect(g.afterIcon, g.iconStart + 16 + kInlineIconGap);
     }
     debugDefaultTargetPlatformOverride = null;
   });

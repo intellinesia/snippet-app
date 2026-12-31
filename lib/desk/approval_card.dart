@@ -366,7 +366,7 @@ class _ApprovalCardState extends State<ApprovalCard>
             mainAxisSize: MainAxisSize.min,
             children: [
               GridPad(
-                padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
+                padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconStart),
                 child: Row(children: [
                   SizedBox(
                     width: 16,

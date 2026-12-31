@@ -61,29 +61,25 @@ class TranscriptGrid {
   const TranscriptGrid._({
     required this.bubbleLeft,
     required this.text,
-    required this.iconLeft,
     required this.card,
   });
 
-  // In every grid a line's words start where a message's words do, and its
-  // icon sits just before them, in the margin: one text edge for every row.
+  // Nothing starts left of the message box. A message's words start on
+  // [text]; a quiet line's icon starts on [card], the box's own edge, and
+  // its words follow at [kInlineIconGap], so every icon row lines up with
+  // the working mark and with each other. Only an agent's face, in a chat
+  // that shows faces, sits to the left.
 
-  /// With faces: the old column, and icons just before the words.
-  static const faces = TranscriptGrid._(
-      bubbleLeft: kGridText - 12,
-      text: kGridText,
-      iconLeft: kGridText - kInlineIconGap - 16,
-      card: kGridText);
+  /// With faces: a column for them, and everything after it.
+  static const faces =
+      TranscriptGrid._(bubbleLeft: kGridText - 12, text: kGridText, card: kGridText);
 
-  /// No faces: a bubble starts at the edge, its words 12 in; an icon hangs
-  /// just before those words, over the bubble's edge.
-  static const flat = TranscriptGrid._(
-      bubbleLeft: 0, text: 12, iconLeft: 12 - kInlineIconGap - 16, card: 0);
+  /// No faces: a bubble starts at the box's edge, its words 12 in.
+  static const flat = TranscriptGrid._(bubbleLeft: 0, text: 12, card: 0);
 
   /// A session: the agent writes plain text with no bubble, so its words
-  /// start at the edge and a line's icon hangs in the margin before them.
-  static const plain = TranscriptGrid._(
-      bubbleLeft: 0, text: 0, iconLeft: -kInlineIconGap - 16, card: 0);
+  /// start on the box's edge.
+  static const plain = TranscriptGrid._(bubbleLeft: 0, text: 0, card: 0);
 
   /// Where a bubble's fill starts.
   final double bubbleLeft;
@@ -91,20 +87,20 @@ class TranscriptGrid {
   /// Where a message's words start, and anything with no icon of its own.
   final double text;
 
-  /// Where a card, a file or a picture starts.
+  /// Where a card, a file or a picture starts: the message box's edge.
   final double card;
 
-  /// Where a line's 16 wide icon box starts.
-  final double iconLeft;
+  /// Where a quiet line's 16 wide icon box starts: the box's edge, too.
+  double get iconStart => card;
 
   /// Between that icon box and its words.
   double get iconGap => kInlineIconGap;
 
   /// Where the words after an icon start, and what hangs under them.
-  double get afterIcon => iconLeft + 16 + kInlineIconGap;
+  double get afterIcon => iconStart + 16 + kInlineIconGap;
 
   /// The centre of a line's icon.
-  double get icon => iconLeft + 8;
+  double get icon => iconStart + 8;
 
   /// Where an agent's rows end in a row [width] wide: its bubbles, notes,
   /// asks and lanes. A chat with bubbles keeps [kMarksGutter] at the right

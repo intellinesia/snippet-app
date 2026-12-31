@@ -92,16 +92,17 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     final left = t.getTopLeft(find.byKey(origin)).dx;
     double x(Finder f) => t.getTopLeft(f.first).dx - left;
-    for (final text in [
-      'Snippet',
-      'Agent message',
-      'Lead denied a push',
-      'changed',
-      'Push the branch',
-    ]) {
+    for (final text in ['Snippet', 'Agent message']) {
       final f = find.textContaining(text, findRichText: true);
       expect(f, findsWidgets, reason: text);
       expect(x(f), kGridText, reason: '$text starts off the text line');
+    }
+    // A quiet line's words follow its icon, which starts on the text line.
+    for (final text in ['Lead denied a push', 'changed', 'Push the branch']) {
+      final f = find.textContaining(text, findRichText: true);
+      expect(f, findsWidgets, reason: text);
+      expect(x(f), TranscriptGrid.faces.afterIcon,
+          reason: '$text off the icon rows\u2019 line');
     }
     // The face and every row's icon centre on the icon line.
     double cx(Finder f) => t.getCenter(f.first).dx - left;
@@ -112,7 +113,7 @@ void main() {
       final f = find.byWidgetPredicate(
           (w) => w is AppIcon && w.name == icon);
       expect(f, findsWidgets, reason: icon);
-      // With faces, a row's icon sits just before its words.
+      // A row's icon starts on the text line, never in the margin.
       expect(cx(f), TranscriptGrid.faces.icon,
           reason: '$icon icon off the icon line');
     }
@@ -180,7 +181,7 @@ void main() {
     expect(t.getCenter(find.byType(AppIcon).first).dx - left,
         TranscriptGrid.faces.icon);
     expect(t.getTopLeft(find.textContaining('Wake-up', findRichText: true)).dx - left,
-        kGridText);
+        TranscriptGrid.faces.afterIcon);
     debugDefaultTargetPlatformOverride = null;
   });
 }

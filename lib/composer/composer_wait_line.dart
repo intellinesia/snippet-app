@@ -34,7 +34,7 @@ class ComposerWaitLine extends StatelessWidget {
     final spoken = d.isEmpty ? text : '$text. $d';
     // Desktop: on the chat's grid, its icon on the icon line and its words
     // where the messages' start, as the status line above the box.
-    final left = kMobile ? 14.0 : TranscriptGrid.of(context).iconLeft;
+    final left = kMobile ? 14.0 : TranscriptGrid.of(context).iconStart;
     final line = GridPad(
         padding: tap == null
             ? EdgeInsets.fromLTRB(left, 2, 14, 6)

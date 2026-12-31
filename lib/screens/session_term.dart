@@ -182,7 +182,7 @@ class _ChurningStatusState extends State<_ChurningStatus> {
         // Tight: the working mark starts on the words' edge, the message
         // box's left edge, and the words follow at the usual icon gap.
         padding: kTightChat
-            ? EdgeInsets.only(left: TranscriptGrid.of(context).text, top: 1, bottom: 1)
+            ? EdgeInsets.only(left: TranscriptGrid.of(context).iconStart, top: 1, bottom: 1)
             : const EdgeInsets.only(top: 2, bottom: 6),
         child: Row(children: [
           SizedBox(

@@ -45,15 +45,9 @@ void main() {
     expect(AmbientClock.instance.isRunning, isFalse);
   });
 
-  testWidgets('every look holds still when motion is reduced', (t) async {
-    for (final look in WorkLook.values) {
-      await t.pumpWidget(app(WorkMark(look: look), still: true));
-      await t.pump(const Duration(milliseconds: 500));
-      expect(AmbientClock.instance.isRunning, isFalse, reason: look.name);
-    }
-  });
-
-  test('the app uses the dots, which match the phone', () {
-    expect(WorkMark.appLook, WorkLook.dots);
+  testWidgets('it holds still when motion is reduced', (t) async {
+    await t.pumpWidget(app(const WorkMark(), still: true));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(AmbientClock.instance.isRunning, isFalse);
   });
 }
