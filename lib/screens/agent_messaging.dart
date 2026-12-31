@@ -26,6 +26,8 @@ import '../chat/chat_info.dart' show showAgentInfo;
 import '../chat/choices.dart';
 import '../glass.dart';
 import '../api.dart';
+import '../chat/message_items.dart' show visibleMessageWords;
+import '../composer/message_item_section.dart';
 import '../agent_directory.dart' show watchCoordinationAgents;
 import '../open_threads/open_thread.dart' show RequestKeys, isTransientFailure;
 import '../open_threads/track_message.dart';
@@ -671,7 +673,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     }
   }
 
-  final _input = TextEditingController();
+  final _input = MessageItemInput();
   final _inputFocus = FocusNode();
   final _scroll = AnchoredScrollController();
   final ChatBottomTracker _bottom = ChatBottomTracker();
@@ -1311,6 +1313,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     if (!_attachments.checkSendable()) return;
     if (!_attachments.checkSendLimit()) return;
     var body = _attachments.bodyWith(_input.text);
+    if (!_attachments.checkMessage(body)) return;
     final files = _attachments.outgoing();
     if (body.isEmpty && files.isEmpty) return;
     final replyWords = _replyTo == null ? '' : _replyWords;
@@ -1325,6 +1328,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       replyToId,
       for (final item in files) item.toSend(),
     ]);
+    if (Drafts.instance.attempt(_kit.draftKey, signature) case final before?) {
+      _sendKeys.resume(scope, signature, before);
+    }
     final key = 'local-${_sendKeys.take(scope, signature)}';
     final pending = CoordinationEvent.fromJson({
       'event_id': key,
@@ -1332,11 +1338,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       'actor_kind': 'human',
       'actor_id': 'local',
       'payload': {
-        // What the daemon will echo: the body plus its canonical marker.
-        'body': [if (body.isNotEmpty) body, for (final a in files) a.marker]
-            .join('\n\n'),
-        if (files.isNotEmpty)
-          'attachments': [for (final a in files) a.toJson()],
+        'body': body,
+        if (files.isNotEmpty) 'meta': [for (final a in files) a.toSend()],
+        if (files.any((a) => a.isVisibleFile))
+          'attachments': [
+            for (final a in files)
+              if (a.isVisibleFile) a.toJson()
+          ],
         if (replyToId != null && replyToId.isNotEmpty) 'reply_to': replyToId,
       },
       'idempotency_key': key,
@@ -1379,13 +1387,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         attachments: m.files,
       );
       _sendKeys.settle(scope);
+      Drafts.instance.settleAttempt(_kit.draftKey);
       if (sent.eventId.isNotEmpty) _flightAlias[sent.eventId] = key;
       if (!mounted) return true;
       await _load(silent: true);
       return true;
     } catch (e) {
       if (!mounted) {
-        if (!kMobile) Drafts.instance.putBack(_kit.draftKey, m.draft);
+        if (!kMobile) {
+          _keepAttempt(key);
+          Drafts.instance.putBack(_kit.draftKey, m.draft);
+        }
         return false;
       }
       // A matching live echo is already proof of delivery if the POST response
@@ -1397,6 +1409,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       if (!isTransientFailure(e)) _sendKeys.settle(scope);
       setState(() => _failed[key] = m);
       return false;
+    }
+  }
+
+  /// The draft may be sent again after a restart, under the same key.
+  void _keepAttempt(String key) {
+    if (_sendKeys.held('composer') case (final signature, final used)
+        when key == 'local-$used') {
+      Drafts.instance.keepAttempt(_kit.draftKey, signature, used);
     }
   }
 
@@ -1431,6 +1451,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       if (_input.text.isEmpty) _input.text = m.draft.text;
       if (_attachments.isEmpty) _attachments.restore(m.draft.attachments);
     } else {
+      _keepAttempt(key);
       _kit.putBack(m.draft);
     }
     _inputFocus.requestFocus();
@@ -2140,6 +2161,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     final e = item.event;
     final msg = item is ThreadMessage ? item : null;
     return ChatMessageWithAttachments(
+      meta: e.payload['meta'],
+      eventId: e.eventId,
       client: widget.client,
       body: msg?.text ??
           stripHarnessEnvelopes(
@@ -2210,6 +2233,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         children: [
           if (showStamp && at != null) _stampLine(at),
           GroupNotice(
+            client: widget.client,
+            meta: e.payload['meta'],
+            eventId: e.eventId,
             text: item.text,
             handoffBrief: groupHandoffBrief(e),
             kind: kind,
@@ -2232,7 +2258,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   static String _quoteText(CoordinationEvent e) {
     final title = e.payload['title'];
     final text = title is String && title.trim().isNotEmpty
-        ? title.trim()
+        ? visibleMessageWords(title.trim())
         : quotePreviewText(e.body, field: e.payload['attachments']);
     return text.characters.length > 80
         ? '${text.characters.take(80)}\u2026'
@@ -2300,10 +2326,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                   event: e,
                   nameOf: (id) => widget.agentName))
               : null,
-          onInfo: !mine
+          onInfo: !mine && e.payload['meta'] is! List
               ? null
               : () => showDirectMessageInfo(
                     context,
+                    client: widget.client,
+                    event: e,
                     recipientName: widget.agentName,
                     delivery: _deliveries[e.eventId],
                     acceptedAt: at,
@@ -2474,10 +2502,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               event: e,
               nameOf: (id) => widget.agentName))
           : null,
-      onInfo: !mine
+      onInfo: !mine && e.payload['meta'] is! List
           ? null
           : () => showDirectMessageInfo(
                 context,
+                client: widget.client,
+                event: e,
                 recipientName: widget.agentName,
                 delivery: receiptDelivery,
                 acceptedAt: at,
@@ -2927,8 +2957,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         ],
         banner: reply,
         attachments: () => _attachments.isNotEmpty
-            ? _attachments.buildBar(context, onInsertText: _kit.putBackText)
+            ? _attachments.buildBar(context,
+                input: _input, onInsertText: _kit.putBackText)
             : null,
+        items: _attachments,
         onAttach: () => unawaited(_attachments.pickFromSheet(context)),
         onAttachPhotos: () =>
             unawaited(_attachments.pickFiles(imagesOnly: true)),

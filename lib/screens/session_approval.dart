@@ -192,6 +192,7 @@ String approvalKey(Map<String, dynamic> request) =>
     '${request['request_id'] ?? '${request['at']}|${request['index']}|${request['summary']}'}';
 
 class ApprovalBar extends StatefulWidget {
+  final DaemonClient? client;
   final List<Map<String, dynamic>> events;
   final void Function(Map<String, dynamic>) onSend;
   final bool showApproveAll;
@@ -215,6 +216,7 @@ class ApprovalBar extends StatefulWidget {
   final bool inStep;
   const ApprovalBar(
       {super.key,
+      this.client,
       required this.events,
       required this.onSend,
       this.showApproveAll = false,
@@ -438,6 +440,9 @@ class ApprovalBarState extends State<ApprovalBar> {
       return ApprovalCard(
         inStep: widget.inStep,
         words: words,
+        client: widget.client,
+        meta: req?['meta'],
+        eventId: req?['request_id']?.toString(),
         focusNode: _card,
         footer: ApprovalFooter(
           icons: true,
@@ -466,6 +471,14 @@ class ApprovalBarState extends State<ApprovalBar> {
       );
     }
 
+    final prose = approvalProse(
+      client: widget.client,
+      meta: req?['meta'],
+      eventId: req?['request_id']?.toString(),
+      title: headline,
+      reason: reason,
+    );
+
     // Phone: the ask as one compact row, as on desktop: what it is for on
     // one line, the command, then Approve and Deny.
     if (kMobile && !isVault) {
@@ -476,7 +489,9 @@ class ApprovalBarState extends State<ApprovalBar> {
       return Padding(
         padding: const EdgeInsets.fromLTRB(0, 2, 0, 6),
         child: PhoneAskRow(
-          say: title ?? (reason.isNotEmpty ? reason.split('\n').first : headline),
+          prose: prose,
+          say: title ??
+              (reason.isNotEmpty ? reason.split('\n').first : headline),
           note: title != null && reason.isNotEmpty ? reason : null,
           command: detail,
           count: total > 1 ? '$index of $total' : null,
@@ -498,11 +513,12 @@ class ApprovalBarState extends State<ApprovalBar> {
               children: [
                 if (kMobile) const NeedsYouRow(),
                 ChatCardHeader(
-                  title: headline,
+                  title: prose == null ? headline : action,
                   subtitle: reason.isEmpty ? subtitle : null,
-                  subtitleView: reason.isEmpty
-                      ? null
-                      : ApprovalReason(reason, meta: subtitle),
+                  subtitleView: prose ??
+                      (reason.isEmpty
+                          ? null
+                          : ApprovalReason(reason, meta: subtitle)),
                   eyebrow:
                       kMobile && widget.agentId != null ? _askRow(req) : null,
                   trailing: total > 1 ? ChatCardPill('$index of $total') : null,
@@ -1498,87 +1514,6 @@ class QuestionBarState extends State<QuestionBar> {
   }
 }
 
-class _Attachment {
-  final String name;
-  final bool isImage;
-  final bool isAudio;
-  final bool voiceNote;
-  final String? localPath;
-  String? remotePath;
-  bool uploading = true;
-
-  /// How much of the upload has gone, 0 to 1.
-  final progress = ValueNotifier<double>(0);
-  bool removed = false;
-
-  /// The upload failed. It keeps its place until Retry succeeds or Remove
-  /// gives the place up; [missing] means the local file can no longer retry.
-  bool failed = false;
-  bool missing = false;
-
-  /// Bytes-only attachments (clipboard images and recordings) keep their data
-  /// for previews and in-memory retries; they are not written into drafts.
-  Uint8List? bytes;
-
-  /// Set when the upload failed and the local file is still there.
-  VoidCallback? retry;
-
-  /// Text pasted into the composer, kept as a card and sent inline.
-  String? pastedText;
-  _Attachment(
-      {required this.name,
-      required this.isImage,
-      required this.isAudio,
-      this.voiceNote = false,
-      this.localPath});
-
-  _Attachment.pasted(String text)
-      : name = 'Pasted text',
-        isImage = false,
-        isAudio = false,
-        voiceNote = false,
-        localPath = null,
-        pastedText = text,
-        uploading = false;
-
-  /// Brought back from a saved draft. A failed file is retried from its local
-  /// path; when that path is gone it can only be removed.
-  _Attachment.fromDraft(DraftAttachment d)
-      : name = d.name,
-        isImage = d.isImage,
-        isAudio = d.isAudio,
-        voiceNote = d.voiceNote,
-        localPath = d.localPath,
-        remotePath = d.remotePath,
-        pastedText = d.pastedText,
-        failed = d.failed,
-        missing = d.failed &&
-            (d.localPath == null || !File(d.localPath!).existsSync()),
-        uploading = false;
-
-  DraftAttachment toDraft() => DraftAttachment(
-        name: name,
-        isImage: isImage,
-        isAudio: isAudio,
-        voiceNote: voiceNote,
-        failed: failed,
-        localPath: localPath,
-        remotePath: remotePath,
-        pastedText: pastedText,
-      );
-
-  bool get ready => remotePath != null || pastedText != null;
-
-  /// Failed clipboard and keyboard images have no path to retry after a
-  /// restart, so only path-backed failures belong in a saved draft.
-  bool get savedInDraft => ready || (failed && localPath != null);
-
-  /// The uploaded file as an `attachments` entry; null for pasted text.
-  MessageAttachment? get file => pastedText != null || remotePath == null
-      ? null
-      : MessageAttachment.local(remotePath!, name: name, voiceNote: voiceNote);
-}
-
 class _SessionActionsPanel extends StatefulWidget {
   final HarnessState? session;
   final VoidCallback onLanes;
@@ -2436,6 +2371,7 @@ class PhoneAskRow extends StatelessWidget {
   const PhoneAskRow({
     super.key,
     required this.say,
+    this.prose,
     this.note,
     required this.command,
     required this.onApprove,
@@ -2446,6 +2382,7 @@ class PhoneAskRow extends StatelessWidget {
     this.busy = false,
   });
   final String say;
+  final Widget? prose;
 
   /// Why, under a titled ask.
   final String? note;
@@ -2526,17 +2463,22 @@ class PhoneAskRow extends StatelessWidget {
                         color: Desk.needsLabel, shape: BoxShape.circle)),
               ),
               Expanded(
-                child: Text(say,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(15, height: 20 / 15, color: AppColors.fg1)),
+                child: prose == null
+                    ? Text(say,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(15, height: 20 / 15, color: AppColors.fg1))
+                    : ConstrainedBox(
+                        constraints: BoxConstraints(
+                            maxHeight: MediaQuery.sizeOf(context).height * .18),
+                        child: SingleChildScrollView(child: prose)),
               ),
               if (count != null) ...[
                 const SizedBox(width: 8),
                 Text(count!, style: sans(13, height: 20 / 13, color: AppColors.fg3)),
               ],
             ]),
-            if (note != null)
+            if (prose == null && note != null)
               Padding(
                 padding: const EdgeInsets.only(left: 17, top: 2),
                 child: Text(note!,

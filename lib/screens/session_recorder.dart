@@ -28,8 +28,8 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         await _newCanvasFromComposer();
       case 'schedule':
         _openWakes();
-      case 'artifacts':
-        openArtifactsList(context);
+      case 'note' || 'snippet':
+        await _items.pickAttachChoice(context, pick);
     }
   }
 
@@ -295,39 +295,6 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     return entries;
   }
 
-  bool _missingLocalFile(_Attachment a) {
-    final path = a.localPath;
-    if (path == null) return false;
-    try {
-      return !File(path).existsSync();
-    } catch (_) {
-      return true;
-    }
-  }
-
-  /// Arm Retry for a failure still visible in the composer. Restored drafts
-  /// reread their local path; an in-memory failure reuses its original reader.
-  void _armAttachmentRetry(_Attachment a,
-      [Future<Uint8List> Function()? readBytes]) {
-    final localPath = a.localPath;
-    if (readBytes == null && localPath == null) {
-      a.missing = true;
-      a.retry = null;
-      return;
-    }
-    a.retry = () {
-      if (a.uploading || a.removed) return;
-      final read = readBytes ?? () => File(localPath!).readAsBytes();
-      _setState(() {
-        a.uploading = true;
-        a.progress.value = 0;
-        a.missing = false;
-        a.retry = null;
-      });
-      unawaited(_upload(a, read));
-    };
-  }
-
   bool _sameDraftAttachment(DraftAttachment x, DraftAttachment y) {
     // A late retry replaces the failed copy of the same picked file, while two
     // deliberate picks of that file still remain two draft entries.
@@ -349,7 +316,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
   /// An upload finishing after its composer left joins that session's draft.
   /// A retry replaces its prior failed entry instead of duplicating the file.
   void _joinDraftAttachment(String draftKey, _Attachment a) {
-    if (!a.savedInDraft) return;
+    if (!a.draftable) return;
     final next = a.toDraft();
     final current = Drafts.instance.of(draftKey) ?? const Draft();
     final attachments = [...current.attachments];
@@ -369,6 +336,7 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
   /// case: remove its chip and throw so the open take comes back.
   Future<void> _upload(_Attachment a, Future<Uint8List> Function() readBytes,
       {String? draftKey, int? generation, bool recorderTake = false}) async {
+    a.readBytes = readBytes;
     final boundDraftKey = draftKey ?? _draftKey;
     final boundGeneration = generation ?? _attachmentGeneration;
     try {
@@ -377,29 +345,21 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       if (a.localPath == null) a.bytes = bytes;
       if (a.removed) return;
       // A voice take reuses the upload begun when recording stopped.
-      final path = await _voice.uploadTake(bytes, a.name,
+      final file = await _voice.uploadTake(bytes, a.name,
           onProgress: (sent) => a.progress.value = sent);
       if (a.removed) return;
       if (!mounted || boundGeneration != _attachmentGeneration) {
         // The composer moved on mid-upload: the file still belongs to the
         // session it was attached in, as part of that session's draft.
-        a.remotePath = path;
-        a.uploading = false;
-        a.failed = false;
-        a.missing = false;
-        a.retry = null;
+        a.uploaded(file);
         _joinDraftAttachment(boundDraftKey, a);
         return;
       }
       if (!_attachments.contains(a)) return;
       _setState(() {
-        a.remotePath = path;
-        a.uploading = false;
-        a.failed = false;
-        a.missing = false;
-        a.retry = null;
+        a.uploaded(file);
       });
-    } catch (_) {
+    } catch (e) {
       final inPlace = !a.removed &&
           mounted &&
           boundGeneration == _attachmentGeneration &&
@@ -416,8 +376,6 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         if (!a.removed) {
           a.uploading = false;
           a.failed = true;
-          a.missing = _missingLocalFile(a);
-          a.retry = null;
           _joinDraftAttachment(boundDraftKey, a);
         }
         return;
@@ -425,10 +383,8 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       _setState(() {
         a.uploading = false;
         a.failed = true;
-        a.missing = _missingLocalFile(a);
-        a.retry = null;
-        if (!a.missing) _armAttachmentRetry(a, readBytes);
       });
+      if (e is SaidError) _toast(thrownText(e));
     }
   }
 

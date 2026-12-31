@@ -76,11 +76,17 @@ class CaptureCanvasClient implements CanvasClient {
           String? elId,
           required double dx,
           required double dy,
-          required String text}) =>
+          required String text,
+          List<Map<String, Object?>> meta = const [],
+          String? idempotencyKey}) =>
       throw UnimplementedError();
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply, String? text}) async {
+      {String? status,
+      String? reply,
+      String? text,
+      List<Map<String, Object?>> meta = const [],
+      String? idempotencyKey}) async {
     final index = _pins.indexWhere((pin) => pin.id == pinId);
     if (index < 0) throw StateError('missing pin');
     final updated = _pins[index].copyWith(status: status, reply: reply);

@@ -45,6 +45,8 @@ class PinStateCanvasClient extends EmptyCanvasClient {
     required double dx,
     required double dy,
     required String text,
+    List<Map<String, Object?>> meta = const [],
+    String? idempotencyKey,
   }) async {
     final pin = CanvasPin(
         id: 'new-pin', frameId: frameId, dx: dx, dy: dy, text: text);
@@ -72,7 +74,11 @@ class PinStateCanvasClient extends EmptyCanvasClient {
 
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply, String? text}) async {
+      {String? status,
+      String? reply,
+      String? text,
+      List<Map<String, Object?>> meta = const [],
+      String? idempotencyKey}) async {
     final index = pins.indexWhere((pin) => pin.id == pinId);
     if (index < 0) throw StateError('missing pin');
     final updated = pins[index].copyWith(status: status, reply: reply);

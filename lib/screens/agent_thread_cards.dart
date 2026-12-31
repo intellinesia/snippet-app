@@ -1,3 +1,4 @@
+import '../chat/message_items.dart' show MessageItemSurface;
 import '../desk/reader/artifact_stack.dart';
 import '../desk/reader/picture_stack.dart' show StackItem;
 import '../diagnostics.dart';
@@ -1393,6 +1394,8 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
   /// The answer that did not arrive: 'approve', 'approve_rule' or 'deny'.
   String? _failed;
 
+  Object? get _meta => widget.event.payload['meta'];
+
   Map<String, dynamic>? get _daemonDecision {
     final raw = widget.event.payload['decision'] ?? widget.approval['decision'];
     return raw is Map ? Map<String, dynamic>.from(raw) : null;
@@ -1526,8 +1529,10 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         ? (kMobile ? '$index of $total' : '$total waiting')
         : null;
     final asked = approvalTitle(widget.approval['title']);
-    final reason = _s('reason');
-    final ruleLabel = parsed.secrets.isEmpty ? approvalRuleLabel(widget.approval['rule']) : null;
+    final said = [_s('reason'), context_].where((x) => x.isNotEmpty).join('\n');
+    final ruleLabel = parsed.secrets.isEmpty
+        ? approvalRuleLabel(widget.approval['rule'])
+        : null;
     final multiline = parsed.shownCommand.contains('\n');
     final where = head.isNotEmpty ? head : from;
     if (!kMobile) {
@@ -1544,11 +1549,15 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s2),
         child: ApprovalCard(
+          client: widget.client,
+          meta: _meta,
+          eventId: widget.event.eventId,
+          surface: MessageItemSurface.message,
           words: (
             title: asked == null
                 ? (isCommand ? 'Run a command?' : title)
                 : _s('title'),
-            reason: [reason, context_].where((x) => x.isNotEmpty).join('\n'),
+            reason: said,
             command: parsed.shownCommand,
             secrets: parsed.secrets,
             count: total != null && total > 1 && index != null
@@ -1600,9 +1609,16 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
                         style:
                             codeMono(kMobile ? 13 : 12, color: AppColors.fg1)),
           ),
-        if (reason.isNotEmpty || context_.isNotEmpty)
+        if (said.isNotEmpty)
           GroupedCardBody(
-            text: [reason, context_].where((x) => x.isNotEmpty).join('\n'),
+            text: said,
+            child: approvalProse(
+                client: widget.client,
+                meta: _meta,
+                eventId: widget.event.eventId,
+                surface: MessageItemSurface.message,
+                title: '',
+                reason: said),
           ),
         if (parsed.secrets.isNotEmpty)
           GroupedCardBody(

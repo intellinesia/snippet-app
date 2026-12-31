@@ -27,6 +27,8 @@ class CanvasThread {
                   : 'agent',
               author: pin.author.isEmpty ? 'You' : pin.author,
               text: pin.text,
+              id: pin.id,
+              meta: pin.meta,
               at: pin.createdAt),
           // A service without threads keeps one reply and not who wrote it.
           if (pin.reply?.trim() case final String reply when reply.isNotEmpty)

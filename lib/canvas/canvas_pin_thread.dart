@@ -6,7 +6,9 @@ import '../settings_form.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'canvas_client.dart';
-import 'canvas_desk.dart' show CanvasDraft;
+import '../composer/message_item_section.dart' show MessageItemInput;
+import 'canvas_threads.dart' show CanvasThread;
+import 'canvas_desk.dart' show CanvasDraft, canvasCommentBody;
 import 'canvas_models.dart';
 
 /// A pin's conversation: the note, the agent reply, what changed, and the
@@ -63,9 +65,11 @@ class PinThreadView extends StatelessWidget {
                 BorderRadius.circular(kMobile ? R.md : Grouped.radiusEnd),
             border: kMobile ? null : Border.all(color: Grouped.cardBorder),
           ),
-          child: Text(pin.text,
-              style: sans(13,
-                  color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
+          child: canvasCommentBody(
+              CanvasThread(pin).opener, draft?.attachments?.client,
+              plain: Text(pin.text,
+                  style: sans(13,
+                      color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3)))),
         ),
         Padding(
           padding: EdgeInsets.only(top: S.s4, bottom: S.s12),
@@ -84,7 +88,18 @@ class PinThreadView extends StatelessWidget {
             ],
           ),
           SizedBox(height: S.s4),
-          Text(reply, style: sans(13, height: 1.4, color: AppColors.fg2)),
+          if (CanvasThread(pin).messages.skip(1) case final said
+              when said.any((m) => m.meta != null))
+            for (final m in said)
+              Padding(
+                padding: EdgeInsets.only(bottom: S.s8),
+                child: canvasCommentBody(m, draft?.attachments?.client,
+                    showAuthor: true,
+                    plain: Text('${m.author}: ${m.text}',
+                        style: sans(13, height: 1.4, color: AppColors.fg2))),
+              )
+          else
+            Text(reply, style: sans(13, height: 1.4, color: AppColors.fg2)),
         ] else
           Text(
             pin.isResolved
@@ -214,8 +229,8 @@ class _PinReplyComposer extends StatefulWidget {
 
 class _PinReplyComposerState extends State<_PinReplyComposer> {
   late final TextEditingController _controller =
-      TextEditingController(text: widget.draft?.text)
-    ..addListener(() => widget.draft?.text = _controller.text);
+      MessageItemInput(text: widget.draft?.text)
+        ..addListener(() => widget.draft?.text = _controller.text);
   bool _sending = false;
   bool _failed = false;
 
@@ -227,7 +242,7 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
 
   Future<void> _submit() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (_sending || !(widget.draft?.check(text) ?? text.isNotEmpty)) return;
     setState(() {
       _sending = true;
       _failed = false;
@@ -332,6 +347,8 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
                 ),
               ),
             ]),
+            if (widget.draft case final draft?)
+              draft.editor(_controller, busy: _sending),
             if (compact) ...[
               SizedBox(height: S.s4),
               Text('Cmd/Ctrl+Enter to post',

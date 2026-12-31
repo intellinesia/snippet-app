@@ -6,6 +6,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// A finished upload, an inline paste or a local file awaiting Retry.
 class DraftAttachment {
+  final String? itemId;
+  final String? uploadRef;
+  final bool attach;
+  final Map<String, dynamic>? item;
   final String name;
   final bool isImage;
   final bool isAudio;
@@ -16,6 +20,10 @@ class DraftAttachment {
   final String? pastedText;
   const DraftAttachment({
     required this.name,
+    this.itemId,
+    this.attach = false,
+    this.item,
+    this.uploadRef,
     this.isImage = false,
     this.isAudio = false,
     this.voiceNote = false,
@@ -26,6 +34,10 @@ class DraftAttachment {
   });
 
   factory DraftAttachment.fromJson(Map<String, dynamic> j) => DraftAttachment(
+        itemId: j['item_id'] as String?,
+        attach: j['attach'] == true,
+        item: j['item'] as Map<String, dynamic>?,
+        uploadRef: j['ref'] as String?,
         name: j['name'] as String? ?? '',
         isImage: j['image'] == true,
         isAudio: j['audio'] == true,
@@ -37,6 +49,10 @@ class DraftAttachment {
       );
 
   Map<String, dynamic> toJson() => {
+        if (itemId != null) 'item_id': itemId,
+        if (attach) 'attach': true,
+        if (item != null) 'item': item,
+        if (uploadRef != null) 'ref': uploadRef,
         'name': name,
         if (isImage) 'image': true,
         if (isAudio) 'audio': true,
@@ -48,9 +64,11 @@ class DraftAttachment {
       };
 
   /// Identity for change detection.
-  String get id => failed
-      ? 'failed:$localPath'
-      : remotePath ?? 'pasted:${pastedText.hashCode}:$name';
+  String get id => itemId != null
+      ? jsonEncode(toJson())
+      : failed
+          ? 'failed:$localPath'
+          : remotePath ?? 'pasted:${pastedText.hashCode}:$name';
 }
 
 /// What a composer held but had not sent.
@@ -87,6 +105,12 @@ class Drafts extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       for (final k in prefs.getKeys()) {
+        if (k.startsWith(_attemptPrefix)) {
+          final [String signature, String sendKey] =
+              jsonDecode(prefs.getString(k)!) as List;
+          _attempts[k.substring(_attemptPrefix.length)] = (signature, sendKey);
+          continue;
+        }
         if (!k.startsWith(_prefix)) continue;
         final d = _decode(prefs.getString(k));
         if (d != null && !d.isEmpty) _drafts[k.substring(_prefix.length)] = d;
@@ -152,6 +176,29 @@ class Drafts extends ChangeNotifier {
             text: joinDraftText(sent.text, now.text),
             attachments: [...sent.attachments, ...now.attachments]),
         now: true);
+  }
+
+  static const _attemptPrefix = 'draft-attempt:';
+  final Map<String, (String, String)> _attempts = {};
+
+  /// Remembers the send behind a draft that went back, so sending the same
+  /// thing again after a restart cannot post it twice.
+  void keepAttempt(String key, String signature, String sendKey) {
+    _attempts[key] = (signature, sendKey);
+    unawaited(SharedPreferences.getInstance().then((prefs) => prefs.setString(
+        '$_attemptPrefix$key', jsonEncode([signature, sendKey]))));
+  }
+
+  /// The key an unsettled send of exactly [signature] already used.
+  String? attempt(String key, String signature) {
+    final held = _attempts[key];
+    return held?.$1 == signature ? held!.$2 : null;
+  }
+
+  void settleAttempt(String key) {
+    if (_attempts.remove(key) == null) return;
+    unawaited(SharedPreferences.getInstance()
+        .then((prefs) => prefs.remove('$_attemptPrefix$key')));
   }
 
   Future<void> _write(String key) async {

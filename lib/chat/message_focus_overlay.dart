@@ -8,6 +8,7 @@ import '../snippet_icons.dart';
 
 import '../dialog_widgets.dart';
 import '../emoji_text.dart';
+import 'message_items.dart' show visibleMessageWords;
 import '../menu_widgets.dart';
 import '../message_reactions.dart' show kMoreReactionGroups;
 import '../theme.dart';
@@ -73,7 +74,7 @@ Future<void> showMessageFocusOverlay(
     case FocusReply():
       onReply?.call();
     case FocusCopy():
-      Clipboard.setData(ClipboardData(text: text));
+      Clipboard.setData(ClipboardData(text: visibleMessageWords(text)));
       if (context.mounted) toast(context, 'Copied');
     case FocusInfo():
       onInfo?.call();

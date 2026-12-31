@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
-import 'package:snippet/composer/attachment_tile.dart';
+import 'package:snippet/composer/message_item_section.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/composer/composer_queue.dart';
 import 'package:snippet/composer/desktop_composer.dart';
@@ -274,7 +274,11 @@ void main() {
         key,
         Draft(text: 'see these', attachments: [
           for (var i = 0; i < files; i++)
-            DraftAttachment(name: '$i.csv', remotePath: '/u/$i.csv')
+            DraftAttachment(
+                name: '$i.csv',
+                remotePath: '/u/$i.csv',
+                uploadRef: 'upload:$i',
+                attach: true)
         ]));
     addTearDown(() => Drafts.instance.save(key, const Draft()));
     draft(2);
@@ -283,22 +287,17 @@ void main() {
     await t.pump();
     await _enter(t);
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.byType(ComposerAttachmentTile), findsNothing);
+    expect(find.byType(MessageItemSection), findsNothing);
     await t.tap(find.byTooltip('Edit queued message'));
     await t.pump(const Duration(milliseconds: 400));
     expect(_text(t), 'see these');
-    expect([
-      for (final f
-          in t.widgetList<ComposerAttachmentTile>(
-              find.byType(ComposerAttachmentTile)))
-        f.name
-    ], ['0.csv', '1.csv']);
+    expect(find.text('0.csv'), findsOneWidget);
+    expect(find.text('1.csv'), findsOneWidget);
     expect(_attach.sent.last['kind'], 'unqueue');
     await _enter(t);
-    expect(_attach.sent.last['attachments'], [
-      {'path': '/u/0.csv'},
-      {'path': '/u/1.csv'},
-    ]);
+    expect(
+        [for (final m in _attach.sent.last['meta'] as List) (m as Map)['ref']],
+        ['upload:0', 'upload:1']);
   });
 
   testWidgets('a phone edit brings back files and keeps what is being written',
@@ -314,7 +313,14 @@ void main() {
       'status': 'running',
       'events': const [],
       'queued_inputs': [
-        {'id': 'a', 'text': 'see these\n[attached file — read it at this exact path: /u/0.csv]'}
+        {
+          'id': 'a',
+          'text':
+              'see these\n[attached file — read it at this exact path: /u/0.csv]',
+          'meta': [
+            {'id': 'f0', 'ref': 'upload:0', 'title': '0.csv'}
+          ],
+        }
       ],
     }));
     await t.pump(const Duration(milliseconds: 200));
@@ -329,11 +335,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
     expect(_text(t), 'see these\n\nhalf a thought');
-    expect([
-      for (final f in t.widgetList<ComposerAttachmentTile>(
-          find.byType(ComposerAttachmentTile)))
-        f.name
-    ], ['0.csv']);
+    expect(find.text('0.csv'), findsOneWidget);
   }, on: TargetPlatform.android);
 
   testWidgets('each session keeps its own draft', (t) async {

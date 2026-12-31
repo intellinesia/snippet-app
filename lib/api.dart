@@ -24,6 +24,7 @@ import 'models.dart';
 import 'wake_models.dart';
 import 'open_threads/open_thread.dart';
 import 'chat/attachment_model.dart';
+import 'chat/message_items.dart';
 import 'chat/unsend.dart';
 import 'github_models.dart';
 import 'reach_models.dart';
@@ -311,12 +312,52 @@ class DaemonClient {
     return FileContent.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// Opens one item of a message. Access is checked again on every read.
+  // TODO(service): sessions, approvals and canvas comments have no reader yet.
+  Future<MessageItemContent> readMessageItem(String ownerId, String itemId,
+      {MessageItemSurface surface = MessageItemSurface.message}) async {
+    if (surface != MessageItemSurface.message || ownerId.isEmpty) {
+      throw UnsupportedError('No item reader for ${surface.name}');
+    }
+    final r = await _get(_uri('/coordination/messages/'
+        '${Uri.encodeComponent(ownerId)}/items/${Uri.encodeComponent(itemId)}'));
+    if (r.statusCode == 404) throw const MessageItemGone();
+    if (r.statusCode != 200) throw _err('open item', r);
+    final json = jsonDecode(r.body) as Map<String, dynamic>;
+    if (json['md'] case final String words) {
+      return MessageItemContent(utf8.encode(words), 'text/markdown');
+    }
+    if (json['file'] case {'path': final String path, 'mime': final String mime}) {
+      return MessageItemContent(await downloadFile(path), mime);
+    }
+    throw UnsupportedError('No text or file in item $itemId');
+  }
+
+  /// Uploads a file for a message. [ref] is the service's own name for it; a
+  /// path is never one.
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+      {String? name, void Function(double sent)? onProgress}) async {
+    final json = await _upload(bytes, name: name, onProgress: onProgress);
+    final ref = json['ref'];
+    if (ref is! String || !isUploadRef(ref)) {
+      throw SaidError('Update Snippet on this machine to send files.');
+    }
+    return (path: json['path'] as String, ref: ref);
+  }
+
   /// The current message attachments are uploaded before send; audio is
   /// transcribed by the daemon after the message arrives.
   /// Upload [bytes]. With [dir] set, saves into that directory under [name]
   /// (file-explorer upload); otherwise a temp path (chat attachment).
   /// [onProgress] receives the share handed to the network, 0 to 1.
   Future<String> uploadFile(List<int> bytes,
+          {String? name,
+          String? dir,
+          void Function(double sent)? onProgress}) async =>
+      (await _upload(bytes,
+          name: name, dir: dir, onProgress: onProgress))['path'] as String;
+
+  Future<Map<String, dynamic>> _upload(List<int> bytes,
       {String? name,
       String? dir,
       void Function(double sent)? onProgress}) async {
@@ -335,7 +376,7 @@ class DaemonClient {
                 _uri('/fs/upload'), utf8.encode(payload), onProgress)
             .timeout(_long);
     if (r.statusCode != 200) throw _err('upload', r);
-    return (jsonDecode(r.body) as Map<String, dynamic>)['path'] as String;
+    return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
   Future<http.Response> _postCounted(
@@ -1194,13 +1235,21 @@ class DaemonClient {
   /// POST /session/handoff — pass the session to [toAgent]. Returns
   /// `{session, from, to, pending}`; `pending` means it applies at turn end.
   Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
-      {String? note}) async {
+          {String? note}) =>
+      handOffSessionWithItems(session, toAgent, note: note);
+
+  // TODO(service): confirm `meta` on this route.
+  Future<Map<String, dynamic>> handOffSessionWithItems(
+      String session, String toAgent,
+      {String? note, List<MessageAttachment> attachments = const []}) async {
     final r = await _post(_uri('/session/handoff'),
         headers: _json,
         body: jsonEncode({
           'session': session,
           'to_agent': toAgent,
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          if (attachments.isNotEmpty)
+            'meta': [for (final a in attachments) a.toSend()],
         }),
         timeout: _long);
     if (r.statusCode != 200) throw _err('hand off session', r);
@@ -2458,7 +2507,7 @@ class DaemonClient {
       'to_id': toAgentId,
       'body': body,
       if (attachments.isNotEmpty)
-        'attachments': [for (final a in attachments) a.toSend()],
+        'meta': [for (final a in attachments) a.toSend()],
     };
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       payload['idempotency_key'] = idempotencyKey;
@@ -2682,7 +2731,7 @@ class DaemonClient {
       'body': body,
       if (to.isNotEmpty) 'to': to,
       if (attachments.isNotEmpty)
-        'attachments': [for (final a in attachments) a.toSend()],
+        'meta': [for (final a in attachments) a.toSend()],
     };
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       payload['idempotency_key'] = idempotencyKey;
@@ -2830,7 +2879,7 @@ class DaemonClient {
       body: jsonEncode({
         'body': body,
         if (attachments.isNotEmpty)
-          'attachments': [for (final a in attachments) a.toSend()],
+          'meta': [for (final a in attachments) a.toSend()],
         if (mentions != null && mentions.isNotEmpty) 'mentions': mentions,
         if (inReplyTo != null && inReplyTo.isNotEmpty) 'in_reply_to': inReplyTo,
         if (reaction != null && reaction.isNotEmpty) 'reaction': reaction,

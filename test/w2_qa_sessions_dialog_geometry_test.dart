@@ -54,8 +54,10 @@ class _FakeClient extends DaemonClient {
       ];
 
   @override
-  Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
-          {String? note}) async =>
+  Future<Map<String, dynamic>> handOffSessionWithItems(
+          String session, String toAgent,
+          {String? note,
+          List<MessageAttachment> attachments = const []}) async =>
       {'pending': false};
 }
 

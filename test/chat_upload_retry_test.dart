@@ -7,11 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/composer/thread_composer_kit.dart';
 import 'package:snippet/composer/voice_note.dart';
 import 'package:snippet/drafts.dart';
+
+import 'support/uploads.dart';
 
 class _ControlledDaemon extends DaemonClient {
   _ControlledDaemon() : super('https://daemon.invalid', 'test');
@@ -19,26 +22,26 @@ class _ControlledDaemon extends DaemonClient {
   final calls = <String>[];
   final failures = <String>{};
   final deferred = <String>{};
-  final pending = <String, Completer<String>>{};
+  final pending = <String, Completer<MessageUpload>>{};
 
   @override
-  Future<String> uploadFile(List<int> bytes,
-      {String? name,
-      String? dir,
-      void Function(double sent)? onProgress}) async {
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+      {String? name, void Function(double sent)? onProgress}) async {
     final n = name ?? 'unnamed';
     calls.add(n);
     if (failures.contains(n)) throw StateError('upload failed');
     if (deferred.contains(n)) {
-      final c = Completer<String>();
+      final c = Completer<MessageUpload>();
       pending[n] = c;
       return c.future;
     }
-    return '/remote/${calls.length}-$n';
+    return uploadedAt('/remote/${calls.length}-$n');
   }
 
   void finish(String name, [String? path]) {
-    pending.remove(name)?.complete(path ?? '/remote/background-$name');
+    pending
+        .remove(name)
+        ?.complete(uploadedAt(path ?? '/remote/background-$name'));
   }
 
   void fail(String name) {
@@ -270,11 +273,11 @@ void main() {
           'Up to 8 attachments per message. 1 file not added.');
 
       await f.tray.attachRecordedTake(Uint8List.fromList(const [1, 2]),
-          'take.m4a', (bytes, name) async => '/remote/take.m4a');
+          'take.m4a', (bytes, name) async => uploadedAt('/remote/take.m4a'));
       expect(f.tray.fileCount, 8);
       await expectLater(
         f.tray.attachRecordedTake(Uint8List.fromList(const [3]), 'second.m4a',
-            (bytes, name) async => '/remote/second.m4a'),
+            (bytes, name) async => uploadedAt('/remote/second.m4a')),
         throwsStateError,
       );
     });

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/drafts.dart';
@@ -10,6 +11,8 @@ import 'package:snippet/media_views.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
+import 'support/uploads.dart';
+
 class _UploadDaemon extends DaemonClient {
   _UploadDaemon() : super('https://daemon.invalid', 'test');
 
@@ -17,14 +20,12 @@ class _UploadDaemon extends DaemonClient {
   final failures = <String>{};
 
   @override
-  Future<String> uploadFile(List<int> bytes,
-      {String? name,
-      String? dir,
-      void Function(double sent)? onProgress}) async {
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+      {String? name, void Function(double sent)? onProgress}) async {
     final n = name ?? 'unnamed';
     calls.add(n);
     if (failures.contains(n)) throw StateError('upload failed');
-    return '/tmp/uploads/${calls.length}-$n';
+    return uploadedAt('/tmp/uploads/${calls.length}-$n');
   }
 }
 
@@ -69,8 +70,8 @@ const _pdf = {
 void main() {
   group('MessageAttachment', () {
     test('writes the marker the daemon writes, and reads it back', () {
-      final a = MessageAttachment.local('/tmp/a/0a1b.png',
-          name: 'Screen: shot [1].png');
+      const a = MessageAttachment(
+          path: '/tmp/a/0a1b.png', name: 'Screen: shot [1].png', kind: 'image');
       expect(a.kind, 'image');
       expect(
           a.marker,
@@ -98,8 +99,11 @@ void main() {
         onToast: (message, {danger = false}) {},
       );
       addTearDown(tray.dispose);
-      final files = [(name: 'clip.m4a', localPath: null, readBytes: () async => Uint8List(1))];
-      Future<String> upload(Uint8List b, String name) async => '/tmp/123.m4a';
+      final files = [
+        (name: 'clip.m4a', localPath: null, readBytes: () async => Uint8List(1))
+      ];
+      Future<MessageUpload> upload(Uint8List b, String name) async =>
+          uploadedAt('/tmp/123.m4a');
       for (final recorded in [true, false]) {
         if (recorded) {
           await tray.attachRecordedTake(Uint8List(1), 'clip.m4a', upload);
@@ -110,7 +114,8 @@ void main() {
         tray.clear();
         tray.restore([draft]);
         final sent = tray.outgoing().single;
-        expect(sent.toSend()['voice_note'], recorded ? true : null);
+        expect((sent.toSend()['extra'] as Map?)?['voice_note'],
+            recorded ? 'true' : null);
         final echoed = parseAttachmentMarkers(sent.marker).single;
         expect(echoed.label, recorded ? 'Voice note' : 'Audio');
         expect(describeAttachments(sent.marker, field: [sent.toJson()]), echoed.label);
@@ -124,11 +129,14 @@ void main() {
       expect(items.single.size, 2048);
     });
 
-    test('sends a name only when the stored file differs', () {
-      expect(MessageAttachment.local('/tmp/x/a.pdf', name: 'a.pdf').toSend(),
-          {'path': '/tmp/x/a.pdf'});
-      expect(MessageAttachment.local('/tmp/x/1f2e.pdf', name: 'a.pdf').toSend(),
-          {'path': '/tmp/x/1f2e.pdf', 'name': 'a.pdf'});
+    test('a file is sent as an item, never by its path', () async {
+      final f = _fixture();
+      await f.tray.ingest([_picked('a.pdf')]);
+      final sent = f.tray.outgoing().single.toSend();
+      expect(sent['ref'], 'upload:1-a.pdf');
+      expect(sent['title'], 'a.pdf');
+      expect(sent.containsKey('attach'), isFalse);
+      expect('$sent', isNot(contains('/tmp/')));
     });
   });
 
@@ -222,12 +230,21 @@ void main() {
     test('draft restoration brings back every saved file in order', () {
       final f = _fixture();
       const saved = [
-        DraftAttachment(name: 'alpha.pdf', remotePath: '/uploads/alpha'),
+        DraftAttachment(
+            name: 'alpha.pdf',
+            remotePath: '/uploads/alpha',
+            uploadRef: 'upload:alpha'),
         DraftAttachment(name: 'notes', pastedText: 'remember this'),
         DraftAttachment(
-            name: 'beta.png', isImage: true, remotePath: '/uploads/beta'),
+            name: 'beta.png',
+            isImage: true,
+            remotePath: '/uploads/beta',
+            uploadRef: 'upload:beta'),
         DraftAttachment(
-            name: 'gamma.m4a', isAudio: true, remotePath: '/uploads/gamma'),
+            name: 'gamma.m4a',
+            isAudio: true,
+            remotePath: '/uploads/gamma',
+            uploadRef: 'upload:gamma'),
       ];
 
       f.tray.restore(saved);
@@ -265,13 +282,15 @@ void main() {
       final f = _fixture();
       await f.tray.ingest([_picked('picked.m4a')]);
       await f.tray.attachRecordedTake(
-          Uint8List.fromList(const [1, 2, 3]), 'take.m4a',
-          (bytes, name) async => '/uploads/voice-take.m4a');
+          Uint8List.fromList(const [1, 2, 3]),
+          'take.m4a',
+          (bytes, name) async => uploadedAt('/uploads/voice-take.m4a'));
       await f.tray.ingest([_picked('after.pdf')]);
 
       final sent = f.tray.outgoing();
       expect(sent.map((a) => a.name), ['picked.m4a', 'take.m4a', 'after.pdf']);
-      expect(sent.map((a) => a.toSend()['voice_note']), [null, true, null]);
+      expect(sent.map((a) => (a.toSend()['extra'] as Map?)?['voice_note']),
+          [null, 'true', null]);
       expect(sent[1].label, 'Voice note');
       expect(sent[0].label, 'Audio');
     });

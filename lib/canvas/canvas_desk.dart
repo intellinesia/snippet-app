@@ -1,8 +1,17 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api.dart' show DaemonClient;
+import '../chat/message_body.dart' show ChatMessageWithAttachments;
+import '../chat/message_items.dart' show MessageItemSurface;
+import '../composer/composer_attachments.dart'
+    show ComposerAttachmentController;
+import '../composer/message_item_section.dart'
+    show MessageItemAdd, MessageItemInput;
+import '../markdown_preview.dart' show plainPreview;
 import '../app_popover.dart';
 import '../desk/approval_card.dart';
 import '../desk/desk_button.dart';
@@ -968,7 +977,7 @@ class _CanvasPinsListState extends State<CanvasPinsList> {
                 ),
                 if (age != null) Text(age, style: quiet),
               ]),
-              Text(pin.text, style: _text(13, line: 18)),
+              Text(plainPreview(pin.text), style: _text(13, line: 18)),
               if (said != null)
                 Padding(
                     padding: const EdgeInsets.only(top: 2),

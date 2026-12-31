@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 
 import 'chat/attachment_model.dart';
+import 'chat/message_items.dart' show visibleMessageWords;
 import 'theme.dart';
 
 final _fence = RegExp(r'```[^\n]*\n?');
@@ -30,8 +31,8 @@ String _count(int n, String one, String many) => n == 1 ? one : '$n $many';
 /// ("Voice note · …", "Photo", "File report.pdf"). With [labels] false the
 /// markers are dropped and the labels only stand in for an empty text.
 /// [field] is the message's `attachments` field; markers stand in without it.
-String describeAttachments(String raw,
-    {bool labels = true, Object? field}) {
+String describeAttachments(String raw, {bool labels = true, Object? field}) {
+  raw = visibleMessageWords(raw);
   final listed = MessageAttachment.listFrom(field);
   if (listed.isEmpty &&
       !raw.contains('[attached ') &&

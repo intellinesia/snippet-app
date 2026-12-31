@@ -12,6 +12,7 @@ import '../../screens/session_coordination_cards.dart' show LaneNote;
 import '../../platform.dart' show kMobile;
 import '../system_notice.dart' show SystemNotice, isHiddenNotice;
 import '../../tool_activity.dart';
+import '../message_items.dart' show hasAttachedItem;
 import 'envelopes.dart';
 import 'session_view.dart';
 import 'transcript_item.dart';
@@ -271,7 +272,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           break;
         }
         final visibleText = stripHarnessEnvelopes(text);
-        if (visibleText.isEmpty) break;
+        if (visibleText.isEmpty && !hasAttachedItem(e['meta'])) break;
         final when = eventTime(e);
         if (when != null && (lastDay == null || !_sameDay(lastDay, when))) {
           lastDay = when;
@@ -310,7 +311,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
             }
           }
         }
-        if (reply.isEmpty) break;
+        if (reply.isEmpty && !hasAttachedItem(e['meta'])) break;
         // The provider's "you've hit your limit" line is not the agent
         // talking. When a limit card or switch line follows it says the same
         // thing, so the line goes; otherwise it is one quiet note, not a

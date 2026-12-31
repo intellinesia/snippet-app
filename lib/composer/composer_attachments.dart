@@ -8,15 +8,18 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../api.dart';
+import '../chat/item_reader.dart' show messageItemTitle;
+import '../chat/message_items.dart';
+import '../open_threads/open_thread.dart' show newRequestKey;
 import '../desktop_pick.dart';
 import '../drafts.dart';
 import '../media_views.dart' show pastedTextBlock;
 import '../plain_error.dart';
-import '../screens/artifacts_screen.dart' show openArtifactsList;
 import '../platform.dart';
 import '../widgets.dart';
 import 'attachment_preview.dart';
 import 'attachment_tile.dart';
+import 'message_item_section.dart';
 
 typedef PickedAttachment = ({
   String name,
@@ -25,12 +28,23 @@ typedef PickedAttachment = ({
 });
 
 class ComposerAttachment {
-  final String name;
+  final String itemId;
+
+  /// Shows as a tile. Hidden until the writer says so; a voice note is the
+  /// message itself, so it always shows.
+  bool attach;
+
+  /// A note or something already in Snippet; null for a file.
+  MessageItem? item;
+  String name;
   final bool isImage;
   final bool isAudio;
   final bool voiceNote;
   final String? localPath;
   String? remotePath;
+
+  /// The service's name for the uploaded file. [remotePath] only previews it.
+  String? uploadRef;
   bool uploading;
 
   /// How much of the upload has gone, 0 to 1.
@@ -43,27 +57,39 @@ class ComposerAttachment {
   /// detected instead of silently sending stale bytes.
   Uint8List? bytes;
   Future<Uint8List> Function()? readBytes;
-  Future<String> Function(Uint8List bytes, String name)? uploadOverride;
+  Future<MessageUpload> Function(Uint8List bytes, String name)? uploadOverride;
 
   /// Text pasted into the composer, kept as a card and sent inline.
   String? pastedText;
 
   ComposerAttachment({
     required this.name,
+    String? itemId,
+    bool attach = false,
+    this.item,
     required this.isImage,
     required this.isAudio,
     this.voiceNote = false,
     this.localPath,
     this.remotePath,
+    this.uploadRef,
     this.uploading = true,
     this.failed = false,
     this.bytes,
     this.readBytes,
     this.uploadOverride,
     this.pastedText,
-  });
+  })  : itemId = itemId ?? item?.id ?? newRequestKey().substring(3),
+        attach = attach || voiceNote || (item?.attach ?? false);
 
-  bool get ready => remotePath != null || pastedText != null;
+  bool get ready => item != null || uploadRef != null || pastedText != null;
+
+  void uploaded(MessageUpload file) {
+    remotePath = file.path;
+    uploadRef = file.ref;
+    uploading = false;
+    failed = false;
+  }
 
   /// A failed file whose original source can no longer be read. Failed files
   /// held only in memory are intentionally not saved, so this state normally
@@ -85,7 +111,26 @@ class ComposerAttachment {
   /// that is either sendable or awaiting Retry belongs in the draft.
   bool get draftable => ready || (failed && localPath != null);
 
+  MessageItem get messageItem {
+    final item = this.item;
+    if (item == null) {
+      return uploadItem(itemId, uploadRef!, name,
+          attach: attach, voiceNote: voiceNote);
+    }
+    return MessageItem(
+        id: item.id,
+        title: item.title,
+        ref: item.ref,
+        md: item.md,
+        attach: attach,
+        extra: item.extra);
+  }
+
   DraftAttachment toDraft() => DraftAttachment(
+        itemId: itemId,
+        attach: attach,
+        item: item == null ? null : messageItem.toJson(),
+        uploadRef: uploadRef,
         name: name,
         isImage: isImage,
         isAudio: isAudio,
@@ -173,7 +218,7 @@ class ComposerAttachmentController extends ChangeNotifier {
     onToast(missing != null
         ? 'Remove missing files before sending.'
         : 'Retry or remove failed uploads before sending.');
-    if (focusFailure) focusFailedAttachment(target);
+    if (focusFailure) focusFailedItem(target);
     return false;
   }
 
@@ -221,8 +266,8 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Phone: the Quiet anchored attach menu over the "+" ([anchor]); the
-  /// Artifacts list is one row in it. Desktop picks files directly.
+  /// Phone: the Quiet anchored attach menu over the "+" ([anchor]). Desktop
+  /// picks files directly; its own menu has the rest.
   Future<void> pickFromSheet(BuildContext context,
       {BuildContext? anchor}) async {
     if (!kMobile) {
@@ -230,14 +275,23 @@ class ComposerAttachmentController extends ChangeNotifier {
       return;
     }
     final choice = await showAttachMenu(context, anchor: anchor ?? context);
-    if (choice == 'camera') {
-      if (context.mounted) await _pickCamera(context);
-    } else if (choice == 'photos') {
-      if (context.mounted) await _pickPhotos(context);
-    } else if (choice == 'files') {
-      await pickFiles();
-    } else if (choice == 'artifacts' && context.mounted) {
-      openArtifactsList(context);
+    if (!context.mounted) return;
+    await pickAttachChoice(context, choice);
+  }
+
+  /// Runs one row of [showAttachMenu].
+  Future<void> pickAttachChoice(BuildContext context, String? choice) async {
+    switch (choice) {
+      case 'note':
+        await writeMessageNote(context, this);
+      case 'snippet':
+        await pickMessageItem(context, this);
+      case 'camera':
+        await _pickCamera(context);
+      case 'photos':
+        await _pickPhotos(context);
+      case 'files':
+        await pickFiles();
     }
   }
 
@@ -284,7 +338,8 @@ class ComposerAttachmentController extends ChangeNotifier {
   /// Only the chat recorder calls this. A file pick stays an ordinary audio
   /// attachment, even if its filename or content matches a recorded take.
   Future<void> attachRecordedTake(Uint8List bytes, String name,
-      Future<String> Function(Uint8List, String) upload) => _ingest(
+          Future<MessageUpload> Function(Uint8List, String) upload) =>
+      _ingest(
         [(name: name, localPath: null, readBytes: () async => bytes)],
         voiceNote: true,
         upload: upload,
@@ -292,12 +347,14 @@ class ComposerAttachmentController extends ChangeNotifier {
 
   /// [upload] lets a voice note reuse the upload begun when recording stopped.
   Future<void> ingest(List<PickedAttachment> picked,
-      {Future<String> Function(Uint8List bytes, String name)? upload}) =>
+          {Future<MessageUpload> Function(Uint8List bytes, String name)?
+              upload}) =>
       _ingest(picked, upload: upload, voiceNote: false);
 
   Future<void> _ingest(List<PickedAttachment> picked,
       {required bool voiceNote,
-      Future<String> Function(Uint8List bytes, String name)? upload}) async {
+      Future<MessageUpload> Function(Uint8List bytes, String name)?
+          upload}) async {
     if (_disposed) return;
     // An open recorder holds one slot for ordinary picks. The take itself is
     // exempt: when it is confirmed it fills the slot it had been holding.
@@ -360,20 +417,21 @@ class ComposerAttachmentController extends ChangeNotifier {
   Future<void> _uploadOne(ComposerAttachment a,
       {required int generation, required bool voiceNote}) async {
     final boundDraftKey = draftKey;
-    final String path;
+    final MessageUpload file;
     try {
       if (a.removed) return;
       final bytes = await _readBytes(a);
       if (a.localPath == null) a.bytes = bytes;
       if (a.removed) return;
       final upload = a.uploadOverride;
-      path = upload != null
+      file = upload != null
           ? await upload(bytes, a.name)
-          : await client.uploadFile(bytes,
+          : await client.uploadMessageFile(bytes,
               name: a.name, onProgress: (sent) => a.progress.value = sent);
-    } catch (_) {
+    } catch (e) {
       if (a.removed) return;
       a.uploading = false;
+      if (e is SaidError && !_disposed) onToast(thrownText(e), danger: true);
       final active = _activeAttachment(a, generation);
       if (voiceNote) {
         if (active) {
@@ -392,9 +450,7 @@ class ComposerAttachmentController extends ChangeNotifier {
       return;
     }
     if (a.removed) return;
-    a.remotePath = path;
-    a.uploading = false;
-    a.failed = false;
+    a.uploaded(file);
     if (!_activeAttachment(a, generation)) {
       if (_disposed || _backgroundOnly) _saveBackground(a, boundDraftKey);
       return;
@@ -429,20 +485,33 @@ class ComposerAttachmentController extends ChangeNotifier {
   /// files wait for Retry and never resume by themselves.
   void restore(List<DraftAttachment> saved) {
     if (saved.isEmpty) return;
-    items.addAll(saved.map((d) => ComposerAttachment(
-          name: d.name,
-          isImage: d.isImage,
-          isAudio: d.isAudio,
-          voiceNote: d.voiceNote,
-          localPath: d.localPath,
-          remotePath: d.remotePath,
-          failed: d.failed,
-          readBytes: d.localPath == null
-              ? null
-              : () => File(d.localPath!).readAsBytes(),
-          pastedText: d.pastedText,
-          uploading: false,
-        )));
+    items.addAll(saved.map((d) {
+      MessageItem? item;
+      try {
+        if (d.item != null) item = MessageItem.fromJson(d.item);
+      } on FormatException {
+        // An unreadable item stays in place as one that cannot be sent.
+      }
+      return ComposerAttachment(
+        name: d.name,
+        itemId: d.itemId,
+        attach: d.attach,
+        item: item,
+        isImage: d.isImage,
+        isAudio: d.isAudio,
+        voiceNote: d.voiceNote,
+        localPath: d.localPath,
+        remotePath: d.remotePath,
+        uploadRef: d.uploadRef,
+        // A file saved before uploads had a name has to be uploaded again.
+        failed: d.failed ||
+            item == null && d.uploadRef == null && d.pastedText == null,
+        readBytes:
+            d.localPath == null ? null : () => File(d.localPath!).readAsBytes(),
+        pastedText: d.pastedText,
+        uploading: false,
+      );
+    }));
     notifyListeners();
   }
 
@@ -466,10 +535,58 @@ class ComposerAttachmentController extends ChangeNotifier {
     notifyListeners();
   }
 
+  List<MessageItem> get messageItems => [
+        for (final a in items)
+          if (a.ready && a.pastedText == null) a.messageItem,
+      ];
+
+  /// Whether [body] and the items can go as one message; says why not.
+  bool checkMessage(String body) {
+    if (!checkSendable() || !checkSendLimit()) return false;
+    try {
+      validateMessageItems(body, messageItems);
+      return true;
+    } on FormatException catch (e) {
+      onToast(messageItemProblem(e));
+      return false;
+    }
+  }
+
+  bool get full => fileCount + reservedFileSlots >= maxMessageAttachments;
+
+  /// Adds a note or something from Snippet, hidden until shown.
+  bool addItem(MessageItem item) {
+    if (attachmentSlots(fileCount + reservedFileSlots, 1, onToast) == 0) {
+      return false;
+    }
+    items.add(ComposerAttachment(
+      name: messageItemTitle(item),
+      item: item,
+      isImage: false,
+      isAudio: false,
+      uploading: false,
+    ));
+    notifyListeners();
+    return true;
+  }
+
+  /// Short, so the link stays readable where it is shown as written.
+  String newItemId() {
+    final used = {for (final a in items) a.itemId};
+    var n = 1;
+    while (used.contains('item$n')) {
+      n++;
+    }
+    return 'item$n';
+  }
+
+  void changed() => notifyListeners();
+
   List<MessageAttachment> outgoing() => [
         for (final a in items)
-          if (a.pastedText == null && a.remotePath != null)
-            MessageAttachment.local(a.remotePath!, name: a.name, voiceNote: a.voiceNote),
+          if (a.ready && a.pastedText == null)
+            MessageAttachment.of(a.messageItem,
+                path: a.remotePath, name: a.name, voiceNote: a.voiceNote),
       ];
 
   /// [text] with pasted blocks inline; files ride [outgoing], not the body.
@@ -484,10 +601,27 @@ class ComposerAttachmentController extends ChangeNotifier {
     return trimmed.isEmpty ? joined : '$trimmed\n\n$joined';
   }
 
+  /// Above the input: pasted text and voice notes as tiles, then everything
+  /// that goes with the message.
   Widget buildBar(BuildContext context,
-          {void Function(String text)? onInsertText}) =>
+      {required TextEditingController input,
+      void Function(String text)? onInsertText}) {
+    final own = items.where((a) => a.pastedText != null || a.voiceNote);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (own.isNotEmpty) _tiles(context, own, onInsertText),
+        if (own.length < items.length)
+          Flexible(child: MessageItemSection(attachments: this, input: input)),
+      ],
+    );
+  }
+
+  Widget _tiles(BuildContext context, Iterable<ComposerAttachment> shown,
+          void Function(String text)? onInsertText) =>
       ComposerAttachmentBar(tiles: [
-        for (final a in items)
+        for (final a in shown)
           ComposerAttachmentTile(
             name: a.name,
             isImage: a.isImage,
@@ -597,8 +731,8 @@ Future<T?> guardedPick<T>(BuildContext context, Future<T> Function() pick,
 }
 
 /// The phone attach menu: the Quiet anchored menu opening up from the
-/// composer's "+". [extra] adds a section (the session's voice, canvas and
-/// schedule actions); Artifacts sits last as its own row.
+/// composer's "+". Everything in the first section goes with the message.
+/// [extra] adds the session's voice, canvas and schedule actions.
 Future<String?> showAttachMenu(
   BuildContext context, {
   required BuildContext anchor,
@@ -613,11 +747,18 @@ Future<String?> showAttachMenu(
     sections: [
       const AnchoredMenuSection(items: [
         AnchoredMenuItem(
+            value: 'note', label: 'Write a note', icon: 'edit', chevron: true),
+        AnchoredMenuItem(
             value: 'photos', label: 'Photos', icon: 'image', chevron: true),
         AnchoredMenuItem(
             value: 'camera', label: 'Camera', icon: 'camera', chevron: true),
         AnchoredMenuItem(
             value: 'files', label: 'Files', icon: 'file', chevron: true),
+        AnchoredMenuItem(
+            value: 'snippet',
+            label: 'From Snippet',
+            icon: 'artifacts',
+            chevron: true),
       ]),
       if (extra.isNotEmpty)
         AnchoredMenuSection(items: [
@@ -633,13 +774,6 @@ Future<String?> showAttachMenu(
               chevron: true,
             ),
         ]),
-      const AnchoredMenuSection(items: [
-        AnchoredMenuItem(
-            value: 'artifacts',
-            label: 'Artifacts',
-            icon: 'artifacts',
-            chevron: true),
-      ]),
     ],
   );
 }

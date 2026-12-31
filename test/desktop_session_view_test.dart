@@ -523,7 +523,11 @@ void main() {
       Drafts.keyFor('http://127.0.0.1:9090', id),
       Draft(attachments: [
         for (var i = 1; i <= 8; i++)
-          DraftAttachment(name: '$i.txt', remotePath: '/u/$i.txt'),
+          DraftAttachment(
+              name: '$i.txt',
+              remotePath: '/u/$i.txt',
+              uploadRef: 'upload:$i',
+              attach: true),
       ]),
       now: true,
     );
@@ -539,11 +543,11 @@ void main() {
     await t.pump();
     t.widget<ChatComposer>(find.byType(ChatComposer)).onSend();
     await t.pump();
-    final queued = socket.sent.map(jsonDecode).singleWhere(
-        (frame) => frame['kind'] == 'queue');
-    expect(queued['attachments'], [
-      for (var i = 1; i <= 8; i++) {'path': '/u/$i.txt'},
-    ]);
+    final queued = socket.sent
+        .map(jsonDecode)
+        .singleWhere((frame) => frame['kind'] == 'queue');
+    expect([for (final m in queued['meta'] as List) (m as Map)['ref']],
+        [for (var i = 1; i <= 8; i++) 'upload:$i']);
     await _disposeSession(t);
   });
 }

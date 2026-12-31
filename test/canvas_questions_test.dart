@@ -63,7 +63,9 @@ class _Threads extends EmptyCanvasClient {
       String? elId,
       required double dx,
       required double dy,
-      required String text}) async {
+      required String text,
+      List<Map<String, Object?>> meta = const [],
+      String? idempotencyKey}) async {
     if (down) throw StateError('offline');
     final pin = _pin('mine', [_say('user', text)]);
     pins.add(pin);
@@ -72,7 +74,11 @@ class _Threads extends EmptyCanvasClient {
 
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply, String? text}) async {
+      {String? status,
+      String? reply,
+      String? text,
+      List<Map<String, Object?>> meta = const [],
+      String? idempotencyKey}) async {
     if (down) throw StateError('offline');
     final i = pins.indexWhere((p) => p.id == pinId);
     final p = pins[i];

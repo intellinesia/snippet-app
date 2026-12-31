@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import 'message_items.dart' show visibleMessageWords;
 import '../clock.dart' show wallClock;
 import '../desk/desk_tip.dart';
 import 'open_cards.dart' show InBubble;
@@ -606,7 +607,9 @@ String fullMoment(DateTime t) =>
 
 /// The selected words as the opening quote of an answer.
 String quoteWords(String words) =>
-    [for (final l in words.trim().split('\n')) '> $l'].join('\n');
+    // A quote does not carry the items, so its links would open nothing.
+    [for (final l in visibleMessageWords(words).trim().split('\n')) '> $l']
+        .join('\n');
 
 /// "Today, 26 November", "Thursday, 20 November", "3 March 2025".
 String chatDayLabel(DateTime t, {DateTime? now}) {

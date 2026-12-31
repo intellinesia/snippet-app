@@ -19,6 +19,8 @@ import 'fold_card.dart';
 import 'open_cards.dart';
 import 'signal_row.dart' show agentDisplayName;
 import 'inline_refs.dart';
+import 'item_reader.dart';
+import 'message_items.dart' show MessageItemSurface;
 import 'link_preview.dart';
 export 'link_preview.dart'
     show LinkPreviewData, LinkPreviewLoader, linkPreviewLoader, linkPreviewClient;
@@ -689,6 +691,9 @@ class ChatMessageBody extends StatelessWidget {
     this.softLineBreak = false,
     this.forwarded,
     this.attachments,
+    this.meta,
+    this.eventId,
+    this.surface = MessageItemSurface.message,
     this.blockGap,
   });
 
@@ -703,6 +708,11 @@ class ChatMessageBody extends StatelessWidget {
 
   /// The event's `attachments` field; null or empty reads [body] markers.
   final Object? attachments;
+
+  /// The message's items, and the id they are read back with.
+  final Object? meta;
+  final String? eventId;
+  final MessageItemSurface surface;
 
   /// Rewrites the visible text before it is rendered, e.g. to bold mentions.
   final String Function(String text)? markdown;
@@ -780,13 +790,24 @@ class ChatMessageBody extends StatelessWidget {
         ],
       );
     }
+    final items = MessageItems(
+        client: client, meta: meta, ownerId: eventId, surface: surface);
     if (textWidget != null) {
       textWidget = withRefResolver(context, client, textWidget);
+      if (items.list.isNotEmpty) {
+        textWidget = ItemScope(items: items, child: textWidget);
+      }
     }
+    final tiles = showAttachments &&
+            MessageItemTiles.of(items, filesShown: attachments.isNotEmpty)
+                .isNotEmpty
+        ? MessageItemTiles(items: items, filesShown: attachments.isNotEmpty)
+        : null;
     final styledText = textWidget == null
         ? null
         : (kMobile ? textWidget : MessageSelectionArea(child: textWidget));
-    final hasExtras = attachments.isNotEmpty || pasted.isNotEmpty;
+    final hasExtras =
+        attachments.isNotEmpty || pasted.isNotEmpty || tiles != null;
     final hasOwn = styledText != null || hasExtras;
     Widget content;
     if (!hasExtras) {
@@ -811,6 +832,10 @@ class ChatMessageBody extends StatelessWidget {
           for (final block in pasted) ...[
             SizedBox(height: S.s6),
             PastedTextCard(text: block),
+          ],
+          if (tiles != null) ...[
+            if (styledText != null) SizedBox(height: S.s6),
+            tiles,
           ],
         ],
       );
@@ -910,6 +935,9 @@ class ChatMessageWithAttachments extends StatelessWidget {
     this.softLineBreak = false,
     this.forwarded,
     this.attachments,
+    this.meta,
+    this.eventId,
+    this.surface = MessageItemSurface.message,
     this.quote,
   });
 
@@ -921,6 +949,11 @@ class ChatMessageWithAttachments extends StatelessWidget {
 
   /// The event's `attachments` field; null or empty reads [body] markers.
   final Object? attachments;
+
+  /// The message's items, and the id they are read back with.
+  final Object? meta;
+  final String? eventId;
+  final MessageItemSurface surface;
 
   /// Structured forward origin; see [ChatMessageBody.forwarded].
   final ForwardedQuote? forwarded;
@@ -946,6 +979,9 @@ class ChatMessageWithAttachments extends StatelessWidget {
         showAttachments: false,
         softLineBreak: softLineBreak,
         forwarded: forwarded,
+        meta: meta,
+        eventId: eventId,
+        surface: surface,
       );
       return messageBody;
     }
@@ -993,6 +1029,9 @@ class ChatMessageWithAttachments extends StatelessWidget {
                       draft: draft,
                       showAttachments: false,
                       softLineBreak: softLineBreak,
+                      meta: meta,
+                      eventId: eventId,
+                      surface: surface,
                     ))),
                 final ChatCardPiece card => Padding(
                     padding: EdgeInsets.only(top: i == 0 ? 2 : 4, bottom: 4),
@@ -1006,29 +1045,36 @@ class ChatMessageWithAttachments extends StatelessWidget {
         wrapText != null && forwarded == null ? chatBodyPieces(body) : null;
     Widget textOrPieces() => pieces == null ? wrappedText() : splitText(pieces);
 
-    if (!SentAttachmentMedia.hasAttachments(body, field: attachments)) {
-      return withQuote(textOrPieces());
-    }
-    final media = SentAttachmentMedia(
-      client: client,
-      text: body,
-      attachments: attachments,
-      crossAxisAlignment: kMobile && mine
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-    );
-    if (!chatMessageHasTextContent(body) && forwarded == null) {
-      return withQuote(media);
-    }
+    final hasMedia =
+        SentAttachmentMedia.hasAttachments(body, field: attachments);
+    final items = MessageItems(
+        client: client, meta: meta, ownerId: eventId, surface: surface);
+    final hasTiles =
+        MessageItemTiles.of(items, filesShown: hasMedia).isNotEmpty;
+    if (!hasMedia && !hasTiles) return withQuote(textOrPieces());
+    final gap = SizedBox(height: kMobile ? S.s6 : 4);
+    final hasText = chatMessageHasTextContent(body) || forwarded != null;
     return withQuote(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: kMobile && mine
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       children: [
-        media,
-        SizedBox(height: kMobile ? S.s6 : 4),
-        textOrPieces(),
+        if (hasMedia)
+          SentAttachmentMedia(
+            client: client,
+            text: body,
+            attachments: attachments,
+            crossAxisAlignment: kMobile && mine
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+          ),
+        if (hasMedia && hasText) gap,
+        if (hasText) textOrPieces(),
+        if (hasTiles) ...[
+          gap,
+          MessageItemTiles(items: items, filesShown: hasMedia),
+        ],
       ],
     ));
   }

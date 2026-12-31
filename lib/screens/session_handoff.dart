@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../error_text.dart';
 import '../api.dart';
+import '../composer/composer_attachments.dart'
+    show ComposerAttachmentController;
+import '../composer/message_item_section.dart'
+    show MessageItemAdd, MessageItemInput;
 import '../desk/desk_lines.dart';
 import '../models.dart';
 import '../mochi.dart';
@@ -85,7 +89,11 @@ class SessionHandOffPanel extends StatefulWidget {
 }
 
 class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
-  final _note = TextEditingController();
+  final _note = MessageItemInput();
+  late final _items = ComposerAttachmentController(
+      client: widget.client,
+      onToast: (message, {danger = false}) =>
+          toast(context, message, danger: danger));
   List<CoordinationAgent> _agents = const [];
   String? _selected;
   bool _loading = true;
@@ -101,6 +109,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   @override
   void dispose() {
     _note.dispose();
+    _items.dispose();
     super.dispose();
   }
 
@@ -144,13 +153,15 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   Future<void> _handOff() async {
     final to = _selected;
     if (to == null || _busy) return;
+    if (_items.isNotEmpty && !_items.checkMessage(_note.text)) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final res = await widget.client
-          .handOffSession(widget.sessionId, to, note: _note.text);
+      final res = await widget.client.handOffSessionWithItems(
+          widget.sessionId, to,
+          note: _note.text, attachments: _items.outgoing());
       if (!mounted) return;
       final name =
           _agents.where((a) => a.id == to).firstOrNull?.displayName ?? to;
@@ -224,6 +235,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
             minLines: 1,
             maxLines: 3,
           ),
+          MessageItemAdd(attachments: _items, input: _note, busy: _busy),
           if (_error != null) ...[
             const SizedBox(height: 8),
             ErrorText(_error!,
@@ -268,7 +280,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
           leading: AgentMochi(a.id, size: 24),
           onTap: _busy ? () {} : () => setState(() => _selected = a.id),
         ),
-      const SpecLabel('Note for Lead'),
+      SpecLabel('Note for ${_pickedName ?? 'the new owner'}'),
       Container(
         margin: const EdgeInsets.symmetric(horizontal: 16),
         constraints: const BoxConstraints(minHeight: 92),
@@ -287,6 +299,10 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
               hintText: 'Optional',
               hintStyle: sans(15, color: AppColors.fg3)),
         ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: MessageItemAdd(attachments: _items, input: _note, busy: _busy),
       ),
       if (_error != null)
         Padding(

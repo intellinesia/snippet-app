@@ -5,23 +5,23 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/composer/thread_composer_kit.dart';
 import 'package:snippet/composer/voice_note.dart';
 import 'package:snippet/drafts.dart';
 
 import 'support/wake_fakes.dart';
+import 'support/uploads.dart';
 
 class _Client extends FakeWakeClient {
   int uploads = 0;
 
   @override
-  Future<String> uploadFile(List<int> bytes,
-      {String? name,
-      String? dir,
-      void Function(double sent)? onProgress}) async {
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+      {String? name, void Function(double sent)? onProgress}) async {
     uploads++;
-    return '/tmp/uploads/$name';
+    return uploadedAt('/tmp/uploads/$name');
   }
 }
 

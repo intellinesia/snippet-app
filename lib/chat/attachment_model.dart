@@ -1,6 +1,7 @@
+import 'message_items.dart';
+
 /// A file a message carries: the daemon's `attachments` entry, or the same
-/// shape read back from a marker line in an older body. The daemon allows one
-/// per message.
+/// shape read back from a marker line in an older body. Up to eight items per message.
 class MessageAttachment {
   const MessageAttachment({
     required this.path,
@@ -10,9 +11,25 @@ class MessageAttachment {
     this.size,
     this.voiceNote = false,
     this.duration,
+    this.item,
   });
 
+  final MessageItem? item;
   final String path;
+  bool get isVisibleFile => path.isNotEmpty && (item?.attach ?? true);
+
+  /// An item on its way out. [path] is where the app itself previews a file.
+  factory MessageAttachment.of(MessageItem item,
+          {String? path, String name = '', bool voiceNote = false}) =>
+      MessageAttachment(
+        item: item,
+        path: path ?? '',
+        name: name,
+        kind: path == null
+            ? 'item'
+            : attachmentKindOf(name.isEmpty ? path : name),
+        voiceNote: voiceNote,
+      );
 
   /// The original file name, for display; uploads store under another name.
   final String name;
@@ -60,22 +77,12 @@ class MessageAttachment {
         if (fromJson(j) case final a?) a,
   ];
 
-  /// A local attachment the client is about to send.
-  factory MessageAttachment.local(String path, {String? name, bool voiceNote = false}) {
-    final shown = (name ?? '').trim();
-    return MessageAttachment(
-      path: path,
-      name: shown.isEmpty ? attachmentBaseName(path) : shown,
-      kind: attachmentKindOf(shown.isEmpty ? path : shown),
-      voiceNote: voiceNote,
-    );
-  }
-
-  /// The send shape: `{path, name?}`, name only when the stored file differs.
-  Map<String, Object> toSend() => {
-    'path': path,
-    if (voiceNote && isAudio) 'voice_note': true,
-    if (name.isNotEmpty && name != attachmentBaseName(path)) 'name': name,
+  /// The `meta` entry. The service works out kind and size, and refuses both.
+  Map<String, dynamic> toSend() => {
+    ...item!.toJson()
+      ..remove('kind')
+      ..remove('size'),
+    if (voiceNote) 'voice_note': true,
   };
 
   /// The read shape, used for optimistic local rows before the daemon echoes.
@@ -164,3 +171,15 @@ List<MessageAttachment> messageAttachments(Object? field, String body) {
   final listed = MessageAttachment.listFrom(field);
   return listed.isNotEmpty ? listed : parseAttachmentMarkers(body);
 }
+
+/// An uploaded file as an item. [ref] is the service's name for it.
+// TODO(service): confirm how a recorded voice note is marked.
+MessageItem uploadItem(String id, String ref, String name,
+        {required bool attach, required bool voiceNote}) =>
+    MessageItem(
+      id: id,
+      title: name.isEmpty ? null : name,
+      ref: ref,
+      attach: voiceNote || attach,
+      extra: voiceNote ? const {'voice_note': 'true'} : null,
+    );

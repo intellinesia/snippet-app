@@ -146,7 +146,15 @@ String parseCanvasAuthor(Object? raw, {String fallback = 'Agent'}) {
 /// One message of a pin's thread; the first is the pin's own text.
 class CanvasComment {
   const CanvasComment(
-      {required this.kind, required this.author, required this.text, this.at});
+      {required this.kind,
+      required this.author,
+      required this.text,
+      this.at,
+      this.id,
+      this.meta});
+
+  final String? id;
+  final Object? meta;
 
   /// Who wrote it: user, agent or guest.
   final String kind;
@@ -162,6 +170,8 @@ class CanvasComment {
     final kind = author is Map ? '${author['kind'] ?? ''}' : '';
     final name = parseCanvasAuthor(author);
     return CanvasComment(
+      id: json['id']?.toString(),
+      meta: json['meta'],
       kind: kind.isEmpty ? (name == 'You' ? 'user' : 'agent') : kind,
       author: kind == 'agent' ? agentIdTitle(name) : name,
       text: '${json['text'] ?? ''}',
@@ -207,6 +217,7 @@ class CanvasPin {
     this.reply,
     this.author = '',
     this.createdAt,
+    this.meta,
     this.comments = const [],
     this.options = const [],
   });
@@ -221,6 +232,7 @@ class CanvasPin {
   final String? reply;
   final String author;
   final DateTime? createdAt;
+  final Object? meta;
   final List<CanvasComment> comments;
   final List<CanvasChoice> options;
 
@@ -242,6 +254,7 @@ class CanvasPin {
         reply: reply ?? this.reply,
         author: author,
         createdAt: createdAt,
+        meta: meta,
         comments: comments,
         options: options,
       );
@@ -260,6 +273,7 @@ class CanvasPin {
       reply: json['reply']?.toString(),
       author: parseCanvasAuthor(json['author'], fallback: ''),
       createdAt: _parseTimestamp(rawTs),
+      meta: json['meta'],
       comments: [
         if (json['comments'] case final List list)
           for (final c in list)

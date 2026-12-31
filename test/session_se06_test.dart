@@ -23,8 +23,9 @@ class _Client extends DaemonClient {
   @override
   Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [];
   @override
-  Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
-      {String? note}) async {
+  Future<Map<String, dynamic>> handOffSessionWithItems(
+      String session, String toAgent,
+      {String? note, List<MessageAttachment> attachments = const []}) async {
     handed = toAgent;
     return {};
   }

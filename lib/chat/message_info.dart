@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart';
 import '../clock.dart';
 import '../dialog_widgets.dart';
 import '../models.dart';
 import '../theme.dart';
+import 'item_reader.dart';
 
 /// True when this recipient counts as delivered: either the explicit state or
 /// any later timestamp proves delivery. `skipped` never counts.
@@ -240,8 +242,27 @@ class MessageInfoRows extends StatelessWidget {
   }
 }
 
+Widget _messageInfo(DaemonClient client, CoordinationEvent event,
+    {Widget? receipts}) {
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (receipts != null) receipts,
+      MessageItemList(
+        items: MessageItems(
+            client: client,
+            meta: event.payload['meta'],
+            ownerId: event.eventId),
+        body: event.body,
+      ),
+    ],
+  );
+}
+
 Future<void> showGroupMessageInfo(
   BuildContext context, {
+  required DaemonClient client,
   required CoordinationEvent event,
   required String Function(String agentId) agentName,
 }) {
@@ -250,16 +271,22 @@ Future<void> showGroupMessageInfo(
     title: 'Message info',
     subtitle: 'Group message',
     maxHeight: 560,
-    child: MessageInfoRows(
-      rows: groupMessageInfoRows(event, agentName: agentName),
-      emptyText:
-          'The daemon has not reported recipient details for this message.',
+    child: _messageInfo(
+      client,
+      event,
+      receipts: MessageInfoRows(
+        rows: groupMessageInfoRows(event, agentName: agentName),
+        emptyText:
+            'The daemon has not reported recipient details for this message.',
+      ),
     ),
   );
 }
 
 Future<void> showDirectMessageInfo(
   BuildContext context, {
+  required DaemonClient client,
+  required CoordinationEvent event,
   required String recipientName,
   required MessageDelivery? delivery,
   DateTime? acceptedAt,
@@ -269,12 +296,18 @@ Future<void> showDirectMessageInfo(
     title: 'Message info',
     subtitle: recipientName,
     maxHeight: 420,
-    child: MessageInfoRows(rows: [
-      directMessageInfoRow(
-        recipientName: recipientName,
-        delivery: delivery,
-        acceptedAt: acceptedAt,
-      ),
-    ]),
+    child: _messageInfo(
+      client,
+      event,
+      receipts: event.actorKind == 'human'
+          ? MessageInfoRows(rows: [
+              directMessageInfoRow(
+                recipientName: recipientName,
+                delivery: delivery,
+                acceptedAt: acceptedAt,
+              ),
+            ])
+          : null,
+    ),
   );
 }
