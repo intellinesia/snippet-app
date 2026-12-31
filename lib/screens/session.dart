@@ -121,6 +121,7 @@ import '../tool_views.dart';
 import '../transcript.dart';
 import '../term.dart';
 import '../panel.dart';
+import '../desk/panels/panel_parts.dart' show PanelTitleBar;
 import '../settings_form.dart';
 import 'session_actions_page.dart';
 import '../share_inbound.dart';

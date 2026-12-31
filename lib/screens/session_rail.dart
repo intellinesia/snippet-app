@@ -33,6 +33,8 @@ import '../widgets.dart';
 import 'processes.dart' show JobStops, confirmStopLane;
 import 'pane_add_menu.dart' show showPaneAddMenu, PaneAddEntry;
 import 'agent_wake_panel.dart' show AgentWakePanel;
+import 'git.dart' show GitFileDiffView;
+import 'turn_changes_page.dart';
 
 part 'session_rail_pages.dart';
 
@@ -92,6 +94,11 @@ final ValueNotifier<bool> sessionRailCollapsed = ValueNotifier<bool>(true);
 
 /// The panel in the chat's place, for windows too narrow to dock it.
 final ValueNotifier<bool> sessionRailFloating = ValueNotifier<bool>(false);
+
+/// What the panel's Files changed page shows: one turn's changes, and the
+/// file opened from them, a level deeper.
+final ValueNotifier<({Map<String, dynamic> event, TurnFileChange? file})?>
+    sessionRailTurn = ValueNotifier(null);
 
 /// Asks the open panel to show a page ('usage'); cleared once taken.
 final ValueNotifier<String?> sessionRailPageRequest =
@@ -334,12 +341,16 @@ class _SessionRailState extends State<SessionRail> {
     _keys.addListener(_onFocus);
     JobStops.instance.addListener(_onStops);
     sessionRailPageRequest.addListener(_onPageRequest);
+    sessionRailTurn.addListener(_onTurn);
     _onPageRequest();
   }
+
+  void _onTurn() => _set(() {});
 
   @override
   void dispose() {
     sessionRailPageRequest.removeListener(_onPageRequest);
+    sessionRailTurn.removeListener(_onTurn);
     JobStops.instance.removeListener(_onStops);
     _keys.dispose();
     super.dispose();

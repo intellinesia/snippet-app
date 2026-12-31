@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../file_icons.dart';
+import '../desk/desk_press.dart';
+import '../desk_tokens.dart';
+import '../desk/panels/panel_parts.dart';
 import '../mobile_kit/search.dart';
 import '../mobile_kit/tokens.dart';
 import '../motion_routes.dart';
+import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -133,14 +137,58 @@ void openTurnChanges(
   );
 }
 
-class TurnChangesPage extends StatefulWidget {
+/// The phone page around [TurnChangesList].
+class TurnChangesPage extends StatelessWidget {
   const TurnChangesPage(
       {super.key, required this.event, required this.onOpenFile});
   final Map<String, dynamic> event;
   final void Function(TurnFileChange file) onOpenFile;
 
   @override
-  State<TurnChangesPage> createState() => _TurnChangesPageState();
+  Widget build(BuildContext context) {
+    Theme.of(context);
+    final add = (event['add'] as num?)?.toInt() ?? 0;
+    final del = (event['del'] as num?)?.toInt() ?? 0;
+    return Scaffold(
+      backgroundColor: AppColors.pageCanvas,
+      body: SafeArea(
+        bottom: false,
+        child: Column(children: [
+          SnAppBar(
+            title: turnChangesTitle(event),
+            subtitle: [
+              if (add > 0) '+${groupDigits(add)}',
+              if (del > 0) '\u2212${groupDigits(del)}',
+            ].join('  '),
+            bordered: false,
+            background: AppColors.pageCanvas,
+            onBack: () => Navigator.pop(context),
+          ),
+          Expanded(child: TurnChangesList(event: event, onOpenFile: onOpenFile)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// How many files a turn changed, as the list's title says it.
+String turnChangesTitle(Map<String, dynamic> event) {
+  final listed = turnChangeFiles(event).length;
+  final n = (event['total_files'] as num?)?.toInt() ?? 0;
+  final total = n > 0 ? n : listed;
+  return '${groupDigits(total)} ${total == 1 ? 'file' : 'files'} changed';
+}
+
+/// Every file a turn changed, grouped by folder, with search: the phone's
+/// page and the desktop's side panel both show this.
+class TurnChangesList extends StatefulWidget {
+  const TurnChangesList(
+      {super.key, required this.event, required this.onOpenFile});
+  final Map<String, dynamic> event;
+  final void Function(TurnFileChange file) onOpenFile;
+
+  @override
+  State<TurnChangesList> createState() => _TurnChangesListState();
 }
 
 /// A folder's name above its files, or one file.
@@ -153,14 +201,13 @@ class _Folder extends _Item {
 }
 
 class _File extends _Item {
-  _File(this.file, {required this.last});
+  _File(this.file);
   final TurnFileChange file;
-  final bool last;
 }
 
-class _TurnChangesPageState extends State<TurnChangesPage> {
+class _TurnChangesListState extends State<TurnChangesList> {
   final _search = TextEditingController();
-  late final List<TurnFileChange> _files = turnChangeFiles(widget.event);
+  late List<TurnFileChange> _files = turnChangeFiles(widget.event);
   String _query = '';
 
   /// Search past this many files.
@@ -169,6 +216,14 @@ class _TurnChangesPageState extends State<TurnChangesPage> {
   int get _total {
     final n = (widget.event['total_files'] as num?)?.toInt() ?? 0;
     return n > 0 ? n : _files.length;
+  }
+
+  @override
+  void didUpdateWidget(TurnChangesList old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.event, widget.event)) {
+      _files = turnChangeFiles(widget.event);
+    }
   }
 
   @override
@@ -195,10 +250,8 @@ class _TurnChangesPageState extends State<TurnChangesPage> {
     return [
       for (final d in folders) ...[
         _Folder(d, byFolder[d]!.length),
-        for (final (i, f) in (byFolder[d]!
-              ..sort((a, b) => a.name.compareTo(b.name)))
-            .indexed)
-          _File(f, last: i == byFolder[d]!.length - 1),
+        for (final f in byFolder[d]!..sort((a, b) => a.name.compareTo(b.name)))
+          _File(f),
       ]
     ];
   }
@@ -206,90 +259,88 @@ class _TurnChangesPageState extends State<TurnChangesPage> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
-    final e = widget.event;
-    final add = (e['add'] as num?)?.toInt() ?? 0;
-    final del = (e['del'] as num?)?.toInt() ?? 0;
+    final desk = !kMobile;
     final items = _items();
     final unlisted = _total - _files.length;
-    final title = '${groupDigits(_total)} ${_total == 1 ? 'file' : 'files'} changed';
-    return Scaffold(
-      backgroundColor: AppColors.pageCanvas,
-      body: SafeArea(
-        bottom: false,
-        child: Column(children: [
-          SnAppBar(
-            title: title,
-            subtitle: [
-              if (add > 0) '+${groupDigits(add)}',
-              if (del > 0) '\u2212${groupDigits(del)}',
-            ].join('  '),
-            bordered: false,
-            background: AppColors.pageCanvas,
-            onBack: () => Navigator.pop(context),
-          ),
-          if (_files.length > _searchFrom)
-            Padding(
-              padding: EdgeInsets.fromLTRB(MK.edge, 4, MK.edge, 8),
-              child: MkSearchInput(
-                key: const ValueKey('turn-changes-search'),
-                controller: _search,
-                hint: 'Search files',
-                onChanged: (v) => setState(() => _query = v),
+    final side = desk ? kPanelSide : MK.edge + 4;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_files.length > _searchFrom)
+        Padding(
+          padding: desk
+              ? const EdgeInsets.fromLTRB(kPanelRowSide, 2, kPanelRowSide, 6)
+              : EdgeInsets.fromLTRB(MK.edge, 4, MK.edge, 8),
+          child: desk
+              ? DeskPanelSearch(
+                  key: const ValueKey('turn-changes-search'),
+                  controller: _search,
+                  hint: 'Search files',
+                  onChanged: (v) => setState(() => _query = v),
+                )
+              : MkSearchInput(
+                  key: const ValueKey('turn-changes-search'),
+                  controller: _search,
+                  hint: 'Search files',
+                  onChanged: (v) => setState(() => _query = v),
+                ),
+        ),
+      Expanded(
+        child: CustomScrollView(
+          key: const ValueKey('turn-changes-list'),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            if (items.isEmpty && _query.trim().isNotEmpty)
+              SliverToBoxAdapter(
+                  child: MkSearchNoResults(_query,
+                      padding: EdgeInsets.symmetric(
+                          horizontal: side, vertical: 14)))
+            else
+              // Rows are built as they scroll into view, so a turn of
+              // two thousand files opens as fast as one of ten.
+              SliverList.builder(
+                itemCount: items.length,
+                itemBuilder: (context, i) => switch (items[i]) {
+                  _Folder f => _FolderHead(f.path, f.count, side: side),
+                  _File f => desk
+                      ? _DeskFileRow(f.file,
+                          onTap: () => widget.onOpenFile(f.file))
+                      : _FileRow(f.file,
+                          onTap: () => widget.onOpenFile(f.file)),
+                },
               ),
-            ),
-          Expanded(
-            child: CustomScrollView(
-              key: const ValueKey('turn-changes-list'),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                if (items.isEmpty && _query.trim().isNotEmpty)
-                  SliverToBoxAdapter(child: MkSearchNoResults(_query))
-                else
-                  // Rows are built as they scroll into view, so a turn of
-                  // two thousand files opens as fast as one of ten.
-                  SliverList.builder(
-                    itemCount: items.length,
-                    itemBuilder: (context, i) => switch (items[i]) {
-                      _Folder f => _FolderHead(f.path, f.count),
-                      _File f => _FileRow(
-                          f.file,
-                          last: f.last,
-                          onTap: () => widget.onOpenFile(f.file),
-                        ),
-                    },
-                  ),
-                if (unlisted > 0 && _query.trim().isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      key: const ValueKey('turn-changes-unlisted'),
-                      padding: EdgeInsets.fromLTRB(MK.edge + 4, 16, MK.edge, 0),
-                      child: Text(
-                          '${groupDigits(unlisted)} smaller ${unlisted == 1 ? 'change isn\u2019t' : 'changes aren\u2019t'} listed. '
-                          'A newer Snippet on your computer lists every file.',
-                          style: sans(13.5, height: 1.4, color: AppColors.fg3)),
-                    ),
-                  ),
-                SliverToBoxAdapter(
-                    child: SizedBox(
-                        height: MediaQuery.paddingOf(context).bottom + 24)),
-              ],
-            ),
-          ),
-        ]),
+            if (unlisted > 0 && _query.trim().isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  key: const ValueKey('turn-changes-unlisted'),
+                  padding: EdgeInsets.fromLTRB(side, 16, side, 0),
+                  child: Text(
+                      '${groupDigits(unlisted)} smaller ${unlisted == 1 ? 'change isn\u2019t' : 'changes aren\u2019t'} listed. '
+                      'A newer Snippet on your computer lists every file.',
+                      style: desk
+                          ? panelText(color: AppColors.fg3)
+                          : sans(13.5, height: 1.4, color: AppColors.fg3)),
+                ),
+              ),
+            SliverToBoxAdapter(
+                child: SizedBox(
+                    height: MediaQuery.paddingOf(context).bottom + 24)),
+          ],
+        ),
       ),
-    );
+    ]);
   }
 }
 
 class _FolderHead extends StatelessWidget {
-  const _FolderHead(this.path, this.count);
+  const _FolderHead(this.path, this.count, {required this.side});
   final String path;
   final int count;
+  final double side;
 
   @override
   Widget build(BuildContext context) {
+    final desk = !kMobile;
     return Padding(
-      padding: EdgeInsets.fromLTRB(MK.edge + 4, 18, MK.edge + 4, 6),
+      padding: EdgeInsets.fromLTRB(side, desk ? 14 : 18, side, desk ? 4 : 6),
       child: Row(children: [
         Expanded(
           // A deep folder keeps its end, where its own name is.
@@ -297,20 +348,19 @@ class _FolderHead extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textDirection: TextDirection.ltr,
-              style: mono(12.5, color: AppColors.fg3)),
+              style: mono(desk ? 11.5 : 12.5, color: AppColors.fg3)),
         ),
         const SizedBox(width: 12),
         Text(groupDigits(count),
-            style: sans(12.5, color: AppColors.fg3, tabular: true)),
+            style: sans(desk ? 12 : 12.5, color: AppColors.fg3, tabular: true)),
       ]),
     );
   }
 }
 
 class _FileRow extends StatelessWidget {
-  const _FileRow(this.file, {required this.last, required this.onTap});
+  const _FileRow(this.file, {required this.onTap});
   final TurnFileChange file;
-  final bool last;
   final VoidCallback onTap;
 
   @override
@@ -355,6 +405,65 @@ class _FileRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             TurnDelta(file.add, file.del, size: 13.5),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A file in the desktop panel: one line, its name then why it's notable, the
+/// counts on the right; it lights on hover and focus, and Enter opens it.
+class _DeskFileRow extends StatelessWidget {
+  const _DeskFileRow(this.file, {required this.onTap});
+  final TurnFileChange file;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final note = turnFileNote(file);
+    final gone = file.status == 'deleted';
+    return Padding(
+      // The hover fill reaches past the text, which starts where the panel's
+      // other words do.
+      padding: const EdgeInsets.symmetric(horizontal: kPanelRowSide),
+      child: DeskPress(
+        key: ValueKey('turn-file-${file.path}'),
+        label: file.path,
+        onTap: onTap,
+        builder: (context, state) => Container(
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: kPanelBleed),
+          decoration: BoxDecoration(
+            color: state.lit ? Desk.hoverFill : null,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(children: [
+            SizedBox(
+                width: 16,
+                child: Center(
+                    child: Opacity(
+                        opacity: gone ? 0.5 : 1,
+                        child: FileGlyph(file.name, size: 14)))),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: file.name,
+                      style: panelText(
+                          color: gone ? AppColors.fg3 : AppColors.fg1)),
+                  if (note != null)
+                    TextSpan(
+                        text: '  $note',
+                        style: panelText(color: AppColors.fg3)),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 10),
+            TurnDelta(file.add, file.del, size: 12),
           ]),
         ),
       ),
