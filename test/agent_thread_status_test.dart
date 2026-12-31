@@ -176,9 +176,13 @@ void main() {
         final menu = t.getRect(find.byType(AppPopoverSurface));
         expect(menu.width, lessThanOrEqualTo(340));
         expect(menu.bottom, lessThanOrEqualTo(t.getRect(indicator).top));
-        expect(t.getSize(rows.first).height, lessThanOrEqualTo(40));
+        // Each row leads with the question, up to two lines.
+        expect(t.getSize(rows.first).height, lessThanOrEqualTo(60));
       }
-      await t.tap(find.text('Question 1'));
+      // Each row leads with the question's own words.
+      expect(find.descendant(of: rows.first, matching: find.text('Which option?')),
+          findsOneWidget);
+      await t.tap(rows.first);
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
       expect(rows, findsNothing);
@@ -460,7 +464,9 @@ void main() {
     expect(find.textContaining(RegExp(r'\d\d:\d\d')), findsNothing);
     final rows = t.widgetList<ChatBubble>(find.byType(ChatBubble)).toList();
     expect(rows, hasLength(3));
-    expect(rows.every((r) => r.tail), isTrue);
+    // One agent's messages stay one run within a day, however long between
+    // them; the day starts a new one.
+    expect([for (final r in rows) r.tail], [true, false, true]);
     await t.pumpWidget(const SizedBox());
   });
 

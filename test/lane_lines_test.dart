@@ -106,10 +106,11 @@ void main() {
       faces = TranscriptGrid.of(c);
       return const SizedBox();
     })));
+    // Words start on the message text edge; the icon sits just before it.
     expect(plain.text, 0);
-    expect(plain.iconLeft, 0);
+    expect(plain.iconLeft, -16 - kInlineIconGap);
     expect(flat.bubbleLeft, 0);
-    expect(flat.iconLeft, flat.text);
+    expect(flat.iconLeft, flat.text - 16 - kInlineIconGap);
     expect(faces.bubbleLeft, kGridText - 12);
     for (final g in [plain, flat, faces]) {
       expect(g.iconGap, kInlineIconGap);
