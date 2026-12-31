@@ -82,8 +82,8 @@ void main() {
 
     Rect box(String key) => tester.getRect(find.byKey(ValueKey(key)));
     // The section's name and New on top, then search under them.
-    expect(box('desk-search'), const Rect.fromLTWH(68, 56, 386, 36));
-    expect(box('desk-new').right, 454);
+    expect(box('desk-search'), const Rect.fromLTWH(60, 56, 386, 36));
+    expect(box('desk-new').right, 446);
     expect(box('desk-list-title').bottom, lessThan(box('desk-search').top));
     final before = tester.state(find.byType(ShellSplitView));
     for (final tool in [

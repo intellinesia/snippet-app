@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-const double kDeskRailWidth = 52;
+const double kDeskRailWidth = 44;
 const double kDeskRailWidthLarge = 80;
 
 /// Right edge of the Mac window buttons. The strip is narrower than they are,
