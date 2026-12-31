@@ -13,6 +13,7 @@ import 'package:snippet/screens/artifact_viewer.dart' show ArtifactRow;
 import 'package:snippet/desk/reader/work_log.dart'
     show RunTag, StepDot, WorkFold, kNoteKind;
 import 'package:snippet/screens/session.dart';
+import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
 import 'package:stream_channel/stream_channel.dart';
@@ -173,6 +174,27 @@ void main() {
         of: find.textContaining('Rows are tighter', findRichText: true),
         matching: find.byType(ConstrainedBox)).first);
     expect(line.height, greaterThanOrEqualTo(kQuietPhoneRow));
+    await close(t);
+  });
+
+  testWidgets('on the phone, notes on both sides of a message are one count',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    Map<String, dynamic> note(String body) =>
+        {'kind': 'agent_message', 'agent_id': 'reviewer', 'body': body};
+    await show(t, width: 393, events: [
+      {'kind': 'user_input', 'text': 'Check the headers.'},
+      {'kind': 'assistant_text', 'text': 'Asking the reviewer.'},
+      note('One.'),
+      note('Two.'),
+      {'kind': 'assistant_text', 'text': 'The headers are in.'},
+      note('Three.'),
+      note('Four.'),
+      {'kind': 'user_input', 'text': 'Great.'},
+    ]);
+    final tags = find.byType(PhoneRunTag);
+    expect(tags, findsOneWidget, reason: 'no count on a row of its own');
+    expect(t.widget<PhoneRunTag>(tags).notes, hasLength(4));
     await close(t);
   });
 

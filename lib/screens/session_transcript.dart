@@ -111,10 +111,17 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         // By the answer to it, past a run between; else the message before.
         var at = j;
         if (at < items.length && items[at] is ToolRunItem) at++;
+        final before = i >= 1 ? items[i - 1] : null;
         if (host(at)) {
           notesAt[items[at].key] = group;
         } else if (host(i - 1)) {
           notesAt[items[i - 1].key] = group;
+        } else if (before is AgentReplyItem &&
+            !before.quiet &&
+            notesAt.containsKey(before.key)) {
+          // Notes after a message that already holds some, in the same
+          // turn, join them: one count by the message, not a row of its own.
+          notesAt[before.key] = [...notesAt[before.key]!, ...group];
         } else if (i >= 2 && items[i - 1] is ToolRunItem && host(i - 2)) {
           notesAt[items[i - 2].key] = group;
         } else {
