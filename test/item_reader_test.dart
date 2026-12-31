@@ -12,6 +12,7 @@ import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/media_views.dart' show FileChip;
+import 'package:snippet/composer/desk_plus_menu.dart' show ItemsPlusButton;
 import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/theme.dart';
 
@@ -210,88 +211,19 @@ void main() {
     expect(drawn.height, closeTo(plain.height, 4));
   });
 
-  _on('Message info lists hidden and attached items', TargetPlatform.android,
-      (t) async {
+  _on('Message info lists only what the bubble does not show',
+      TargetPlatform.android, (t) async {
     await t.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
             body: MessageItemList(
                 items: MessageItems(client: _Daemon(), meta: const [
-                  _why,
-                  {'id': 'b', 'title': 'Costs', 'md': 'x', 'attach': true}
-                ]),
-                body: 'Hello'))));
+          _why,
+          {'id': 'b', 'title': 'Costs', 'md': 'x', 'attach': true}
+        ])))));
     expect(find.text('Sent with this message'), findsOneWidget);
-    expect(find.text('Hidden'), findsOneWidget);
-    expect(find.text('Attached'), findsOneWidget);
-  });
-
-  _on('each item in the strip has one state, and files start attached',
-      TargetPlatform.linux, (t) async {
-    final tray = ComposerAttachmentController(
-        client: _Daemon(),
-        onToast: (_, {danger = false}) {})
-      ..restore([
-        const DraftAttachment(
-            name: 'costs.csv', itemId: 'costs', uploadRef: 'upload:a')
-      ])
-      ..addItem(const MessageItem(id: 'why', title: 'Why now', md: 'x'));
-    final input = MessageItemInput(text: 'Old uploads grew');
-    addTearDown(tray.dispose);
-    addTearDown(input.dispose);
-    await t.pumpWidget(MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(
-            body: Center(
-                child: SizedBox(
-                    width: 480,
-                    child:
-                        MessageItemStrip(attachments: tray, input: input))))));
-    expect(find.text('Attached'), findsOneWidget);
-    expect(find.text('Hidden'), findsOneWidget);
-    Future<void> choose(String from, String to) async {
-      await t.tap(find.text(from).first);
-      await t.pumpAndSettle();
-      await t.tap(find.text(to).last);
-      await t.pumpAndSettle();
-    }
-
-    const hiddenHint =
-        'Hidden is not private. Anyone in this chat can open it.';
-    Object? sentAttach() =>
-        tray.outgoing(input.text).map((a) => a.toSend()['attach']).toList();
-    expect(find.text(hiddenHint), findsOneWidget);
-    expect(sentAttach(), [true, null]);
-
-    // Stopping halfway changes nothing.
-    await choose('Attached', 'In your words');
-    expect(find.text('Select the words that open costs.csv.'), findsOneWidget);
-    await t.tap(find.text('Cancel'));
-    await t.pumpAndSettle();
-    expect(input.text, 'Old uploads grew');
-    expect(sentAttach(), [true, null]);
-
-    await choose('Attached', 'In your words');
-    input.selection = const TextSelection(baseOffset: 0, extentOffset: 11);
-    await t.pump();
-    expect(find.text('These words will open costs.csv.'), findsOneWidget);
-    await t.tap(find.text('Link'));
-    await t.pumpAndSettle();
-    expect(input.text, '[Old uploads](meta:costs) grew');
-    expect(find.text('In your words'), findsOneWidget);
-    expect(sentAttach(), [null, null], reason: 'no tile beside its words');
-
-    // Losing the words puts the item back where it was.
-    input.text = 'grew';
-    await t.pumpAndSettle();
-    expect(find.text('Attached'), findsOneWidget);
-    expect(sentAttach(), [true, null]);
-
-    input.text = '[Old uploads](meta:costs) grew';
-    await t.pumpAndSettle();
-    await choose('In your words', 'Hidden');
-    expect(input.text, 'Old uploads grew');
-    expect(sentAttach(), [null, null]);
+    expect(find.text('Costs'), findsNothing);
+    expect(find.text('Hidden'), findsNothing);
   });
 
   _on('a linked PDF names itself and opens in the viewer, not fetched first',
@@ -326,80 +258,54 @@ void main() {
     expect(daemon.reads, isEmpty);
   });
 
-  test('an untitled note is called by its first words', () {
-    expect(noteTitle('\n## Release *plan*\n\nMore'), 'Release plan');
-    expect(noteTitle('- See [the rows](meta:rows)'), 'See the rows');
-    expect(noteTitle('नमस्ते दुनिया'), 'नमस्ते दुनिया');
-    expect(noteTitle('---\n***'), 'Note');
-    final long = noteTitle('word ' * 40);
-    expect(long.length, lessThanOrEqualTo(60));
-    expect(long, endsWith('…'));
-  });
-
-  for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
-    _on('a note without a title goes out under its first words, ${platform.name}',
-        platform, (t) async {
-      final items = ComposerAttachmentController(
-          client: _Daemon(), onToast: (_, {danger = false}) {});
-      await t.pumpWidget(MaterialApp(
-          theme: buildAppTheme(),
-          home: Scaffold(
-              body: Builder(
-                  builder: (context) => TextButton(
-                      onPressed: () => writeMessageNote(context, items),
-                      child: const Text('open'))))));
-      await t.tap(find.text('open'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Add'));
-      await t.pump();
-      expect(find.text('Write a note first.'), findsOneWidget);
-      await t.tap(find.byType(TextField).last);
-      await t.pump();
-      await t.enterText(find.byType(TextField).last, 'Buy milk\nand eggs');
-      await t.pump();
-      await t.tap(find.text('Add'));
-      await t.pumpAndSettle();
-      expect(items.items.single.item!.title, 'Buy milk');
-      expect(items.items.single.name, 'Buy milk');
-    });
-
-    _on('the picker loads once and searches what it has, ${platform.name}',
-        platform, (t) async {
-      final daemon = _Daemon()..cards = const SocketException('down');
-      final items = ComposerAttachmentController(
-          client: daemon, onToast: (_, {danger = false}) {});
+  for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
+    _on('an attached file is a plain tile on ${platform.name}', platform,
+        (t) async {
+      final tray = ComposerAttachmentController(
+          client: _Daemon(),
+          onToast: (_, {danger = false}) {})
+        ..restore([
+          const DraftAttachment(
+              name: 'costs.csv', itemId: 'costs', uploadRef: 'upload:a')
+        ]);
+      final input = MessageItemInput(text: 'Old uploads grew');
+      addTearDown(tray.dispose);
+      addTearDown(input.dispose);
       await t.pumpWidget(MaterialApp(
           theme: buildAppTheme(),
           home: Scaffold(
               body: Center(
-                  child: Builder(
-                      builder: (context) => TextButton(
-                          onPressed: () => pickMessageItem(context, items),
-                          child: const Text('open')))))));
-      await t.tap(find.text('open'));
+                  child: SizedBox(
+                      width: 360,
+                      child: MessageItemStrip(
+                          attachments: tray, input: input))))));
+      expect(find.textContaining('costs'), findsOneWidget);
+      for (final words in ['Attached', 'In your words', 'Hidden']) {
+        expect(find.text(words), findsNothing);
+      }
+      expect(tray.outgoing(input.text).single.toSend(),
+          containsPair('attach', true));
+    });
+  }
+
+  for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
+    _on('the + menu offers only files and photos on ${platform.name}', platform,
+        (t) async {
+      final tray = ComposerAttachmentController(
+          client: _Daemon(),
+          onToast: (_, {danger = false}) {});
+      addTearDown(tray.dispose);
+      await t.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(body: Center(child: ItemsPlusButton(tray)))));
+      await t.tap(find.byType(ItemsPlusButton));
       await t.pumpAndSettle();
-      expect(find.textContaining('Exception'), findsNothing);
-      daemon.cards = [
-        {'id': 's/report', 'kind': 'document', 'title': 'Report', 'rev': 2},
-        {'id': 's/shot', 'kind': 'image', 'title': 'Sidebar', 'rev': 1},
-      ];
-      await t.tap(find.text('Retry'));
-      await t.pumpAndSettle();
-      expect(find.text('Sidebar'), findsOneWidget);
-      await t.enterText(find.byType(TextField), 'rep');
-      // The next frame already has the answer: nothing loads again.
-      await t.pump();
-      expect(find.text('Report'), findsOneWidget);
-      expect(find.text('Sidebar'), findsNothing);
-      await t.enterText(find.byType(TextField), 'zzz');
-      await t.pump();
-      expect(find.text('No results for “zzz”'), findsOneWidget);
-      expect(daemon.cardLoads, 2);
-      await t.enterText(find.byType(TextField), '');
-      await t.pump();
-      await t.tap(find.text('Report'));
-      await t.pumpAndSettle();
-      expect(items.items.single.item!.ref, 'artifact:s/report@2');
+      expect(find.text('Photos'), findsOneWidget);
+      expect(
+          find.text(platform == TargetPlatform.linux ? 'Choose files' : 'Files'),
+          findsOneWidget);
+      expect(find.text('Write a note'), findsNothing);
+      expect(find.text('From Snippet'), findsNothing);
     });
   }
 

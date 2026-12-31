@@ -43,7 +43,6 @@ class DeskComposerPlusButton extends StatelessWidget {
   const DeskComposerPlusButton({
     super.key,
     required this.onFile,
-    this.items,
     this.onPhoto,
     this.onCanvas,
     this.onCommands,
@@ -52,10 +51,6 @@ class DeskComposerPlusButton extends StatelessWidget {
     this.enabled = true,
     this.newSession = true,
   });
-
-  /// What goes with the message. Off in a new session, which starts with
-  /// files only.
-  final ComposerAttachmentController? items;
 
   /// Offers New session; off where the page already starts one.
   final bool newSession;
@@ -84,10 +79,8 @@ class DeskComposerPlusButton extends StatelessWidget {
       anchor,
       anchor: anchor,
       items: [
-        if (items != null) _item('note', 'edit', 'Write a note'),
         if (onPhoto != null) _item('photo', 'image', 'Photos'),
         _item('file', 'filetext', 'Choose files', '${_cmd}U'),
-        if (items != null) _item('snippet', 'artifacts', 'From Snippet'),
         if (onCanvas != null) ...[
           const PopupMenuDivider(),
           _item('canvas', 'board', 'New canvas'),
@@ -103,8 +96,6 @@ class DeskComposerPlusButton extends StatelessWidget {
       ],
     );
     switch (choice) {
-      case 'note' || 'snippet':
-        if (anchor.mounted) await items?.pickAttachChoice(anchor, choice);
       case 'photo':
         onPhoto?.call();
       case 'file':
@@ -140,7 +131,6 @@ class ItemsPlusButton extends StatelessWidget {
               onTap: () =>
                   unawaited(items.pickFromSheet(context, anchor: anchor))))
       : DeskComposerPlusButton(
-          items: items,
           newSession: false,
           onPhoto: () => unawaited(items.pickFiles(imagesOnly: true)),
           onFile: () => unawaited(items.pickFiles()),

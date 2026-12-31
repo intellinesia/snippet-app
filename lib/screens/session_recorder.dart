@@ -17,8 +17,6 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     ]);
     if (!mounted) return;
     switch (pick) {
-      case 'note' || 'snippet':
-        await _attachments.pickAttachChoice(context, pick);
       case 'photos':
         await _pickPhotos();
       case 'camera':

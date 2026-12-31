@@ -389,7 +389,6 @@ class _DesktopTileState extends State<_DesktopTile> {
               _say('Retry', t.onRetry!,
                   focus: retry, spoken: 'Retry ${t.name}'),
             if (putBack != null) _say('Put back as text', putBack),
-            if (t.state case final state?) state,
             if (bad) ...[
               _say('Remove', remove, spoken: 'Remove ${t.name}'),
               const SizedBox(width: 4),

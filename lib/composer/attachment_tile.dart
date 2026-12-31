@@ -27,21 +27,15 @@ class ComposerAttachmentBar extends StatelessWidget {
   /// A phone tile's side: square, the size of a thumbnail you can read.
   static const phoneSide = 84.0;
 
-  /// Under a phone tile, the room for how it shows with the message.
-  static const phoneState = 40.0;
-
   @override
   Widget build(BuildContext context) {
     if (tiles.isEmpty) return const SizedBox.shrink();
     if (!kMobile) return _AttachmentStrip(tiles: tiles);
     // Phone: one row of square tiles inside the composer, above the words,
     // that swipes sideways when there are more than fit, the next peeking in.
-    // Under each, how it shows with the message, where that can change.
-    final states = tiles
-        .any((tile) => tile is ComposerAttachmentTile && tile.state != null);
     return SizedBox(
       key: const ValueKey('composer-attachments'),
-      height: phoneSide + (states ? phoneState : 0),
+      height: phoneSide,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         primary: false,
@@ -82,15 +76,11 @@ class ComposerAttachmentTile extends StatelessWidget {
     this.onPutBack,
     this.icon,
     this.detail,
-    this.state,
   });
 
   /// Set for a note or something from Snippet, which have no file type.
   final String? icon;
   final String? detail;
-
-  /// How it shows with the message, as a control; null where it cannot change.
-  final Widget? state;
 
   final bool missing;
   final bool voiceNote;
@@ -132,18 +122,8 @@ class ComposerAttachmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!kMobile) return _DesktopTile(tile: this);
-    final state = this.state;
-    if (state == null) {
-      return Align(
-          alignment: Alignment.topCenter, child: _PhoneTile(tile: this));
-    }
-    return SizedBox(
-      width: ComposerAttachmentBar.phoneSide,
-      child: Column(children: [
-        _PhoneTile(tile: this),
-        Expanded(child: Center(child: state)),
-      ]),
-    );
+    return Align(
+        alignment: Alignment.topCenter, child: _PhoneTile(tile: this));
   }
 
   static String _bytes(int b) => b < 1024

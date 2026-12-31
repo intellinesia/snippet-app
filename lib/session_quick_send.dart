@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'api.dart';
 import 'approval_answers.dart';
 import 'models.dart';
+import 'chat/message_items.dart' show messageItemRefusal;
 import 'plain_error.dart' show redactToken;
 import 'platform.dart';
 import 'store.dart';
@@ -247,7 +248,7 @@ Future<String?> _refusal(
       final j = decodeJsonBytes(Uint8List.fromList(bytes));
       if (j is! Map) return;
       if (j['wire'] == 'refused' && j['nonce'] == nonce) {
-        if (!done.isCompleted) done.complete(refusalWords(j['error']));
+        if (!done.isCompleted) done.complete(refusalWords(j['error'], j['code']));
       } else if (j['wire'] == 'hb') {
         wait?.cancel();
         wait = Timer(const Duration(milliseconds: 400), taken);
@@ -268,7 +269,8 @@ Future<String?> _refusal(
 }
 
 /// The service's reason for a refused input, as a sentence.
-String refusalWords(Object? error) {
+String refusalWords(Object? error, [Object? code]) {
+  if (messageItemRefusal(code) case final words?) return words;
   final said = redactToken('${error ?? ''}'.trim());
   if (said.isEmpty) return 'Try again.';
   return '${said[0].toUpperCase()}${said.substring(1)}'

@@ -273,7 +273,8 @@ class ComposerAttachmentController extends ChangeNotifier {
       await pickFiles();
       return;
     }
-    final choice = await showAttachMenu(context, anchor: anchor ?? context);
+    final choice = await showAttachMenu(context,
+        anchor: anchor ?? context);
     if (!context.mounted) return;
     await pickAttachChoice(context, choice);
   }
@@ -281,10 +282,6 @@ class ComposerAttachmentController extends ChangeNotifier {
   /// Runs one row of [showAttachMenu].
   Future<void> pickAttachChoice(BuildContext context, String? choice) async {
     switch (choice) {
-      case 'note':
-        await writeMessageNote(context, this);
-      case 'snippet':
-        await pickMessageItem(context, this);
       case 'camera':
         await _pickCamera(context);
       case 'photos':
@@ -602,9 +599,9 @@ class ComposerAttachmentController extends ChangeNotifier {
     }
   }
 
-  bool get full => fileCount + reservedFileSlots >= maxMessageAttachments;
-
-  /// Adds a note or something from Snippet.
+  /// A note, artifact or canvas. The composer never offers these; one can only
+  /// come back with a message that did not send.
+  @visibleForTesting
   bool addItem(MessageItem item) {
     if (attachmentSlots(fileCount + reservedFileSlots, 1, onToast) == 0) {
       return false;
@@ -629,8 +626,6 @@ class ComposerAttachmentController extends ChangeNotifier {
     }
     return 'item$n';
   }
-
-  void changed() => notifyListeners();
 
   /// [text] with pasted blocks inline; files ride [outgoing], not the body.
   String bodyWith(String text) {
@@ -730,7 +725,7 @@ Future<T?> guardedPick<T>(BuildContext context, Future<T> Function() pick,
 
 /// The phone attach menu: the Quiet anchored menu opening up from the
 /// composer's "+". [extra] adds a section (the session's voice, canvas and
-/// schedule actions).
+/// schedule actions); Artifacts sits last as its own row.
 Future<String?> showAttachMenu(
   BuildContext context, {
   required BuildContext anchor,
@@ -745,18 +740,11 @@ Future<String?> showAttachMenu(
     sections: [
       AnchoredMenuSection(items: [
         const AnchoredMenuItem(
-            value: 'note', label: 'Write a note', icon: 'edit', chevron: true),
-        const AnchoredMenuItem(
             value: 'photos', label: 'Photos', icon: 'image', chevron: true),
         const AnchoredMenuItem(
             value: 'camera', label: 'Camera', icon: 'camera', chevron: true),
         const AnchoredMenuItem(
-            value: 'files', label: 'Choose files', icon: 'file', chevron: true),
-        const AnchoredMenuItem(
-            value: 'snippet',
-            label: 'From Snippet',
-            icon: 'artifacts',
-            chevron: true),
+            value: 'files', label: 'Files', icon: 'file', chevron: true),
       ]),
       if (extra.isNotEmpty)
         AnchoredMenuSection(items: [
@@ -772,6 +760,13 @@ Future<String?> showAttachMenu(
               chevron: true,
             ),
         ]),
+      const AnchoredMenuSection(items: [
+        AnchoredMenuItem(
+            value: 'artifacts',
+            label: 'Artifacts',
+            icon: 'artifacts',
+            chevron: true),
+      ]),
     ],
   );
 }

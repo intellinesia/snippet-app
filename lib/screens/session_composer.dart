@@ -1149,12 +1149,10 @@ extension _SessionScreenComposerExt on _SessionScreenState {
           ? _attachments.buildBar(context,
               input: _input, onInsertText: _putBackText)
           : null,
-      items: _attachments,
       attach: _composerPlus(),
       deskAttach: kMobile
           ? null
           : DeskComposerPlusButton(
-              items: _attachments,
               onPhoto: () => unawaited(_pickDesktopPhoto()),
               onFile: () => unawaited(_pickFiles()),
               onCanvas: () => unawaited(_newCanvasFromComposer()),

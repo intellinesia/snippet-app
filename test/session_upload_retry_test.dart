@@ -10,6 +10,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/chat_composer.dart';
+import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/session_rail.dart'
@@ -246,12 +247,14 @@ void main() {
         await _pumpSession(tester, client: _UploadDaemon(), sessionId: id);
     socket.pushRunning(id);
     await tester.pump();
+    final tray = tester
+        .widget<MessageItemStrip>(find.byType(MessageItemStrip))
+        .attachments;
     final composer = tester.widget<ChatComposer>(find.byType(ChatComposer));
     composer.onSend();
     await tester.pump();
     final sent = _chatFrames(socket).single;
-    composer.items!
-        .addItem(const MessageItem(id: 'item1', title: 'Later', md: 'two'));
+    tray.addItem(const MessageItem(id: 'item1', title: 'Later', md: 'two'));
     socket.controller.add(jsonEncode({
       'wire': 'refused',
       'input': sent['kind'],
@@ -260,7 +263,7 @@ void main() {
     }));
     await tester.pump();
     await tester.pump();
-    final items = composer.items!.items;
+    final items = tray.items;
     expect([for (final a in items) a.itemId], ['item1', 'item2']);
     expect(composer.input.text, 'See [the plan](meta:item2)');
     expect(items.last.item!.md, 'one');

@@ -9,7 +9,7 @@ import '../quiet.dart'
 import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, PickedAttachment, showAttachMenu, guardedPick;
 import '../composer/message_item_strip.dart' show MessageItemInput;
-import '../chat/item_reader.dart' show MessageItems, WithItems, messageItemTitle;
+import '../chat/item_reader.dart' show MessageItemList, MessageItems, WithItems, messageItemTitle;
 import '../chat/message_info.dart' show showSessionMessageItems;
 import '../chat/message_items.dart';
 import 'artifacts_screen.dart' show openArtifactsList;

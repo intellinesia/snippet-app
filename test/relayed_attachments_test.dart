@@ -208,7 +208,7 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('Choose files'));
+    await t.tap(find.text('Attach files'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Q4 report.pdf'), findsWidgets);
@@ -262,7 +262,7 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('Choose files'));
+    await t.tap(find.text('Attach files'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     await t.enterText(
@@ -312,8 +312,8 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Write a note'), findsOneWidget);
-    expect(find.text('From Snippet'), findsOneWidget);
+    expect(find.text('Attach files'), findsOneWidget);
+    expect(find.text('Write a note'), findsNothing);
     await t.tap(find.text('Lead').last);
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));

@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:markdown/markdown.dart' as md;
 
 import '../canvas/canvas_link.dart';
@@ -201,17 +200,45 @@ void _checkLinks(String body, List<MessageItem> items) {
 String messageItemProblem(FormatException error) {
   final reason = error.message;
   if (reason == 'nothing_visible')
-    return 'Add words or attach an item to send.';
+    return 'Write something or attach a file to send.';
   if (reason == 'too_many_items')
-    return 'Up to $maxMessageItems items per message.';
+    return 'Up to $maxMessageItems attachments per message.';
   if (reason.startsWith('missing_item')) {
-    return 'A link in your words opens an item that is not here. Remove the link or add the item.';
+    return 'Some words open something that is no longer attached. Retype them to send.';
   }
   if (reason.startsWith('item_cycle')) {
-    return 'Two notes link to each other. Remove one of the links.';
+    return 'Two attached notes open each other. Remove one to send.';
   }
-  return 'An item with this message cannot be sent. Remove it and add it again.';
+  return 'An attachment cannot be sent. Remove it and add it again.';
 }
+
+/// The service's item codes in the writer's words; its own name ids and
+/// sources. Null for any other refusal.
+String? messageItemRefusal(Object? code) => switch (code) {
+      'source_unavailable' ||
+      'item_not_saved' =>
+        'An attached file is no longer available. Remove it and add it again.',
+      'items_unsupported' => 'Attachments cannot be sent here.',
+      'invalid_voice_note' => 'This voice note cannot be sent here.',
+      'nothing_visible' ||
+      'too_many_items' ||
+      'missing_item' ||
+      'missing_id' ||
+      'invalid_id' ||
+      'duplicate_id' ||
+      'missing_source' ||
+      'conflicting_sources' ||
+      'invalid_reference' ||
+      'title_too_long' ||
+      'note_too_large' ||
+      'extra_too_large' ||
+      'source_not_shared' ||
+      'invalid_meta' =>
+        messageItemProblem(FormatException('$code')),
+      'circular_items' =>
+        messageItemProblem(const FormatException('item_cycle')),
+      _ => null,
+    };
 
 /// Words in a message that open an item. [start] and [end] cover the whole
 /// link, [label] is the words as written.
@@ -321,20 +348,6 @@ class MessageItemContent {
   final String type;
 
   String get text => utf8.decode(bytes, allowMalformed: true);
-}
-
-/// What an untitled note is called: its first words, never its id.
-String noteTitle(String markdown) {
-  for (final raw in visibleMessageWords(markdown).split('\n')) {
-    final line = raw
-        .replaceFirst(RegExp(r'^[\s#>*-]+'), '')
-        .replaceAll(RegExp(r'[*`]'), '')
-        .trim();
-    if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(line)) continue;
-    final chars = line.characters;
-    return chars.length <= 60 ? line : '${'${chars.take(59)}'.trimRight()}…';
-  }
-  return 'Note';
 }
 
 /// Its message has not reached the service, which is where it opens from.
