@@ -436,7 +436,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: sans(17,
-                                weight: FontWeight.w600, color: AppColors.fg1)),
+                                weight: FontWeight.w500, color: AppColors.fg1)),
                         const SizedBox(height: 3),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -574,7 +574,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
       );
     }
     if (widget.loading && widget.sessions.isEmpty && widget.agents.isEmpty) {
-      return const Center(child: DelayedSpinner(size: 20));
+      return const DeskListSkeleton();
     }
     final err = widget.error;
     if (err != null && widget.sessions.isEmpty && widget.agents.isEmpty) {
@@ -582,7 +582,7 @@ class _MobileHomeScreenState extends State<MobileHomeScreen>
         child: EmptyState(
           icon: 'alert-circle',
           title: "Couldn't load sessions",
-          body: 'Check that your Mac is on, then try again.',
+          body: 'Check that your computer is on, then try again.',
           action: StateButton('Retry', onTap: widget.onRefresh ?? () {}),
         ),
       );

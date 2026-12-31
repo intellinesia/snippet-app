@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'fold_card.dart' show kCardRadius;
 import '../components.dart' show Spinner;
 import '../theme.dart';
 import '../widgets.dart' show AppIcon, tapHaptic;
@@ -82,7 +83,7 @@ class _TranscriptStateCardState extends State<TranscriptStateCard> {
             below ? 1 : (inline ? 0 : 9)),
         decoration: BoxDecoration(
           color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(kCardRadius),
           border: Border.all(color: AppColors.border, width: 1),
         ),
         child: Column(

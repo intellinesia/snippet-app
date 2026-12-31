@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_tip.dart';
+import '../keyboard_moves.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -7,7 +9,6 @@ import '../tap_detector.dart';
 /// One row of the pane "+" menu.
 class PaneAddEntry {
   const PaneAddEntry({
-    required this.icon,
     required this.label,
     required this.onTap,
     this.meta,
@@ -15,7 +16,6 @@ class PaneAddEntry {
     this.checked = false,
   });
 
-  final String icon;
   final String label;
   final VoidCallback onTap;
 
@@ -30,20 +30,17 @@ PopupMenuItem<VoidCallback> _row(PaneAddEntry e) => PopupMenuItem<VoidCallback>(
       height: 28,
       padding: EdgeInsets.symmetric(horizontal: S.of(10)),
       child: Row(children: [
-        AppIcon(e.icon, size: 14, color: AppColors.fg3),
-        SizedBox(width: S.of(9)),
         Expanded(
           child: Text(e.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: sans(12.5,
-                  color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
+              style: sans(13, height: 20 / 13, color: AppColors.fg1)),
         ),
         if (e.meta != null)
-          Text(e.meta!, style: sans(12, color: AppColors.fg3, tabular: true)),
+          Text(e.meta!, style: sans(12, color: AppColors.fg2, tabular: true)),
         if (e.chevron) ...[
           SizedBox(width: S.s4),
-          AppIcon('chevron-right', size: 12, color: AppColors.fg3),
+          AppIcon('chevron-right', size: 13, color: AppColors.fg2),
         ],
         if (e.checked) ...[
           SizedBox(width: S.s8),
@@ -60,7 +57,7 @@ PopupMenuItem<VoidCallback> _label(String text, {double height = 26}) =>
       child: Text(text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: sans(11, color: AppColors.fg3)),
+          style: sans(12, weight: W.label, color: AppColors.fg2)),
     );
 
 /// The "+" menu of a session's pane row: the session title, the views it can
@@ -69,6 +66,7 @@ Future<void> showPaneAddMenu(
   BuildContext anchor, {
   required String title,
   required List<PaneAddEntry> views,
+  List<PaneAddEntry> pages = const [],
   List<PaneAddEntry> crew = const [],
   List<PaneAddEntry> terminals = const [],
 }) async {
@@ -76,8 +74,6 @@ Future<void> showPaneAddMenu(
     anchor,
     anchor: anchor,
     below: true,
-    minWidth: 320,
-    maxWidth: 320,
     color: AppColors.surface1,
     shape: RoundedRectangleBorder(
         side: BorderSide(color: AppColors.border),
@@ -85,6 +81,11 @@ Future<void> showPaneAddMenu(
     items: [
       _label(title.trim().isEmpty ? 'Session' : title.trim(), height: 30),
       for (final e in views) _row(e),
+      if (pages.isNotEmpty) ...[
+        const PopupMenuDivider(height: 9),
+        _label('Show'),
+        for (final e in pages) _row(e),
+      ],
       if (crew.isNotEmpty) ...[
         const PopupMenuDivider(height: 9),
         _label('Crew'),
@@ -117,8 +118,8 @@ class _StripSquareButtonState extends State<StripSquareButton> {
   bool _hover = false;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: widget.tooltip,
+  Widget build(BuildContext context) => IconName(
+        widget.tooltip,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _hover = true),
@@ -258,14 +259,15 @@ class _PanePillState extends State<PanePill> {
                   ),
                   if (widget.onClose != null) ...[
                     const SizedBox(width: 2),
-                    Opacity(
-                      opacity: widget.active || _hover ? 1 : 0,
+                    KeyFocusWithin(
+                      builder: (_, focused) => Opacity(
+                      opacity: widget.active || _hover || focused ? 1 : 0,
                       child: IconBtn('x',
                           size: 20,
                           iconSize: 11,
                           tooltip: 'Close tab',
                           onTap: widget.onClose),
-                    ),
+                    )),
                   ],
                 ]),
               ),

@@ -1,12 +1,16 @@
 import 'dart:convert';
 
+import '../../canvas/canvas_link.dart' show parseCanvasRef;
 import '../../clock.dart';
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../models.dart' show LaneInfo;
 import '../../needs_you.dart' show modelErrorIsLatest;
-import '../../notification_text.dart' show ApprovalSummary;
+import '../../notification_text.dart'
+    show ApprovalSummary, fullApprovalCommand;
 import '../../screens/lead/lead_state.dart';
 import '../../screens/session_coordination_cards.dart' show LaneNote;
+import '../../platform.dart' show kMobile;
+import '../system_notice.dart' show SystemNotice, isHiddenNotice;
 import '../../tool_activity.dart';
 import 'envelopes.dart';
 import 'session_view.dart';
@@ -67,9 +71,21 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
     pendingKey = null;
   }
 
-  void endTools(String fallbackKey) {
+  final marks = <String, StepMark>{};
+
+  void endTools(String fallbackKey, {bool stopped = false}) {
     flushPending(fallbackKey);
     if (run.isEmpty) return;
+    for (var i = 0; i < run.length; i++) {
+      final e = run[i];
+      if (e is! StepEntry) continue;
+      final mark = stopped && e.step.running ? StepMark.stopped : marks[e.key];
+      if (mark == null) continue;
+      run[i] = StepEntry(
+          e.key,
+          e.step.marked(mark,
+              endMs: stopped ? eventMs(events[curIdx]) : null));
+    }
     final first = runFirst ?? curIdx;
     final tail = curIdx >= events.length;
     final hasSteps = run.any((e) => e is StepEntry);
@@ -87,6 +103,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       docked: ctx.phone && hasSteps && live,
       took: transcriptRunDuration(events, first, curIdx),
       startMs: startMs,
+      stopped: stopped,
     );
     if (item.docked) {
       dock = item;
@@ -127,6 +144,33 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       if (p.value > p.key + 1) p.key: p.value,
   };
   final pairedResults = resultOf.values.toSet();
+  if (!ctx.phone) {
+    void mark(Map<String, dynamic> request, StepMark mark) {
+      final call = approvalCall(events, request, pairs);
+      if (call != null) marks['event-${ctx.transcriptStart + call}'] = mark;
+    }
+
+    for (final (i, e) in events.indexed) {
+      if (e['kind'] != 'decision' ||
+          e['request'] != 'approval' ||
+          e['outcome'] != 'denied') {
+        continue;
+      }
+      final id = e['request_id'];
+      final request = events.take(i).lastWhere(
+          (r) =>
+              r['kind'] == 'approval_request' &&
+              (id == null || r['request_id'] == null || r['request_id'] == id),
+          orElse: () => const {});
+      if (request.isNotEmpty) mark(request, StepMark.denied);
+    }
+    final approval = ctx.approval;
+    // A session that waits on your approval reports waiting_for_input, not
+    // running; its held step still reads as waiting, not as lost.
+    if (approval != null) {
+      mark(approval, StepMark.waiting);
+    }
+  }
 
   for (var idx = 0; idx < events.length; idx++) {
     curIdx = idx;
@@ -161,7 +205,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         final paired = resultOf[idx];
         if (paired != null) {
           final r = events[paired];
-          final shared = _sharedArtifact(key, idx, name, r['result']);
+          final shared = _sharedItem(key, idx, name, r['result']);
           if (shared != null) {
             add(shared);
             break;
@@ -188,7 +232,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         if (pending != null && pairs[pendingIdx] != idx) flushPending(key);
         final p = pending;
         final shared =
-            _sharedArtifact(key, idx, _s((p ?? e)['tool_name']), e['result']);
+            _sharedItem(key, idx, _s((p ?? e)['tool_name']), e['result']);
         if (shared != null) {
           pending = null;
           pendingKey = null;
@@ -228,7 +272,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         }
         final visibleText = stripHarnessEnvelopes(text);
         if (visibleText.isEmpty) break;
-        final when = ctx.phone ? eventTime(e) : null;
+        final when = eventTime(e);
         if (when != null && (lastDay == null || !_sameDay(lastDay, when))) {
           lastDay = when;
           add(DayItem('$key-day', idx, when));
@@ -403,8 +447,16 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
             ],
             settled: settled));
       case 'invalid_tool_call':
-        // A bad call the agent then got past is not worth a row.
-        if (agentActsAfter(events, idx)) break;
+        // A bad call the agent then got past is one quiet line on desktop;
+        // the phone leaves it out.
+        if (agentActsAfter(events, idx)) {
+          if (!kMobile) {
+            add(NoticeItem(key, idx, NoticeKind.invalidCall,
+                'A tool call came back malformed and was tried again',
+                icon: 'code'));
+          }
+          break;
+        }
         add(NoticeItem(key, idx, NoticeKind.invalidCall, _s(e['error']),
             error: true, label: 'Invalid call · ${_s(e['tool_name'])}'));
       case 'system_decision':
@@ -421,7 +473,18 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
               key);
           break;
         }
-        if (step == 'interrupted') break;
+        if (step == 'interrupted') {
+          if (ctx.phone) break;
+          flushPending(key);
+          if (run.isNotEmpty) {
+            endTools(key, stopped: true);
+          } else if (items.lastOrNull case final last
+              when last is! SystemLineItem || last.step != 'interrupted') {
+            // Stopped while writing, so there is no work to mark.
+            add(SystemLineItem(key, idx, step: step, reasoning: ''));
+          }
+          break;
+        }
         if (isRestartNote(_s(e['reasoning']))) {
           // One line per run of restart notices.
           var prev = idx - 1;
@@ -542,6 +605,31 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       limitWait: limitWaitOf(events));
 }
 
+/// The call [request] asks about, or null when it is a lane's or cannot be told
+/// apart from the calls running beside it.
+int? approvalCall(List<Map<String, dynamic>> events,
+    Map<String, dynamic> request, Map<int, int> pairs) {
+  final at = events.indexOf(request);
+  final summary = _s(request['summary']);
+  if (at < 1 || ApprovalSummary.parse(summary).lane != null) return null;
+  final open = <int>[];
+  for (var i = at - 1; i >= 0; i--) {
+    final e = events[i];
+    if (e['kind'] == 'user_input') break;
+    if (e['kind'] != 'tool_call' || e['tool_name'] != request['tool_name']) {
+      continue;
+    }
+    if ((pairs[i] ?? events.length) < at) continue;
+    if (fullApprovalCommand([e, request], request, summary) != null) return i;
+    open.add(i);
+  }
+  final args = open.length == 1 ? events[open.single]['arguments'] : null;
+  // A command that does not match belongs to someone else.
+  return args is Map && args['command'] == null && args['changes'] == null
+      ? open.single
+      : null;
+}
+
 /// Someone spoke or acted after [idx]: the agent replied or called a tool,
 /// or the user wrote. A provider's own limit line is not the agent moving on.
 bool chatMovedOn(List<Map<String, dynamic>> events, int idx) {
@@ -577,11 +665,26 @@ PendingWake? pendingWakeOf(List<Map<String, dynamic>> events) {
     }
     if (k == 'tool_call' && isWakeTool(_s(e['tool_name']))) {
       final args = e['arguments'];
-      return PendingWake(args is Map ? _s(args['note']).trim() : '');
+      if (args is! Map) continue;
+      if (_s(args['cancel']).isNotEmpty) return null;
+      final delay = _wakeDelay(args);
+      // The same tool lists wakes when it is given no delay.
+      if (delay == null) continue;
+      final set = e['at_ms'];
+      return PendingWake(_s(args['note']).trim(),
+          dueAt: set is num ? set ~/ 1000 + delay : 0);
     }
   }
   return null;
 }
+
+/// Seconds from the call to its wake, or null when it set none.
+int? _wakeDelay(Map args) => switch (args) {
+      {'in_seconds': final num s} => s.toInt(),
+      {'in_minutes': final num m} => m.toInt() * 60,
+      {'delay_seconds': final num s} => s.toInt(),
+      _ => null,
+    };
 
 /// The session is parked on a profile's reset: a limit wait with nothing
 /// after it.
@@ -641,6 +744,10 @@ TranscriptItem? _envelopeItem(
     // what mattered), and the background voice notes.
     case EnvelopeKind.wakeNote || EnvelopeKind.watch:
       return null;
+    // An agent's reaction sent to another agent: a note to that agent, with
+    // nothing for the person. It leaves no line, gap or count behind.
+    case EnvelopeKind.systemNotice when isHiddenNotice(parsed as SystemNotice):
+      return null;
     case EnvelopeKind.ambientResume ||
           EnvelopeKind.ambientAlert ||
           EnvelopeKind.ambientCheckIn:
@@ -663,7 +770,7 @@ TranscriptItem? _envelopeItem(
   return EnvelopeItem(key, idx, kind: envelope.kind, parsed: parsed);
 }
 
-SharedArtifactItem? _sharedArtifact(
+TranscriptItem? _sharedItem(
     String key, int idx, String tool, dynamic result) {
   if (toolBaseName(tool) != 'share_artifact') return null;
   dynamic decoded = result;
@@ -675,6 +782,13 @@ SharedArtifactItem? _sharedArtifact(
     }
   }
   final data = ToolStep(tool: tool, result: decoded).data;
+  final canvas = data?['canvas'];
+  if (canvas is Map) {
+    final ref = parseCanvasRef(_s(data?['link'] ?? canvas['link']));
+    if (ref == null) return null;
+    return SharedCanvasItem(key, idx,
+        title: _s(canvas['title']), ref: ref, eventId: _s(data?['event_id']));
+  }
   final artifact = data?['artifact'];
   if (artifact is! Map || _s(artifact['id']).isEmpty) return null;
   return SharedArtifactItem(key, idx,
@@ -684,7 +798,8 @@ SharedArtifactItem? _sharedArtifact(
       title: _s(artifact['title']),
       kind: _s(artifact['kind']),
       url: _s(artifact['url']),
-      to: _s(data?['to']));
+      to: _s(data?['to']),
+      eventId: _s(data?['event_id']));
 }
 
 /// The desk's periodic `now:` status steer: slots, open events, work sessions

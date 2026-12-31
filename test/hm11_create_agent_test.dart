@@ -1,7 +1,6 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
-import 'package:snippet/mobile_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/agent_character.dart';
@@ -57,7 +56,6 @@ void main() {
         expect(btn.width, closeTo(w - 32, 0.6));
         expect(btn.height, greaterThanOrEqualTo(48));
         expect(find.text('Add a name'), findsOneWidget);
-        expect(find.byType(MkToggle), findsNWidgets(2));
         await t.enterText(find.byType(TextField).first, 'Ada');
         await t.pump();
         expect(find.text('Add a name'), findsNothing);

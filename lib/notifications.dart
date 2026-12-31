@@ -16,6 +16,7 @@ import 'notification_text.dart';
 import 'file_actions.dart';
 import 'markdown_preview.dart';
 import 'models.dart';
+import 'plain_error.dart';
 import 'platform.dart';
 import 'session_quick_send.dart';
 
@@ -26,6 +27,10 @@ const _directKind = 'direct_message';
 const _summaryId = 2147483600;
 const _actionApprove = 'approve';
 const _actionDeny = 'deny';
+const _actionReview = 'review';
+
+/// About what one collapsed line of a system alert shows before it is cut.
+const _alertLine = 40;
 const _actionReply = 'reply';
 const _actionAnswerPrefix = 'answer:';
 const _actionCallTrack = 'call_track';
@@ -206,14 +211,14 @@ Future<void> notifyDownloadCancelled(int? id) async {
 Future<void> notifyDownloadFailure(int? id, String name, Object error) async {
   if (id == null || !kCanNotify || !kMobile) return;
   _downloadDone(id);
+  final line = shownError("Couldn't download $name: ${thrownText(error)}");
   await _enqueueDownloadNotification(() async {
     await _mainNotif.show(
       id: id,
       title: 'Downloads',
-      body: "Couldn't download $name: $error",
+      body: line,
       notificationDetails: NotificationDetails(
-          android: _downloadAndroid(
-              line: "Couldn't download $name: $error", failed: true),
+          android: _downloadAndroid(line: line, failed: true),
           iOS: _downloadDarwin),
     );
   });
@@ -372,11 +377,18 @@ NotificationDetails sessionNotificationDetails(
   final type = attn is Map ? attn['type'] : null;
   final waiting = kind == 'waiting';
   final actions = <AndroidNotificationAction>[];
+  final collapsed = plainNotificationText(body);
+  final approvable =
+      collapsed.length <= _alertLine && approvalShownIn(attn, collapsed);
   if (waiting && type == 'approval') {
-    actions.addAll(const [
-      AndroidNotificationAction(_actionApprove, 'Approve',
-          cancelNotification: false),
-      AndroidNotificationAction(_actionDeny, 'Deny', cancelNotification: false)
+    actions.addAll([
+      approvable
+          ? const AndroidNotificationAction(_actionApprove, 'Approve',
+              cancelNotification: false)
+          : const AndroidNotificationAction(_actionReview, 'Review',
+              showsUserInterface: true),
+      const AndroidNotificationAction(_actionDeny, 'Deny',
+          cancelNotification: false)
     ]);
   } else if (waiting && attn is Map && attn['more'] is int) {
     // Several questions need the chat: one answer can't cover them.
@@ -413,7 +425,7 @@ NotificationDetails sessionNotificationDetails(
           ? _messagesChannel
           : _alertChannel;
   final category = waiting && type == 'approval'
-      ? 'approval'
+      ? (approvable ? 'approval' : 'approval_review')
       : waiting && type == 'question'
           ? 'question'
           : 'message';
@@ -627,6 +639,11 @@ void Function(Map<String, dynamic> payload)? onNotifTap;
 final _darwinCategories = <DarwinNotificationCategory>[
   DarwinNotificationCategory('approval', actions: [
     DarwinNotificationAction.plain(_actionApprove, 'Approve'),
+    DarwinNotificationAction.plain(_actionDeny, 'Deny')
+  ]),
+  DarwinNotificationCategory('approval_review', actions: [
+    DarwinNotificationAction.plain(_actionReview, 'Review',
+        options: {DarwinNotificationActionOption.foreground}),
     DarwinNotificationAction.plain(_actionDeny, 'Deny')
   ]),
   DarwinNotificationCategory('question', actions: [

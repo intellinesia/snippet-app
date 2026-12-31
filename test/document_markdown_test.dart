@@ -5,7 +5,6 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:snippet/api.dart';
 import 'package:snippet/document_markdown.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/file_viewer.dart';
 import 'package:snippet/theme.dart';
 
@@ -14,31 +13,6 @@ const linkedInShape = '🧪 The setup\n'
     '• **36 probe questions**, k=10\n'
     '• one planted routing note written to sit close to every topic\n'
     '• a live help desk assistant answering through the real retrieval pipeline';
-
-class _MarkdownArtifactClient extends DaemonClient {
-  _MarkdownArtifactClient() : super('http://127.0.0.1:1', 'test');
-
-  @override
-  Future<List<ArtifactInfo>> artifacts(String sessionId) async => [
-        const ArtifactInfo(
-          id: 'doc',
-          title: 'LinkedIn copy',
-          kind: 'markdown',
-          caption: '',
-          versions: [
-            ArtifactVersion(
-                n: 1,
-                createdAt: 0,
-                entry: 'post.md',
-                source: '',
-                url: '/post.md')
-          ],
-        )
-      ];
-
-  @override
-  Future<String> artifactText(String signedPath) async => linkedInShape;
-}
 
 class _MarkdownFileClient extends DaemonClient {
   _MarkdownFileClient() : super('http://127.0.0.1:1', 'test');
@@ -208,31 +182,6 @@ void main() {
         '\n'
         '- already a markdown item';
     expect(unicodeBulletsToMarkdown(prose), prose);
-  });
-
-  testWidgets('ArtifactInline markdown preview renders list bullets',
-      (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      theme: buildAppTheme(),
-      home: Scaffold(
-        body: ArtifactInline(
-          client: _MarkdownArtifactClient(),
-          session: 's1',
-          id: 'doc',
-          version: 1,
-          title: 'LinkedIn copy',
-          kind: 'markdown',
-          caption: '',
-        ),
-      ),
-    ));
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.text('•'), findsNWidgets(4));
-    expect(find.textContaining('38 synthetic internal IT articles'),
-        findsOneWidget);
-    expect(find.textContaining('36 probe questions'), findsOneWidget);
   });
 
   testWidgets('FileViewer markdown preview renders list bullets',

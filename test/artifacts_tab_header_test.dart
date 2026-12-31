@@ -33,11 +33,11 @@ void main() {
         (await tester.runAsync(() => FakeDaemon.start(extra: _extra)))!;
     addTearDown(() => daemon.server.close(force: true));
     await mountShell(tester, daemon);
-    await tester.tap(find.byKey(const ValueKey('sidebar-nav-artifacts')));
+    await tester.tap(find.byKey(const ValueKey('desk-tool-artifacts')));
     await settle(tester);
 
     final docs = find.byKey(const ValueKey('artifacts-kind-document'));
-    expect(find.descendant(of: docs, matching: find.text('2')), findsOneWidget);
+    expect(find.descendant(of: docs, matching: find.text('Documents 2')), findsOneWidget);
     expect(find.text('4 artifacts'), findsNothing,
         reason: 'the count lives on the All tab, not under the title');
 

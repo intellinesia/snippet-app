@@ -7,6 +7,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     final kind = m['kind'];
     if (kind == 'user_message' && _settled) _setState(() => _settled = false);
     final payload = jsonEncode(m);
+    // A stop kept for later would end some other turn.
+    if (!kMobile && kind == 'interrupt') tracked = true;
     final ch = _channel;
     if (ch == null) {
       if (!tracked) _outbox.add(payload); // untracked messages use outbox
@@ -36,9 +38,37 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   }
 
   Future<void> _sendMessageOnce({bool steer = false}) async {
+    if (_sendingAudio || _voice.isConfirming) return;
+    // The line over the composer says why; the draft stays.
+    if (!kMobile && _connError != null) return;
+
+    // Attachment guards come before touching the recorder: a rejected send
+    // must never stop, attach or discard the user's open voice take.
+    if (_anyUploading) {
+      _toast('Please wait for attachments to upload');
+      return;
+    }
+    _Attachment? blocked;
+    for (final a in _attachments) {
+      if (a.failed) {
+        blocked = a;
+        break;
+      }
+    }
+    if (blocked != null) {
+      _toast(blocked.missing
+          ? 'Remove missing files before sending.'
+          : 'Retry or remove failed uploads before sending.');
+      focusFailedAttachment(blocked);
+      return;
+    }
+    if (_fileAttachmentCount > maxMessageAttachments) {
+      _toast('Keep up to $maxMessageAttachments attachments before sending.');
+      return;
+    }
+
     // Audio can be sent directly from the composer: stop the live take, upload
     // it through the normal attachment path, then continue with the same send.
-    if (_sendingAudio || _voice.isConfirming) return;
     if (_voice.isActive) {
       _sendingAudio = true;
       Diag.crumb('send audio tapped');
@@ -51,22 +81,18 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         if (mounted) _setState(() {});
       }
     }
-    // An upload still in flight would be silently DROPPED (only remotePath'd
-    // attachments ship, then the list is cleared). The send button disables via
-    // canSend, but keyboard submit bypassed it — guard here, the single choke point.
-    if (_anyUploading) return;
-    if (_attachments.any((a) => a.retry != null)) {
-      _toast('Retry or remove failed uploads before sending.');
-      return;
-    }
-    if (_attachments.where((a) => a.pastedText == null).length >
-        maxMessageAttachments) {
-      _toast('Keep up to $maxMessageAttachments attachments before sending.');
-      return;
-    }
     final t = _input.text.trim();
     final ready = _attachments.where((a) => a.ready).toList();
     if (t.isEmpty && ready.isEmpty) return;
+
+    // A question waits: what's typed is your own answer to it.
+    final asked = _state?.pendingQuestion;
+    if (_composerAnswers && asked != null && t.isNotEmpty && ready.isEmpty) {
+      final q = (asked['questions'] as List).first as Map;
+      _sendDecision({'kind': 'answer', 'value': '${q['text']}\n→ $t'});
+      _input.clear();
+      return;
+    }
 
     // A selected recipient turns this into a DIRECT MESSAGE to that agent: it
     // goes to the agent's own inbox and never becomes a turn in this session, so
@@ -165,6 +191,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (text.isEmpty && ready.isEmpty) return;
     final (:body, :files) = _outgoing(text, ready);
     final name = _recipientAgentName ?? agentId;
+    final draftKey = _draftKey;
     _setState(() {
       _recipientAgentId = null;
       _recipientAgentName = null;
@@ -187,10 +214,57 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       // transcript. A local row on top of that would show the same send twice.
       _toast('Sent to $name');
     } catch (e) {
-      // Put the text back: a failed send must not cost the user what they wrote.
-      _input.text = body;
-      _toast('$e');
+      // Put it back: a failed send must not cost the user what they wrote.
+      if (kMobile) {
+        _input.text = body;
+      } else if (!mounted || _draftKey != draftKey) {
+        Drafts.instance.putBack(draftKey,
+            Draft(text: text, attachments: [for (final a in ready) a.toDraft()]));
+      } else {
+        _setState(() {
+          _attachments.insertAll(0, ready);
+          _recipientAgentId ??= agentId;
+          _recipientAgentName ??= name;
+        });
+        _putBackText(text);
+      }
+      _toast(thrownText(e));
     }
+  }
+
+  /// Puts [text] ahead of anything typed since, without reading it as a paste.
+  void _putBackText(String text) {
+    final all = joinDraftText(text, _input.text);
+    _restoringInput = true;
+    _input.value = TextEditingValue(
+        text: all, selection: TextSelection.collapsed(offset: all.length));
+    _restoringInput = false;
+    _lastInput = all;
+  }
+
+  /// Asks the turn to stop, once. Says so when it does not.
+  void _interrupt() {
+    if (kMobile) {
+      _send({'kind': 'interrupt'});
+      return;
+    }
+    if (_stopping != null || _state?.status != 'running') return;
+    if (_channel == null) {
+      _toast('Reconnecting. The turn was not stopped.');
+      return;
+    }
+    _setState(() => _stopping = Timer(const Duration(seconds: 12), () {
+          if (!mounted) return;
+          _setState(() => _stopping = null);
+          toast(context, "Couldn't confirm the turn stopped. Try again.",
+              danger: true);
+        }));
+    _send({'kind': 'interrupt'});
+  }
+
+  void _stopSettled() {
+    _stopping?.cancel();
+    _stopping = null;
   }
 
   /// [text] with pasted blocks inline, and the uploaded files that ride
@@ -273,27 +347,42 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     });
   }
 
-  void _hideQueuedAt(int visible) {
-    final held = _heldQueue;
-    if (visible >= 0 && visible < held.length) {
-      _queueHidden.add(held[visible].id);
+  /// The waiting message with this [id]. The queue moves on its own, so a place
+  /// in it can mean another message by the time a menu closes.
+  QueuedInput? _stillQueued(String id) {
+    final item = _heldQueue.where((item) => item.id == id).firstOrNull;
+    if (item == null) {
+      _toast(kMobile ? 'Already sent' : 'That message is no longer waiting.');
     }
+    return item;
   }
 
-  void _cancelQueuedAt(int visible) {
-    if (visible < 0 || visible >= _heldQueue.length) return;
-    final item = _heldQueue[visible];
-    _setState(() => _hideQueuedAt(visible));
-    _send({'kind': 'unqueue', 'value': item.id, 'nonce': _nextNonce()});
+  void _cancelQueued(String id) {
+    if (_stillQueued(id) == null) return;
+    _setState(() => _queueHidden.add(id));
+    _send({'kind': 'unqueue', 'value': id, 'nonce': _nextNonce()});
   }
 
-  void _editQueuedAt(int visible) {
-    if (visible < 0 || visible >= _heldQueue.length) return;
-    final item = _heldQueue[visible];
-    final cleanText = _queuedText(item.text);
-    _input.text = cleanText;
-    _input.selection = TextSelection.collapsed(offset: cleanText.length);
-    _cancelQueuedAt(visible);
+  void _editQueued(String id) {
+    final item = _stillQueued(id);
+    if (item == null) return;
+    final files = parseAttachmentMarkers(item.text);
+    if (_fileAttachmentCount + files.length > maxMessageAttachments) {
+      _toast('Remove files from the message box first. '
+          'A message carries up to $maxMessageAttachments.');
+      return;
+    }
+    _putBackText(_queuedText(item.text));
+    _attachments.addAll([
+      for (final f in files)
+        _Attachment.fromDraft(DraftAttachment(
+            name: f.name,
+            isImage: f.isImage,
+            isAudio: f.isAudio,
+            voiceNote: f.voiceNote,
+            remotePath: f.path)),
+    ]);
+    _cancelQueued(id);
     _inputFocus.requestFocus();
   }
 
@@ -316,10 +405,9 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _send({'kind': 'drop_queued'});
   }
 
-  void _steerQueuedAt(int visible) {
-    final held = _heldQueue;
-    if (visible < 0 || visible >= held.length) return;
-    final item = held[visible];
+  void _steerQueued(String id) {
+    final item = _stillQueued(id);
+    if (item == null) return;
     final nonce = _nextNonce();
     _setState(() {
       _queueHidden.add(item.id);
@@ -330,16 +418,19 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _armAckWatchdog();
   }
 
-  void _interruptAndSendQueuedAt(int visible) {
-    final held = _heldQueue;
-    if (visible < 0 || visible >= held.length) return;
-    _send({'kind': 'interrupt'});
-    _steerQueuedAt(visible);
+  void _interruptAndSendQueued(String id) {
+    if (_stillQueued(id) == null) return;
+    _interrupt();
+    _steerQueued(id);
   }
 
   /// A wake-up or limit wait that only matters while it lasts, shown above
   /// the composer instead of as a transcript row.
   Widget _waitLine() {
+    // Whatever stops the message is said alone.
+    if (!kMobile && (_connError != null || _fileProblem != null)) {
+      return const SizedBox.shrink();
+    }
     return ValueListenableBuilder<SessionView>(
       valueListenable: _viewFeed,
       builder: (context, view, _) {
@@ -383,12 +474,16 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         final at = _me?.nextWakeAt ?? 0;
         final wake = view.pendingWake;
         if (wake != null || at > now) {
+          final due = at > 0 ? at : wake?.dueAt ?? 0;
           lines.add(ComposerWaitLine(
             key: const ValueKey('wait-wake'),
             icon: 'clock',
-            text: at > now
-                ? 'Wake-up pending at ${limitLabel(at)}'
-                : 'Wake-up pending',
+            text: due <= 0
+                ? 'Wake-up pending'
+                : due > now
+                    ? 'Wake-up pending at ${limitLabel(due)}'
+                    : 'Wake-up due since ${limitLabel(due)}',
+            onTap: () => _openWake(due),
           ));
         }
         return AnimatedSize(
@@ -407,34 +502,33 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (!kMobile) {
       return DeskQueueCard(
         entries: [
-          for (var i = 0; i < queue.length; i++)
+          for (final item in queue)
             () {
-              final e = _queuedEntry(i, queue[i]);
+              final e = _queuedEntry(item);
               return DeskQueueEntry(
                 label: e.label,
                 muted: e.muted,
                 lead: e.lead,
                 extra: e.extra,
-                onSendNow: () => _interruptAndSendQueuedAt(i),
-                onEdit: () => _editQueuedAt(i),
-                onRemove: () => _cancelQueuedAt(i),
+                onSendNow: () => _interruptAndSendQueued(item.id),
+                onEdit: () => _editQueued(item.id),
+                onRemove: () => _cancelQueued(item.id),
               );
             }(),
         ],
-        onClear: _cancelAllQueued,
-        onSendAll: _steerAllQueued,
+        onLeave: _inputFocus.requestFocus,
       );
     }
     return ComposerQueueList(
       entries: [
-        for (var i = 0; i < queue.length; i++) _queuedEntry(i, queue[i]),
+        for (final item in queue) _queuedEntry(item),
       ],
       onClear: _cancelAllQueued,
       onSendAll: _steerAllQueued,
     );
   }
 
-  ComposerQueueEntry _queuedEntry(int qi, QueuedInput item) {
+  ComposerQueueEntry _queuedEntry(QueuedInput item) {
     final text = _queuedText(item.text);
     final counts = _queuedAttachCounts(item.text);
     final images = _queuedImagePaths(item.text);
@@ -479,15 +573,23 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       extra: others > 0
           ? AttachmentPill(audio: counts.$1, images: 0, files: counts.$3)
           : null,
-      onSend: () => _steerQueuedAt(qi),
-      onMore: (anchor) => _queuedMore(qi, anchor),
+      onSend: () => _steerQueued(item.id),
+      onMore: (anchor) => _queuedMore(item.id, anchor),
     );
   }
 
-  Future<void> _queuedMore(int qi, BuildContext anchor) async {
+  Future<void> _queuedMore(String id, BuildContext anchor) async {
+    final item = _stillQueued(id);
+    if (item == null) return;
     final running = _state?.status == 'running';
+    final said = _queuedText(item.text).replaceAll('\n', ' ');
     final pick = await showAppMenu<String>(
       context,
+      title: said.isEmpty
+          ? 'Queued attachment'
+          : said.characters.length > 60
+              ? '${said.characters.take(60)}…'
+              : said,
       anchor: anchor,
       alignEnd: true,
       items: [
@@ -495,17 +597,21 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         if (running)
           appMenuItem(
               value: 'interrupt', icon: 'stop', label: 'Interrupt and send'),
+        const PopupMenuDivider(),
         appMenuItem(value: 'remove', icon: 'x', label: 'Remove', danger: true),
       ],
     );
     if (!mounted) return;
     switch (pick) {
       case 'edit':
-        _editQueuedAt(qi);
+        _editQueued(id);
       case 'interrupt':
-        _interruptAndSendQueuedAt(qi);
+        // The turn may have ended while the sheet was open.
+        _state?.status == 'running'
+            ? _interruptAndSendQueued(id)
+            : _steerQueued(id);
       case 'remove':
-        _cancelQueuedAt(qi);
+        _cancelQueued(id);
     }
   }
 
@@ -529,12 +635,27 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (mounted) toast(context, m);
   }
 
-  bool get _canSend =>
-      (_voice.isActive ||
-          _input.text.trim().isNotEmpty ||
-          _attachments.any((a) => a.ready)) &&
-      !_anyUploading &&
-      !_sendingAudio;
+  /// Enter may attempt a send whenever the composer holds something, even
+  /// while Send itself is disabled for an upload: the attempt explains why.
+  bool get _canAttemptSend =>
+      _voice.isActive ||
+      _input.text.trim().isNotEmpty ||
+      _attachments.isNotEmpty;
+
+  bool get _canSend => _canAttemptSend && !_anyUploading && !_sendingAudio;
+
+  String? get _fileProblem => _attachments.any((a) => a.failed && a.missing)
+      ? missingFileNotice
+      : _attachments.any((a) => a.failed)
+          ? failedFileNotice
+          : null;
+
+  /// Enter waits for the turn; this goes into it.
+  void _sendNow() {
+    if (_canAttemptSend) {
+      _sendMessage(steer: !kMobile && _state?.status == 'running');
+    }
+  }
 
   bool get _dropsOn =>
       widget.acceptDrops || (mounted && TickerMode.valuesOf(context).enabled);
@@ -648,7 +769,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         const SingleActivator(LogicalKeyboardKey.enter): () {
           if (_mentionMatches.isNotEmpty) {
             _applyMention(_mentionMatches[_mentionIndex]);
-          } else if (!kMobile && _canSend) {
+          } else if (!kMobile && _canAttemptSend) {
             _sendMessage();
           }
         },
@@ -669,11 +790,11 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         if (!kMobile)
           SingleActivator(LogicalKeyboardKey.keyV,
               meta: kMacOS, control: !kMacOS): _pasteFromShortcut,
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
-          if (_canSend) _sendMessage();
-        },
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
-          if (_canSend) _sendMessage();
+        SingleActivator(LogicalKeyboardKey.enter,
+            meta: kMacOS, control: !kMacOS): _sendNow,
+        SingleActivator(LogicalKeyboardKey.enter,
+            meta: !kMacOS, control: kMacOS): () {
+          if (_canAttemptSend) _sendMessage();
         },
       };
 
@@ -706,51 +827,20 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     );
   }
 
-  /// Desktop: how full the context is, under the composer; opens usage.
-  Widget? _contextUsage() {
-    final s = _state;
-    final win = s?.contextWindow ?? 0;
-    final used = s?.lastPromptTokens ?? 0;
+  /// How full the context is, as "62% of 200k".
+  ({double share, String label})? get _contextUse {
+    final win = _state?.contextWindow ?? 0;
+    final used = _state?.lastPromptTokens ?? 0;
     if (win <= 0 || used <= 0) return null;
     final f = (used / win).clamp(0.0, 1.0);
-    String k(int v) => v >= 1000 ? '${(v / 1000).round()}k' : '$v';
-    final color = f > 0.9
-        ? AppColors.danger
-        : f > 0.8
-            ? AppColors.run
-            : AppColors.fg3;
-    return Tooltip(
-      message: '${(f * 100).round()}% of ${k(win)} context',
-      child: HoverSurface(
-        radius: 6,
-        onTap: () {
-          sessionRailPageRequest.value = 'usage';
-          if (sessionRailCollapsed.value) setSessionRailCollapsed(false);
-          sessionRailFloating.value = true;
-        },
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('${(f * 100).round()}% context',
-                style: sans(12,
-                    height: 16 / 12, color: AppColors.fg3, tabular: true)),
-            const SizedBox(width: 7),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: SizedBox(
-                width: 24,
-                height: 3,
-                child: LinearProgressIndicator(
-                  value: f,
-                  color: color,
-                  backgroundColor: AppColors.fg1.withValues(alpha: 0.12),
-                ),
-              ),
-            ),
-          ]),
-        ),
-      ),
-    );
+    final k = win >= 1000 ? '${(win / 1000).round()}k' : '$win';
+    return (share: f, label: '${(f * 100).round()}% of $k');
+  }
+
+  void _openUsage() {
+    sessionRailPageRequest.value = 'usage';
+    if (sessionRailCollapsed.value) setSessionRailCollapsed(false);
+    sessionRailFloating.value = true;
   }
 
   Widget _modelChip(bool compact) => Builder(
@@ -800,6 +890,15 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     return _handoffAgents;
   }
 
+  /// The + menu's Skills and commands: a "/" in an empty box opens the menu.
+  void _startCommand() {
+    if (_input.text.trim().isEmpty) {
+      _input.value = const TextEditingValue(
+          text: '/', selection: TextSelection.collapsed(offset: 1));
+    }
+    _inputFocus.requestFocus();
+  }
+
   /// Desktop "/" menu state lives outside the screen state, keyed by it.
   SlashController get _slash {
     final c = _slashControllers[this] ??= SlashController(_input);
@@ -820,7 +919,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
               ? 'Hands to $name after this turn'
               : 'Handed to $name');
         } catch (e) {
-          if (mounted) _toast('Hand off failed: $e');
+          if (mounted) _toast('Hand off failed: ${thrownText(e)}');
         }
       },
       onCommand: (cmd) {
@@ -896,14 +995,14 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   Widget _mentionList() {
     final matches = _mentionMatches;
     final loading = _mentionAgents == null && _mentionLoading;
-    return Container(
-      margin: EdgeInsets.only(bottom: S.s6),
+    final list = Container(
+      margin: kMobile ? EdgeInsets.only(bottom: S.s6) : null,
       padding: EdgeInsets.all(S.s4),
-      decoration: BoxDecoration(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(kMobile ? 10 : R.lg),
-        border: kMobile ? null : Border.all(color: AppColors.border),
-      ),
+      decoration: kMobile
+          ? BoxDecoration(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(10))
+          : null,
       child: matches.isEmpty
           ? Padding(
               padding:
@@ -968,6 +1067,18 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                 ),
             ]),
     );
+    if (kMobile) return list;
+    // A menu above the box, as wide as its names need.
+    return Padding(
+      padding: EdgeInsets.only(bottom: S.s6),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 200, maxWidth: 320),
+          child: IntrinsicWidth(child: DeskGlass(radius: R.lg, child: list)),
+        ),
+      ),
+    );
   }
 
   bool _showsCold(bool running) => !running && !_settled && _cold != null;
@@ -981,9 +1092,13 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     if (agent.isEmpty && _inboxAgentId(widget.sessionId) != null) {
       agent = widget.title.trim();
     }
-    final hint = _isLead
+    final hint = _composerAnswers
+        ? 'Type your own answer'
+        : _isLead
         ? 'Ask Lead…'
-        : (agent.isEmpty ? 'Reply to Snippet' : 'Message $agent');
+        : !_transcriptOpen && _finishedReport != null
+            ? 'Follow up with ${agent.isEmpty ? 'Snippet' : agent} on this session'
+            : (agent.isEmpty ? 'Reply to Snippet' : 'Message $agent');
     final rcpt = _recipientChip();
     final ownModel = _inboxAgentId(widget.sessionId) == null;
     return ChatComposer(
@@ -993,7 +1108,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       cardKey: _composerCardKey,
       hint: hint,
       voice: _voice,
-      recipient: (_meAgentName ?? '').trim(),
       attentionExclude: widget.sessionId,
       highlight: _draggingFiles,
       quietCapsule: true,
@@ -1001,7 +1115,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       contentInsertion: _keyboardContent,
       fieldWrapper: (field) => SlashKeys(controller: _slash, child: field),
       banner: kMobile && rcpt != null ? rcpt : null,
-      deskRecipient: rcpt,
       above: [
         composerPinCardForSession(widget.sessionId),
         if (_heldQueue.isNotEmpty) _queuedCard(),
@@ -1017,48 +1130,60 @@ extension _SessionScreenComposerExt on _SessionScreenState {
           : DeskComposerPlusButton(
               onPhoto: () => unawaited(_pickDesktopPhoto()),
               onFile: () => unawaited(_pickFiles()),
-              onVoice: () => unawaited(_voice.toggleRecording()),
               onCanvas: () => unawaited(_newCanvasFromComposer()),
+              onCommands: _startCommand,
+              usage: _contextUse?.label,
+              onUsage: _openUsage,
             ),
-      onAttach: _onAttachTap,
-      // The phone tray carries the model; the desktop card keeps it inline.
-      trailing: kMobile && !_showsQuickActions && ownModel && !_isLead
-          ? _modelChip
-          : null,
-      deskModel: ownModel
-          ? Row(mainAxisSize: MainAxisSize.min, children: [
-              // Keyed so panel actions (Usage > Switch) anchor to the chip.
-              Builder(
+      deskModel: kMobile || !ownModel
+          ? null
+          : (compact) => Builder(
+                // Keyed so panel actions (Usage > Switch) anchor to it.
                 key: _modelChipKey,
-                builder: (chipCtx) => DeskModelChip(
+                builder: (chip) => DeskModelChip(
                   icon: _modelProvider == null
                       ? 'cpu'
                       : 'provider:$_modelProvider',
                   label: _modelLabel ?? 'Auto',
-                  onTap: () => _switchModel(chipCtx),
+                  compact: compact,
+                  quiet: true,
+                  onTap: () => _switchModel(chip),
                 ),
               ),
-            ])
+      onAttach: _onAttachTap,
+      // The phone tray carries the model.
+      trailing: kMobile && !_showsQuickActions && ownModel && !_isLead
+          ? _modelChip
           : null,
-      deskUsage: kMobile ? null : _contextUsage(),
-      deskHint: !kMobile && running
-          ? () => DeskRunningLabel(
-                startedAt: DateTime.tryParse(_state?.turnStartedAt ?? ''),
-              )
-          : null,
-      deskCold: _showsCold(running)
-          ? ColdChip(
-              mode: _resumeMode,
-              resumeTokens: (_cold!['resume_tokens'] as num?)?.toInt(),
-              onPick: _onColdPick)
-          : null,
+      deskNotes: kMobile
+          ? const []
+          : [
+              if ((_contextUse?.share ?? 0) > 0.8)
+                TextAction('Context ${_contextUse!.label} full',
+                    icon: 'gauge', onTap: _openUsage),
+              if (_showsCold(running))
+                ColdChip(
+                    mode: _resumeMode,
+                    resumeTokens: (_cold!['resume_tokens'] as num?)?.toInt(),
+                    onPick: _onColdPick),
+              if (rcpt != null) rcpt,
+            ],
       running: running,
       sending: _sendingAudio,
+      fileCount: _fileAttachmentCount,
+      uploading: _anyUploading,
       hasDraft: () => _hasDraft,
       canSend: () => _canSend,
       onSend: () => _sendMessage(),
       onSteer: () => _sendMessage(steer: true),
-      onStop: () => _send({'kind': 'interrupt'}),
+      onStop: _interrupt,
+      offline: _connError != null,
+      stopping: _stopping != null,
+      fileProblem: () => _fileProblem,
+      lastSent: () => _view.items.reversed
+          .whereType<UserTurnItem>()
+          .map((i) => hideAttachmentMarkers(i.text).trim())
+          .firstWhere((text) => text.isNotEmpty, orElse: () => ''),
     );
   }
 
@@ -1249,7 +1374,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         _toast('Forked → $title');
       }
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
     }
   }
 
@@ -1290,7 +1415,14 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       isImage: a.isImage,
       isAudio: a.isAudio,
       uploading: a.uploading,
+      progress: a.progress,
       onRetry: a.retry,
+      missing: a.missing,
+      voiceNote: a.voiceNote,
+      remotePath: a.remotePath,
+      client: widget.client,
+      bytes: a.bytes,
+      attachmentId: a,
       localPath: a.localPath,
       body: body,
       pastedText: pasted,
@@ -1299,6 +1431,12 @@ extension _SessionScreenComposerExt on _SessionScreenState {
           : widget.client.imageProvider(a.remotePath!),
       onOpen: () => _previewAttachment(a),
       onRemove: () => _setState(() => _removeAttachment(a)),
+      onPutBack: pasted == null
+          ? null
+          : () => _setState(() {
+                _removeAttachment(a);
+                _putBackText(pasted);
+              }),
     );
   }
 
@@ -1336,12 +1474,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       }),
       onInsertText: (p, text) => _setState(() {
         _removeAttachment(pairs[p]);
-        final current = _input.text;
-        final joined = current.trim().isEmpty ? text : '$current\n$text';
-        _input.value = TextEditingValue(
-          text: joined,
-          selection: TextSelection.collapsed(offset: joined.length),
-        );
+        _putBackText(text);
       }),
     );
   }

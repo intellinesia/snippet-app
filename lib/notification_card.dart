@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'approval_answers.dart';
+import 'desk/approval_card.dart';
+import 'desk/desk_button.dart';
+import 'desk/desk_toast.dart';
 import 'mobile_kit/tokens.dart' show MK;
 import 'mochi.dart';
 import 'notification_banner.dart';
@@ -60,7 +64,11 @@ class NotificationMessageCard extends StatefulWidget {
     this.initiallyExpanded = true,
     this.embedded = false,
     this.lifted = false,
-    this.autoOpened = false,
+    this.focusNode,
+    this.updates = 1,
+    this.answered = false,
+    this.onReview,
+    this.onFailed,
   });
 
   final Map<String, dynamic> payload;
@@ -73,9 +81,18 @@ class NotificationMessageCard extends StatefulWidget {
   final bool embedded;
   final bool lifted;
 
-  /// Opened by the stack rather than a tap: no focus steal, no timer hold,
-  /// and the reply field waits for Reply.
-  final bool autoOpened;
+  /// The rest is for desktop toasts, which never take the keyboard themselves.
+  final FocusNode? focusNode;
+
+  /// How many messages of one session this toast stands for.
+  final int updates;
+
+  /// The request was answered in another place while the user was here.
+  final bool answered;
+  final VoidCallback? onReview;
+
+  /// An answer did not arrive, so the toast has to stay.
+  final VoidCallback? onFailed;
 
   @override
   State<NotificationMessageCard> createState() =>
@@ -98,7 +115,10 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     super.initState();
     _focus.addListener(() => widget.onHold(_focus.hasFocus));
     _text.addListener(() => setState(() {}));
-    if (widget.autoOpened) return;
+    if (!kMobile) {
+      ApprovalAnswers.instance.addListener(_onAnswers);
+      return;
+    }
     widget.onHold(true);
     if (cardActionFor(widget.payload) != CardAction.approval) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -108,13 +128,42 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
   }
 
   @override
+  void didUpdateWidget(NotificationMessageCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.answered && !oldWidget.answered) _keepFocus();
+  }
+
+  ApprovalAnswer? get _shared => ApprovalAnswers.instance.of(
+      payloadSession(widget.payload),
+      approvalRequestId(widget.payload['attention']));
+
+  /// Answered from another place, by this app or not.
+  bool get _answered =>
+      widget.answered ||
+      (_state != _Send.sending && (_shared?.sent ?? false));
+
+  void _onAnswers() {
+    if (!mounted) return;
+    if (_answered) _keepFocus();
+    setState(() {});
+  }
+
+  /// The buttons are going, so the keyboard steps back to the toast.
+  void _keepFocus() {
+    final node = widget.focusNode;
+    if (node?.hasFocus ?? false) node!.requestFocus();
+  }
+
+  @override
   void dispose() {
+    ApprovalAnswers.instance.removeListener(_onAnswers);
     _text.dispose();
     _focus.dispose();
     super.dispose();
   }
 
-  Future<void> _send(QuickAction action, String busyLabel, String done,
+  /// Without [done] the card just closes: the chat has the record.
+  Future<void> _send(QuickAction action, String busyLabel, String? done,
       {String? pressed}) async {
     if (_state == _Send.sending) return;
     setState(() {
@@ -127,10 +176,14 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     if (!mounted) return;
     if (ok) {
       HapticFeedback.lightImpact();
-      toast(context, done);
+      if (done != null) toast(context, done);
       widget.onSent();
     } else {
       setState(() => _state = _Send.failed);
+      if (!kMobile) {
+        widget.onHold(_focus.hasFocus);
+        widget.onFailed?.call();
+      }
     }
   }
 
@@ -438,14 +491,21 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     return kMobile ? _buildPhone(context) : _buildDesk(context);
   }
 
-  /// Desktop open toast: the slim pill grown into a radius 12 card with the
-  /// full body and 26 high actions; Approve and Deny lead, Open trails.
+  void _decide(bool approve) => _send(
+      approve
+          ? const QuickApprove(via: 'notification')
+          : const QuickDeny(via: 'notification'),
+      approve ? 'Approving...' : 'Denying...',
+      null,
+      pressed: approve ? 'approve' : 'deny');
+
+  /// A desktop toast: who, what state, and what it asks or says.
   Widget _buildDesk(BuildContext context) {
     final p = widget.payload;
     final title = '${p['title'] ?? ''}'.trim();
     final name = title.isEmpty ? 'Snippet' : title;
     final short = notificationShortName(name);
-    final context0 = notificationContext(name);
+    final about = notificationContext(name);
     final attention = p['attention'];
     final label = attention is Map ? '${attention['label'] ?? ''}'.trim() : '';
     var body = notificationBody(p);
@@ -453,130 +513,186 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
     final action = cardActionFor(p);
     final kind = notificationKind(p);
     final needs = kind == 'waiting';
+    final failed = const {'error', 'failed'}.contains(kind);
     final busy = _state == _Send.sending;
+    final brief =
+        action == CardAction.approval ? approvalBrief(attention) : null;
     final choices = action == CardAction.answer
         ? answerChoices(attention)
         : const <(String, String)>[];
-    final mq = MediaQuery.of(context);
-    final tight = mq.size.height <= 640 || mq.viewInsets.bottom > 0;
-    final maxLines = tight ? 2 : 4;
-    final canReply = action == CardAction.answer || action == CardAction.reply;
-    final showField =
-        canReply && choices.isEmpty && (!widget.autoOpened || _replyExpanded);
+    final plain = sans(13, height: 18 / 13, color: AppColors.fg1);
+    final quiet = plain.copyWith(color: AppColors.fg2);
+    final state = _answered
+        ? 'Already answered'
+        : switch (action) {
+            CardAction.approval => 'Needs your approval',
+            CardAction.answer => 'Asked you a question',
+            _ when needs => 'Waiting for you',
+            _ when failed => 'Failed',
+            _ when widget.updates > 1 => '${widget.updates} updates',
+            _ => about,
+          };
 
-    final header = Row(children: [
-      ToastAvatar(payload: p, kind: kind),
-      const SizedBox(width: 9),
-      Expanded(
-        child: Row(children: [
-          Flexible(
-            child: Text(short,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(12.5, weight: W.label, color: AppColors.fg1)),
-          ),
-          if (context0.isNotEmpty) ...[
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(context0,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12, color: AppColors.fg3)),
+    Widget header(bool inside) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 22),
+          child: Row(children: [
+            Expanded(
+              child: Row(children: [
+                Flexible(
+                  child: Text(short,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: plain.copyWith(fontWeight: weightFor(W.label))),
+                ),
+                const SizedBox(width: 8),
+                if (failed && !_answered) ...[
+                  AppIcon('alert-triangle', size: 14, color: AppColors.danger),
+                  const SizedBox(width: 5),
+                ],
+                // The state wins the room over a long name.
+                Flexible(
+                  flex: 3,
+                  child: needs && !_answered
+                      ? NeedsMark(state)
+                      : Text(state,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: failed || _answered ? plain : quiet),
+                ),
+              ]),
             ),
-          ],
-          if (needs && context0.isEmpty) ...[
             const SizedBox(width: 8),
-            const NeedsYouMark(fontSize: 11.5),
-          ],
-        ]),
-      ),
-      const SizedBox(width: 8),
-      Text(notificationAgo(p['created_at']),
-          style: sans(11.5, color: AppColors.fg3)),
-    ]);
+            if (inside)
+              DeskToastClose(onTap: widget.onDismiss)
+            else
+              Text(notificationAgo(p['created_at']),
+                  style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+          ]),
+        );
 
-    final style = sans(12.5, height: 18 / 12.5, color: AppColors.fg1);
-    final more = LayoutBuilder(builder: (context, constraints) {
-      final painter = TextPainter(
-        text: TextSpan(text: body, style: style),
-        textDirection: TextDirection.ltr,
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: maxLines,
-      )..layout(maxWidth: constraints.maxWidth);
-      final over = painter.didExceedMaxLines;
-      painter.dispose();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(body,
-              maxLines: maxLines,
-              overflow: TextOverflow.ellipsis,
-              style: style),
-          if (over)
-            InkWell(
-              onTap: widget.onOpen,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text('More',
-                    style: sans(12, weight: W.label, color: AppColors.fg2)),
+    Widget text(String said, TextStyle style) => Text(said,
+        maxLines: 3, overflow: TextOverflow.ellipsis, style: style);
+
+    Widget foot(List<Widget> buttons) => Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 3),
+          child: IgnoreHeldKeys(
+            child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
+                children: buttons),
+          ),
+        );
+
+    List<Widget> content() {
+      if (action == CardAction.approval) {
+        return [
+          if (brief == null && body.isNotEmpty) text(body, plain),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 3),
+            child: ApprovalShort(
+              command: brief?.command ?? '',
+              whole: brief?.whole ?? false,
+              color: AppColors.fg1,
+              gap: 12,
+              footer: (canApprove) => ApprovalFooter(
+                state: ApprovalSend.of(_shared,
+                    busy: busy,
+                    failed: _state == _Send.failed ? _pressed : null,
+                    offline: ApprovalAnswers.instance.offline('${p['url']}')),
+                onReview: canApprove ? null : widget.onReview ?? widget.onOpen,
+                onDecide: _decide,
               ),
             ),
-        ],
-      );
-    });
-
-    Widget button(String text, VoidCallback? onTap,
-        {bool primary = false, bool quiet = false, bool busy = false}) {
-      final disabled = onTap == null && !busy;
-      final fill = disabled
-          ? AppColors.surface3
-          : primary
-              ? AppColors.fg1
-              : quiet
-                  ? Colors.transparent
-                  : AppColors.surface3;
-      final fg = disabled
-          ? AppColors.fg3
-          : primary
-              ? AppColors.bg
-              : quiet
-                  ? AppColors.fg2
-                  : AppColors.fg1;
-      final shape =
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(6));
-      return Semantics(
-        button: true,
-        enabled: !disabled,
-        label: text,
-        excludeSemantics: true,
-        onTap: onTap,
-        child: Material(
-          color: fill,
-          shape: shape,
-          child: InkWell(
-            onTap: onTap,
-            customBorder: shape,
-            child: Container(
-              height: 26,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Center(
-                  widthFactor: 1,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (busy) ...[
-                      Spinner(size: 11, color: fg),
-                      const SizedBox(width: 6),
-                    ],
-                    Text(text, style: sans(12, weight: W.label, color: fg)),
-                  ])),
-            ),
           ),
-        ),
-      );
+        ];
+      }
+      if (failed) {
+        final said =
+            [about, body].where((part) => part.isNotEmpty).join(': ');
+        return [if (said.isNotEmpty) text(said, quiet)];
+      }
+      return [
+        if (body.isNotEmpty) text(body, plain),
+        if (_replyExpanded)
+          Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _deskField(busy: busy)),
+        if (_state == _Send.failed)
+          Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Could not send. Try again.', style: quiet)),
+        if (action == CardAction.answer && !_replyExpanded)
+          foot([
+            if (choices.isEmpty)
+              DeskButton('Answer', primary: true, onTap: () {
+                setState(() => _replyExpanded = true);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _focus.requestFocus();
+                });
+              }),
+            for (final (i, c) in choices.indexed)
+              DeskButton(c.$1,
+                  leading: busy && _pressed == 'answer-$i'
+                      ? Spinner(size: 13, color: AppColors.fg1)
+                      : null,
+                  onTap: busy
+                      ? null
+                      : () => _send(
+                          QuickAnswer(answerText(attention, choiceAnswer(c)),
+                              via: 'notification'),
+                          'Sending...',
+                          'Sent',
+                          pressed: 'answer-$i')),
+          ])
+        else if (needs && action == CardAction.none)
+          foot([DeskButton('Open', primary: true, onTap: widget.onOpen)]),
+      ];
     }
 
+    return DeskToast(
+      focusNode: widget.focusNode,
+      label: [short, state, body].where((x) => x.isNotEmpty).join(', '),
+      onOpen: widget.onOpen,
+      onClose: widget.onDismiss,
+      builder: (context, inside) =>
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AgentMochi('${p['agent_id'] ?? 'snippet'}', size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header(inside),
+                if (!_answered)
+                  ...content()
+                // Keeps its height, so nothing slides under the pointer.
+                else if (inside)
+                  Visibility(
+                      visible: false,
+                      maintainState: true,
+                      maintainAnimation: true,
+                      maintainSize: true,
+                      child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: content())),
+                if (busy)
+                  Semantics(
+                      liveRegion: true,
+                      label: _sending,
+                      child: const SizedBox.shrink()),
+              ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _deskField({required bool busy}) {
+    final action = cardActionFor(widget.payload);
     final canSend = !busy && _text.text.trim().isNotEmpty;
-    final field = Container(
+    return Container(
       key: const ValueKey('reply-field'),
       height: 32,
       padding: const EdgeInsets.only(left: 10, right: 3),
@@ -594,9 +710,7 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
             decoration: InputDecoration(
               isCollapsed: true,
               border: InputBorder.none,
-              hintText: action == CardAction.answer
-                  ? 'Answer...'
-                  : 'Reply to $short...',
+              hintText: 'Answer...',
               hintStyle: sans(12.5, color: AppColors.fg3),
             ),
           ),
@@ -619,112 +733,6 @@ class _NotificationMessageCardState extends State<NotificationMessageCard> {
             ),
           ),
       ]),
-    );
-
-    final lead = <Widget>[
-      if (action == CardAction.approval) ...[
-        button(
-            'Approve',
-            busy
-                ? null
-                : () => _send(const QuickApprove(via: 'notification'),
-                    'Approving...', 'Approved',
-                    pressed: 'approve'),
-            primary: true,
-            busy: busy && _pressed == 'approve'),
-        button(
-            'Deny',
-            busy
-                ? null
-                : () => _send(const QuickDeny(via: 'notification'),
-                    'Denying...', 'Denied',
-                    pressed: 'deny'),
-            busy: busy && _pressed == 'deny'),
-      ],
-      for (final (i, c) in choices.indexed)
-        button(
-            c.$1,
-            busy
-                ? null
-                : () => _send(
-                    QuickAnswer(answerText(attention, choiceAnswer(c)),
-                        via: 'notification'),
-                    'Sending...',
-                    'Sent',
-                    pressed: 'answer-$i'),
-            primary: i == 0,
-            busy: busy && _pressed == 'answer-$i'),
-      if (canReply && choices.isEmpty && !showField)
-        button('Reply', () {
-          setState(() => _replyExpanded = true);
-          widget.onHold(true);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _focus.requestFocus();
-          });
-        }, primary: true),
-    ];
-    final actions =
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: lead)),
-      const SizedBox(width: 6),
-      button('Open', widget.onOpen, quiet: true),
-    ]);
-
-    return Semantics(
-      container: true,
-      label: '$short, ${needs ? 'needs you' : 'message'}, $body',
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12), boxShadow: toastShadow),
-        child: Material(
-          color: AppColors.surface2,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(
-                  color: AppColors.fg1.withValues(alpha: 0.09), width: 0.8)),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(9, 9, 10, 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                header,
-                Padding(
-                  padding: const EdgeInsets.only(left: 33),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (body.isNotEmpty)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: more),
-                      if (showField)
-                        Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: field),
-                      Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: actions),
-                      if (_state == _Send.failed)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text('Could not send. Try again.',
-                              style: sans(12, color: AppColors.fg2)),
-                        ),
-                    ],
-                  ),
-                ),
-                if (busy)
-                  Semantics(
-                      liveRegion: true,
-                      label: _sending,
-                      child: const SizedBox.shrink()),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

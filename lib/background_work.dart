@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
+import 'plain_error.dart';
+
 /// Android foreground work that holds the process alive while files transfer.
 enum BackgroundKind { transfer }
 
@@ -103,8 +105,8 @@ class BackgroundWork {
       try {
         await _migrate();
         done.complete(await job());
-      } catch (_) {
-        done.complete('Could not update Android background work.');
+      } catch (e) {
+        done.complete(shownError(thrownText(e)));
       }
     });
     return done.future;
@@ -156,7 +158,7 @@ class BackgroundWork {
     );
     if (result is ServiceRequestFailure &&
         !await FlutterForegroundTask.isRunningService) {
-      return '${result.error}';
+      return shownError(thrownText(result.error));
     }
     return null;
   }

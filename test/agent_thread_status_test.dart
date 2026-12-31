@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/reply_focus.dart';
-import 'package:snippet/solar_icons.dart';
+import 'package:snippet/snippet_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
@@ -299,8 +299,8 @@ void main() {
   // Variant C drops read ticks; "Seen" under your last bubble replaces them.
   testWidgets('sent-only human bubble shows no tick and no Seen', (t) async {
     await _open(t, DirectThreadPage(events: [_ev('h1', 1, 'human', 'hi')]));
-    expect(find.byIcon(SolarIcons.check), findsNothing);
-    expect(find.byIcon(SolarIcons.checks), findsNothing);
+    expect(find.byIcon(SnippetIcons.check), findsNothing);
+    expect(find.byIcon(SnippetIcons.checks), findsNothing);
     expect(find.text('Seen'), findsNothing);
     expect(find.text('Delivered'), findsNothing);
     expect(find.textContaining('Read '), findsNothing);
@@ -325,7 +325,7 @@ void main() {
       ),
     );
     // h2 closes the run but is only delivered, so nothing shows yet.
-    expect(find.byIcon(SolarIcons.checks), findsNothing);
+    expect(find.byIcon(SnippetIcons.checks), findsNothing);
     expect(find.text('Seen'), findsNothing);
     expect(find.text('Delivered'), findsNothing);
     expect(find.textContaining('Read '), findsNothing);
@@ -372,7 +372,7 @@ void main() {
         },
       ),
     );
-    expect(find.byIcon(SolarIcons.checks), findsNothing);
+    expect(find.byIcon(SnippetIcons.checks), findsNothing);
     // The agent's small face under the bubble's corner says it was read.
     expect(find.byType(SeenFaces), findsOneWidget);
     expect(find.text('Seen'), findsNothing);
@@ -429,7 +429,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets('15-minute gap and day change insert ChatSystemLine stamps',
+  testWidgets('a new day is marked by name only, and a long gap is not marked',
       (t) async {
     final now = DateTime.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1, 22, 15);
@@ -455,9 +455,9 @@ void main() {
         at('3', 3, 'agent', todayLater),
       ]),
     );
-    expect(find.text('Yesterday 22:15'), findsOneWidget);
-    expect(find.text('Today 09:00'), findsOneWidget);
-    expect(find.text('Today 09:20'), findsOneWidget);
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'\d\d:\d\d')), findsNothing);
     final rows = t.widgetList<ChatBubble>(find.byType(ChatBubble)).toList();
     expect(rows, hasLength(3));
     expect(rows.every((r) => r.tail), isTrue);

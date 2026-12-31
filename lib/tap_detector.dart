@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'desk_tokens.dart';
+import 'keyboard_moves.dart';
 import 'platform.dart';
-import 'theme.dart';
 
 /// A GestureDetector that shows the hand cursor while it has a tap handler.
 class TapDetector extends GestureDetector {
@@ -79,12 +81,15 @@ class TapDetector extends GestureDetector {
     final inner = super.build(context);
     if (onTap == null && onTapUp == null && onDoubleTap == null) return inner;
     final tap = MouseRegion(cursor: SystemMouseCursors.click, child: inner);
-    if (kMobile || onTap == null) return tap;
+    // Android takes hardware keyboards; the ring only shows once one is used.
+    if (onTap == null || defaultTargetPlatform == TargetPlatform.iOS) {
+      return tap;
+    }
     return _KeyFocus(onActivate: onTap!, child: tap);
   }
 }
 
-/// Desktop keyboard focus: Tab reaches the target, Enter or Space taps it, and
+/// Keyboard focus: Tab reaches the target, Enter or Space taps it, and
 /// a 2 pt ring sits 2 pt outside it, only while navigating by keyboard.
 class _KeyFocus extends StatefulWidget {
   const _KeyFocus({required this.onActivate, required this.child});
@@ -95,15 +100,12 @@ class _KeyFocus extends StatefulWidget {
   State<_KeyFocus> createState() => _KeyFocusState();
 }
 
-class _KeyFocusState extends State<_KeyFocus> {
-  bool _focused = false;
-
+class _KeyFocusState extends State<_KeyFocus>
+    with KeyFocusMark, KeyFocusRing {
   @override
   Widget build(BuildContext context) {
-    final ring = _focused &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     return Focus(
-      onFocusChange: (f) => setState(() => _focused = f),
+      onFocusChange: focusChanged,
       onKeyEvent: (_, e) {
         if (e is KeyDownEvent &&
             (e.logicalKey == LogicalKeyboardKey.enter ||
@@ -116,7 +118,7 @@ class _KeyFocusState extends State<_KeyFocus> {
       child:
           Stack(fit: StackFit.passthrough, clipBehavior: Clip.none, children: [
         widget.child,
-        if (ring)
+        if (keyRing)
           Positioned(
             left: -4,
             top: -4,
@@ -126,7 +128,7 @@ class _KeyFocusState extends State<_KeyFocus> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.fg1, width: 2),
+                  color: Desk.focusFill,
                 ),
               ),
             ),

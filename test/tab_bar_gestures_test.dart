@@ -9,13 +9,11 @@ import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
 
 void main() {
-  testWidgets('task tab uses the desktop pane glyph scale only on desktop',
+  testWidgets('the Tasks tab uses the desktop pane glyph scale only on desktop',
       (tester) async {
-    final task = ShellTab.task(
+    final task = ShellTab.board(
       client: DaemonClient('https://daemon.invalid', 'test'),
       instanceUrl: 'https://daemon.invalid',
-      taskId: 'task-1',
-      title: 'Audit prompts',
     );
     try {
       for (final (platform, size) in [
@@ -36,7 +34,7 @@ void main() {
             ),
           ),
         ));
-        final glyph = find.byWidgetPredicate((w) => w is AppIcon && w.name == 'task');
+        final glyph = find.byWidgetPredicate((w) => w is AppIcon && w.name == 'kanban');
         expect(tester.getSize(glyph), Size.square(size), reason: platform.name);
       }
     } finally {

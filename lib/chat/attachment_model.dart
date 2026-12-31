@@ -9,6 +9,7 @@ class MessageAttachment {
     this.mime = '',
     this.size,
     this.voiceNote = false,
+    this.duration,
   });
 
   final String path;
@@ -23,6 +24,9 @@ class MessageAttachment {
 
   /// Recorded using the chat microphone, not inferred from a file extension.
   final bool voiceNote;
+
+  /// How long the audio runs, when the daemon knows.
+  final Duration? duration;
 
   bool get isImage => kind == 'image';
   bool get isAudio => kind == 'audio';
@@ -42,6 +46,10 @@ class MessageAttachment {
       mime: j['mime'] is String ? j['mime'] as String : '',
       size: (j['size'] as num?)?.toInt(),
       voiceNote: kind == 'audio' && j['voice_note'] == true,
+      duration: switch (j['duration_ms']) {
+        final num ms when ms > 0 => Duration(milliseconds: ms.toInt()),
+        _ => null,
+      },
     );
   }
 
@@ -78,6 +86,7 @@ class MessageAttachment {
     if (voiceNote && isAudio) 'voice_note': true,
     if (mime.isNotEmpty) 'mime': mime,
     if (size != null) 'size': size!,
+    if (duration != null) 'duration_ms': duration!.inMilliseconds,
   };
 
   /// The canonical marker the daemon appends for the model (attachments.rs).

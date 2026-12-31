@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../connection_strip.dart';
+import '../../desk/tasks/desk_tasks_page.dart' show showDeskTasksOf;
 import '../../models.dart';
 import '../../motion.dart';
 import '../../motion_routes.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -20,14 +23,15 @@ import 'task_rows.dart';
 import 'task_view.dart';
 import 'package:flutter/services.dart';
 import '../../tap_detector.dart';
+import '../../fill_decoration.dart';
 
 /// Tasks, optionally limited to the tasks [agentIds] are on: a pushed page on
-/// a phone; on desktop the shell's top-level Tasks tab, which lists every task.
+/// a phone; on desktop the shell's top-level Tasks tab.
 Future<void> openTasksPage(BuildContext context, DaemonClient client,
     {Set<String>? agentIds}) {
   final tab = openTasksInTab;
   if (!kMobile && tab != null) {
-    tab();
+    agentIds == null ? tab() : showDeskTasksOf(client, agentIds);
     return Future.value();
   }
   final panel = GlobalKey<TasksPanelState>();
@@ -322,8 +326,6 @@ class TasksPanelState extends State<TasksPanel> {
     final picked = await showAppMenu<TaskStatus>(context,
         anchor: anchor,
         below: true,
-        minWidth: 180,
-        maxWidth: 220,
         items: [
           for (final s in taskGroupOrder.take(5))
             appMenuItem<TaskStatus>(
@@ -335,7 +337,7 @@ class TasksPanelState extends State<TasksPanel> {
       await widget.client.setTaskStatus(task.id, picked);
       await _feed.refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -344,8 +346,6 @@ class TasksPanelState extends State<TasksPanel> {
         anchor: anchor,
         below: true,
         alignEnd: true,
-        minWidth: 150,
-        maxWidth: 200,
         items: [
           for (final s in TaskSort.values)
             appMenuItem<TaskSort>(
@@ -435,41 +435,43 @@ class TasksPanelState extends State<TasksPanel> {
         ),
       );
 
-  Widget _desktopSearch() => Container(
-        height: PaneRow.pill,
-        padding: EdgeInsets.symmetric(horizontal: S.s8),
+  Widget _desktopSearch() => DecoratedBox(
         decoration: BoxDecoration(
           color: Grouped.card,
           borderRadius: BorderRadius.circular(PaneRow.radius),
           border: Border.all(color: Grouped.cardBorder),
         ),
-        child: Row(children: [
-          AppIcon('search', size: 13, color: AppColors.fg3),
-          SizedBox(width: S.s8),
-          Expanded(
-            child: TextField(
-              controller: _search,
-              autofocus: true,
-              onChanged: (v) => setState(() => _query = v),
-              style: sans(13, color: AppColors.fg1),
-              decoration: InputDecoration(
-                isCollapsed: true,
-                border: InputBorder.none,
-                hintText: 'Search tasks',
-                hintStyle: sans(13, color: AppColors.fg3),
+        child: Container(
+          height: PaneRow.pill,
+          padding: EdgeInsets.only(left: S.s8, right: 4),
+          child: Row(children: [
+            AppIcon('search', size: 13, color: AppColors.fg3),
+            SizedBox(width: S.s8),
+            Expanded(
+              child: TextField(
+                controller: _search,
+                autofocus: true,
+                onChanged: (v) => setState(() => _query = v),
+                style: sans(13, color: AppColors.fg1),
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: 'Search tasks',
+                  hintStyle: sans(13, color: AppColors.fg3),
+                ),
               ),
             ),
-          ),
-          if (_query.isNotEmpty)
-            IconBtn('x',
-                size: 20,
-                iconSize: 10,
-                tooltip: 'Clear',
-                onTap: () {
-                  _search.clear();
-                  setState(() => _query = '');
-                }),
-        ]),
+            if (_query.isNotEmpty)
+              IconBtn('x',
+                  size: 20,
+                  iconSize: 10,
+                  tooltip: 'Clear',
+                  onTap: () {
+                    _search.clear();
+                    setState(() => _query = '');
+                  }),
+          ]),
+        ),
       );
 
   Widget _wide() {
@@ -491,7 +493,7 @@ class TasksPanelState extends State<TasksPanel> {
     Widget? empty;
     var rows = const <Widget>[];
     if (_feed.loading) {
-      empty = Center(child: Spinner(size: 20, color: AppColors.fg3));
+      empty = const DeskListSkeleton();
     } else if (error != null) {
       empty = Column(mainAxisSize: MainAxisSize.min, children: [
         Text('Could not load tasks', style: sans(13, color: AppColors.fg2)),
@@ -637,8 +639,18 @@ class TasksPanelState extends State<TasksPanel> {
 
   Widget _phoneRoot() {
     Widget? state;
-    if (_feed.loading) {
-      state = const AppLoading(label: 'Loading tasks');
+    Widget? notice;
+    if (_feed.loading && _tasks.isEmpty) {
+      state = const PhoneTaskSkeleton();
+    } else if (_feed.error != null && _tasks.isNotEmpty) {
+      // The last list stays; one slim line says the refresh failed.
+      notice = ConnectionStrip(
+        key: const ValueKey('tasks-offline'),
+        message: "Couldn't connect",
+        action: 'Try again',
+        onAction: _feed.refresh,
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      );
     } else if (_feed.error != null) {
       state = EmptyState(
         icon: 'alert-circle',
@@ -658,6 +670,11 @@ class TasksPanelState extends State<TasksPanel> {
         onNew: create,
         onRefresh: _feed.refresh,
         stateBody: state,
+        notice: notice,
+        onSetStatus: (t, to) async {
+          await widget.client.setTaskStatus(t.id, to);
+          await _feed.refresh();
+        },
         hasMore: _feed.hasMore,
         onLoadMore: _feed.loadMore,
         leading: !widget.tabRoot && nav != null && nav.canPop()
@@ -757,7 +774,7 @@ class TasksPanelState extends State<TasksPanel> {
       await widget.client.setTaskStatus(task.id, TaskStatus.done);
       await _feed.refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -831,10 +848,8 @@ class TasksPanelState extends State<TasksPanel> {
 
   Widget _body() {
     if (_feed.loading) {
-      return Center(
-        child: kMobile
-            ? const AppLoading(label: 'Loading tasks')
-            : Spinner(size: 20, color: AppColors.fg3),
+      return const Center(
+        child: DeskListSkeleton(),
       );
     }
     final error = _feed.error;
@@ -898,7 +913,7 @@ class _FilterChip extends StatelessWidget {
         duration: Motion.fast,
         height: h,
         padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s12 : S.s8),
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           color: on
               ? (kMobile ? AppColors.surface3 : PaneRow.plate)
               : (kMobile ? AppColors.surface2 : Colors.transparent),

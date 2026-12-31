@@ -5,6 +5,7 @@ import 'package:re_editor/re_editor.dart';
 
 import '../api.dart';
 import '../highlight.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -105,7 +106,7 @@ class _EditorScreenState extends State<EditorScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _loading = false;
         });
       }
@@ -141,7 +142,7 @@ class _EditorScreenState extends State<EditorScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     }
   }
@@ -220,7 +221,6 @@ class _EditorScreenState extends State<EditorScreen> {
                           tooltip: 'More', onTap: () async {
                         final pick = await showAppMenu<String>(context,
                             anchor: anchor,
-                            minWidth: 200,
                             items: [
                               if (_controller.canRedo)
                                 appMenuRow<String>(
@@ -262,7 +262,7 @@ class _EditorScreenState extends State<EditorScreen> {
                   backgroundColor: AppColors.surface2,
                   color: AppColors.accent),
             if (_loading)
-              const Expanded(child: Center(child: DelayedSpinner(size: 22)))
+              const Expanded(child: DeskPageSkeleton())
             else if (_error != null)
               Expanded(
                   child: EmptyState(

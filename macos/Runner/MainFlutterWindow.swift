@@ -384,18 +384,26 @@ enum MochiRenderer {
 }
 
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
-  /// Height of the top band Flutter paints (kShellTitleRowHeight); the lights
-  /// centre in it, level with the "Snippet" label.
-  private var paintedTitleBarHeight: CGFloat = 40
+  /// Twice the centre of the list's search (kDeskTopInset plus half its height),
+  /// so the lights sit level with it.
+  private var paintedTitleBarHeight: CGFloat = 60
 
-  /// Right edge the zoom button must stay inside; Flutter starts the label at
-  /// kShellWindowControlsWidth (80), so this keeps a clear gap on every macOS.
-  private let trafficLightReserve: CGFloat = 68
+  /// A light, dark or system switch makes AppKit lay out its title bar
+  /// again, which puts the window buttons back at its own spot without
+  /// any of the window notifications below. Watching the appearance puts
+  /// them back in the header row after every switch.
+  private var appearanceWatch: NSKeyValueObservation?
+
+  /// Right edge the zoom button must stay inside. The face strip is narrower
+  /// (52pt), so the app keeps the list's top row and the reader clear of this
+  /// (kMacLightsRight in desk_layout.dart).
+  private let trafficLightReserve: CGFloat = 63
 
   private var statusItem: NSStatusItem?
   private var notchHUD: NotchHUDController?
   private var notchHome: NotchHomeController?
   private var notchChannel: FlutterMethodChannel?
+  private var systemChannel: FlutterMethodChannel?
   private var aecEngine: MacosVoiceProcessingEngine?
   private var menuMochiTimer: Timer?
   private var allowTerminate = false
@@ -421,7 +429,17 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
-    self.contentViewController = flutterViewController
+    // The window's root is the desktop's blur, with the Flutter view inside
+    // it and on top of it. The blur never takes a click: hit testing skips
+    // it, so every press goes to Flutter.
+    let windowFrame = self.frame
+    let host = GlassHostController()
+    self.contentViewController = host
+    host.addChild(flutterViewController)
+    flutterViewController.view.frame = host.view.bounds
+    flutterViewController.view.autoresizingMask = [.width, .height]
+    host.view.addSubview(flutterViewController.view)
+    self.setFrame(windowFrame, display: false)
     // Floor for resizing: sidebar, a readable chat column and the session's
     // file tree side by side. Below this the desktop layout clips.
     self.minSize = NSSize(width: 1100, height: 700)
@@ -462,6 +480,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       name: "snippet/macos_system",
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
+    self.systemChannel = macSystemChannel
     macSystemChannel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else {
         result(nil)
@@ -478,7 +497,10 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         default:
           self.appearance = nil
         }
+        self.recentreTrafficLightsAfterRelayout()
         result(nil)
+      case "isFullScreen":
+        result(self.styleMask.contains(.fullScreen))
       case "uses24HourClock":
         result(self.systemUses24HourClock())
       case "setTitlebarHeight":
@@ -636,10 +658,20 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
     super.awakeFromNib()
 
-    self.isOpaque = true
-    self.backgroundColor = MainFlutterWindow.windowFill
+    // Glass: the desktop shows through, blurred, under the sidebar and around
+    // the chat's card. Flutter paints one tint over it (Desk.groundTint), so
+    // text stays readable. The blur lives inside the content view, never
+    // beside it in the window's frame view, which took every click.
+    self.isOpaque = false
+    self.backgroundColor = .clear
+    flutterViewController.backgroundColor = .clear
+    // Keys go to Flutter from the start, as when it was the content view.
+    self.makeFirstResponder(flutterViewController.view)
 
     centreTrafficLights()
+    appearanceWatch = observe(\.effectiveAppearance, options: [.new]) { window, _ in
+      DispatchQueue.main.async { window.recentreTrafficLightsAfterRelayout() }
+    }
     let events: [Notification.Name] = [
       NSWindow.didResizeNotification,
       NSWindow.didMoveNotification,
@@ -705,6 +737,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
 
   deinit {
     menuMochiTimer?.invalidate()
+    appearanceWatch?.invalidate()
     NSWorkspace.shared.notificationCenter.removeObserver(self)
     NotificationCenter.default.removeObserver(self)
   }
@@ -723,6 +756,16 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     notchHUD?.setWindowHidden(true)
     NSApp.setActivationPolicy(.accessory)
     return false
+  }
+
+  // Full screen hides the window buttons, so the tabs beside them can start
+  // at the window's edge.
+  func windowDidEnterFullScreen(_ notification: Notification) {
+    systemChannel?.invokeMethod("fullScreen", arguments: ["on": true])
+  }
+
+  func windowDidExitFullScreen(_ notification: Notification) {
+    systemChannel?.invokeMethod("fullScreen", arguments: ["on": false])
   }
 
   func windowDidMiniaturize(_ notification: Notification) {
@@ -824,9 +867,18 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     centreTrafficLights()
   }
 
-  /// Left edge of the close button: the Flutter sidebar keeps its content on
-  /// a 16pt edge, nudged in to clear the larger window corner.
-  private let trafficLightInset: CGFloat = 12
+  /// AppKit redoes the title bar on its next pass, not at once, so centre
+  /// now and again after that pass has run.
+  fileprivate func recentreTrafficLightsAfterRelayout() {
+    centreTrafficLights()
+    DispatchQueue.main.async { [weak self] in self?.centreTrafficLights() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+      self?.centreTrafficLights()
+    }
+  }
+
+  /// Left edge of the close button.
+  private let trafficLightInset: CGFloat = 9
 
   private func centreTrafficLights() {
     guard !styleMask.contains(.fullScreen),
@@ -1540,7 +1592,8 @@ final class NotchHUDController {
       let type = attn["type"] as? String
     else { return [] }
     if type == "approval" {
-      return [("Approve", "approve", true), ("Deny", "deny", false)]
+      // One line of the request shows here, so it cannot be approved from here.
+      return [("Review", "open", true), ("Deny", "deny", false)]
     }
     if type == "question", (attn["more"] as? Int ?? 0) == 0, let choices = attn["choices"] as? [[String: Any]] {
       return choices.prefix(3).enumerated().compactMap { index, c in
@@ -1659,7 +1712,11 @@ final class NotchHUDController {
     v.onBannerAction = { [weak self] action in
       guard let self = self else { return }
       let payload = self.notifPayload ?? ""
-      self.onBannerAction?(action, payload)
+      if action == "open" {
+        self.openPayloadInApp(payload)
+      } else {
+        self.onBannerAction?(action, payload)
+      }
       self.clearNotification(markUnread: false)
     }
 
@@ -2471,15 +2528,14 @@ final class NotchHUDView: NSView, NSTextFieldDelegate {
               }
             }
             if msg.type == "approval" {
-              let approve = NSButton(title: "Approve", target: self, action: #selector(handleNotchAction(_:)))
-              approve.identifier = NSUserInterfaceItemIdentifier("approve")
-              approve.bezelStyle = .rounded
-              approve.frame = NSRect(x: cardContainer.bounds.width - 150, y: 8, width: 68, height: 28)
+              let review = NSButton(title: "Review", target: self, action: #selector(handleOpenAppTap))
+              review.bezelStyle = .rounded
+              review.frame = NSRect(x: cardContainer.bounds.width - 150, y: 8, width: 68, height: 28)
               let deny = NSButton(title: "Deny", target: self, action: #selector(handleNotchAction(_:)))
               deny.identifier = NSUserInterfaceItemIdentifier("deny")
               deny.bezelStyle = .rounded
               deny.frame = NSRect(x: cardContainer.bounds.width - 76, y: 8, width: 64, height: 28)
-              cardContainer.addSubview(approve)
+              cardContainer.addSubview(review)
               cardContainer.addSubview(deny)
             }
           }
@@ -3763,5 +3819,30 @@ final class NotchHomeController {
     } else {
       view.frame = target
     }
+  }
+}
+
+/// The window's root view: the blurred desktop. It never answers a click
+/// itself, so presses go to the Flutter view inside it.
+final class GlassView: NSVisualEffectView {
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    let hit = super.hitTest(point)
+    return hit === self ? nil : hit
+  }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class GlassHostController: NSViewController {
+  override func loadView() {
+    let glass = GlassView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800))
+    // The sidebar material lets the desktop's colour through. The heavier
+    // under-window one read as solid grey under the tint.
+    glass.material = .sidebar
+    glass.blendingMode = .behindWindow
+    // Stays glass when another app is in front, so the window keeps one look.
+    glass.state = .active
+    // Reduce transparency in macOS settings turns this view solid by itself.
+    view = glass
   }
 }

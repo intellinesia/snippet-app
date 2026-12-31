@@ -184,7 +184,7 @@ class EveryoneSheet extends StatelessWidget {
                   const EdgeInsets.fromLTRB(kHomeMargin, 4, kHomeMargin, 18),
               child: Text('Everyone',
                   style:
-                      sans(22, weight: FontWeight.w600, color: AppColors.fg1)),
+                      sans(22, weight: FontWeight.w500, color: AppColors.fg1)),
             ),
           ),
           if (active.isNotEmpty) ...[
@@ -393,7 +393,7 @@ class _SectionHeader extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(kHomeMargin, 0, kHomeMargin, 6),
         child: Row(children: [
           Text(label,
-              style: sans(13, weight: FontWeight.w600, color: AppColors.fg2)),
+              style: sans(13, weight: FontWeight.w500, color: AppColors.fg2)),
           SizedBox(width: S.s6),
           Text('$count', style: mono(12, color: AppColors.fg3)),
         ]),
@@ -595,7 +595,7 @@ class _SheetGroupRow extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: sans(17,
                                   weight: unread > 0
-                                      ? FontWeight.w600
+                                      ? FontWeight.w500
                                       : FontWeight.w500,
                                   color: AppColors.fg1)),
                         ),

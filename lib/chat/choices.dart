@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../message_reactions.dart';
+import '../desk_tokens.dart';
 import '../models.dart';
 import '../platform.dart';
 import '../theme.dart';
@@ -128,7 +129,8 @@ class _ChoicePill extends StatelessWidget {
             ? AppColors.accent
             : (disabled ? AppColors.fgDisabled : AppColors.fg1))
         : (disabled ? AppColors.fg2 : AppColors.fg1);
-    final radius = BorderRadius.circular(kMobile ? R.pill : 6);
+    final radius =
+        BorderRadius.circular(kMobile ? R.pill : Desk.buttonRadius(minHeight));
     return Pressable(
       kind: PressKind.button,
       enabled: onTap != null,

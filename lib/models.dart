@@ -6,6 +6,7 @@ import 'envelope.dart';
 import 'markdown_preview.dart';
 import 'tool_surface.dart';
 import 'clock.dart';
+import 'platform.dart' show kMobile;
 
 /// A saved daemon connection (one `snippet serve` instance).
 class Instance {
@@ -240,6 +241,25 @@ String? agentIdFromInboxSessionId(String? sessionId) {
   return rest.isEmpty ? null : rest;
 }
 
+/// The agent a message's sender names, for its face and name: `agent:acra`,
+/// `acra`, or the agent's desk session, `session:inbox-acra/...`. Null for a
+/// person, or a sender that names no agent, so no other agent's face is
+/// shown in its place.
+String? senderAgentId(String raw) {
+  var t = raw.trim();
+  if (t.startsWith('agent:')) t = t.substring(6).trim();
+  if (t.isEmpty || const {'you', 'local', 'human', 'user'}.contains(t)) {
+    return null;
+  }
+  if (t.startsWith('session:')) {
+    // `inbox-acra/conversations/x`: the desk is the part before the path.
+    final desk = t.substring(8).split('/').first;
+    return desk.startsWith('inbox-') ? agentIdFromInboxSessionId(desk) : null;
+  }
+  if (t.contains(':') || t.contains('/') || t.contains(' ')) return null;
+  return t;
+}
+
 /// Resolve a session id against the session list, falling back to the
 /// deterministic owner encoded by an `inbox-<agent>` desk id when that row is
 /// absent. List metadata stays authoritative for normal sessions.
@@ -250,6 +270,19 @@ String? displayAgentIdForSessionId(
   }
   return agentIdFromInboxSessionId(sessionId);
 }
+
+/// A session stopped at a usage limit; [resetsAt] is Unix seconds, null when
+/// the service did not say.
+typedef LimitStop = ({int? resetsAt});
+
+LimitStop limitStop(Object? resetsAt) {
+  final at = resetsAt is num ? resetsAt.toInt() : 0;
+  return (resetsAt: at > 0 ? at : null);
+}
+
+/// The limit in a status reason, as the service sends it in `why`.
+LimitStop? limitWhy(Object? why) =>
+    why is Map && why['kind'] == 'limit' ? limitStop(why['resets_at']) : null;
 
 class SessionInfo {
   final String id;
@@ -318,6 +351,10 @@ class SessionInfo {
   /// What the session is waiting on the user for (`type`, `text`), sent only
   /// while it is waiting. Null for an approval the daemon could not describe.
   final Map<String, dynamic>? attention;
+
+  /// The usage limit it stopped at. The session list does not carry this, so
+  /// null means unknown, not "no limit".
+  final LimitStop? limit;
 
   bool get needsInput => status == 'waiting_for_input';
 
@@ -417,9 +454,14 @@ class SessionInfo {
         nextWakeAt = (j['next_wake_at'] as num?)?.toInt(),
         pr = j['pr'] is Map
             ? SessionPr.fromJson((j['pr'] as Map).cast<String, dynamic>())
-            : null;
+            : null,
+        limit = null;
 
-  SessionInfo _copy({String? title, String? status, int? seenAt}) =>
+  SessionInfo _copy(
+          {String? title,
+          String? status,
+          int? seenAt,
+          LimitStop? Function()? limit}) =>
       SessionInfo._(
         id: id,
         folder: folder,
@@ -453,11 +495,18 @@ class SessionInfo {
         lanes: lanes,
         nextWakeAt: nextWakeAt,
         pr: pr,
+        limit: limit != null
+            ? limit()
+            : status == null || status == 'idle'
+                ? this.limit
+                : null,
       );
 
   SessionInfo withTitle(String title) => _copy(title: title);
 
   SessionInfo withStatus(String status) => _copy(status: status);
+
+  SessionInfo withLimit(LimitStop? limit) => _copy(limit: () => limit);
 
   /// The user just opened this session: it leaves "Came back" at once,
   /// before the daemon's next sessions payload confirms it.
@@ -496,6 +545,7 @@ class SessionInfo {
     this.lanes,
     this.nextWakeAt,
     this.pr,
+    this.limit,
   });
 }
 
@@ -785,6 +835,9 @@ class SessionCounts {
 
 class HarnessState {
   final String status;
+
+  /// Set while [status] is idle because of a usage limit.
+  final LimitStop? limit;
   final String workspace;
   final String? title;
   final List<Map<String, dynamic>> events;
@@ -813,6 +866,7 @@ class HarnessState {
 
   HarnessState({
     required this.status,
+    this.limit,
     required this.workspace,
     required this.title,
     required this.events,
@@ -873,6 +927,7 @@ class HarnessState {
         (rawTitle != null && rawTitle.trim().isNotEmpty) ? rawTitle : null;
     return HarnessState(
       status: asString(j['status']) ?? 'idle',
+      limit: limitWhy(j['why']),
       workspace: asString(j['workspace']) ?? '',
       title: title,
       events: lowerToolEvents(mapList(j['events'])),
@@ -922,6 +977,7 @@ class HarnessState {
     lowerToolEvents(added, prior: events);
     return HarnessState(
       status: base.status,
+      limit: base.limit,
       workspace: base.workspace,
       title: d.containsKey('title') ? base.title : title,
       events: List<Map<String, dynamic>>.of(events, growable: true)
@@ -981,6 +1037,7 @@ class HarnessState {
 
   HarnessState _withEvents(List<Map<String, dynamic>> next) => HarnessState(
         status: status,
+        limit: limit,
         workspace: workspace,
         title: title,
         events: next,
@@ -1007,6 +1064,7 @@ class HarnessState {
 
   HarnessState withApprovalMode(String mode) => HarnessState(
         status: status,
+        limit: limit,
         workspace: workspace,
         title: title,
         events: events,
@@ -1256,6 +1314,10 @@ class GitStatus {
         files = ((j['files'] as List?) ?? const [])
             .map((e) => GitFile.fromJson(e as Map<String, dynamic>))
             .toList();
+
+  /// The folder has no Git, as opposed to Git not answering.
+  bool get notRepo =>
+      !ok && (error ?? '').toLowerCase().contains('not a git repo');
 
   List<GitFile> get staged => files.where((f) => f.staged).toList();
   List<GitFile> get changed =>
@@ -2233,9 +2295,12 @@ enum TaskStatus {
   failed('failed', 'Failed'),
   cancelled('cancelled', 'Cancelled');
 
-  const TaskStatus(this.wire, this.label);
+  const TaskStatus(this.wire, this._label);
   final String wire;
-  final String label;
+  final String _label;
+
+  /// Desktop calls all work under way Working.
+  String get label => !kMobile && this == inProgress ? 'Working' : _label;
 
   bool get isTerminal => this == done || this == failed || this == cancelled;
 
@@ -2331,8 +2396,9 @@ enum ChecklistStatus {
   done('Done'),
   unknown('Status unavailable');
 
-  const ChecklistStatus(this.label);
-  final String label;
+  const ChecklistStatus(this._label);
+  final String _label;
+  String get label => !kMobile && this == inProgress ? 'Working' : _label;
 
   static ChecklistStatus parse(Object? value) => switch (value) {
         'pending' => pending,
@@ -2552,12 +2618,21 @@ class ArtifactVersion {
   final String entry;
   final String source;
   final String url;
+
+  /// A picture of a web page's top, once the server has taken it.
+  final String? stillUrl;
+
+  /// The server takes stills of web pages (an older one doesn't), so a page
+  /// with none yet may have one shortly.
+  final bool stillsOffered;
   const ArtifactVersion({
     required this.n,
     required this.createdAt,
     required this.entry,
     required this.source,
     required this.url,
+    this.stillUrl,
+    this.stillsOffered = false,
   });
   factory ArtifactVersion.fromJson(Map<String, dynamic> j) => ArtifactVersion(
         n: (j['n'] as num?)?.toInt() ?? 0,
@@ -2565,6 +2640,10 @@ class ArtifactVersion {
         entry: j['entry'] as String? ?? '',
         source: j['source'] as String? ?? '',
         url: j['url'] as String? ?? '',
+        stillUrl: (j['still_url'] as String?)?.trim().isEmpty ?? true
+            ? null
+            : j['still_url'] as String,
+        stillsOffered: j.containsKey('still_url'),
       );
 }
 
@@ -2660,14 +2739,21 @@ class RecordingWindow {
         toMs = (j['to_ms'] as num?)?.toInt() ?? 0;
 }
 
+/// The service sends recording times as ISO text; older data used numbers.
+int _epochMs(Object? v) => switch (v) {
+      num n => n.toInt(),
+      String s => DateTime.tryParse(s)?.millisecondsSinceEpoch ?? 0,
+      _ => 0,
+    };
+
 class RecordingEntry {
   final String id, path;
   final int started, ended, lines;
   RecordingEntry.fromJson(Map<String, dynamic> j)
       : id = '${j['id'] ?? ''}',
         path = '${j['path'] ?? ''}',
-        started = (j['started'] as num?)?.toInt() ?? 0,
-        ended = (j['ended'] as num?)?.toInt() ?? 0,
+        started = _epochMs(j['started']),
+        ended = _epochMs(j['ended']),
         lines = (j['lines'] as num?)?.toInt() ?? 0;
 }
 
@@ -2944,8 +3030,14 @@ class AgentWatch {
         createdAt = _optEpochSeconds(j['created_at']),
         updatedAt = _optEpochSeconds(j['updated_at']);
 
-  String get modeLabel =>
-      mode == 'stream' ? 'stream' : 'poll every ${intervalMinutes}m';
+  String get modeLabel => mode == 'stream'
+      ? 'Listens all the time'
+      : switch (intervalMinutes) {
+          1 => 'Checks every minute',
+          60 => 'Checks every hour',
+          final m when m > 0 && m % 60 == 0 => 'Checks every ${m ~/ 60} hours',
+          final m => 'Checks every $m minutes',
+        };
 
   String get effectiveStatus => enabled ? status : 'paused';
 }

@@ -1,12 +1,16 @@
 import 'dart:async';
+import '../app_popover.dart' show DeskGlass;
 import 'dart:io';
 
+import '../plain_error.dart';
+import '../error_text.dart';
 import '../quiet.dart' show QuietHand;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../chat_art.dart';
+import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart';
 import '../composer/voice_note.dart';
 import '../desktop_pick.dart';
@@ -94,6 +98,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   /// Only an explicit pick (or a pinned source session) is sent to the daemon;
   /// following the agent's profile means omitting `profile`.
   bool _profileExplicit = false;
+  bool _profilesLoading = false;
+  bool _profilesFailed = false;
   bool _starting = false;
 
   /// Why the last start failed; the message in the box is kept.
@@ -139,7 +145,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
 
   Future<void> _keepVoiceTake(Uint8List bytes, String name) async {
     if (_files.length >= maxMessageAttachments) {
-      throw StateError('Up to $maxMessageAttachments attachments per message.');
+      throw SaidError('Up to $maxMessageAttachments attachments per message.');
     }
     final dir = await Directory.systemTemp.createTemp('snippet-voice');
     final file = File('${dir.path}/$name');
@@ -165,9 +171,14 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   static String _agentLabel(String id) =>
       id.isEmpty ? 'Agent' : id[0].toUpperCase() + id.substring(1);
 
-  Future<void> _loadProfiles() async {
+  Future<void> _loadProfiles({bool force = false}) async {
+    if (_profilesLoading) return;
+    setState(() {
+      _profilesLoading = true;
+      _profilesFailed = false;
+    });
     try {
-      final cfg = await widget.client.getConfig();
+      final cfg = await widget.client.getConfig(force: force);
       List<CoordinationAgent> agents = const [];
       try {
         agents = await widget.client.coordinationAgents();
@@ -189,7 +200,11 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         _profileExplicit = pinned != null;
         _agentProfile = _profileExplicit ? null : agentProfile;
       });
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _profilesFailed = true);
+    } finally {
+      if (mounted) setState(() => _profilesLoading = false);
+    }
   }
 
   Future<void> _loadRepo() async {
@@ -299,6 +314,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
 
   void _setFolder(String path) {
     setState(() {
+      // The last folder's worktrees must not be pickable while these load.
+      if (kMobile && path != _folder) _worktrees = const [];
       _folder = path;
       _existing = null;
       if (_wt == _Wt.existing) _wt = _Wt.fresh;
@@ -311,7 +328,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       final files = await pickLocalFiles();
       if (files.isNotEmpty && mounted) _appendFiles(files);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -352,7 +369,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _startError = '$e'.replaceFirst('Exception: ', ''));
+        setState(() => _startError = thrownText(e));
       }
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -360,21 +377,34 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   }
 
   Future<void> _pickProfile(BuildContext anchor) async {
-    if (_profiles.isEmpty) return;
+    if (_profiles.isEmpty) {
+      if (_profilesLoading) return;
+      await _loadProfiles(force: true);
+      if (!mounted) return;
+      if (_profiles.isEmpty) {
+        toast(
+            context,
+            _profilesFailed
+                ? 'Profiles did not load. Try again.'
+                : 'No inference profiles. Add one in Settings.',
+            danger: _profilesFailed);
+        return;
+      }
+      if (!anchor.mounted) return;
+    }
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
       below: _sheet,
-      minWidth: 260,
-      maxWidth: 360,
+      title: kMobile ? 'Inference profile' : null,
       items: [
-        appMenuHeading<String>('Inference profile'),
+        if (!kMobile) appMenuHeading<String>('Inference profile'),
         for (final p in _profiles)
-          appMenuRow<String>(
+          profileMenuRow<String>(
             value: p.name,
-            icon: 'provider:${p.provider}',
-            label: p.name,
-            description: '${p.provider} · ${p.model}',
+            name: p.name,
+            provider: p.provider,
+            model: p.model,
             selected: p.name == _profile,
           ),
       ],
@@ -389,13 +419,20 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   }
 
   Future<void> _pickAgent(BuildContext anchor) async {
-    if (_agents.isEmpty) return;
+    if (_agents.isEmpty) {
+      if (!kMobile || _profilesLoading) return;
+      await _loadProfiles(force: true);
+      if (!mounted || !anchor.mounted) return;
+      if (_agents.isEmpty) {
+        toast(context, 'Agents did not load. Try again.', danger: true);
+        return;
+      }
+    }
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
       below: _sheet,
-      minWidth: 220,
-      maxWidth: 300,
+      title: kMobile ? 'Agent' : null,
       items: [
         for (final a in _agents.where((a) => a.kind != 'group'))
           appMenuRow<String>(
@@ -424,8 +461,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     final picked = await showAppMenu<Object>(
       context,
       anchor: anchor,
-      minWidth: 240,
-      maxWidth: 320,
+      title: kMobile ? 'Workspace' : null,
       items: [
         appMenuRow<Object>(
             value: _Wt.fresh,
@@ -444,6 +480,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                 value: w,
                 icon: 'git-branch',
                 label: _wtName(w),
+                description: kMobile ? w.path : null,
                 selected: _wt == _Wt.existing && _existing?.path == w.path),
         ],
       ],
@@ -728,7 +765,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                 Text('$_agentName did not start',
                     style: sans(14, weight: W.label, color: AppColors.fg1)),
                 SizedBox(height: S.s2),
-                Text('$why Your message is kept.',
+                Text('${plainErrorText(why)} Your message is kept.',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: sans(13, color: AppColors.fg2)),
@@ -765,7 +802,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         builder: (context, _) => _voice.isActive
             ? VoiceNoteRecorderStrip(
                 controller: _voice,
-                recipient: _agentName,
                 onSend: () => unawaited(_sendVoice()),
               )
             : _deskCard(canSend, current),
@@ -776,47 +812,67 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       key: const ValueKey('desk-composer-strip'),
       padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
       color: Color.lerp(AppColors.surface1, AppColors.bg, 0.55),
-      child: Row(children: [
-        Expanded(
-          child: Wrap(
-            spacing: S.s4,
-            runSpacing: S.s4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _chip(AppIcon('folder', size: 12, color: AppColors.fg3),
-                  _folderLabel,
-                  key: _folderKey, onTap: _pickFolder),
-              Builder(
-                builder: (a) => _chip(
-                    AppIcon('git-branch', size: 12, color: AppColors.fg3),
-                    _worktreeLabel,
-                    onTap: () => _pickWorktree(a)),
-              ),
-              for (var i = 0; i < _files.length; i++) _fileChip(i),
-            ],
-          ),
+      // Agent and profile drop to their own line when the box is narrow.
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: S.s4,
+          runSpacing: S.s4,
+          children: [
+            Wrap(
+              spacing: S.s4,
+              runSpacing: S.s4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _chip(AppIcon('folder', size: 12, color: AppColors.fg3),
+                    _folderLabel,
+                    key: _folderKey, onTap: _pickFolder),
+                Builder(
+                  builder: (a) => _chip(
+                      AppIcon('git-branch', size: 12, color: AppColors.fg3),
+                      _worktreeLabel,
+                      onTap: () => _pickWorktree(a)),
+                ),
+                for (var i = 0; i < _files.length; i++) _fileChip(i),
+              ],
+            ),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Builder(
+                  builder: (a) => _chip(_agentMark(), _agentName,
+                      onTap: () => _pickAgent(a)),
+                ),
+                Builder(
+                  builder: (a) => DeskModelChip(
+                      icon: current != null
+                          ? 'provider:${current.provider}'
+                          : _profilesFailed
+                              ? 'refresh'
+                              : 'cpu',
+                      label: current?.name ??
+                          (_profilesLoading
+                              ? 'Loading profiles'
+                              : _profilesFailed
+                                  ? 'Retry profiles'
+                                  : 'Choose profile'),
+                      effort: current == null
+                          ? null
+                          : deskEffortLabel(current.reasoningEffort),
+                      onTap: () => _pickProfile(a)),
+                ),
+              ],
+            ),
+          ],
         ),
-        Builder(
-          builder: (a) => _chip(_agentMark(), _agentName,
-              onTap: () => _pickAgent(a)),
-        ),
-        if (current != null)
-          Builder(
-            builder: (a) => DeskModelChip(
-                icon: 'provider:${current.provider}',
-                label: current.name,
-                effort: deskEffortLabel(current.reasoningEffort),
-                onTap: () => _pickProfile(a)),
-          ),
-      ]),
-    );
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.of(12)),
-        border:
-            Border.all(color: AppColors.panelOutline, width: AppColors.hairline),
       ),
+    );
+    // The same box as every chat's composer: a fill and a slight edge.
+    return Container(
+      decoration: DeskComposerCard.surface
+          .copyWith(borderRadius: BorderRadius.circular(R.of(22))),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -825,12 +881,8 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
             padding: const EdgeInsets.fromLTRB(8, 7, 7, 7),
             child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (widget.onStartWithFiles != null) ...[
-                DeskIconButton('plus',
-                    size: 28,
-                    iconSize: 14,
-                    color: AppColors.fg2,
-                    tooltip: 'Add context',
-                    onTap: _addFiles),
+                DeskComposerPlusButton(
+                    onFile: _addFiles, newSession: false),
                 const SizedBox(width: 6),
               ],
               Expanded(
@@ -1198,8 +1250,6 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
       context,
       anchor: box,
       below: true,
-      minWidth: 280,
-      maxWidth: 360,
       items: [
         for (final w in _worktrees)
           appMenuRow<Worktree>(
@@ -1224,16 +1274,21 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
   /// Phone page: the prompt first, then Agent, Folder, Model and Workspace
   /// as one group. iPhone draws a large sheet with round cancel and confirm
   /// buttons; Android a full-screen dialog with a filled Start button.
-  /// How much of the picture shows above the message box on a phone.
-  static const double _artTop = 176;
-
   Widget _phoneCard() {
     final a = kAndroidLook;
     final canSend =
         !_starting && (_input.text.trim().isNotEmpty || _files.isNotEmpty);
     final cancel = widget.onCancel ?? () => Navigator.of(context).maybePop();
     final current = _current;
-    final profileLabel = current?.name ?? _agentName;
+    // Never name a model that has not loaded.
+    final profileLabel = current?.name ??
+        (_profilesLoading
+            ? 'Loading'
+            : _profilesFailed
+                ? 'Not loaded, tap to retry'
+                : _profiles.isEmpty
+                    ? 'No profiles'
+                    : 'Choose profile');
     final box = a ? AppColors.surface1 : AppColors.surface2;
     final hint = _agent == null ? 'What should it do?' : 'What should $_agentName do?';
     Widget start;
@@ -1324,7 +1379,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                 textAlign: a ? TextAlign.start : TextAlign.center,
                 style: a
                     ? sans(22, weight: W.label, color: AppColors.fg1)
-                    : sans(17, weight: FontWeight.w600, color: AppColors.fg1)),
+                    : sans(17, weight: FontWeight.w500, color: AppColors.fg1)),
           ),
           start,
           if (a) const SizedBox(width: 12),
@@ -1402,6 +1457,7 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         button: true,
         label: said,
         hint: label,
+        onTap: onTap,
         excludeSemantics: true,
         child: InkWell(
           onTap: onTap,
@@ -1450,8 +1506,11 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
                   _agentName),
               _agentName,
               () => _pickAgent(c))),
-      row('Folder', pickValue(const SizedBox(), _folderLabel, monoText: true),
-          _folderLabel, _pickFolder,
+      row(
+          'Folder',
+          pickValue(const SizedBox(), _folderLabel, monoText: _folder != null),
+          _folderLabel,
+          _pickFolder,
           key: _folderKey),
       Builder(
           builder: (c) => row('Model', pickValue(const SizedBox(), profileLabel),
@@ -1497,14 +1556,22 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
     final note = switch (_wt) {
       _Wt.fresh when _isRepo => 'Starts in a new worktree on its own branch.',
       _Wt.existing => 'Continues in the $_worktreeLabel worktree.',
-      _ => 'Starts in this folder.',
+      _ => _folder == null ? null : 'Starts in this folder.',
     };
+    final path = _wt == _Wt.existing ? _existing?.path : _folder;
+    // Folders share names; the machine and path say which one this is.
+    final destination = path == null
+        ? null
+        : [
+            if (widget.machineLabel.isNotEmpty) widget.machineLabel,
+            path.replaceFirst(RegExp(r'^/(home|Users)/[^/]+'), '~'),
+          ].join(' · ');
     final sheetBg = a
         ? AppColors.bg
         : Color.lerp(AppColors.surface1, AppColors.surface2, 0.5)!;
     final list = ListView(
       padding: EdgeInsets.fromLTRB(
-          16, _artTop, 16, 24 + MediaQuery.paddingOf(context).bottom),
+          16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (_startError != null) _startFailure(_startError!),
         prompt,
@@ -1516,29 +1583,21 @@ class _NewSessionDraftState extends State<NewSessionDraft> {
         else
           const SizedBox(height: 10),
         group,
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          child: Text(note, style: sans(13, color: AppColors.fg3)),
-        ),
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Text(note, style: sans(13, color: AppColors.fg3)),
+          ),
+        if (destination != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Text(destination, style: sans(13, color: AppColors.fg3)),
+          ),
       ],
     );
-    // The picture sits behind the top of the empty chat and fades into
-    // the page; the message box floats over its lower edge.
-    final body = Stack(children: [
-      Positioned(
-        top: 0,
-        left: 0,
-        right: 0,
-        height: _artTop + 14,
-        child: IgnorePointer(
-          child: ChatArt(fadeTo: sheetBg, alignment: Alignment.bottomCenter),
-        ),
-      ),
-      list,
-    ]);
     final content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [header, Expanded(child: body)]);
+        children: [header, Expanded(child: list)]);
     if (a) {
       return Scaffold(
         backgroundColor: AppColors.bg,
@@ -1733,20 +1792,11 @@ class _FolderQuickState extends State<_FolderQuick> {
       for (final w in widget.worktrees)
         if (match(w.branch ?? lastPathSegment(w.path))) w
     ];
-    return Container(
+    // The same frosted glass as every desktop menu: no outline, no shadow.
+    return DeskGlass(
+      radius: R.lg,
+      child: Padding(
       padding: EdgeInsets.all(S.s6),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.lg),
-        border: Border.all(color: AppColors.border2),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withValues(
-                  alpha: AppColors.bg.computeLuminance() > 0.18 ? 0.18 : 0.6),
-              blurRadius: 50,
-              offset: const Offset(0, 18)),
-        ],
-      ),
       child: Material(
         color: Colors.transparent,
         child: Column(
@@ -1812,7 +1862,7 @@ class _FolderQuickState extends State<_FolderQuick> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -1933,7 +1983,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
     } catch (e) {
       if (!mounted || id != _run) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -2029,7 +2079,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -2038,20 +2088,8 @@ class _FolderPopoverState extends State<_FolderPopover> {
     final crumbs = _crumbs;
     final dirs = _dirs;
     final parent = _listing?.parent;
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.glassSurface,
-        borderRadius: BorderRadius.circular(R.lg),
-        border: Border.all(color: AppColors.glassBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-                alpha: AppColors.bg.computeLuminance() > 0.18 ? 0.14 : 0.42),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
+    return DeskGlass(
+      radius: R.lg,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(R.lg),
@@ -2179,7 +2217,7 @@ class _FolderPopoverState extends State<_FolderPopover> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(_error!,
+                              ErrorText(_error!,
                                   textAlign: TextAlign.center,
                                   style: sans(12, color: AppColors.fg3)),
                               SizedBox(height: S.of(10)),

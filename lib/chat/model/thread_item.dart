@@ -91,6 +91,10 @@ class ThreadMessage extends ThreadItem {
           : ThreadItemKind.plain;
 }
 
+/// A task's update: a quiet line naming the task over the agent's words.
+bool isTaskUpdateKind(ThreadCardKind? k) =>
+    k == ThreadCardKind.taskResult || k == ThreadCardKind.taskThread;
+
 class ThreadCard extends ThreadItem {
   const ThreadCard(super.event,
       {required super.first,
@@ -99,6 +103,12 @@ class ThreadCard extends ThreadItem {
       required super.gapBefore,
       required this.card});
   final ThreadCardKind card;
+
+  bool get taskUpdate => isTaskUpdateKind(card);
+
+  /// A task result always carries its task's title, so its line names the
+  /// task; a thread card may fall back to a plain bubble.
+  bool get namesTask => card == ThreadCardKind.taskResult;
 
   @override
   ThreadItemKind get kind => ThreadItemKind.card;
@@ -119,8 +129,20 @@ class ThreadSystemLine extends ThreadItem {
 
 class ThreadView {
   const ThreadView(
-      {required this.items, required this.byId, required this.reactions});
+      {required this.items,
+      required this.byId,
+      required this.reactions,
+      this.stacks = const {}});
   final List<ThreadItem> items;
+
+  /// Artifacts one agent sent one after another, as one stack: the first
+  /// one's event holds them all, in order; the rest show nothing of their
+  /// own. Only where the chat draws stacks.
+  final Map<String, List<CoordinationEvent>> stacks;
+
+  /// Whether [e] is drawn inside an earlier artifact's stack.
+  bool inStack(CoordinationEvent e) =>
+      stacks.values.any((s) => s.length > 1 && s.skip(1).contains(e));
   final Map<String, CoordinationEvent> byId;
   final Map<String, List<ReactionGroup>> reactions;
 

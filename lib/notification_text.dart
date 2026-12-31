@@ -59,6 +59,10 @@ class ApprovalSummary {
     return text;
   }
 
+  /// Whether [command] is all of what would run. The service ends a request it
+  /// had to shorten with an ellipsis.
+  bool get whole => command.isNotEmpty && !command.endsWith('…');
+
   String headline(String tool) {
     final String base;
     if (customTool != null) {
@@ -115,9 +119,48 @@ String? fullApprovalCommand(List<Map<String, dynamic>> events,
   } else {
     return null;
   }
-  final prefix = flat.trim().split(RegExp(r'\s+')).join(' ');
-  final head = prefix.length > 40 ? prefix.substring(0, 40) : prefix;
-  return summary.contains(head) ? text : null;
+  final ran = flat.trim().split(RegExp(r'\s+')).join(' ');
+  final asked = ApprovalSummary.parse(summary).command;
+  final same = asked.endsWith('…')
+      ? ran.startsWith(asked.substring(0, asked.length - 1).trimRight())
+      : ran == asked;
+  return same ? text : null;
+}
+
+/// What a list card and a toast show of an approval.
+class ApprovalBrief {
+  const ApprovalBrief(this.command,
+      {this.secret = false, required this.whole});
+  final String command;
+  final bool secret;
+
+  /// [command] says all there is to decide on.
+  final bool whole;
+}
+
+ApprovalBrief? approvalBrief(Object? attention) {
+  final request = approvalOf(attention);
+  if (request == null) return null;
+  final tool = '${(attention as Map)['tool'] ?? ''}';
+  return ApprovalBrief(
+    request.shownCommand,
+    secret: request.secrets.isNotEmpty,
+    // Any other tool needs the chat's card to say what it is.
+    whole: request.whole &&
+        request.secrets.isEmpty &&
+        request.customTool == null &&
+        const {'', 'bash', 'change_files'}.contains(tool),
+  );
+}
+
+/// Whether [shown] holds all of what would run, so it can be approved there.
+bool approvalShownIn(Object? attention, String shown) {
+  final request = approvalOf(attention);
+  String flat(String text) => text.split(RegExp(r'\s+')).join(' ');
+  return request != null &&
+      request.whole &&
+      request.secrets.isEmpty &&
+      flat(shown).contains(flat(request.shownCommand));
 }
 
 /// One line for a collapsed notification, the notch and the toast.

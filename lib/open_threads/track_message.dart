@@ -5,6 +5,7 @@ import '../dialog_widgets.dart';
 import '../mochi.dart';
 import '../mobile_kit.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../toast.dart';
 import 'open_thread.dart';
 
@@ -33,7 +34,7 @@ Future<void> trackMessage(
         toast(context, e.message, danger: true);
       }
     } catch (e) {
-      if (context.mounted) toast(context, '$e', danger: true);
+      if (context.mounted) toast(context, thrownText(e), danger: true);
     }
   }
 

@@ -13,14 +13,17 @@ import '../api.dart' show DaemonClient;
 import '../media_views.dart' show DaemonScope, ImageThumb;
 import '../platform.dart';
 import '../morph_sheet.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../tool_activity.dart';
+import 'model/step_groups.dart';
 import 'model/step.dart';
 import '../tool_sheet.dart' show ToolBatch;
 import '../tool_views.dart';
 import '../transcript.dart' show TerminalBlock, isLookupStep, isSearchStep;
 import '../widgets.dart';
 import 'tool_call_row.dart';
+import 'tool_output_sheet.dart' show StepInputLine, StepOutBlock;
 import '../mobile_kit/controls.dart' show MkIconButton;
 import '../mobile_kit/chrome.dart' show MkPage;
 import '../mobile_kit/lists.dart' show MkGroupRow;
@@ -301,12 +304,34 @@ class _ListPage extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(
                 20, 4, 16, 20 + MediaQuery.of(context).padding.bottom),
             children: [
-              for (var i = 0; i < steps.length; i++)
-                _RailStep(
-                  step: steps[i],
-                  last: i == steps.length - 1,
-                  onTap: () => onOpen(i),
-                ),
+              // A long run folds neighbouring steps of one kind into one
+              // line, as on desktop; a failure always keeps its own.
+              for (final g in foldSteps(steps, live: batch.running))
+                if (!g.folded)
+                  _RailStep(
+                    step: steps[g.first],
+                    last: g.end == steps.length,
+                    onTap: () => onOpen(g.first),
+                  )
+                else ...[
+                  _RailGroup(
+                    steps: steps.sublist(g.first, g.end),
+                    kind: g.kind,
+                    open: expanded.contains(g.first),
+                    last: g.end == steps.length && !expanded.contains(g.first),
+                    onTap: () => onToggle(g.first),
+                  ),
+                  if (expanded.contains(g.first))
+                    for (var i = g.first; i < g.end; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 24),
+                        child: _RailStep(
+                          step: steps[i],
+                          last: i == steps.length - 1,
+                          onTap: () => onOpen(i),
+                        ),
+                      ),
+                ],
             ],
           ),
         ),
@@ -352,7 +377,7 @@ class SheetTitleBar extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: sans(17,
                         height: 1.3,
-                        weight: FontWeight.w600,
+                        weight: FontWeight.w500,
                         color: AppColors.fg1)),
                 if (subtitle != null && subtitle!.isNotEmpty)
                   Padding(
@@ -405,6 +430,114 @@ Widget? _railImage(BuildContext context, ToolStep step) {
 
 /// One step in the phone list: its glyph on a faint rail, a plain title, the
 /// edit's line counts, a few lines of the diff for an edit, and a chevron.
+/// Several neighbouring steps of one kind as one line on the rail: what
+/// they did together, how many, and a chevron that opens them in place.
+class _RailGroup extends StatelessWidget {
+  const _RailGroup(
+      {required this.steps,
+      required this.kind,
+      required this.open,
+      required this.last,
+      required this.onTap});
+  final List<ToolStep> steps;
+  final StepKind kind;
+  final bool open;
+  final bool last;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final said = foldedSentence(kind, steps);
+    final rail = AppColors.fg1.withValues(alpha: 0.09);
+    return Semantics(
+      button: true,
+      expanded: open,
+      label: '${said.words}, ${steps.length} steps',
+      excludeSemantics: true,
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(
+              width: 22,
+              child: Column(children: [
+                const SizedBox(height: 3),
+                AppIcon(_railIcon(steps.first), size: 18, color: AppColors.fg2),
+                if (!last)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 2),
+                      child: Container(width: 1, color: rail),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: last ? 0 : 20),
+                // The title and its line counts take the room left, so the
+                // chevron ends on the same right edge as a single step's.
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: Row(children: [
+                      Flexible(
+                        child: Text(said.words,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                sans(16, height: 1.35, color: AppColors.fg1)),
+                      ),
+                      if (said.added + said.removed > 0)
+                        Text.rich(
+                            TextSpan(children: [
+                              if (said.added > 0)
+                                TextSpan(
+                                    text: '  +${said.added}',
+                                    style:
+                                        TextStyle(color: AppColors.diffAddFg)),
+                              if (said.removed > 0)
+                                TextSpan(
+                                    text: '  −${said.removed}',
+                                    style:
+                                        TextStyle(color: AppColors.diffDelFg)),
+                            ]),
+                            style: sans(15, height: 1.43, tabular: true)),
+                    ]),
+                  ),
+                  // How many, only when the words don't already say it
+                  // ("Read 3 files" is three steps; "Read 1 file" read
+                  // three times still shows 3).
+                  if (int.tryParse(RegExp(r'\d+').firstMatch(said.words)?[0] ??
+                          '') !=
+                      steps.length) ...[
+                    const SizedBox(width: 10),
+                    Text('${steps.length}',
+                        key: const ValueKey('rail-group-count'),
+                        style: sans(14, height: 1.5, color: AppColors.fg3)),
+                    const SizedBox(width: 6),
+                  ] else
+                    const SizedBox(width: 10),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: DisclosureChevron(
+                        key: const ValueKey('rail-group-chevron'),
+                        open: open,
+                        down: true,
+                        size: 16,
+                        color: AppColors.fg3),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _RailStep extends StatelessWidget {
   const _RailStep(
       {required this.step, required this.last, required this.onTap});
@@ -488,13 +621,13 @@ class _RailStep extends StatelessWidget {
                                       if (added > 0)
                                         TextSpan(
                                             text: '  +$added',
-                                            style:
-                                                TextStyle(color: AppColors.ok)),
+                                            style: TextStyle(
+                                                color: AppColors.diffAddFg)),
                                       if (removed > 0)
                                         TextSpan(
                                             text: '  −$removed',
                                             style: TextStyle(
-                                                color: AppColors.danger)),
+                                                color: AppColors.diffDelFg)),
                                     ]),
                                     style:
                                         sans(15, height: 1.43, tabular: true)),
@@ -504,6 +637,7 @@ class _RailStep extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(top: 3),
                             child: AppIcon('chevron-right',
+                                key: const ValueKey('rail-step-chevron'),
                                 size: 16, color: AppColors.fg3),
                           ),
                         ]),
@@ -790,7 +924,7 @@ class _StepRow extends StatelessWidget {
 
 Widget _diffStat(int added, int removed) => Text.rich(
     TextSpan(children: [
-      TextSpan(text: '+$added', style: TextStyle(color: AppColors.ok)),
+      TextSpan(text: '+$added', style: TextStyle(color: AppColors.diffAddFg)),
       TextSpan(text: ' −$removed', style: TextStyle(color: AppColors.fg2)),
     ]),
     style: sans(13, tabular: true));
@@ -929,6 +1063,82 @@ String _copyText(ToolStep s) {
   return toolSentence(s);
 }
 
+/// A long output's last [cap] lines, said so above them.
+Widget _capped(String text, int cap) {
+  final ls = text.split('\n');
+  final cut = ls.length > cap;
+  final shown = cut ? ls.sublist(ls.length - cap).join('\n') : text;
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    if (cut)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text('Last $cap lines', style: sans(12.5, color: AppColors.fg3)),
+      ),
+    SelectableText(shown, style: codeMono(13, height: 1.5, color: AppColors.fg1)),
+  ]);
+}
+
+/// What a step was given, in a line: the command, the file, the pattern,
+/// the page. Null when the title already says all of it.
+String? _stepInput(ToolStep s) {
+  final a = s.args is Map ? s.args as Map : const {};
+  String v(String k) => (a[k] ?? '').toString().trim();
+  switch (toolBaseName(s.tool)) {
+    case 'bash':
+      final c = v('command');
+      return c.isEmpty ? '(no command)' : c;
+    case 'read_file':
+    case 'view_file':
+      return v('path').isEmpty ? null : v('path');
+    case 'search_content':
+    case 'grep_search':
+      final q = v('pattern').isNotEmpty ? v('pattern') : v('query');
+      final where = v('path');
+      if (q.isEmpty) return null;
+      return where.isEmpty ? q : '$q  in $where';
+    case 'web_search':
+      return v('query').isEmpty ? null : v('query');
+    case 'web_read':
+    case 'web_fetch':
+      return v('url').isEmpty ? null : v('url');
+    case 'change_files':
+    case 'view_image':
+    case 'present_file':
+      return null;
+  }
+  final parts = <String>[];
+  for (final e in a.entries) {
+    final val = e.value;
+    if (val is String && val.trim().isNotEmpty && val.length <= 200) {
+      parts.add('${e.key}: ${val.trim()}');
+    } else if (val is num || val is bool) {
+      parts.add('${e.key}: $val');
+    }
+  }
+  return parts.isEmpty ? null : parts.join('\n');
+}
+
+/// What a step gave back, as plain text to copy.
+String? _stepOutput(ToolStep s) {
+  final d = s.data;
+  if (d == null) return s.skipped ? s.skippedMessage : null;
+  for (final k in const ['content', 'output', 'text', 'stdout', 'message']) {
+    final t = (d[k] ?? '').toString();
+    if (t.trim().isNotEmpty) return t;
+  }
+  final m = d['matches'];
+  if (m is List && m.isNotEmpty) {
+    return [
+      for (final x in m)
+        if (x is Map)
+          [x['path'], x['line'], x['text']]
+              .where((p) => p != null && '$p'.isNotEmpty)
+              .join(':')
+    ].join('\n');
+  }
+  return null;
+}
+
 class _DetailPage extends StatelessWidget {
   const _DetailPage({
     super.key,
@@ -1046,21 +1256,17 @@ class _DetailPage extends StatelessWidget {
     ].join(' · ');
     final bash = toolBaseName(step.tool) == 'bash';
     final a = step.args is Map ? step.args as Map : const {};
-    final command = (a['command'] ?? '').toString().trim();
     final label = (a['label'] ?? '').toString().trim();
     final out = [step.stdout, (step.data?['stderr'] ?? '').toString()]
         .where((p) => p.trim().isNotEmpty)
         .join('\n')
         .trimRight();
-    Widget heading(String text, {Widget? trailing}) => Padding(
-          padding: const EdgeInsets.only(top: 18, bottom: 8),
-          child: Row(children: [
-            Expanded(
-                child: Text(text,
-                    style: sans(14.5, weight: W.label, color: AppColors.fg3))),
-            if (trailing != null) trailing,
-          ]),
-        );
+    void copy(String text) {
+      HapticFeedback.selectionClick();
+      Clipboard.setData(ClipboardData(text: text));
+      toast(context, 'Copied');
+    }
+
     Widget link(String text, VoidCallback onTap) => TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
@@ -1070,73 +1276,60 @@ class _DetailPage extends StatelessWidget {
                 style: sans(13.5, weight: W.label, color: AppColors.fg3)),
           ),
         );
-    Widget block(String text, {int? cap}) {
-      var shown = text;
-      var cut = false;
-      if (cap != null) {
-        final ls = text.split('\n');
-        if (ls.length > cap) {
-          shown = ls.sublist(ls.length - cap).join('\n');
-          cut = true;
+
+    // No headings: what was asked reads as one quiet line with the step's
+    // icon, what came back sits under it in a framed block, and each has
+    // its own Copy at its right edge.
+    final asked = _stepInput(step);
+    // A file read's title already names the whole path: say it once.
+    final input =
+        asked != null && titleGivesInput(stepTitle(step), asked) ? null : asked;
+    final output = bash ? out : _stepOutput(step);
+    final body = <Widget>[];
+    if (label.isNotEmpty && bash) {
+      body.add(Padding(
+        padding: const EdgeInsets.only(top: 14),
+        child: Text(label, style: sans(15, height: 1.4, color: AppColors.fg2)),
+      ));
+    }
+    if (input != null) {
+      body.add(Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: StepInputLine(
+            icon: _railIcon(step),
+            text: input,
+            onCopy: () => copy(input)),
+      ));
+    }
+    if (bash) {
+      if (out.isNotEmpty || !step.running) {
+        body.add(Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: StepOutBlock(
+            onCopy: out.isEmpty ? null : () => copy(out),
+            child: _capped(out.isEmpty ? 'No output' : out, 40),
+          ),
+        ));
+        if (out.split('\n').length > 40) {
+          body.add(Align(
+              alignment: Alignment.centerLeft,
+              child: link('Show all', () => _openFull(context, step))));
         }
       }
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (cut)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text('Last $cap lines',
-                  style: sans(12.5, color: AppColors.fg3)),
-            ),
-          SelectableText(shown,
-              style: codeMono(13, height: 1.5, color: AppColors.fg1)),
-        ]),
-      );
-    }
-
-    final body = <Widget>[];
-    if (bash) {
-      body
-        ..add(heading('Request',
-            trailing: link('Copy', () {
-              HapticFeedback.selectionClick();
-              Clipboard.setData(ClipboardData(text: command));
-              toast(context, 'Copied');
-            })))
-        ..add(block(command.isEmpty ? '(no command)' : command));
-      if (label.isNotEmpty) {
-        body.add(Padding(
-          padding: const EdgeInsets.only(top: 18),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-                width: 112,
-                child: Text('Description',
-                    style: sans(14.5, weight: W.label, color: AppColors.fg3))),
-            Expanded(
-                child: Text(label,
-                    style: sans(15, height: 1.4, color: AppColors.fg1))),
-          ]),
-        ));
-      }
-      if (out.isNotEmpty || !step.running) {
-        body
-          ..add(heading('Response',
-              trailing: out.split('\n').length > 40
-                  ? link('Show all', () => _openFull(context, step))
-                  : null))
-          ..add(block(out.isEmpty ? 'No output' : out, cap: 40));
-      }
     } else {
-      body
-        ..add(const SizedBox(height: 8))
-        ..add(_body(context, step));
+      final framed = !const {'change_files', 'view_image', 'present_file'}
+          .contains(toolBaseName(step.tool));
+      body.add(Padding(
+        padding: EdgeInsets.only(top: input == null ? 14 : 8),
+        child: framed
+            ? StepOutBlock(
+                onCopy: output == null || output.trim().isEmpty
+                    ? null
+                    : () => copy(output),
+                child: _body(context, step),
+              )
+            : _body(context, step),
+      ));
       if (file != null) {
         body.add(Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -1333,6 +1526,7 @@ class _WideButton extends StatelessWidget {
           decoration: BoxDecoration(
               color: AppColors.surface3,
               borderRadius: BorderRadius.circular(kMobile ? 22 : 6)),
+          foregroundDecoration: Desk.buttonOutline(6),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             AppIcon(icon, size: kMobile ? 18 : 13, color: AppColors.fg1),
             SizedBox(width: kMobile ? 8 : 6),

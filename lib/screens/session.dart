@@ -1,24 +1,32 @@
-import '../solar_icons.dart';
+import '../plain_error.dart';
+import '../chat/desk_reply_box.dart';
+import '../app_popover.dart' show DeskGlass;
+import '../snippet_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart'
     show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
 import '../composer/composer_attachments.dart'
-    show ComposerAttachmentController, showAttachMenu;
+    show ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
 import 'artifacts_screen.dart' show openArtifactsList;
-import '../chat/chat_style.dart' show PhoneBubbleWidth;
+import '../chat/chat_style.dart'
+    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
+import '../chat/unread_divider.dart' show JumpToLatest;
 import '../chat/state_card.dart';
-import '../chat/ledger_line.dart' show LedgerLiveScope;
+import '../chat/event_line.dart' show EventLine;
 import '../chat/system_notice.dart';
+import '../desk_tokens.dart' show Desk;
 import '../diagnostics.dart';
 import 'session_header.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import '../chat/lane_lines.dart' show LaneNotesFold;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../chat/open_cards.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -27,12 +35,16 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../chat/model/classify_session.dart';
 import '../chat/model/envelopes.dart' show EnvelopeKind;
+import '../chat/model/work_groups.dart';
 import '../chat/activity_dock.dart';
-import '../chat/decided_card.dart';
+import '../chat/run_glass.dart'
+    show PhoneRunTag, PhoneMarkedReply, phoneRunTagWidth;
 import '../chat/send_flight.dart';
 import '../chat/shared_artifact_line.dart';
 import '../chat/activity_sheet.dart';
 import '../chat/anchored_scroll.dart';
+import '../chat/message_body.dart' show ChatMessageWithAttachments;
+import '../clock.dart' show wallClock;
 import '../chat/message_enter.dart';
 
 import '../chat/chat_card.dart';
@@ -46,11 +58,62 @@ import 'session_list_row.dart' show sessionStepLabel;
 import '../approval_code.dart';
 import '../notification_text.dart';
 import '../api.dart';
-import '../clock.dart';
+import '../connection_strip.dart';
 import '../composer/cold_strip.dart';
 import '../composer/desk_plus_menu.dart';
+import '../composer/desktop_composer.dart' show DeskModelChip;
+import 'inference_profile_editor.dart';
+import '../approval_answers.dart';
+import '../desk/approval_card.dart';
+import '../desk/escape_closes.dart';
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
+import '../desk/desk_seam.dart';
+import '../desk/reader/reader_focus.dart';
+import '../desk/reader/reader_header.dart';
+import '../desk/reader/reader_bubble.dart';
+import '../desk/reader/reader_search.dart';
+import '../desk/reader/session_report.dart';
+import '../chat/chat_faces.dart';
+import '../desk/reader/artifact_stack.dart';
+import '../desk/reader/picture_stack.dart' show PictureStack, StackItem;
+import '../desk/reader/work_log.dart'
+    show
+        WorkLogScope,
+        WorkFold,
+        kCompactTools,
+        kTightChat,
+        GridNote,
+        kGridText,
+        kGridIconLeft,
+        kGridIconGap,
+        kGridIcon,
+        TranscriptGrid,
+        kInlineIconGap,
+        RowKind,
+        rowGap,
+        phoneEdge,
+        kGapSmall,
+        kGapMedium,
+        kGapLarge,
+        kStepsRight,
+        RunTag,
+        RunMotion,
+        StepsUnfold,
+        HoldPlace,
+        StepBubbles,
+        kGlassSteps,
+        WorkLog;
+import '../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
+import '../desk/terminal/session_shell_link.dart' show shellInventory;
+import '../canvas/artifact_link_card.dart' show linkCardFor;
+import '../canvas/canvas_link.dart' show CanvasCardSegment;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
+import '../direct_notifications.dart'
+    show directUnread, leadUnread, syncDirectMessages;
+import '../chat/unsend.dart' show isUnsentEvent;
+import '../keyboard_moves.dart' show movingByKeyboard;
 import '../drafts.dart';
 import '../macos_notch.dart';
 import '../models.dart';
@@ -68,15 +131,19 @@ import '../tool_views.dart';
 import '../transcript.dart';
 import '../term.dart';
 import '../panel.dart';
+import '../desk/panels/panel_parts.dart' show PanelTitleBar;
 import '../settings_form.dart';
 import 'session_actions_page.dart';
 import '../share_inbound.dart';
 import '../session_seen.dart';
+import '../message_reactions.dart'
+    show MessageBubbleInteractive, MessageSelectionArea;
 import '../widgets.dart';
 import '../wire_frames.dart';
 import '../session_disk_cache.dart';
 import '../plain_text.dart';
 import '../turn_changes_card.dart';
+import 'turn_changes_page.dart';
 import 'artifact_viewer.dart';
 import 'tasks/task_common.dart' show openTaskDetail;
 import 'session_rail.dart';
@@ -94,7 +161,9 @@ import '../composer/composer_tray.dart';
 import '../composer/voice_note.dart';
 import '../composer/slash_menu.dart';
 import '../media_views.dart';
-import 'agent_transcript_head.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
+import '../desk/reader/agent_notes.dart'
+    show AgentNote, NoteTag, NoteBubbles, faceFlyer, kNotesRight;
 import 'agent_messaging.dart';
 import 'package:xterm/xterm.dart';
 import 'files.dart';
@@ -244,6 +313,9 @@ class SessionScreen extends StatefulWidget {
   /// A transcript to watch, not to talk to: a delegated lane's run. No
   /// composer, approvals or actions; [banner] sits under the header.
   final bool readOnly;
+
+  /// Desktop: leaves a session that could not be loaded.
+  final VoidCallback? onBack;
   final Widget? banner;
 
   const SessionScreen(
@@ -278,6 +350,7 @@ class SessionScreen extends StatefulWidget {
       this.readOnly = false,
       this.banner,
       this.onTitle,
+      this.onBack,
       this.onDeleted});
   @override
   State<SessionScreen> createState() => _SessionScreenState();
@@ -338,7 +411,16 @@ String _normEchoText(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
 String? _inboxAgentId(String sessionId) => agentIdFromInboxSessionId(sessionId);
 
 class _SessionScreenState extends State<SessionScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, ReaderComposerFocus {
+  @override
+  String get deskKey => 'session:${widget.sessionId}';
+  @override
+  FocusNode get deskFocus => _inputFocus;
+
+  /// Shows the transcript even when there is a report. Set by Open session, a
+  /// sent message and a live run, so a turn ending never swaps the page away.
+  bool _transcriptOpen = false;
+
   /// Jump-to-latest control over the transcript.
   Widget _newMessagesPill() {
     void jump() {
@@ -374,43 +456,19 @@ class _SessionScreenState extends State<SessionScreen>
         ),
       );
     }
-    // Desktop: a small centred chip, quiet until hovered.
     return Center(
-      child: Semantics(
-        button: true,
-        label: 'New messages',
-        excludeSemantics: true,
-        child: Tooltip(
-          message: 'Jump to latest',
-          child: Material(
-            color: AppColors.surface2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(R.of(7)),
-              side: BorderSide(
-                  color: AppColors.paneSeam, width: AppColors.hairline),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(R.of(7)),
-              hoverColor: AppColors.hoverPlate,
-              onTap: jump,
-              child: SizedBox(
-                height: 26,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('New messages',
-                        style: sans(11.5,
-                            height: 15 / 11.5, color: AppColors.fg2)),
-                    const SizedBox(width: 4),
-                    AppIcon('arrow-down', size: 12, color: AppColors.fg3),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+        child: JumpToLatest(visible: true, count: _newBelow, onTap: jump));
+  }
+
+  /// The agent's messages past the last row seen at the end.
+  int get _newBelow {
+    final items = _view.items;
+    final seen = items.lastIndexWhere((i) => i.key == _seenKey);
+    if (seen < 0) return 0;
+    return items
+        .skip(seen + 1)
+        .where((i) => i is AgentReplyItem && !i.quiet)
+        .length;
   }
 
   Map<String, String> _profileProviders = const {};
@@ -474,6 +532,10 @@ class _SessionScreenState extends State<SessionScreen>
   final ValueNotifier<_LiveFrame> _liveFrame =
       ValueNotifier(const _LiveFrame());
   String? _connError;
+
+  /// Desktop: nothing to show arrived in time.
+  bool _loadFailed = false;
+  Timer? _loadWait;
   bool _termOpen = false;
   bool _draggingFiles = false;
   final List<_LiveTerm> _terms = [];
@@ -491,6 +553,7 @@ class _SessionScreenState extends State<SessionScreen>
   /// profile (or the global default). [_modelFollowing] names that agent.
   String? _modelPin;
   String? _modelFollowing;
+  bool _switchingModel = false;
 
   /// When set, the composer sends a DIRECT MESSAGE to this agent instead of a
   /// turn in the current session. Null means ordinary chat input.
@@ -508,11 +571,13 @@ class _SessionScreenState extends State<SessionScreen>
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
   final _scroll = AnchoredScrollController();
+  final _runMotion = <String, RunMotion>{};
 
   /// Owns the mobile end-drawer so the actions panel can close it directly.
   /// `Navigator.pop` does NOT close a drawer, so the closer must be this key.
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _composerCardKey = GlobalKey();
+  // The phone's ask above the composer, which the glass leaves in view.
   final _modelChipKey = GlobalKey();
 
   @visibleForTesting
@@ -526,6 +591,25 @@ class _SessionScreenState extends State<SessionScreen>
       }
     });
   }
+
+  @visibleForTesting
+  Future<void> debugIngestFiles(List<File> files, {bool voiceNote = false}) =>
+      _ingest([
+        for (final f in files)
+          (
+            name: f.uri.pathSegments.isEmpty
+                ? f.path.split(Platform.pathSeparator).last
+                : f.uri.pathSegments.last,
+            localPath: f.path,
+            readBytes: f.readAsBytes,
+          )
+      ], voiceNote: voiceNote);
+
+  @visibleForTesting
+  void debugSeedVoiceTake(Uint8List bytes) => _voice.debugSeedTake(bytes);
+
+  @visibleForTesting
+  int get debugFileAttachmentCount => _fileAttachmentCount;
 
   late final VoiceNoteController _voice = VoiceNoteController(
     client: widget.client,
@@ -565,16 +649,33 @@ class _SessionScreenState extends State<SessionScreen>
 
   /// The faint bubble for a message not yet echoed. Its text flies in from the
   /// input at the moment of sending; the echoed bubble then replaces it.
-  Widget _pendingBubble(String text) {
-    final bubble = Bubble(
-        mine: true, text: text, selectable: false, client: widget.client);
-    return kMobile ? SendFlightTarget(child: bubble) : bubble;
-  }
+  Widget _pendingBubble(String text) => kMobile
+      ? SendFlightTarget(
+          child: Bubble(
+              mine: true, text: text, selectable: false, client: widget.client))
+      : _deskMessage(text: text, mine: true, sending: true);
+
+  final Map<String, GlobalKey> _postKeys = {};
+
+  /// Find in the Lead chat.
+  late final ReaderSearch _search = ReaderSearch(
+    rows: () => [
+      for (final item in _view.items)
+        if (item is UserTurnItem)
+          (item.key, searchText(item.text))
+        else if (item is AgentReplyItem && !item.quiet)
+          (item.key, searchText(item.text)),
+    ],
+    onShow: _showPost,
+  )..addListener(() {
+      if (mounted) setState(() => _transcriptDirty = true);
+    });
 
   void _trackPending(String msg, String nonce) {
     SendFlight.arm(_inputFieldKey);
     // Sending into a brand-new empty chat should still animate the first row.
     _rowsSeeded = true;
+    _transcriptOpen = true;
     _pending.add(msg);
     _pendingNonce.add(nonce);
     _pendingEchoBaseline
@@ -687,13 +788,13 @@ class _SessionScreenState extends State<SessionScreen>
       Drafts.keyFor(widget.client.baseUrl, widget.sessionId);
   bool _switchingSession = false;
 
-  /// What this composer would lose on leaving: its text and whatever is
-  /// ready to send (uploads still in flight follow on their own).
+  /// What this composer would lose on leaving: its text, ready uploads and
+  /// path-backed failed uploads (uploads still in flight follow on their own).
   Draft _currentDraft() => Draft(
         text: _input.text,
         attachments: [
           for (final a in _attachments)
-            if (a.ready) a.toDraft()
+            if (a.savedInDraft) a.toDraft()
         ],
       );
 
@@ -703,11 +804,13 @@ class _SessionScreenState extends State<SessionScreen>
   }
 
   /// Attachments change in many places; after each rebuild, save when the set
-  /// that is ready to send differs from what was last saved.
+  /// that belongs in the draft differs from what was last saved.
   String _savedAttachmentIds = '';
   void _syncDraftAttachments() {
-    final ids =
-        _attachments.where((a) => a.ready).map((a) => a.toDraft().id).join('|');
+    final ids = _attachments
+        .where((a) => a.savedInDraft)
+        .map((a) => a.toDraft().id)
+        .join('|');
     if (ids == _savedAttachmentIds) return;
     _savedAttachmentIds = ids;
     WidgetsBinding.instance.addPostFrameCallback((_) => _saveDraft());
@@ -726,10 +829,16 @@ class _SessionScreenState extends State<SessionScreen>
       _lastInput = draft.text;
     }
     if (_attachments.isEmpty && draft.attachments.isNotEmpty) {
-      _attachments.addAll(draft.attachments.map(_Attachment.fromDraft));
+      for (final d in draft.attachments) {
+        final a = _Attachment.fromDraft(d);
+        if (a.failed && !a.missing) _armAttachmentRetry(a);
+        _attachments.add(a);
+      }
     }
-    _savedAttachmentIds =
-        _attachments.where((a) => a.ready).map((a) => a.toDraft().id).join('|');
+    _savedAttachmentIds = _attachments
+        .where((a) => a.savedInDraft)
+        .map((a) => a.toDraft().id)
+        .join('|');
   }
 
   void _interceptBigPaste() {
@@ -869,6 +978,15 @@ class _SessionScreenState extends State<SessionScreen>
   // (1) a fresh connection resends anything still unacked against the authoritative
   // snapshot; (2) a watchdog forces a resync if _pending doesn't clear in time.
   bool _freshConn = false;
+
+  /// Runs from a press of Stop until the turn ends or gives no sign of it.
+  Timer? _stopping;
+
+  /// This connection has carried a frame, so typing in a terminal reaches it.
+  bool _termAttached = false;
+
+  /// A terminal changed size while nothing could be told.
+  bool _termResized = false;
   bool _serverSupportsHeartbeat = false;
 
   /// Hidden / backgrounded: no attach socket. Background watching is the
@@ -883,6 +1001,55 @@ class _SessionScreenState extends State<SessionScreen>
   Map<String, dynamic>? _pendingDecision;
   Timer? _decisionTimer;
   Timer? _decisionGiveUp;
+
+  /// The approval answer that never arrived: its request and its kind.
+  ({String request, String kind})? _failedApproval;
+
+  /// The question whose answer never arrived.
+  String? _failedAnswer;
+
+  /// Whether [decision] answers the approval now on show. One for an earlier
+  /// request has already done its work.
+  bool _answersCurrent(Map<String, dynamic> decision) {
+    final now = pendingApprovalRequest(_state?.events ?? const []);
+    final id = decision['request_id'];
+    return now != null &&
+        (id == null ||
+            now['request_id'] == null ||
+            id == now['request_id']);
+  }
+
+  /// This screen's answer, as the other copies of the request see it.
+  ApprovalAnswer? _sharedAnswer;
+  String? _sharedRequest;
+
+  /// Settles [_sharedAnswer] by what the log says, once the request is answered.
+  void _settleShared() {
+    final shared = _sharedAnswer;
+    final id = _sharedRequest;
+    if (shared == null || id == null) return;
+    final events = _state?.events ?? const [];
+    final said = events.lastWhere(
+        (e) =>
+            e['kind'] == 'decision' &&
+            e['request'] == 'approval' &&
+            e['via'] != 'rule' &&
+            e['request_id'] == id,
+        orElse: () => const {});
+    if (said.isNotEmpty) {
+      _sharedAnswer = null;
+      ApprovalAnswers.instance.finish(shared,
+          arrived: true,
+          kind: said['outcome'] == 'denied'
+              ? 'deny'
+              : shared.denied
+                  ? 'approve'
+                  : null);
+    } else if (pendingApprovalRequest(events)?['request_id'] != id) {
+      _sharedAnswer = null;
+      ApprovalAnswers.instance.drop(shared);
+    }
+  }
 
   // Force a fresh snapshot when an optimistic message hasn't been echoed in time —
   // the reconnect path then resends whatever the server truly never received.
@@ -920,6 +1087,18 @@ class _SessionScreenState extends State<SessionScreen>
   // Send an approve/deny/answer and hold it until the run acknowledges it (leaves
   // waiting_for_input). If it doesn't in time, the decision was lost — resync and
   // resend so the approval bar can't hang at "Sending…".
+  /// Desktop, tight: a question with answers to tap keeps the message box,
+  /// and what you type there is your own answer.
+  bool get _composerAnswers {
+    final q = _state?.pendingQuestion;
+    return !kMobile &&
+        kTightChat &&
+        !widget.readOnly &&
+        _state?.status == 'waiting_for_input' &&
+        q != null &&
+        questionTakesComposer(q);
+  }
+
   void _sendDecision(Map<String, dynamic> m) {
     final k = m['kind'];
     final outbound = Map<String, dynamic>.from(m);
@@ -932,12 +1111,45 @@ class _SessionScreenState extends State<SessionScreen>
       // idempotency key instead of sending an untracked frame.
       outbound['nonce'] ??= _nextNonce();
       outbound['via'] ??= 'app';
-      setState(() => _pendingDecision = outbound);
+      final id = m['request_id'];
+      if (!kMobile && k != 'answer' && id is String) {
+        final shared = ApprovalAnswers.instance.start(widget.sessionId, id, k);
+        if (shared == null) return;
+        _sharedAnswer = shared;
+        _sharedRequest = id;
+      }
+      setState(() {
+        _pendingDecision = outbound;
+        _failedApproval = null;
+        _failedAnswer = null;
+      });
       _decisionGiveUp?.cancel();
       _decisionGiveUp = Timer(const Duration(seconds: 15), () {
         if (!mounted || _closed || _pendingDecision == null) return;
         if (_state?.status != 'waiting_for_input') return;
+        final lost = _pendingDecision!;
+        final request = pendingApprovalRequest(_state!.events);
         setState(() => _pendingDecision = null);
+        if (!kMobile &&
+            _state!.pendingQuestion == null &&
+            lost['kind'] != 'answer') {
+          // The card says so itself, beside Retry.
+          if (request != null && _answersCurrent(lost)) {
+            setState(() => _failedApproval =
+                (request: approvalKey(request), kind: '${lost['kind']}'));
+            if (_sharedAnswer case final shared?) {
+              _sharedAnswer = null;
+              ApprovalAnswers.instance.finish(shared, arrived: false);
+            }
+          }
+          return;
+        }
+        final question = _state!.pendingQuestion;
+        if (question != null && lost['kind'] == 'answer') {
+          setState(() => _failedAnswer = jsonEncode(question));
+          // The desktop card says so itself, beside Retry.
+          if (!kMobile) return;
+        }
         toast(context, "That didn't reach the session. Try again.",
             danger: true);
       });
@@ -978,7 +1190,7 @@ class _SessionScreenState extends State<SessionScreen>
 
   /// Persist the session's cold-resume mode, restoring the previous one when
   /// the daemon refuses. Returns whether the pick stuck.
-  Future<bool> _setResumeMode(String mode) async {
+  Future<bool> _setResumeMode(String mode, {VoidCallback? onRetry}) async {
     final before = _resumeMode;
     setState(() => _resumeMode = mode);
     try {
@@ -987,7 +1199,10 @@ class _SessionScreenState extends State<SessionScreen>
     } catch (e) {
       if (mounted) {
         setState(() => _resumeMode = before);
-        toast(context, "Couldn't change cold resume: $e", danger: true);
+        toast(context, "Couldn't change cold resume: ${thrownText(e)}",
+            danger: true,
+            actionLabel: kMobile && onRetry != null ? 'Retry' : null,
+            onAction: kMobile ? onRetry : null);
       }
       return false;
     }
@@ -999,7 +1214,10 @@ class _SessionScreenState extends State<SessionScreen>
   /// daemon resumes on the next turn.
   Future<void> _onColdPick(String mode) async {
     final wasAsk = _resumeMode == 'ask';
-    if (!await _setResumeMode(mode) || !mounted || !wasAsk) return;
+    final saved = await _setResumeMode(mode, onRetry: () {
+      if (mounted && _cold != null) _onColdPick(mode);
+    });
+    if (!saved || !mounted || !wasAsk) return;
     if (mode == 'lean') _send({'kind': 'continue_lean'});
     _warmSeenAt = DateTime.now();
     setState(() => _cold = null);
@@ -1007,16 +1225,23 @@ class _SessionScreenState extends State<SessionScreen>
 
   bool _keepAwake = false;
 
-  Future<void> _setAutoSettle(bool on) async {
+  /// The service has said which it is.
+  bool _keepAwakeKnown = false;
+
+  /// False when it did not save. Desktop says so on the row itself.
+  Future<bool> _setAutoSettle(bool on) async {
     final before = _keepAwake;
-    _keepAwake = !on;
+    setState(() => _keepAwake = !on);
     try {
       await widget.client.setKeepAwake(widget.sessionId, !on);
+      return true;
     } catch (e) {
-      _keepAwake = before;
-      if (mounted) {
-        toast(context, "Couldn't change auto-settle: $e", danger: true);
+      if (!mounted) return false;
+      setState(() => _keepAwake = before);
+      if (kMobile) {
+        toast(context, "Couldn't change auto-settle: ${thrownText(e)}", danger: true);
       }
+      return false;
     }
   }
 
@@ -1028,7 +1253,13 @@ class _SessionScreenState extends State<SessionScreen>
     widget.client.sessions().then((list) {
       if (!mounted) return;
       final me = list.where((x) => x.id == widget.sessionId).firstOrNull;
-      _keepAwake = me?.keepAwake ?? false;
+      final awake = me?.keepAwake ?? false;
+      if (me != null && (!_keepAwakeKnown || awake != _keepAwake)) {
+        setState(() {
+          _keepAwake = awake;
+          _keepAwakeKnown = true;
+        });
+      }
       final now = me?.settled ?? false;
       final mode = me?.resumeMode;
       _loadHeaderAgent(me);
@@ -1058,7 +1289,10 @@ class _SessionScreenState extends State<SessionScreen>
       final a = agents.where((x) => x.id == id).firstOrNull;
       if (a != null) {
         _knownAgentNames[id] = a.displayName;
-        setState(() => _meAgentName = a.displayName);
+        setState(() {
+          _meAgentName = a.displayName;
+          _transcriptDirty = true;
+        });
       }
     }).catchError((_) {});
   }
@@ -1072,12 +1306,186 @@ class _SessionScreenState extends State<SessionScreen>
     unawaited(widget.client.sessionSeen(widget.sessionId).catchError((_) {}));
   }
 
+  /// Lead's messages to the user that were unread while this screen was up.
+  final _leadInbox = <String, CoordinationEvent>{};
+  bool _leadInboxLoading = false;
+  bool _leadInboxStale = false;
+
+  void _onLeadUnread() {
+    if (kMobile || !_isLead || leadUnread == 0) return;
+    unawaited(_loadLeadInbox());
+    _queueLeadRead();
+  }
+
+  /// Waits for the live transcript: a cached one may lack a message's row.
+  Future<void> _loadLeadInbox() async {
+    if (_channel == null || _freshConn) return;
+    if (_leadInboxLoading) {
+      _leadInboxStale = true;
+      return;
+    }
+    _leadInboxLoading = true;
+    final client = widget.client;
+    try {
+      final page = await client.agentThreadPage(
+          peerId: 'lead', latest: true, limit: 100);
+      if (!mounted ||
+          !_isLead ||
+          _freshConn ||
+          client.baseUrl != widget.client.baseUrl) {
+        return;
+      }
+      setState(() {
+        for (final e in page.events) {
+          if (isUnsentEvent(e)) _leadInbox.remove(e.eventId);
+        }
+        for (final e in page.events.reversed
+            .where((e) => e.actorKind == 'agent')
+            .take(leadUnread)) {
+          if (!isUnsentEvent(e)) _leadInbox[e.eventId] = e;
+        }
+        _transcriptDirty = true;
+      });
+    } catch (_) {
+      // The next count change retries.
+    } finally {
+      _leadInboxLoading = false;
+      if (_leadInboxStale) {
+        _leadInboxStale = false;
+        if (mounted) _onLeadUnread();
+      }
+    }
+  }
+
+  int _leadReadThrough = 0;
+  bool _leadReadQueued = false;
+  bool _leadReading = false;
+
+  /// Reads Lead's messages up to the newest whose own row is on screen. Phones
+  /// fold those rows away and show no Lead count.
+  void _queueLeadRead() {
+    if (kMobile ||
+        !_isLead ||
+        leadUnread == 0 ||
+        _leadReadQueued ||
+        _leadReading) {
+      return;
+    }
+    _leadReadQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _leadReadQueued = false;
+      if (!mounted ||
+          !_isLead ||
+          !_live ||
+          _parked ||
+          !TickerMode.valuesOf(context).enabled ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+      final seen = _lastVisibleLeadMessage();
+      if (seen != null) {
+        unawaited(_acknowledgeLead(seen.sequence, seen.eventId));
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Message id to the key of the transcript row that shows it.
+  Map<String, String> _leadRows() {
+    final rows = <String, String>{};
+    void add(Object? id, String key) {
+      if (_leadInbox.containsKey(id)) rows[id! as String] = key;
+    }
+
+    for (final item in _view.items) {
+      if (item is SharedArtifactItem) add(item.eventId, item.key);
+      if (item is SharedCanvasItem) add(item.eventId, item.key);
+      if (item is! ToolRunItem) continue;
+      for (final e in item.entries.whereType<StepEntry>()) {
+        // A share with no card shows nothing of what was shared.
+        if (toolBaseName(e.step.tool) == 'share_artifact') continue;
+        add(e.step.data?['event_id'], 'tool-row-${e.key}');
+      }
+    }
+    return rows;
+  }
+
+  /// Messages no loaded row shows, such as a reminder the service sends as
+  /// Lead. While Lead works its own row may still be on the way.
+  List<CoordinationEvent> _leadUnshown() {
+    if (kMobile || !_isLead || _leadInbox.isEmpty) return const [];
+    final rows = _leadRows();
+    final working = _state?.status == 'running';
+    return [
+      for (final e in _leadInbox.values)
+        if (!rows.containsKey(e.eventId) &&
+            !(working && e.payload['origin_session'] == 'lead'))
+          e
+    ]..sort((a, b) => a.sequence.compareTo(b.sequence));
+  }
+
+  CoordinationEvent? _lastVisibleLeadMessage() {
+    final waiting = [
+      for (final e in _leadInbox.values)
+        if (e.sequence > _leadReadThrough) e
+    ]..sort((a, b) => b.sequence.compareTo(a.sequence));
+    if (waiting.isEmpty || !_scroll.hasClients) return null;
+    final rows = _leadRows();
+    final shown = <String>{};
+    void visit(Element e) {
+      if (e.widget.key case ValueKey<String>(:final value)) {
+        final box = e.findRenderObject();
+        if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
+          if (RenderAbstractViewport.maybeOf(box) case final RenderBox view) {
+            final at = MatrixUtils.transformRect(
+                box.getTransformTo(view), Offset.zero & box.size);
+            if (!at.overlaps(Offset.zero & view.size)) return;
+            shown.add(value);
+          }
+        }
+      }
+      e.visitChildElements(visit);
+    }
+
+    _scroll.position.context.storageContext.visitChildElements(visit);
+    return waiting
+        .where((e) =>
+            shown.contains(rows[e.eventId] ?? 'lead-message-${e.eventId}'))
+        .firstOrNull;
+  }
+
+  Future<void> _acknowledgeLead(int sequence, String eventId) async {
+    _leadReading = true;
+    final client = widget.client;
+    var accepted = false;
+    try {
+      await client.markAgentThreadReadThrough(
+          peerId: 'lead', sequence: sequence, eventId: eventId);
+      accepted = true;
+      unawaited(syncDirectMessages(
+              Instance(name: '', url: client.baseUrl, token: client.token),
+              client: client)
+          .catchError((Object _) {}));
+    } catch (_) {
+      // The next build, scroll or count change retries.
+    } finally {
+      _leadReading = false;
+    }
+    if (!accepted || !mounted || client.baseUrl != widget.client.baseUrl) {
+      return;
+    }
+    _leadReadThrough = sequence;
+    _queueLeadRead();
+  }
+
   Future<void> _wake() async {
     try {
       await widget.client.unsettleSession(widget.sessionId);
       if (mounted) setState(() => _settled = false);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't wake: $e", danger: true);
+      if (mounted) toast(context, "Couldn't wake: ${thrownText(e)}", danger: true);
     }
   }
 
@@ -1156,13 +1564,15 @@ class _SessionScreenState extends State<SessionScreen>
     _input.addListener(_interceptBigPaste);
     _restoreDraft();
     _postSeen();
+    directUnread.addListener(_onLeadUnread);
+    _onLeadUnread();
     _input.addListener(_saveDraft);
     _input.addListener(_trackMention);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.onMacControls
-            ?.call(() => _send({'kind': 'interrupt'}), _performMacAction);
+            ?.call(_interrupt, _performMacAction);
       }
     });
     if (!_live && _state != null) _parked = true;
@@ -1291,6 +1701,7 @@ class _SessionScreenState extends State<SessionScreen>
         });
       }
     }
+    _awaitFirstLoad();
     _connect();
     if (_isLead) {
       unawaited(widget.client
@@ -1298,6 +1709,43 @@ class _SessionScreenState extends State<SessionScreen>
           .timeout(const Duration(seconds: 8))
           .catchError((_) => ''));
     }
+  }
+
+  void _awaitFirstLoad() {
+    _loadWait?.cancel();
+    if (kMobile || !mounted) return;
+    if (_loadFailed) _setState(() => _loadFailed = false);
+    if (_state != null) return;
+    _loadWait = Timer(const Duration(seconds: 15), _firstLoadFailed);
+  }
+
+  void _firstLoadFailed() {
+    if (kMobile || _parked || _state != null || _loadFailed) return;
+    _setState(() => _loadFailed = true);
+  }
+
+  Widget _couldNotLoad() {
+    final back = widget.onBack ??
+        (Navigator.canPop(context)
+            ? () => unawaited(Navigator.maybePop(context))
+            : null);
+    return DeskNote(
+      "Couldn't load session",
+      _connError == null
+          ? 'It has not answered. It opens by itself if it does.'
+          : "This machine can't be reached, and there is no saved copy of the session here.",
+      action: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            DeskRetry(onTap: () {
+              _awaitFirstLoad();
+              _retryNow();
+            }),
+            if (back != null) DeskRetry(label: 'Back', onTap: back),
+          ]),
+    );
   }
 
   @override
@@ -1329,6 +1777,9 @@ class _SessionScreenState extends State<SessionScreen>
           Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId),
           _currentDraft(),
           now: true);
+      _voice.keepInDraft(
+          Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId));
+      unawaited(_voice.discard());
       _parked = !_live;
       _title = _isLead ? 'Lead' : widget.title;
       // PageView normally keys each session, but a parent may reuse this State
@@ -1364,6 +1815,9 @@ class _SessionScreenState extends State<SessionScreen>
       _transcriptDirty = true;
       _lastItemKey = null;
       _unseenBelow = false;
+      _leadReadThrough = 0;
+      _leadInbox.clear();
+      _onLeadUnread();
       unawaited(_startSession());
     }
     if (widget.inboundShare != null &&
@@ -1396,7 +1850,10 @@ class _SessionScreenState extends State<SessionScreen>
           _reconnectAttempt = 0;
           _connect();
         }
-        if (state == AppLifecycleState.resumed) _loadModel();
+        if (state == AppLifecycleState.resumed) {
+          _loadModel();
+          _queueLeadRead();
+        }
       } else if (_pending.isNotEmpty || _optimisticQueued.isNotEmpty) {
         _unpark();
       }
@@ -1506,6 +1963,7 @@ class _SessionScreenState extends State<SessionScreen>
   void _park() {
     if (_parked) return;
     _parked = true;
+    _loadWait?.cancel();
     // Android can restore the activity with the previous EditableText still
     // focused after a bottom-swipe app switch. Release the focus before the
     // route is resized again so the IME cannot remain visually stuck on resume.
@@ -1525,6 +1983,7 @@ class _SessionScreenState extends State<SessionScreen>
     _parked = false;
     if (_closed) return;
     _reconnectAttempt = 0;
+    _awaitFirstLoad();
     _connect();
   }
 
@@ -1540,6 +1999,9 @@ class _SessionScreenState extends State<SessionScreen>
   String? _lastItemKey;
   bool _unseenBelow = false;
 
+  /// The last row when the reader was at the end.
+  String? _seenKey;
+
   // Always keep one Scrollable attached to _scroll (no ListView/CustomScrollView swaps).
   Widget _transcriptList({
     required EdgeInsets padding,
@@ -1547,20 +2009,25 @@ class _SessionScreenState extends State<SessionScreen>
     required int? Function(Key) findChildIndexCallback,
     required IndexedWidgetBuilder itemBuilder,
   }) =>
-      ListView.builder(
-        controller: _scroll,
-        reverse: true,
-        scrollCacheExtent: ScrollCacheExtent.pixels(400),
-        padding: padding,
-        itemCount: itemCount,
-        findChildIndexCallback: findChildIndexCallback,
-        itemBuilder: itemBuilder,
+      OpenCards(
+        chat: widget.sessionId,
+        onMoving: (now) => _bottom.cardMoving(now, _scroll),
+        child: ListView.builder(
+          controller: _scroll,
+          reverse: true,
+          scrollCacheExtent: ScrollCacheExtent.pixels(400),
+          padding: padding,
+          itemCount: itemCount,
+          findChildIndexCallback: findChildIndexCallback,
+          itemBuilder: itemBuilder,
+        ),
       );
 
   bool _onScroll(ScrollNotification n) {
     // Repaint only on the pinned/unpinned edge — it toggles the floating
     // "jump to latest" button over the transcript.
     if (_bottom.handleScroll(n, _scroll) && mounted) setState(() {});
+    _queueLeadRead();
     return false;
   }
 
@@ -1588,16 +2055,22 @@ class _SessionScreenState extends State<SessionScreen>
 
   @override
   void dispose() {
+    for (final m in _runMotion.values) {
+      m.dispose();
+    }
     DraftSink.unregister(this);
     _closed = true;
     Diag.crumb('session close ${widget.sessionId}');
+    if (_isLead && !kMobile) _search.dispose();
     _viewFeed.dispose();
     _tray.dispose();
     _agentEventsSub?.cancel();
     modelsRevision.removeListener(_loadModel);
+    directUnread.removeListener(_onLeadUnread);
     _input.removeListener(_interceptBigPaste);
     _input.removeListener(_saveDraft);
     Drafts.instance.save(_draftKey, _currentDraft(), now: true);
+    _voice.keepInDraft(_draftKey);
     // Tool batches are not disposed: the desktop side pane can still be
     // showing one after this screen goes, and they hold no resources.
     _inputFocus.unfocus();
@@ -1607,6 +2080,9 @@ class _SessionScreenState extends State<SessionScreen>
     _ackTimer?.cancel();
     _decisionTimer?.cancel();
     _decisionGiveUp?.cancel();
+    _stopping?.cancel();
+    _loadWait?.cancel();
+    if (_sharedAnswer case final shared?) ApprovalAnswers.instance.drop(shared);
     _streamFlushTimer?.cancel();
     _liveFrame.dispose();
     _sub?.cancel();
@@ -1632,32 +2108,46 @@ class _SessionScreenState extends State<SessionScreen>
     super.dispose();
   }
 
+  String? _failedFor(List<Map<String, dynamic>> events) {
+    final failed = _failedApproval;
+    final request = pendingApprovalRequest(events);
+    return failed != null &&
+            request != null &&
+            approvalKey(request) == failed.request
+        ? failed.kind
+        : null;
+  }
+
   bool _pendingApproval(List<Map<String, dynamic>> events) =>
       _pendingApprovalTotal(events) > 0;
 
   // How many tool calls this batch is awaiting approval (0 = none pending). Drives
   // whether "Approve all" is shown — it only makes sense with more than one.
   int _pendingApprovalTotal(List<Map<String, dynamic>> events) {
-    for (var i = events.length - 1; i >= 0; i--) {
-      final e = events[i];
-      final k = e['kind'];
-      if (k == 'approval_request') return (e['total'] as num?)?.toInt() ?? 1;
-      if (k == 'tool_result' || k == 'assistant_text') return 0;
-    }
-    return 0;
+    final request = pendingApprovalRequest(events);
+    if (request == null) return 0;
+    return (request['total'] as num?)?.toInt() ?? 1;
   }
 
   bool get _glassHeader => kMobile && !widget.readOnly;
   double _composerH = 0;
+
+  /// The session panel is showing as a floating card.
+  bool _railFloats = false;
 
   // The fade sits over rows; only the solid ground below it reserves space.
   double get _composerSolidH => math.max(0.0, _composerH - _composerFade);
 
   @override
   // Phones keep Lead as a chat; desktop reads it like any session.
-  Widget build(BuildContext context) => _isLead && kMobile
-      ? ChatBubbleScope(child: _buildScreen(context))
-      : _buildScreen(context);
+  // A session is a chat with one agent: its transcript shows no faces.
+  Widget build(BuildContext context) => ChatFaces(
+      show: false,
+      // Desktop: the agent's messages read as plain text, no bubble.
+      plain: !kMobile && kStepsRight && !_isLead,
+      child: _isLead && kMobile
+          ? ChatBubbleScope(child: _buildScreen(context))
+          : _buildScreen(context));
 
   // Phones draw the flat rounded thread surface of the approved design.
   Widget _chatBackdrop(Widget body) =>
@@ -1668,6 +2158,7 @@ class _SessionScreenState extends State<SessionScreen>
   Widget _buildScreen(BuildContext context) {
     // Depend on Theme so this rebuilds when the user switches palettes.
     Theme.of(context);
+    _queueLeadRead();
     _syncDraftAttachments();
     final s = _state;
     final reported = s?.status ?? 'connecting';
@@ -1676,20 +2167,95 @@ class _SessionScreenState extends State<SessionScreen>
         : reported;
     final running = status == 'running';
     final waiting = status == 'waiting_for_input';
+    // Desktop keeps the card up, its buttons off, until the answer lands.
+    final answering = !kMobile &&
+        reported == 'waiting_for_input' &&
+        _pendingDecision != null &&
+        _pendingDecision!['kind'] != 'answer';
+    final answeringQuestion = reported == 'waiting_for_input' &&
+        _pendingDecision?['kind'] == 'answer';
     final allEvents = s?.events ?? const [];
     final events = allEvents;
     if (_transcriptDirty || _transcriptCache == null) {
       _transcriptCache = _transcript(events);
       _transcriptDirty = false;
     }
-    final items = _transcriptCache!;
+    // Desktop: an ask sits in the chat, right under the work it holds up,
+    // not in a bar of its own above the composer.
+    // An approval whose step is in the chat is that step's own row.
+    final request = kMobile ? null : pendingApprovalRequest(events);
+    final askInStep = request != null &&
+        approvalCall(events, request, pairToolEvents(events)) != null;
+    final deskAsk = kMobile || widget.readOnly
+        ? null
+        : (waiting || answering) &&
+                s?.pendingQuestion == null &&
+                _pendingApproval(events)
+            ? ApprovalBar(
+                key: const ValueKey('desk-ask-approval'),
+                inStep: askInStep || kTightChat,
+                events: events,
+                onSend: _sendDecision,
+                agentId: _sessionAgentId,
+                agentName: _meAgentName,
+                showApproveAll: _pendingApprovalTotal(events) > 1,
+                failed: _failedFor(events),
+                offline: _connError != null,
+                deskKey: deskKey,
+                sessionId: widget.sessionId)
+            : (waiting || answeringQuestion) && s?.pendingQuestion != null
+                ? Visibility(
+                    visible: waiting,
+                    maintainState: true,
+                    child: QuestionBar(
+                        key: ValueKey(jsonEncode(s!.pendingQuestion!)),
+                        question: s.pendingQuestion!,
+                        agentName: _meAgentName,
+                        agentId: _sessionAgentId,
+                        failed: _failedAnswer != null &&
+                            _failedAnswer == jsonEncode(s.pendingQuestion),
+                        active: widget.acceptDrops && _live && !_parked,
+                        ownAnswerInComposer: _composerAnswers,
+                        onSend: _sendDecision))
+                : null;
+    final stepAsk =
+        deskAsk is ApprovalBar && askInStep ? deskAsk : null;
+    final items = deskAsk == null || stepAsk != null
+        ? _transcriptCache!
+        : [
+            ..._transcriptCache!,
+            KeyedSubtree(
+              key: const ValueKey('desk-ask'),
+              child: Padding(
+                // Tight: the ask lays itself out on the transcript's grid.
+                padding: kTightChat
+                    ? const EdgeInsets.only(top: kBubbleWorkGap, bottom: 4)
+                    : const EdgeInsets.only(
+                        left: ReaderBubble.faceColumn, top: 8, bottom: 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                      // Tight: to the transcript's right line, as an
+                      // approval's buttons and the counts are.
+                      constraints: kTightChat
+                          ? const BoxConstraints()
+                          : const BoxConstraints(maxWidth: kAgentBubbleWidth),
+                      child: deskAsk),
+                ),
+              ),
+            ),
+          ];
+    final report = _transcriptOpen ? null : _finishedReport;
     final viewItems = _view.items;
     final newestKey = viewItems.isEmpty ? null : viewItems.last.key;
     if (newestKey != _lastItemKey) {
       if (_lastItemKey != null && !_stickToBottom) _unseenBelow = true;
       _lastItemKey = newestKey;
     }
-    if (_stickToBottom) _unseenBelow = false;
+    if (_stickToBottom) {
+      _unseenBelow = false;
+      _seenKey = newestKey;
+    }
     // The mobile end-drawer is the ONLY host for the action list on a phone, so
     // the scaffold needs a key (Navigator.pop cannot close a drawer) and the
     // drawer itself. Desktop keeps the pull-up sheet.
@@ -1703,10 +2269,10 @@ class _SessionScreenState extends State<SessionScreen>
           ? Colors.transparent
           : AppColors.pageCanvas,
       resizeToAvoidBottomInset: false,
-      body: LedgerLiveScope(
-          agentId: _sessionAgentId,
-          startedAt: s?.turnStartedAt,
-          onStop: running ? () => _send({'kind': 'interrupt'}) : null,
+      body: WorkLogScope(
+          onOpenFile: _openChangedFile,
+          onLeave: _inputFocus.requestFocus,
+          waitingAsk: stepAsk,
           child: _chatBackdrop(SafeArea(
             bottom: false,
             child: Stack(children: [
@@ -1714,7 +2280,7 @@ class _SessionScreenState extends State<SessionScreen>
                 child: LayoutBuilder(
                     builder: (context, column) => ValueListenableBuilder<bool>(
                         valueListenable: sessionRailCollapsed,
-                        builder: (context, railHidden, _) => _withTermDock(Row(
+                        builder: (context, railHidden, _) => _underRail(column, _withTermDock(Row(
                               // With the panel open, chat and panel sit together as one
                               // centred pair instead of the panel hugging the window edge.
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -1732,32 +2298,27 @@ class _SessionScreenState extends State<SessionScreen>
                                     // here is what lets the cards be capped and scroll instead.
                                     LayoutBuilder(builder: (context, pane) {
                                       final barsCap = pane.maxHeight * 0.6;
-                                      final composerAbsent =
-                                          waiting && s?.pendingQuestion != null;
+                                      final composerAbsent = waiting &&
+                                          s?.pendingQuestion != null &&
+                                          !_composerAnswers;
                                       final bottomBars = <Widget>[
                                         // The question/approval bars are PINNED here (not inside the scroll
                                         // list) so a "needs input" request is always visible — buried at the
                                         // bottom of a scrolled-up transcript it read as "the agent is stuck".
-                                        if (!widget.readOnly &&
-                                            waiting &&
+                                        if (kMobile &&
+                                            !widget.readOnly &&
+                                            (waiting || answering) &&
+                                            s?.pendingQuestion == null &&
                                             _pendingApproval(events))
                                           _centerWide(ConstrainedBox(
                                             constraints: BoxConstraints(
                                                 maxHeight: barsCap),
                                             child: Padding(
                                               padding: EdgeInsets.fromLTRB(
-                                                  kMobile
-                                                      ? M.gutter
-                                                      : (widget.embedded
-                                                          ? 0
-                                                          : S.s20),
+                                                  kMobile ? M.gutter : 24,
                                                   S.s6,
-                                                  kMobile
-                                                      ? M.gutter
-                                                      : (widget.embedded
-                                                          ? 0
-                                                          : S.s20),
-                                                  0),
+                                                  kMobile ? M.gutter : 24,
+                                                  kMobile ? 0 : 4),
                                               child: ChatCardAccent(
                                                 color: agentTintFor(
                                                     _sessionAgentId ??
@@ -1767,21 +2328,30 @@ class _SessionScreenState extends State<SessionScreen>
                                                     onSend: _sendDecision,
                                                     agentId: _sessionAgentId,
                                                     agentName: _meAgentName,
-                                                    active:
-                                                        widget.acceptDrops &&
-                                                            _live &&
-                                                            !_parked,
                                                     showApproveAll:
                                                         _pendingApprovalTotal(
                                                                 events) >
-                                                            1),
+                                                            1,
+                                                    failed:
+                                                        _failedFor(events),
+                                                    offline:
+                                                        _connError != null,
+                                                    deskKey: deskKey,
+                                                    sessionId:
+                                                        widget.sessionId),
                                               ),
                                             ),
-                                          )),
-                                        if (!widget.readOnly &&
-                                            waiting &&
+                                          ), extra: kMobile ? 0 : 2 * S.s20),
+                                        if (kMobile &&
+                                            !widget.readOnly &&
+                                            (waiting || answeringQuestion) &&
                                             s?.pendingQuestion != null)
-                                          _centerWide(ConstrainedBox(
+                                          // Hidden, not removed, while the answer is on
+                                          // its way: a lost one has to come back filled in.
+                                          Visibility(
+                                              visible: waiting,
+                                              maintainState: true,
+                                              child: _centerWide(ConstrainedBox(
                                             constraints: BoxConstraints(
                                                 maxHeight: barsCap),
                                             child: Padding(
@@ -1811,6 +2381,11 @@ class _SessionScreenState extends State<SessionScreen>
                                                         s.pendingQuestion!,
                                                     agentName: _meAgentName,
                                                     agentId: _sessionAgentId,
+                                                    failed: _failedAnswer !=
+                                                            null &&
+                                                        _failedAnswer ==
+                                                            jsonEncode(s
+                                                                .pendingQuestion),
                                                     active:
                                                         widget.acceptDrops &&
                                                             _live &&
@@ -1818,7 +2393,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                     onSend: _sendDecision),
                                               ),
                                             ),
-                                          )),
+                                          ))),
                                         // Phone: the notice rides the composer, like the cold one.
                                         if (!widget.readOnly &&
                                             _settled &&
@@ -1828,10 +2403,10 @@ class _SessionScreenState extends State<SessionScreen>
                                         if (!widget.readOnly && !composerAbsent)
                                           _centerWide(
                                               _inputBar(running,
-                                                  top: !kMobile
-                                                      ? (_connError != null
-                                                          ? _deskConnectionNotice()
-                                                          : null)
+                                                  top: _connError != null
+                                                      ? _deskConnectionNotice()
+                                                      : !kMobile
+                                                      ? null
                                                       : _settled
                                                           ? _settledNotice(
                                                               inComposer: true)
@@ -1859,260 +2434,221 @@ class _SessionScreenState extends State<SessionScreen>
                                               _centerWide(widget.banner!),
                                             // Lead's mobile top bar has no status line.
                                             // Desktop shows it above the composer instead.
+                                            // With a composer the strip sits on it;
+                                            // a read-only chat shows it up top.
                                             if (_connError != null &&
-                                                (kMobile
-                                                    ? widget.mobileTopBar !=
-                                                        null
-                                                    : widget.readOnly))
+                                                widget.readOnly)
                                               _disconnectedBanner(),
                                             Expanded(
                                               // The glass header's frost reaches up behind the status bar.
                                               child: Stack(
                                                   clipBehavior: Clip.none,
                                                   children: [
-                                                    s == null
-                                                        ? Center(
-                                                            child:
-                                                                DelayedSpinner(
-                                                                    size: 22))
-                                                        : NotificationListener<
-                                                                ScrollNotification>(
-                                                            onNotification:
-                                                                _onScroll,
-                                                            child: Builder(
-                                                                builder:
-                                                                    (context) {
-                                                              final timeline =
-                                                                  <Widget>[
-                                                                if (items
-                                                                        .isEmpty &&
-                                                                    !running &&
-                                                                    !widget
-                                                                        .readOnly)
-                                                                  Padding(
-                                                                    padding: EdgeInsets.only(
-                                                                        top: S.of(
-                                                                            48),
-                                                                        bottom:
-                                                                            S.s24),
-                                                                    child: Column(
-                                                                        children: [
-                                                                          AgentMochi(
-                                                                              _sessionAgentId ?? 'snippet',
-                                                                              size: kMobile ? 96 : 120),
-                                                                          SizedBox(
-                                                                              height: S.of(14)),
-                                                                          Text(
-                                                                              'What are we making?',
-                                                                              style: sans(kMobile ? 22 : 26, spacing: -0.4, color: AppColors.fg1)),
-                                                                        ]),
-                                                                  ),
-                                                                // Desktop: Lead's identity tops its history, like an agent thread.
-                                                                if (_isLead &&
-                                                                    !kMobile &&
-                                                                    _transcriptStart ==
-                                                                        0 &&
-                                                                    items
-                                                                        .isNotEmpty)
-                                                                  const AgentTranscriptHead(
-                                                                      key: ValueKey(
-                                                                          'mc-head'),
-                                                                      agentId:
-                                                                          'lead',
-                                                                      name:
-                                                                          'Lead',
-                                                                      purpose:
-                                                                          'Coordinates your agents and sessions'),
-                                                                if (_transcriptStart >
-                                                                        0 &&
-                                                                    items
-                                                                        .isNotEmpty)
-                                                                  Padding(
-                                                                    key: const ValueKey(
-                                                                        'load-earlier'),
-                                                                    padding: EdgeInsets.only(
-                                                                        bottom:
-                                                                            S.s12),
-                                                                    child:
-                                                                        Center(
-                                                                      child: _loadingOlderTranscript
-                                                                          ? const SizedBox(
-                                                                              height: 28,
-                                                                              child: Center(child: Spinner(size: 14)))
-                                                                          : TextAction('Show earlier messages', icon: 'history', onTap: _loadOlderTranscript),
+                                                    s == null && _loadFailed
+                                                        ? _couldNotLoad()
+                                                        : s == null
+                                                        ? const ChatSkeleton()
+                                                        : report != null
+                                                            ? _reportView(
+                                                                report)
+                                                            : NotificationListener<
+                                                                    ScrollNotification>(
+                                                                onNotification:
+                                                                    _onScroll,
+                                                                child: Builder(
+                                                                    builder:
+                                                                        (context) {
+                                                                  final timeline =
+                                                                      <Widget>[
+                                                                    if (items
+                                                                            .isEmpty &&
+                                                                        !running &&
+                                                                        !widget
+                                                                            .readOnly)
+                                                                      Padding(
+                                                                        padding: EdgeInsets.only(
+                                                                            top:
+                                                                                S.of(48),
+                                                                            bottom: S.s24),
+                                                                        child: Column(
+                                                                            children: [
+                                                                              AgentMochi(_sessionAgentId ?? 'snippet', size: kMobile ? 96 : 120),
+                                                                              SizedBox(height: S.of(14)),
+                                                                              Text('What are we making?', style: sans(kMobile ? 22 : 26, spacing: -0.4, color: AppColors.fg1)),
+                                                                            ]),
+                                                                      ),
+                                                                    if (_transcriptStart >
+                                                                            0 &&
+                                                                        items
+                                                                            .isNotEmpty)
+                                                                      Padding(
+                                                                        key: const ValueKey(
+                                                                            'load-earlier'),
+                                                                        padding:
+                                                                            EdgeInsets.only(bottom: S.s12),
+                                                                        child:
+                                                                            Center(
+                                                                          child: _loadingOlderTranscript
+                                                                              ? const SizedBox(height: 28, child: Center(child: Spinner(size: 14)))
+                                                                              : TextAction('Show earlier messages', icon: 'history', onTap: _loadOlderTranscript),
+                                                                        ),
+                                                                      ),
+                                                                    ...items,
+                                                                    // Optimistic bubbles for messages sent but not yet echoed.
+                                                                    for (var pi =
+                                                                            0;
+                                                                        pi <
+                                                                            _pending
+                                                                                .length;
+                                                                        pi++)
+                                                                      Opacity(
+                                                                          key: ValueKey(
+                                                                              'pending-$pi-${_pending[pi].hashCode}'),
+                                                                          opacity:
+                                                                              kMobile ? 0.5 : 1,
+                                                                          child: Padding(
+                                                                              padding: EdgeInsets.only(top: kMobile ? 0 : kBubbleTurnGap - 5, bottom: S.s12),
+                                                                              child: _pendingBubble(_pending[pi]))),
+                                                                    _LiveStreamRow(
+                                                                      key: const ValueKey(
+                                                                          'live-stream-row'),
+                                                                      message: kMobile
+                                                                          ? null
+                                                                          : (text) => _deskMessage(
+                                                                              text: text,
+                                                                              mine: false),
+                                                                      frame:
+                                                                          _liveFrame,
+                                                                      agentId: _me
+                                                                              ?.displayAgentId ??
+                                                                          'snippet',
+                                                                      running:
+                                                                          running,
+                                                                      dockActive: kMobile
+                                                                          ? _view.dock !=
+                                                                              null
+                                                                          : _view.liveRun !=
+                                                                              null,
+                                                                      compacting:
+                                                                          s.compacting,
+                                                                      startedAt:
+                                                                          s.turnStartedAt,
+                                                                      hasVisibleAction:
+                                                                          _turnHasVisibleAction(
+                                                                              events),
+                                                                      steps: _turnToolCalls(
+                                                                          events),
+                                                                      compactionDetail:
+                                                                          _latestCompactionDetail(
+                                                                              events),
                                                                     ),
-                                                                  ),
-                                                                ...items,
-                                                                // Optimistic bubbles for messages sent but not yet echoed.
-                                                                for (var pi = 0;
-                                                                    pi <
-                                                                        _pending
-                                                                            .length;
-                                                                    pi++)
-                                                                  Opacity(
-                                                                      key: ValueKey(
-                                                                          'pending-$pi-${_pending[pi].hashCode}'),
-                                                                      opacity:
-                                                                          0.5,
-                                                                      child: Padding(
-                                                                          padding:
-                                                                              EdgeInsets.only(bottom: S.s12),
-                                                                          child: _pendingBubble(_pending[pi]))),
-                                                                _LiveStreamRow(
-                                                                  key: const ValueKey(
-                                                                      'live-stream-row'),
-                                                                  frame:
-                                                                      _liveFrame,
-                                                                  agentId: _me
-                                                                          ?.displayAgentId ??
-                                                                      'snippet',
-                                                                  running:
-                                                                      running,
-                                                                  dockActive: kMobile
-                                                                      ? _view.dock !=
-                                                                          null
-                                                                      : _view.liveRun !=
-                                                                          null,
-                                                                  compacting: s
-                                                                      .compacting,
-                                                                  startedAt: s
-                                                                      .turnStartedAt,
-                                                                  hasVisibleAction:
-                                                                      _turnHasVisibleAction(
-                                                                          events),
-                                                                  steps:
-                                                                      _turnToolCalls(
-                                                                          events),
-                                                                  compactionDetail:
-                                                                      _latestCompactionDetail(
-                                                                          events),
-                                                                ),
-                                                              ];
-                                                              Key rowKey(
-                                                                      int i) =>
-                                                                  timeline[i]
-                                                                      .key ??
-                                                                  ValueKey(
-                                                                      'timeline-$i');
-                                                              // A new row lands at index 0 of the reversed list and shifts
-                                                              // the rest; matching by key keeps them mounted.
-                                                              final rowIndex =
-                                                                  <Key, int>{
-                                                                for (var i = 0;
-                                                                    i <
-                                                                        timeline
-                                                                            .length;
-                                                                    i++)
-                                                                  rowKey(
-                                                                      i): timeline
-                                                                          .length -
-                                                                      1 -
-                                                                      i,
-                                                              };
-                                                              if (!_rowsSeeded &&
-                                                                  timeline.length >
-                                                                      1) {
-                                                                _rowsSeeded =
-                                                                    true;
-                                                                for (var i = 0;
-                                                                    i <
-                                                                        timeline
-                                                                            .length;
-                                                                    i++) {
-                                                                  _shownRows.add(
-                                                                      rowKey(
-                                                                          i));
-                                                                }
-                                                              }
-                                                              final list =
-                                                                  ScrollConfiguration(
-                                                                behavior: ScrollConfiguration.of(
-                                                                        context)
-                                                                    .copyWith(
-                                                                        scrollbars:
-                                                                            false),
-                                                                child:
-                                                                    _transcriptList(
-                                                                  padding: EdgeInsets.fromLTRB(
-                                                                      kMobile
-                                                                          ? M
-                                                                              .gutter
-                                                                          : S
-                                                                              .s20,
-                                                                      _glassHeader
-                                                                          ? _mobileHeaderTopPad(
-                                                                              s)
-                                                                          : (_deskHeader
-                                                                              ? _deskHeaderHeight +
-                                                                                  S
-                                                                                      .s12
-                                                                              : S
-                                                                                  .s16),
-                                                                      kMobile
-                                                                          ? M
-                                                                              .gutter
-                                                                          : S
-                                                                              .s20,
-                                                                      _glassHeader
-                                                                          ? _composerSolidH +
-                                                                              (_view.dock != null ? 48 : 0)
-                                                                          : S.s24),
-                                                                  itemCount:
-                                                                      timeline
-                                                                          .length,
-                                                                  findChildIndexCallback:
-                                                                      (key) =>
-                                                                          rowIndex[
-                                                                              key],
-                                                                  itemBuilder:
-                                                                      (context,
-                                                                          index) {
-                                                                    final at =
-                                                                        timeline.length -
+                                                                  ];
+                                                                  Key rowKey(
+                                                                          int
+                                                                              i) =>
+                                                                      timeline[
+                                                                              i]
+                                                                          .key ??
+                                                                      ValueKey(
+                                                                          'timeline-$i');
+                                                                  // A new row lands at index 0 of the reversed list and shifts
+                                                                  // the rest; matching by key keeps them mounted.
+                                                                  final rowIndex =
+                                                                      <Key,
+                                                                          int>{
+                                                                    for (var i =
+                                                                            0;
+                                                                        i <
+                                                                            timeline
+                                                                                .length;
+                                                                        i++)
+                                                                      rowKey(i):
+                                                                          timeline.length -
+                                                                              1 -
+                                                                              i,
+                                                                  };
+                                                                  if (!_rowsSeeded &&
+                                                                      timeline.length >
+                                                                          1) {
+                                                                    _rowsSeeded =
+                                                                        true;
+                                                                    for (var i =
+                                                                            0;
+                                                                        i < timeline.length;
+                                                                        i++) {
+                                                                      _shownRows.add(
+                                                                          rowKey(
+                                                                              i));
+                                                                    }
+                                                                  }
+                                                                  final list =
+                                                                      ScrollConfiguration(
+                                                                    behavior: ScrollConfiguration.of(
+                                                                            context)
+                                                                        .copyWith(
+                                                                            scrollbars:
+                                                                                false),
+                                                                    child:
+                                                                        _transcriptList(
+                                                                      padding: EdgeInsets.fromLTRB(
+                                                                          kMobile
+                                                                              ? M
+                                                                                  .gutter
+                                                                              : 24,
+                                                                          _glassHeader
+                                                                              ? _mobileHeaderTopPad(s)
+                                                                              : (_deskHeader ? _deskHeaderHeight + S.s12 : S.s16),
+                                                                          kMobile ? M.gutter : 24,
+                                                                          _glassHeader ? _composerSolidH + (_view.dock != null ? 48 : 0) : (kMobile ? S.s24 : 9)),
+                                                                      itemCount:
+                                                                          timeline
+                                                                              .length,
+                                                                      findChildIndexCallback:
+                                                                          (key) =>
+                                                                              rowIndex[key],
+                                                                      itemBuilder:
+                                                                          (context,
+                                                                              index) {
+                                                                        final at = timeline.length -
                                                                             1 -
                                                                             index;
-                                                                    final child =
-                                                                        timeline[
-                                                                            at];
-                                                                    final key =
-                                                                        rowKey(
-                                                                            at);
-                                                                    final fresh =
-                                                                        _rowsSeeded &&
-                                                                            _shownRows.add(key);
-                                                                    return KeyedSubtree(
-                                                                      key: key,
-                                                                      child:
-                                                                          _centerWide(
-                                                                        Align(
-                                                                          alignment:
-                                                                              Alignment.centerLeft,
+                                                                        final child =
+                                                                            timeline[at];
+                                                                        final key =
+                                                                            rowKey(at);
+                                                                        final fresh =
+                                                                            _rowsSeeded &&
+                                                                                _shownRows.add(key);
+                                                                        return KeyedSubtree(
+                                                                          key:
+                                                                              key,
                                                                           child:
-                                                                              SizedBox(
-                                                                            width:
-                                                                                double.infinity,
-                                                                            child:
-                                                                                RowSizeWatch(
-                                                                              onResize: _rowResized,
-                                                                              child: MessageEnter(
-                                                                                animate: fresh && _stickToBottom,
-                                                                                child: RepaintBoundary(child: child),
+                                                                              _centerWide(
+                                                                            Align(
+                                                                              alignment: Alignment.centerLeft,
+                                                                              child: SizedBox(
+                                                                                width: double.infinity,
+                                                                                child: RowSizeWatch(
+                                                                                  onResize: _rowResized,
+                                                                                  child: MessageEnter(
+                                                                                    animate: fresh && _stickToBottom,
+                                                                                    child: RepaintBoundary(child: child),
+                                                                                  ),
+                                                                                ),
                                                                               ),
                                                                             ),
                                                                           ),
-                                                                        ),
-                                                                      ),
-                                                                    );
-                                                                  },
-                                                                ),
-                                                              );
-                                                              return _deskHeader
-                                                                  // Rows scrolled under the pane edge soften instead of slicing (m7).
-                                                                  ? ScrolledTopFadeMask(
-                                                                      child:
-                                                                          list)
-                                                                  : list;
-                                                            })),
+                                                                        );
+                                                                      },
+                                                                    ),
+                                                                  );
+                                                                  return _deskHeader
+                                                                      // Rows scrolled under the pane edge soften instead of slicing (m7).
+                                                                      ? ScrolledTopFadeMask(
+                                                                          child:
+                                                                              list)
+                                                                      : list;
+                                                                })),
                                                     if (_glassHeader)
                                                       Positioned(
                                                         left: 0,
@@ -2189,6 +2725,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                       ),
                                                     // Painted over the fade so the controls are never veiled.
                                                     if (_unseenBelow &&
+                                                        report == null &&
                                                         s != null)
                                                       Positioned(
                                                         left:
@@ -2239,20 +2776,6 @@ class _SessionScreenState extends State<SessionScreen>
                                                               _mobileHeader(s),
                                                         ),
                                                       ),
-                                                    if (_deskHeader)
-                                                      Positioned(
-                                                        top: 0,
-                                                        left: 0,
-                                                        right: 0,
-                                                        child: SessionBarPublisher(
-                                                            sessionId: widget
-                                                                .sessionId,
-                                                            child: _deskHeaderBar(
-                                                                s, running,
-                                                                rail: _railVisible(
-                                                                    column
-                                                                        .maxWidth))),
-                                                      ),
                                                   ]),
                                             ),
                                             if (!_glassHeader) ...bottomBars,
@@ -2263,7 +2786,7 @@ class _SessionScreenState extends State<SessionScreen>
                                 if (_railVisible(column.maxWidth))
                                   _sessionRail(s, column: column.maxWidth),
                               ],
-                            )))),
+                            ))))),
               ),
               if (_deskHeader)
                 Positioned.fill(
@@ -2302,7 +2825,10 @@ class _SessionScreenState extends State<SessionScreen>
       onOpenFile: widget.onOpenFileTab,
       onOpenTools: widget.onOpenToolBatch,
       workspace: _state?.workspace,
-      child: scaffold,
+      child: EscapeCloses(
+          active: () => _railFloats,
+          onClose: () => sessionRailFloating.value = false,
+          child: scaffold),
     );
     return kMacOS
         ? DropTarget(

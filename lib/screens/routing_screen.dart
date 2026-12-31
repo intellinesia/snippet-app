@@ -1,10 +1,13 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart';
+import '../settings_saves.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../clock.dart';
@@ -46,17 +49,21 @@ class RoutingScreen extends StatefulWidget {
     required this.client,
     this.embedded = false,
     this.onBack,
+    this.onAddProfile,
   });
 
   final DaemonClient client;
   final bool embedded;
   final VoidCallback? onBack;
 
+  /// Desktop: where a route naming a missing profile can be put right.
+  final VoidCallback? onAddProfile;
+
   @override
   State<RoutingScreen> createState() => _RoutingScreenState();
 }
 
-class _RoutingScreenState extends State<RoutingScreen> {
+class _RoutingScreenState extends State<RoutingScreen> with SettingsSaves {
   ServerConfig? _config;
   Object? _error;
   final Map<String, List<String>> _routes = {};
@@ -74,6 +81,7 @@ class _RoutingScreenState extends State<RoutingScreen> {
       setState(() {
         _config = c;
         _error = null;
+        _failed.clear();
         _routes
           ..clear()
           ..addAll({
@@ -86,19 +94,59 @@ class _RoutingScreenState extends State<RoutingScreen> {
   }
 
   Future<void> _save(String route, List<String> next) async {
+    if (!kMobile) {
+      await saveRow(route, next, () async {
+        await widget.client.setRouting(route, next);
+        if (mounted) setState(() => _routes[route] = next);
+      });
+      return;
+    }
+    if (_saving.contains(route)) return;
     final before = [...?_routes[route]];
-    setState(() => _routes[route] = next);
+    setState(() {
+      _saving.add(route);
+      _failed.remove(route);
+      _routes[route] = next;
+    });
     try {
       await widget.client.setRouting(route, next);
     } catch (e) {
       if (!mounted) return;
-      final current = _routes[route] ?? const <String>[];
-      final unchanged = current.length == next.length &&
-          [for (var i = 0; i < current.length; i++) current[i] == next[i]]
-              .every((x) => x);
-      if (unchanged) setState(() => _routes[route] = before);
-      toast(context, "Couldn't save the route: $e", danger: true);
+      if (listEquals(_routes[route], next)) {
+        setState(() {
+          _routes[route] = before;
+          _failed[route] = (before: before, next: next);
+        });
+      }
+      toast(context, "Couldn't save the route: ${thrownText(e)}", danger: true);
+    } finally {
+      if (mounted) setState(() => _saving.remove(route));
     }
+  }
+
+  /// Phone: routes being saved, and rejected changes that can be retried.
+  final _saving = <String>{};
+  final _failed = <String, ({List<String> before, List<String> next})>{};
+
+  void _retry(String route) {
+    final failed = _failed[route];
+    if (failed == null) return;
+    if (!listEquals(_routes[route] ?? const [], failed.before)) {
+      setState(() => _failed.remove(route));
+      toast(context, 'The route changed. Choose again.');
+      return;
+    }
+    _save(route, failed.next);
+  }
+
+  String _routeTitle(String key) =>
+      _routeDefs.where((d) => d.$1 == key).firstOrNull?.$2 ?? key;
+
+  /// Phone: false when the route moved on while a menu was open.
+  bool _stillCurrent(String key, List<String> chosen) {
+    if (!kMobile || listEquals(_routes[key] ?? const [], chosen)) return true;
+    toast(context, 'The route changed. Choose again.');
+    return false;
   }
 
   Future<void> _addFallbackMenu(
@@ -108,28 +156,36 @@ class _RoutingScreenState extends State<RoutingScreen> {
       for (final p in profiles)
         if (!chosen.contains(p.name)) p
     ];
+    if (kMobile && _saving.contains(key)) return;
     if (available.isEmpty) {
-      toast(context, 'All profiles are already in this route');
+      toast(
+          context,
+          kMobile && profiles.isEmpty
+              ? 'No inference profiles. Add one in Settings.'
+              : 'All profiles are already in this route');
       return;
     }
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 230,
-      maxWidth: 320,
+      title: kMobile
+          ? '${_routeTitle(key)}: ${chosen.isEmpty ? 'primary' : 'add fallback'}'
+          : null,
       items: [
-        appMenuHeading<String>(
-            chosen.isEmpty ? 'Select primary profile' : 'Add fallback profile'),
+        if (!kMobile)
+          appMenuHeading<String>(chosen.isEmpty
+              ? 'Select primary profile'
+              : 'Add fallback profile'),
         for (final p in available)
-          appMenuRow<String>(
+          profileMenuRow<String>(
             value: p.name,
-            icon: 'provider:${p.provider}',
-            label: p.name,
-            description: '${p.provider} · ${p.model}',
+            name: p.name,
+            provider: p.provider,
+            model: p.model,
           ),
       ],
     );
-    if (picked == null || !mounted) return;
+    if (picked == null || !mounted || !_stillCurrent(key, chosen)) return;
     await _save(key, [...chosen, picked]);
   }
 
@@ -141,30 +197,54 @@ class _RoutingScreenState extends State<RoutingScreen> {
       for (final p in profiles)
         if (!chosen.contains(p.name)) p
     ];
-    final action = await showAppMenu<String>(
+    if (kMobile && _saving.contains(key)) return;
+    var action = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 220,
-      maxWidth: 300,
+      title: kMobile
+          ? '${_routeTitle(key)}, ${index == 0 ? 'primary' : 'fallback $index'}: $name'
+          : null,
       items: [
-        appMenuHeading<String>(
-            index == 0 ? 'Primary model' : 'Fallback #$index'),
+        if (!kMobile)
+          appMenuHeading<String>(
+              index == 0 ? 'Primary model' : 'Fallback #$index'),
+        if (!kMobile &&
+            widget.onAddProfile != null &&
+            !profiles.any((p) => p.name == name))
+          appMenuItem<String>(
+              value: 'add-profile', icon: 'plus', label: 'Add profile'),
         if (index > 0)
           appMenuItem<String>(
               value: 'primary', icon: 'sparkles', label: 'Make primary'),
-        if (index > 0)
+        if (kMobile || index > 0)
           appMenuItem<String>(
-              value: 'left', icon: 'arrow-left', label: 'Move earlier'),
-        if (index < chosen.length - 1)
+              value: 'left',
+              icon: 'arrow-left',
+              label: 'Move earlier',
+              enabled: index > 0,
+              detail: index > 0 ? null : 'Already first'),
+        if (kMobile || index < chosen.length - 1)
           appMenuItem<String>(
-              value: 'right', icon: 'arrow-right', label: 'Move later'),
-        for (final p in unused)
-          appMenuRow<String>(
-            value: 'swap:${p.name}',
-            icon: 'provider:${p.provider}',
-            label: 'Replace with ${p.name}',
-            description: p.model,
-          ),
+              value: 'right',
+              icon: 'arrow-right',
+              label: 'Move later',
+              enabled: index < chosen.length - 1,
+              detail: index < chosen.length - 1 ? null : 'Already last'),
+        if (kMobile)
+          appMenuItem<String>(
+              value: 'replace',
+              icon: 'refresh',
+              label: 'Replace',
+              enabled: unused.isNotEmpty,
+              detail: unused.isNotEmpty ? null : 'No other profile to use')
+        else
+          for (final p in unused)
+            appMenuRow<String>(
+              value: 'swap:${p.name}',
+              icon: 'provider:${p.provider}',
+              label: 'Replace with ${p.name}',
+              description: p.model,
+            ),
         appMenuItem<String>(
             value: 'remove',
             icon: 'trash',
@@ -172,7 +252,25 @@ class _RoutingScreenState extends State<RoutingScreen> {
             danger: true),
       ],
     );
-    if (action == null || !mounted) return;
+    if (action == 'replace' && mounted && anchor.mounted) {
+      final picked = await showAppMenu<String>(
+        context,
+        anchor: anchor,
+        title: 'Replace $name',
+        items: [
+          for (final p in unused)
+            profileMenuRow<String>(
+              value: p.name,
+              name: p.name,
+              provider: p.provider,
+              model: p.model,
+            ),
+        ],
+      );
+      action = picked == null ? null : 'swap:$picked';
+    }
+    if (action == null || !mounted || !_stillCurrent(key, chosen)) return;
+    if (action == 'add-profile') return widget.onAddProfile!();
     final next = [...chosen];
     if (action == 'primary') {
       next.removeAt(index);
@@ -226,7 +324,9 @@ class _RoutingScreenState extends State<RoutingScreen> {
                             ? AppColors.accent.withValues(alpha: 0.35)
                             : AppColors.line),
           ),
-          child: child,
+          child: kMobile
+              ? child
+              : Center(widthFactor: 1, heightFactor: 1, child: child),
         ),
       ),
     );
@@ -280,14 +380,18 @@ class _RoutingScreenState extends State<RoutingScreen> {
                           width: 6,
                           height: 6,
                           decoration: BoxDecoration(
-                              color: AppColors.run, shape: BoxShape.circle),
+                              color: AppColors.busy, shape: BoxShape.circle),
                         ),
                       ],
                     ]),
                     Text(
-                        isPrimary
-                            ? 'Primary · ${kMobile ? 'tap' : 'click'} to edit'
-                            : 'Fallback · ${kMobile ? 'tap' : 'click'} to edit',
+                        kMobile
+                            ? '${isPrimary ? 'Primary' : 'Fallback'} · tap to edit'
+                            : p == null
+                                ? 'Profile missing'
+                                : isPrimary
+                                    ? 'Primary'
+                                    : 'Fallback $i',
                         style: sans(11, color: AppColors.fg3)),
                   ],
                 ),
@@ -318,7 +422,15 @@ class _RoutingScreenState extends State<RoutingScreen> {
     for (final p in profiles) {
       if (p.active || p.name == _config?.active) active = p;
     }
-    if (active == null) return const SizedBox.shrink();
+    if (active == null) {
+      return kMobile
+          ? const SizedBox.shrink()
+          : _pill(
+              tip: 'Choose one in Inference profiles',
+              onTap: null,
+              child:
+                  Text('Not set', style: sans(13, color: AppColors.fg3)));
+    }
     return _pill(
       primary: true,
       tip: 'Change it in Inference profiles',
@@ -373,91 +485,84 @@ class _RoutingScreenState extends State<RoutingScreen> {
           ),
           SizedBox(height: S.s8),
           chain ?? _chainWrap(key, chosen),
+          if (_saving.contains(key))
+            Padding(
+              padding: EdgeInsets.only(top: S.s8),
+              child: Text('Saving…', style: sans(12, color: AppColors.fg3)),
+            ),
+          if (_failed.containsKey(key))
+            Row(children: [
+              Expanded(
+                  child: Text('Not saved',
+                      style: sans(12, color: AppColors.danger))),
+              TextButton(
+                  style:
+                      TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => _retry(key),
+                  child: Text('Retry',
+                      style:
+                          sans(14, weight: W.label, color: AppColors.fg1))),
+            ]),
         ],
       ),
     );
   }
 
-  static const _icons = {
-    'session': 'chat',
-    'lead': 'sparkles',
-    'inbox': 'inbox',
-    'lanes': 'git-branch',
-    'memory': 'book',
-  };
-
-  /// Desktop: one card, a row per kind of work; the name on the left and its
+  /// Desktop: a row per kind of work; the name on the left and its
   /// model chain on the right.
   Widget _deskRow(String key, String title, String about, {Widget? chain}) {
-    final chosen = _routes[key] ?? const [];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(
-          width: 28,
-          height: 28,
-          margin: const EdgeInsets.only(top: 2),
-          decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(R.of(7)),
-          ),
-          child: Center(
-              child: AppIcon(_icons[key] ?? 'cpu',
-                  size: 15, color: AppColors.fg2)),
+    final chosen = shownValue<List<String>>(key, _routes[key] ?? const []);
+    return savedRow(key, Builder(builder: (context) {
+      final name =
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: sans(14, height: 20 / 14, color: AppColors.fg1)),
+        Text(about, style: sans(13, height: 19 / 13, color: AppColors.fg3)),
+      ]);
+      final models = Align(
+          alignment: Alignment.centerLeft,
+          child: chain ?? _chainWrap(key, chosen));
+      final stacked = SettingsFit.of(context).stacked;
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: stacked
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                      Row(children: [
+                        Expanded(child: name),
+                        if (savingRow(key)) SettingsRowSaving.mark(),
+                      ]),
+                      const SizedBox(height: 8),
+                      models,
+                    ])
+              : Row(children: [
+                  SizedBox(width: 200, child: name),
+                  const SizedBox(width: 16),
+                  if (savingRow(key)) ...[
+                    SettingsRowSaving.mark(),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(child: models),
+                ]),
         ),
-        const SizedBox(width: 12),
-        SizedBox(
-          width: 170,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title,
-                  style: sans(13.5, weight: W.label, color: AppColors.fg1)),
-              const SizedBox(height: 2),
-              Text(about,
-                  style: sans(12.5, height: 1.35, color: AppColors.fg3)),
-            ]),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-            child: Align(
-                alignment: Alignment.centerLeft,
-                child: chain ?? _chainWrap(key, chosen))),
-      ]),
-    );
+      );
+    }));
   }
 
   Widget _deskRoutes() {
-    final radius = BorderRadius.circular(R.lg);
     final rows = <Widget>[
       _deskRow('session', 'Session model', 'Chats you start',
           chain: _sessionChain()),
       for (final (key, title, about) in _routeDefs) _deskRow(key, title, about),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: radius,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) Container(height: 1, color: AppColors.line),
-              rows[i],
-            ],
-          ]),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(2, 12, 2, 0),
-        child:
-            Text(_note, style: sans(12.5, height: 1.5, color: AppColors.fg3)),
-      ),
+      for (var i = 0; i < rows.length; i++) ...[
+        if (i > 0) Container(height: 1, color: AppColors.border),
+        rows[i],
+      ],
+      const SettingsFootnote(_note),
     ]);
   }
 
@@ -487,15 +592,8 @@ class _RoutingScreenState extends State<RoutingScreen> {
       return SettingsGroup(children: [
         _error == null
             ? const SettingsRow(label: 'Loading routing…')
-            : SettingsRow(
-                label: "Couldn't load routing",
-                sub: '$_error',
-                danger: true,
-                trailing: Btn('Retry',
-                    small: true,
-                    variant: BtnVariant.secondary,
-                    onTap: () => _load(force: true)),
-              ),
+            : SettingsFailed("Couldn't load routing",
+                  error: _error, onRetry: () => _load(force: true)),
       ]);
     }
     if (!kMobile) return _deskRoutes();
@@ -506,7 +604,7 @@ class _RoutingScreenState extends State<RoutingScreen> {
           : EmptyState(
               icon: 'alert-triangle',
               title: "Couldn't load routing",
-              body: '$_error',
+              body: thrownText(_error!),
               action:
                   Btn('Retry', small: true, onTap: () => _load(force: true)),
             );

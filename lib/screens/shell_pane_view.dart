@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../desk/resize_band.dart';
+import '../desk_tokens.dart';
 import '../shell_panel.dart';
 import '../media_views.dart';
 import '../models.dart';
@@ -16,6 +18,7 @@ import 'shell_models.dart';
 import 'shell_nav.dart';
 import 'shell_window_bar.dart';
 import '../tap_detector.dart';
+import '../fill_decoration.dart';
 
 /// The container surface for a desktop split pane with corner rounding and drop highlight.
 class PaneSurface extends StatelessWidget {
@@ -97,7 +100,7 @@ class EmptyPaneHint extends StatelessWidget {
 
   const EmptyPaneHint({
     super.key,
-    this.message = 'Drag a tab here, or open a terminal from the sidebar.',
+    this.message = 'Drop a tab here to open it on this side.',
   });
 
   @override
@@ -105,15 +108,15 @@ class EmptyPaneHint extends StatelessWidget {
       EmptyState(title: 'No tabs here', body: message, character: '07');
 }
 
-/// The single shared draggable divider between the two panes.
+/// The right pane with the divider that resizes it on its left.
 class PaneResizeHandle extends StatefulWidget {
-  final bool joinBaseline;
   final void Function(double deltaDx) onResize;
+  final Widget child;
 
   const PaneResizeHandle({
     super.key,
-    this.joinBaseline = false,
     required this.onResize,
+    required this.child,
   });
 
   @override
@@ -124,45 +127,42 @@ class _PaneResizeHandleState extends State<PaneResizeHandle> {
   bool _hover = false;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: kPaneSplitHandleWidth,
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          // On a fill like the sidebar's border; bare, the wallpaper shows through.
-          if (kMobile)
-            Positioned.fill(child: ColoredBox(color: AppColors.windowBg)),
-          Positioned.fill(
-            child: ColoredBox(
-              color: _hover
-                  ? kPaneSeamHoverColor
-                  : kMobile
-                      ? AppColors.line.withValues(alpha: 0.65)
-                      : AppColors.fg1.withValues(alpha: 0.07),
-            ),
-          ),
-          // Expanded invisible hit target for effortless grab & hover
-          Positioned(
-            top: 0,
-            bottom: 0,
-            left: -4,
-            right: -4,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.resizeColumn,
-              onEnter: (_) => setState(() => _hover = true),
-              onExit: (_) => setState(() => _hover = false),
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onHorizontalDragUpdate: (d) => widget.onResize(d.delta.dx),
+  Widget build(BuildContext context) => Stack(children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: kPaneSplitHandleWidth,
+              child: ColoredBox(
+                // On a fill, or the wallpaper shows through on a phone.
+                color: kMobile ? AppColors.windowBg : Colors.transparent,
+                child: ColoredBox(
+                  color: _hover
+                      ? kPaneSeamHoverColor
+                      : kMobile
+                          ? AppColors.line.withValues(alpha: 0.65)
+                          : Desk.panelEdge,
+                ),
               ),
             ),
+            widget.child,
+          ],
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: kMobile ? kPaneSplitHandleWidth : null,
+          child: ResizeBand(
+            edge: Alignment.centerLeft,
+            clearTop: 44,
+            line: false,
+            onHover: (v) => setState(() => _hover = v),
+            onDrag: widget.onResize,
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ]);
 }
 
 /// Drag feedback ghost for a session readout chip.
@@ -238,7 +238,7 @@ class ReadoutChip extends StatelessWidget {
               constraints: compact ? BoxConstraints(maxWidth: width) : null,
               padding: EdgeInsets.fromLTRB(
                   compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: active && !compact
                     ? AppColors.surface2
                     : Colors.transparent,
@@ -370,7 +370,7 @@ class PaneTabChip extends StatelessWidget {
               constraints: compact ? BoxConstraints(maxWidth: width) : null,
               padding: EdgeInsets.fromLTRB(
                   compact ? 8 : S.s12, 0, compact ? 4 : S.s8, 0),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: active && !compact
                     ? AppColors.surface2
                     : Colors.transparent,
@@ -384,6 +384,7 @@ class PaneTabChip extends StatelessWidget {
                       status: status,
                       icon: chat ? 'chat' : tabIconKind(tab),
                       size: 14,
+                      animate: false,
                     ),
                     SizedBox(width: S.s8),
                     Flexible(
@@ -643,6 +644,9 @@ class RightTabBody extends StatelessWidget {
                 sessionId: 'inbox-${agent.id}',
                 title: agent.displayName,
                 embedded: true,
+                onBack: kMobile
+                    ? null
+                    : () => setAgentWorkView(agent.id, false),
               )
             : chat,
       );

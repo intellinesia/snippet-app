@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../plain_error.dart';
 import 'canvas_link.dart';
 import 'canvas_models.dart' show CanvasRevEvent;
 
 /// Raised when the canvas backend cannot be reached (network/transport error).
 /// Cards fall back to normal markdown link text.
-class CanvasUnreachableException implements Exception {
+class CanvasUnreachableException implements Exception, PlainlySaid {
   const CanvasUnreachableException(
       [this.message = 'Canvas backend unreachable']);
   final String message;
@@ -18,7 +19,7 @@ class CanvasUnreachableException implements Exception {
 
 /// Raised when the backend responded but the referenced frame is unavailable.
 /// Cards render their error state ("Frame unavailable").
-class CanvasUnavailableException implements Exception {
+class CanvasUnavailableException implements Exception, PlainlySaid {
   const CanvasUnavailableException([this.message = 'Frame unavailable']);
   final String message;
 

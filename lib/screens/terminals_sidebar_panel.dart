@@ -1,18 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'shell_nav.dart';
 import 'session.dart' show TerminalInfo;
-import '../tap_detector.dart';
 
-/// Sidebar panel for a session's terminals.
-///
-/// Rows mirror the file tree and chat list: flat 26px rows at the sidebar's
-/// content inset, selection as a surface step, no card fill or border. The
-/// previous version drew bordered cards with a two-line body and a hard-coded
-/// title list, which is why it read as both broken and fake.
+/// The phone's terminals. Desktop has its own screen, `DeskTerminalsPage`.
 class TerminalsSidebarPanel extends StatelessWidget {
   const TerminalsSidebarPanel({
     super.key,
@@ -52,39 +45,16 @@ class TerminalsSidebarPanel extends StatelessWidget {
 
     final folder = lastPathSegment(displayPath, ifEmpty: displayPath);
     final head = showHeader ? <Widget>[
-          if (kMobile)
-            ShellSectionHeader(
-              label: 'Terminals',
-              actions: [
-                ShellSectionAction(
-                  icon: 'plus',
-                  tooltip: 'New terminal',
-                  onTap: onNewTerminal,
-                ),
-              ],
-            )
-          else
-            Container(
-              height: PaneRow.height,
-              padding: EdgeInsets.fromLTRB(S.of(18), 0, S.s8, 0),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline)),
+          ShellSectionHeader(
+            label: 'Terminals',
+            actions: [
+              ShellSectionAction(
+                icon: 'plus',
+                tooltip: 'New terminal',
+                onTap: onNewTerminal,
               ),
-              child: Row(children: [
-                Expanded(
-                  child: Text('Terminals',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(PaneRow.label, color: AppColors.fg3)),
-                ),
-                IconBtn('plus',
-                    size: 26,
-                    iconSize: 13,
-                    tooltip: 'New terminal',
-                    onTap: onNewTerminal),
-              ]),
-            ),
-          if (!kMobile) SizedBox(height: S.s6),
+            ],
+          ),
           // The session's working directory, same flat 32px row the file tree
           // and git panels use for their context line.
           Padding(
@@ -108,58 +78,36 @@ class TerminalsSidebarPanel extends StatelessWidget {
     ] : <Widget>[];
     if (terminals.isEmpty) {
       return Container(
-        color: kMobile ? AppColors.pageBg : Colors.transparent,
-        padding: EdgeInsets.only(top: kMobile ? S.s8 : 0),
+        color: AppColors.pageBg,
+        padding: EdgeInsets.only(top: S.s8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           ...head,
           Expanded(
-            child: kMobile
-                ? EmptyState(
-                    icon: 'terminal',
-                    title: 'No terminals open',
-                    body:
-                        'Shells start in $folder and keep running until you close them here.',
-                    action: Btn('New terminal',
-                        small: true, icon: 'plus', onTap: onNewTerminal),
-                  )
-                : _emptyState(folder),
+            child: EmptyState(
+              icon: 'terminal',
+              title: 'No terminals open',
+              body:
+                  'Shells start in $folder and keep running until you close them here.',
+              action: Btn('New terminal',
+                  small: true, icon: 'plus', onTap: onNewTerminal),
+            ),
           ),
         ]),
       );
     }
     return Container(
-      color: kMobile ? AppColors.pageBg : Colors.transparent,
+      color: AppColors.pageBg,
       child: ListView(
-        padding: EdgeInsets.only(top: kMobile ? S.s8 : 0, bottom: S.s16),
+        padding: EdgeInsets.only(top: S.s8, bottom: S.s16),
         children: [
           ...head,
           SizedBox(height: S.s6),
-          if (kMobile) ...[
-            for (var i = 0; i < terminals.length; i++) _phoneRow(i, folder),
-            _newButton(),
-          ] else
-            for (var i = 0; i < terminals.length; i++) _row(i),
+          for (var i = 0; i < terminals.length; i++) _phoneRow(i, folder),
+          _newButton(),
         ],
       ),
     );
   }
-
-  Widget _emptyState(String folder) => Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('No terminals open',
-                style: sans(12.5, weight: W.label, color: AppColors.fg3)),
-            const SizedBox(height: 4),
-            Text('Shells start in $folder and keep running here',
-                textAlign: TextAlign.center,
-                style: sans(12,
-                    color: Color.lerp(AppColors.fg3, AppColors.panelBg, 0.4))),
-            const SizedBox(height: 12),
-            Btn('New terminal', small: true, icon: 'plus', onTap: onNewTerminal),
-          ]),
-        ),
-      );
 
   /// SH-04 phone row: 15/400 title, 14/400 fg3 sub with the state word, a 6
   /// dot (fg1 live, fg4 stopped), pitch 64.
@@ -231,34 +179,4 @@ class TerminalsSidebarPanel extends StatelessWidget {
           ),
         ),
       );
-
-  Widget _row(int i) {
-    final t = terminals[i];
-    final selected = i == focus;
-    return ShellNavRow(
-      id: t.id,
-      label: t.title,
-      icon: 'terminal',
-      tone: ShellTone.neutral,
-      selected: selected,
-      onTap: () => onOpenTerminal(i),
-      // Alive dot on the left of the close affordance, so a running pty reads
-      // at a glance while the row stays a single 26px line.
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (t.alive) ...[
-          const StatusDot(status: 'online', size: 7),
-          SizedBox(width: S.s6),
-        ],
-        // Destroying lives here, not in the pane: the pane can only minimize.
-        TapDetector(
-          onTap: () => onCloseTerminal(t.id),
-          behavior: HitTestBehavior.opaque,
-          child: Padding(
-            padding: EdgeInsets.all(S.of(3)),
-            child: AppIcon('x', size: 12, color: AppColors.fg3),
-          ),
-        ),
-      ]),
-    );
-  }
 }

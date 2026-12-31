@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -443,22 +444,33 @@ class SlashMenuView extends StatelessWidget {
     final maxHeight = kMobile
         ? 6 * 52 + 8.0
         : math.min(320.0, MediaQuery.sizeOf(context).height * 0.5);
+    final list = SingleChildScrollView(
+      child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows),
+    );
+    if (!kMobile) {
+      return SizedBox(
+        width: 300,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: DeskGlass(
+              radius: 12,
+              child: Padding(padding: const EdgeInsets.all(5), child: list)),
+        ),
+      );
+    }
     return Container(
       // Phone: the full content width, above the composer, 6 rows then scroll.
-      width: kMobile ? double.infinity : 300,
+      width: double.infinity,
       constraints: BoxConstraints(maxHeight: maxHeight),
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(kMobile ? 10 : 8),
-        boxShadow: kMobile ? null : overlayShadow,
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: SingleChildScrollView(
-        child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: rows),
-      ),
+      child: list,
     );
   }
 

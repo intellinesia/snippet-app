@@ -97,7 +97,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     // Allow/Deny are the decision; they must not be pushed off the edge.
-    expect(find.text('Allow once'), findsOneWidget);
+    expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Deny'), findsOneWidget);
     final reject = tester.getRect(find.text('Deny'));
     final pane = tester.getRect(find.byType(Scaffold));

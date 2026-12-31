@@ -10,6 +10,7 @@ import 'tap_detector.dart';
 import 'theme.dart';
 import 'toast.dart';
 import 'widgets.dart' show AppIcon;
+import 'fill_decoration.dart';
 
 /// Desktop preview canvas: the app dims behind a dot-grid ground,
 /// and the content floats on it. Images get a frame with wheel zoom, drag to
@@ -593,7 +594,7 @@ class _PreviewToolState extends State<PreviewTool> {
               duration: Motion.fast,
               width: 30,
               height: 28,
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: _hover ? AppColors.hoverPlate : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -633,7 +634,7 @@ class _RoundState extends State<_Round> {
               duration: Motion.fast,
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: _hover
                     ? AppColors.surface3
                     : AppColors.surface2.withValues(alpha: 0.92),

@@ -23,6 +23,7 @@ import 'home_data.dart';
 import 'groups_group.dart' show groupRowLine;
 import 'home_style.dart' show homeAge;
 import 'needs_you_pager.dart' show askText;
+import '../../fill_decoration.dart';
 
 /// Quiet Home and Sessions: two calm lists, no hero, no shader, no cards.
 /// Both read the same sessions; Home shows only what matters now.
@@ -96,14 +97,15 @@ class _FollowUpsButton extends StatelessWidget {
                             const BoxConstraints(minWidth: 18, minHeight: 18),
                         padding: const EdgeInsets.symmetric(horizontal: 5),
                         alignment: Alignment.center,
-                        decoration: BoxDecoration(
+                        decoration: FillDecoration(
                           color: asked > 0 ? MK.amber : AppColors.accent,
                           borderRadius: BorderRadius.circular(9),
                           border: Border.all(color: AppColors.bg, width: 2),
                         ),
                         child: Text(open > 99 ? '99+' : '$open',
                             maxLines: 1,
-                            style: sans(10.5,
+                            style: sans(12,
+                                height: 1.1,
                                 color: asked > 0
                                     ? AppColors.bg
                                     : AppColors.accentFg)),
@@ -436,12 +438,12 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
     if (all.isEmpty && w.groups.isEmpty) {
       final Widget empty;
       if (w.agentsLoading) {
-        empty = const Center(child: DelayedSpinner(size: 20));
+        empty = const DeskListSkeleton();
       } else if (w.agentsError != null) {
         empty = MkIndexEmpty(
             mood: EmptyMood.error,
             title: "Couldn't load agents",
-            body: 'Check that your Mac is on, then try again.',
+            body: 'Check that your computer is on, then try again.',
             actionLabel: 'Retry',
             onAction: w.onRetryAgents);
       } else {
@@ -495,7 +497,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
       final detail = attention?.label ?? (preview.isNotEmpty ? preview : meta);
       // The preview alone: when it was sent tells you nothing you act on.
       final line = detail;
-      return MkIndexRow(
+      final row = MkIndexRow(
         key: rowKey,
         leading: agentFace(a.agent.id, 36),
         onLeadingTap: w.onOpenAgent == null || w.onOpenChat == null
@@ -525,6 +527,10 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
         },
         onLongPress: hold(a.agent),
       );
+      return w.pinHost == null
+          ? row
+          : agentPinSemantics(context, a.agent,
+              key: ValueKey((#pin, rowKey)), host: w.pinHost!, child: row);
     }
 
     final f = _filter;
@@ -548,12 +554,20 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               running: delegating.length, onTap: () => w.onOpenLead!())));
     }
     // A whole-list empty state, centred in the space under the filters.
+    // An empty filter offers the way back to everything.
+    Widget showAll(String title, String body, EmptyMood mood) =>
+        MkIndexEmpty(
+          mood: mood,
+          title: title,
+          body: body,
+          actionLabel: 'Show all',
+          actionKey: const ValueKey('empty-show-all'),
+          quiet: true,
+          onAction: () => setState(() => _filter = HomeFilter.all),
+        );
     Widget? empty = f == HomeFilter.needs && needsCount == 0
-        ? const MkIndexEmpty(
-            mood: EmptyMood.done,
-            title: 'Nothing needs you',
-            body: 'Questions and approvals will appear here.',
-          )
+        ? showAll('Nothing needs you',
+            'Questions and approvals will appear here.', EmptyMood.done)
         : null;
     if (f == HomeFilter.all || f == HomeFilter.needs) {
       if (pager.isNotEmpty) {
@@ -568,7 +582,7 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               rowKey: ValueKey('home-needs-${a.agent.id}'),
               meta: 'Needs you',
               state: MkState.needsYou,
-              unread: unreadOf(a.agent),
+              unread: a.agent.isLead ? 0 : unreadOf(a.agent),
               unreadKey: ValueKey('home-unread-${a.agent.id}')));
         }
       }
@@ -588,17 +602,15 @@ class _QuietHomeScreenState extends State<QuietHomeScreen> {
               unread: a.agent.isLead ? 0 : unreadOf(a.agent)));
         }
       } else if (f == HomeFilter.working) {
-        empty = const MkIndexEmpty(
-            mood: EmptyMood.resting,
-            title: 'No agents working',
-            body: 'Agents show here while they work on something.');
+        empty = showAll('No agents working',
+            'Agents show here while they work on something.',
+            EmptyMood.resting);
       }
     }
     if (f == HomeFilter.pinned) {
       if (pinned.isEmpty) {
-        empty = const MkIndexEmpty(
-            title: 'Nothing pinned yet',
-            body: 'Press and hold an agent to pin it here.');
+        empty = showAll('Nothing pinned yet',
+            'Press and hold an agent to pin it here.', EmptyMood.fresh);
       } else {
         body.add(MkIndexLabel('Pinned',
             count: pinned.length, key: const ValueKey('home-label-pinned')));

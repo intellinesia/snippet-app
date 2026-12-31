@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_lines.dart' show DeskAct;
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
@@ -18,6 +19,8 @@ class ChatEmptyIntro extends StatelessWidget {
     required this.note,
     this.suggestions = const [],
     this.onSuggest,
+    this.onRefresh,
+    this.stale = false,
   });
 
   final List<String> ids;
@@ -33,6 +36,12 @@ class ChatEmptyIntro extends StatelessWidget {
   /// Phone: rows that drop a starter into the composer as a draft.
   final List<String> suggestions;
   final ValueChanged<String>? onSuggest;
+
+  /// Desktop, which has no pull to refresh.
+  final VoidCallback? onRefresh;
+
+  /// The last refresh failed, so newer messages may be missing.
+  final bool stale;
 
   static const _shown = 3;
 
@@ -99,6 +108,19 @@ class ChatEmptyIntro extends StatelessWidget {
             Text(note,
                 textAlign: TextAlign.center,
                 style: sans(12.5, color: AppColors.fg3)),
+            if (onRefresh != null) ...[
+              const SizedBox(height: 14),
+              if (stale) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Text("Couldn't load new messages",
+                      textAlign: TextAlign.center,
+                      style: sans(12.5, color: AppColors.fg2)),
+                ),
+                const SizedBox(height: 8),
+              ],
+              DeskAct(stale ? 'Retry' : 'Refresh', onTap: onRefresh),
+            ],
           ]),
         ),
       ),

@@ -86,7 +86,7 @@ void main() {
       GroupMessageCard(message: parseGroupMessage(_post)!),
       GroupMessageCard(message: parseGroupMessage(_added)!),
     ]))));
-    expect(find.textContaining('You in jh'), findsOneWidget);
+    expect(find.textContaining('trending'), findsOneWidget);
     expect(find.textContaining('Reply expected'), findsOneWidget);
     expect(find.textContaining('Added to jh'), findsOneWidget);
     expect(find.textContaining('<group_message'), findsNothing);

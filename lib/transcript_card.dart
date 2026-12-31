@@ -100,7 +100,7 @@ class TranscriptCard extends StatelessWidget {
         // On the phone's surface1 chat sheet a surface1 card disappears.
         color: kMobile ? AppColors.surface2 : AppColors.surface1,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(kMobile ? R.card : 8),
+          borderRadius: BorderRadius.circular(10),
           side: kMobile ? BorderSide.none : BorderSide(color: AppColors.border),
         ),
         clipBehavior: Clip.antiAlias,
@@ -108,7 +108,7 @@ class TranscriptCard extends StatelessWidget {
             ? content
             : Pressable(
                 kind: PressKind.card,
-                radius: kMobile ? 10 : 8,
+                radius: 10,
                 child: InkWell(onTap: onTap, child: content)),
       ),
     );

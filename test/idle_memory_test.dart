@@ -16,9 +16,7 @@ ShellTab _tab(String id) => ShellTab.session(
 Widget _split(List<ShellTab> tabs, String active, List<String> built) =>
     MaterialApp(
       theme: buildAppTheme(),
-      home: Row(children: [ShellSplitView(
-        sidebar: const SizedBox(),
-        sidebarHidden: true,
+      home: ShellSplitView(
         paneWidth: 400,
         leftCollapsed: false,
         rightCollapsed: true,
@@ -44,7 +42,7 @@ Widget _split(List<ShellTab> tabs, String active, List<String> built) =>
         onActivateReadout: (_, __) {},
         onDismissTab: (_, __) {},
         onCloseReadout: (_) {},
-      )]),
+      ),
     );
 
 void main() {

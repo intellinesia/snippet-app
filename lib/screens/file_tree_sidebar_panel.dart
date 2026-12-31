@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../file_icons.dart';
+import '../plain_error.dart';
 import '../swr.dart';
 import '../desktop_pick.dart';
 import '../models.dart';
@@ -200,7 +203,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       });
     } catch (e) {
       if (!background && mounted) {
-        setState(() => _error = '$e');
+        setState(() => _error = thrownText(e));
       }
     } finally {
       if (!background && mounted) {
@@ -235,7 +238,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       }
       setState(() => _childrenByPath[path] = listing.entries);
     } catch (e) {
-      if (mounted) setState(() => _folderErrors[path] = '$e');
+      if (mounted) setState(() => _folderErrors[path] = thrownText(e));
     } finally {
       if (mounted) setState(() => _loadingFolders.remove(path));
     }
@@ -261,7 +264,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       await refresh();
       if (mounted) toast(context, 'Created $trimmed');
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -278,7 +281,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       await refresh();
       if (mounted) toast(context, 'Created $trimmed');
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -293,7 +296,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       picked = await pickLocalFiles();
     } catch (e) {
       if (mounted) {
-        toast(context, 'Could not open the file picker: $e', danger: true);
+        toast(context, 'Could not open the file picker: ${thrownText(e)}', danger: true);
       }
       return;
     }
@@ -312,7 +315,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
               .uploadFile(await f.readAsBytes(), name: f.name, dir: dir);
           uploaded++;
         } catch (e) {
-          if (mounted) toast(context, '${f.name}: $e', danger: true);
+          if (mounted) toast(context, '${f.name}: ${thrownText(e)}', danger: true);
         }
       }
     } finally {
@@ -346,7 +349,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       await refresh();
       if (mounted) toast(context, 'Deleted ${e.name}');
     } catch (err) {
-      if (mounted) toast(context, "Couldn't delete ${e.name}: $err", danger: true);
+      if (mounted) toast(context, "Couldn't delete ${e.name}: ${thrownText(err)}", danger: true);
     }
   }
 
@@ -372,7 +375,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       if (mounted) toast(context, 'Renamed to $trimmed');
     } catch (err) {
       if (mounted) {
-        toast(context, "Couldn't rename ${e.name}: $err", danger: true);
+        toast(context, "Couldn't rename ${e.name}: ${thrownText(err)}", danger: true);
       }
     }
   }
@@ -390,8 +393,6 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
     final choice = await showAppMenu<String>(
       context,
       point: point,
-      minWidth: 200,
-      maxWidth: 240,
       items: [
         if (e != null && !e.isDir)
           appMenuItem(value: 'open', label: 'Open', icon: 'file-text'),
@@ -451,8 +452,6 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
       anchor: anchor,
       below: true,
       alignEnd: true,
-      minWidth: 200,
-      maxWidth: 240,
       items: [
         appMenuItem(
           value: 'file',
@@ -693,7 +692,7 @@ class _FileTreeSidebarPanelState extends State<FileTreeSidebarPanel> {
   Widget _rootError() => Padding(
         padding: EdgeInsets.fromLTRB(S.s20, S.of(18), S.s20, S.of(18)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_error!, style: sans(12, color: AppColors.danger, height: 1.4)),
+          ErrorText(_error!, style: sans(12, color: AppColors.danger, height: 1.4)),
           SizedBox(height: S.of(10)),
           Btn('Retry', small: true, onTap: refresh),
         ]),
@@ -940,13 +939,9 @@ Future<void> showFileSearchDialog(
   );
 }
 
-Widget _fileSearchFrame(Widget child) => Material(
-      color: AppColors.overlay,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(R.lg),
-          side: BorderSide(color: AppColors.line)),
-      clipBehavior: Clip.antiAlias,
-      child: child,
+Widget _fileSearchFrame(Widget child) => DeskGlass(
+      radius: R.lg,
+      child: Material(type: MaterialType.transparency, child: child),
     );
 
 class _FileSearch extends StatefulWidget {

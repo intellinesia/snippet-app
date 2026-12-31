@@ -43,6 +43,9 @@ class ThreadComposerKit {
   bool _disposed = false;
 
   void start() {
+    attachments.draftKey = draftKey;
+    _syncVoiceReservation();
+    voice.addListener(_syncVoiceReservation);
     final draft = Drafts.instance.of(draftKey);
     if (draft != null) {
       if (input.text.isEmpty && draft.text.isNotEmpty) {
@@ -58,6 +61,28 @@ class ThreadComposerKit {
     _savedIds = _ids();
     input.addListener(_onInput);
     attachments.addListener(_onAttachments);
+  }
+
+  /// Puts back a message that could not be sent, ahead of anything written
+  /// since, so neither is lost.
+  /// Words from a card, which must not be read as a new paste.
+  void putBackText(String text) {
+    _write(joinDraftText(input.text, text));
+    _save(now: true);
+  }
+
+  void putBack(Draft sent) {
+    _write(joinDraftText(sent.text, input.text));
+    attachments.restore(sent.attachments);
+    _save(now: true);
+  }
+
+  void _write(String all) {
+    _restoring = true;
+    input.value = TextEditingValue(
+        text: all, selection: TextSelection.collapsed(offset: all.length));
+    _restoring = false;
+    _lastInput = all;
   }
 
   String _ids() => attachments.readyDrafts().map((d) => d.id).join('|');
@@ -79,6 +104,10 @@ class ThreadComposerKit {
     if (ids == _savedIds) return;
     _savedIds = ids;
     _save();
+  }
+
+  void _syncVoiceReservation() {
+    attachments.reservedFileSlots = voice.isActive ? 1 : 0;
   }
 
   // A paste arrives as one controller change, so an insertion this large
@@ -172,17 +201,17 @@ class ThreadComposerKit {
   }) =>
       {
         const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (!kMobile && canSend()) onSend();
+          if (!kMobile && (canSend() || attachments.isUploading)) onSend();
         },
         ...extra,
         if (!kMobile)
           SingleActivator(LogicalKeyboardKey.keyV,
               meta: kMacOS, control: !kMacOS): () => unawaited(paste()),
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): () {
-          if (canSend()) onSend();
+          if (canSend() || attachments.isUploading) onSend();
         },
         const SingleActivator(LogicalKeyboardKey.enter, control: true): () {
-          if (canSend()) onSend();
+          if (canSend() || attachments.isUploading) onSend();
         },
       };
 
@@ -258,21 +287,11 @@ class ThreadComposerKit {
     _disposed = true;
     input.removeListener(_onInput);
     attachments.removeListener(_onAttachments);
+    voice.removeListener(_syncVoiceReservation);
+    attachments.beginBackgroundUploads(draftKey);
     final draft = _draft();
     Drafts.instance.save(draftKey, draft, now: true);
-    final upload = voice.takeUpload;
-    final name = voice.takeName;
-    if (upload != null && name != null) {
-      unawaited(upload.then((remote) {
-        Drafts.instance.save(
-            draftKey,
-            Draft(text: draft.text, attachments: [
-              ...draft.attachments,
-              DraftAttachment(name: name, isAudio: true, voiceNote: true, remotePath: remote),
-            ]),
-            now: true);
-      }).catchError((_) {}));
-    }
+    voice.keepInDraft(draftKey);
     dragging.dispose();
   }
 }

@@ -134,9 +134,11 @@ void main() {
       ],
     });
     expect(_subtitle('Needs you - proj'), findsOneWidget);
-    expect(find.text('Rook asks'), findsOneWidget);
-    expect(find.text('waiting 2 min'), findsOneWidget);
-    expect(find.text('Allow once'), findsOneWidget);
+    // The ask is one compact row, as on desktop: the command, then
+    // Approve and Deny.
+    expect(find.byType(PhoneAskRow), findsOneWidget);
+    expect(find.text('git push'), findsOneWidget);
+    expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Deny'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 3));

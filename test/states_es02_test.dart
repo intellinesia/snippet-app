@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/quiet.dart';
-import 'package:snippet/widgets.dart' show AppIcon, Spinner;
+import 'package:snippet/widgets.dart' show Spinner;
 
 Future<void> _pump(WidgetTester t, double w, double scale, Widget child) async {
   t.view.physicalSize = Size(w, 800);
@@ -25,39 +25,38 @@ void main() {
         await _pump(t, w, s,
             QuietOfflineBanner(machine: 'Studio Mac', since: '14:02', onRetry: () {}));
         expect(t.takeException(), isNull);
-        final box = t.getRect(find.byKey(const ValueKey('offline-banner')));
-        expect(box.left, 16);
-        expect(box.width, w - 32);
+        // One slim line inside the sheet's 12 inset, under the bar.
+        final box = t.getRect(find.byKey(const ValueKey('connection-strip')));
+        expect(box.left, 12);
+        expect(box.width, w - 24);
         expect(box.top, 8);
-        expect(box.height, greaterThanOrEqualTo(56));
-        final target = t.getRect(find.byKey(const ValueKey('offline-retry')));
-        expect(target.height, greaterThanOrEqualTo(48));
+        expect(box.height, greaterThanOrEqualTo(44));
+        expect(find.text("Couldn't reach Studio Mac"), findsOneWidget);
+        final target =
+            t.getRect(find.byKey(const ValueKey('connection-strip-action')));
+        expect(target.height, greaterThanOrEqualTo(44));
         expect(target.width, greaterThanOrEqualTo(48));
-        // Centred on the right, inside the card.
-        expect(target.right, w - 20);
+        expect(target.right, lessThanOrEqualTo(box.right));
         expect(target.center.dy, closeTo(box.center.dy, 0.5));
-        final glyph = t.getRect(find.byType(AppIcon).first);
-        expect(glyph.size, const Size(20, 20));
       });
     }
   }
 
-  testWidgets('no timestamp omits sub line; retry disables while pending',
+  testWidgets('one line only; Try again shows it is working while pending',
       (t) async {
     final c = Completer<void>();
     await _pump(t, 393, 1,
         QuietOfflineBanner(machine: 'Mac', onRetry: () => c.future));
     expect(find.textContaining('Last updated'), findsNothing);
-    expect(t.getSize(find.byKey(const ValueKey('offline-banner'))).height, 56);
-    await t.tap(find.byKey(const ValueKey('offline-retry')));
+    expect(t.getSize(find.byKey(const ValueKey('connection-strip'))).height, 44);
+    expect(find.byType(Spinner), findsNothing);
+    await t.tap(find.byKey(const ValueKey('connection-strip-action')));
     await t.pump();
-    // Retry keeps its word, with a spinner beside it while pending.
-    expect(find.text('Retrying'), findsNothing);
-    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
     expect(find.byType(Spinner), findsOneWidget);
     c.complete();
     await t.pump();
     await t.pump();
-    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byType(Spinner), findsNothing);
   });
 }

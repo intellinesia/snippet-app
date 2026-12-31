@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/ask_kit.dart';
 import 'package:snippet/screens/session.dart';
 
@@ -30,35 +31,32 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
   }
 
-  testWidgets('an inactive approval bar does not answer Enter', (tester) async {
+  testWidgets('Enter approves only from the focused button', (tester) async {
     useLinux();
-    var sent = 0;
-    Widget bar(bool active) => MaterialApp(
-          home: Scaffold(
-            body: ApprovalBar(
-              active: active,
-              events: const [
-                {
-                  'kind': 'approval_request',
-                  'tool_name': 'bash',
-                  'summary': 'echo hi',
-                  'index': 1,
-                  'total': 1,
-                },
-              ],
-              onSend: (_) => sent++,
-            ),
-          ),
-        );
-
-    await tester.pumpWidget(bar(false));
+    final sent = <Map<String, dynamic>>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ApprovalBar(
+          events: const [
+            {
+              'kind': 'approval_request',
+              'tool_name': 'bash',
+              'summary': 'echo hi',
+              'index': 1,
+              'total': 1,
+            },
+          ],
+          onSend: sent.add,
+        ),
+      ),
+    ));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(sent, 0);
+    expect(sent, isEmpty);
 
-    await tester.pumpWidget(bar(true));
+    Focus.of(tester.element(find.text('Approve'))).requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(sent, 1);
+    expect(sent.single['kind'], 'approve');
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -93,23 +91,67 @@ void main() {
   testWidgets('digits typed into a free answer do not pick a choice',
       (tester) async {
     useLinux();
+    final sent = <Object?>[];
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
-        body: QuestionBar(question: question(), onSend: (_) {}),
+        body: QuestionBar(question: question(), onSend: sent.add),
       ),
     ));
     await tester.pump();
-    await tester.tap(find.text('Write your own answer…'));
+    await tester.tap(find.text(
+        kTightChat ? 'Type your own answer' : 'Write your own answer…'));
     await tester.pump();
     await tester.tap(find.byType(TextField));
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.pump();
 
-    final beta = tester
-        .widgetList<AskChoiceRow>(find.byType(AskChoiceRow))
-        .firstWhere((p) => p.label == 'Beta');
-    expect(beta.selected, isFalse);
+    if (kTightChat) {
+      // A pick sends at once on the tight grid: nothing went, and the box
+      // is still there.
+      expect(sent, isEmpty);
+      expect(find.byType(TextField), findsOneWidget);
+    } else {
+      final beta = tester
+          .widgetList<AskChoiceRow>(find.byType(AskChoiceRow))
+          .firstWhere((p) => p.label == 'Beta');
+      expect(beta.selected, isFalse);
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('an answer that did not send stays and can be sent again',
+      (tester) async {
+    useLinux();
+    final sent = <Object?>[];
+    Future<void> show({required bool failed}) =>
+        tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: QuestionBar(
+                question: question(),
+                failed: failed,
+                onSend: (m) => sent.add(m['value'])),
+          ),
+        ));
+    await show(failed: false);
+    await tester.pump();
+    await tester.tap(find.text('Beta'));
+    await tester.pump();
+    // One question with answers to tap: the tap sends it.
+    if (!kTightChat) {
+      await tester.tap(find.text('Send'));
+      await tester.pump();
+    }
+    expect(sent, hasLength(1));
+
+    await show(failed: true);
+    await tester.pump();
+    expect(find.text("Couldn't send your answer. It is still here."),
+        findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(sent, hasLength(2));
+    expect(sent.last, sent.first);
     debugDefaultTargetPlatformOverride = null;
   });
 }

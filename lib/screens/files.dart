@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../file_icons.dart';
 import '../desktop_pick.dart';
 import '../mobile_kit.dart';
 import '../models.dart';
 import '../panel.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -100,9 +102,9 @@ class _FileExplorerState extends State<FileExplorer> {
       if (!mounted || req != _req) return;
       setState(() {
         _dirLoading = false;
-        if (_listing == null) _dirError = '$e';
+        if (_listing == null) _dirError = thrownText(e);
       });
-      if (_listing != null) toast(context, '$e', danger: true);
+      if (_listing != null) toast(context, thrownText(e), danger: true);
     });
   }
 
@@ -167,7 +169,7 @@ class _FileExplorerState extends State<FileExplorer> {
       if (!mounted) return;
       _go(cwd);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -177,7 +179,7 @@ class _FileExplorerState extends State<FileExplorer> {
     try {
       files = await pickLocalFiles();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
       return;
     }
     if (files.isEmpty) return;
@@ -192,7 +194,7 @@ class _FileExplorerState extends State<FileExplorer> {
         await widget.client.uploadFile(bytes, name: f.name, dir: cwd);
         uploaded++;
       } catch (e) {
-        if (mounted) toast(context, '${f.name}: $e', danger: true);
+        if (mounted) toast(context, '${f.name}: ${thrownText(e)}', danger: true);
       }
     }
     if (!mounted) return;
@@ -631,12 +633,12 @@ class _FileExplorerState extends State<FileExplorer> {
                         SizedBox(height: S.s2),
                       Expanded(
                         child: listing == null && _dirError == null
-                            ? Center(child: DelayedSpinner(size: 22))
+                            ? const DeskListSkeleton(faces: false)
                             : listing == null
                                 ? Center(
                                     child: Padding(
                                         padding: EdgeInsets.all(S.s24),
-                                        child: Text(_dirError ?? '',
+                                        child: ErrorText(_dirError ?? '',
                                             textAlign: TextAlign.center,
                                             style: TS.meta())))
                                 : _animatedList(listing),
@@ -663,11 +665,11 @@ class _FileExplorerState extends State<FileExplorer> {
       slivers.add(SliverFillRemaining(
         hasScrollBody: false,
         child: _dirError == null
-            ? Center(child: DelayedSpinner(size: 22))
+            ? const DeskListSkeleton(faces: false)
             : Center(
                 child: Padding(
                     padding: EdgeInsets.all(S.s24),
-                    child: Text(_dirError ?? '',
+                    child: ErrorText(_dirError ?? '',
                         textAlign: TextAlign.center, style: TS.meta()))),
       ));
     } else {

@@ -5,10 +5,12 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:snippet/desk/desk_press.dart';
 import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
@@ -390,14 +392,14 @@ void main() {
       final eyes = find.text('👀');
       expect(
           t.getSize(
-              find.ancestor(of: eyes, matching: find.byType(SizedBox)).first),
+              find.ancestor(of: eyes, matching: find.byType(DeskPress)).first),
           const Size(28, 28));
       expect(
           t
               .getSize(find
                   .ancestor(
                       of: find.text('Reply'),
-                      matching: find.byType(SizedBox))
+                      matching: find.byType(DeskPress))
                   .first)
               .height,
           28);
@@ -412,6 +414,35 @@ void main() {
       expect(find.byType(MessageFocusOverlay), findsNothing);
       expect(find.byType(ReactionPill), findsOneWidget);
 
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('desktop answers to selected words send only those words',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      final client = _FakeClient([
+        _ev('m1', 1, 'agent', 'Finished running benchmarks.'),
+      ]);
+      await _open(t, client, size: const Size(1280, 800));
+      t
+          .widget<MessageBubbleInteractive>(
+              find.byType(MessageBubbleInteractive))
+          .onQuote!('benchmarks');
+      await _pumpFrames(t);
+      expect(
+          t.widget<PendingReplyBanner>(find.byType(PendingReplyBanner)).text,
+          'benchmarks');
+      await t.enterText(find.byType(TextField).last, 'Which ones?');
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _pumpFrames(t);
+      expect(client.sent.single['body'], '> benchmarks\n\nWhich ones?');
+      expect(client.sent.single['reply_to'], 'm1');
+      expect(find.byType(PendingReplyBanner), findsNothing);
       await t.pumpWidget(const SizedBox());
     } finally {
       debugDefaultTargetPlatformOverride = null;

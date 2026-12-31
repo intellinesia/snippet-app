@@ -5,15 +5,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/choices.dart';
-import 'package:snippet/chat/group_post.dart';
 import 'package:snippet/chat/chat_style.dart' show ChatBubble;
-import 'package:snippet/chat/run_head.dart' show kSoftIndent;
+import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/composer_card.dart';
@@ -26,6 +26,8 @@ import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/toast.dart';
 import 'package:snippet/widgets.dart' show MarkdownBody;
+
+import 'support/temp_dir.dart';
 
 class _RichFakeClient extends DaemonClient {
   _RichFakeClient(this.thread) : super('https://daemon.invalid', 'test-token');
@@ -145,7 +147,9 @@ class _RichFakeClient extends DaemonClient {
 
   @override
   Future<String> uploadFile(List<int> bytes,
-      {String? name, String? dir}) async {
+      {String? name,
+      String? dir,
+      void Function(double sent)? onProgress}) async {
     uploads.add((name: name, length: bytes.length));
     return '/tmp/uploads/${name ?? 'file'}';
   }
@@ -325,7 +329,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('desktop agent body and choices align with the header at x+36',
+    testWidgets('desktop agent body sits inside its fill and choices line up with it',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       tester.view.physicalSize = const Size(1280, 800);
@@ -354,12 +358,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 80));
       }
 
-      final head = tester.getTopLeft(find.byType(GroupPostHeader)).dx;
+      final head = tester.getTopLeft(find.byType(ReaderBubble)).dx;
       final body = tester.getTopLeft(find.text('Ready to publish?')).dx;
       final choices = tester.getTopLeft(find.byType(ChatChoices)).dx;
-      // The agent's words sit in a bubble that starts at x+36, padded 15.
-      expect(body - head, kSoftIndent + 15);
-      expect(choices - head, kSoftIndent);
+      // The face sits in its own column; the words sit inside the grey fill.
+      expect(body - head, ReaderBubble.faceColumn + (kTightChat ? 12 : 14));
+      // The answers sit under the bubble, level with its left edge.
+      expect(choices - head, ReaderBubble.faceColumn);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -551,16 +556,19 @@ void main() {
     const draft = 'Check the build';
     await tester.enterText(editor, draft);
     await tester.pump();
-    await tester.tap(find.byType(DeskActionButton));
+    await tester.tap(find.byType(DeskSendButton));
     await settle();
 
     expect(client.thread, hasLength(1)); // The daemon committed the first send.
-    expect(tester.widget<EditableText>(editor).controller.text, draft);
+    // The post stays, marked not sent; the box is free for the next message.
+    expect(tester.widget<EditableText>(editor).controller.text, isEmpty);
+    expect(find.byKey(const ValueKey('not-sent-line')), findsOneWidget);
     final key = client.groupPosts.single.idempotencyKey;
     expect(key, isNotNull);
 
-    await tester.tap(find.byType(DeskActionButton));
+    await tester.tap(find.byKey(const ValueKey('not-sent-retry')));
     await settle();
+    expect(find.byKey(const ValueKey('not-sent-line')), findsNothing);
     expect(client.groupPosts, hasLength(2));
     expect(client.groupPosts.last.idempotencyKey, key);
     expect(client.thread, hasLength(1));
@@ -568,7 +576,7 @@ void main() {
     // Sending the same words again after a successful receipt is a new send.
     await tester.enterText(editor, draft);
     await tester.pump();
-    await tester.tap(find.byType(DeskActionButton));
+    await tester.tap(find.byType(DeskSendButton));
     await settle();
     expect(client.groupPosts, hasLength(3));
     expect(client.groupPosts.last.idempotencyKey, isNot(key));
@@ -576,6 +584,81 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     debugDefaultTargetPlatformOverride = null;
   });
+
+  for (final platform in [TargetPlatform.linux, TargetPlatform.android]) {
+    testWidgets('a group send shows before the server answers on $platform',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.physicalSize = platform == TargetPlatform.linux
+          ? const Size(900, 700)
+          : const Size(420, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final group = GroupSummary.fromJson({
+        'id': 'g1',
+        'title': 'Launch',
+        'members': [
+          {'kind': 'agent', 'id': 'argon'},
+          {'kind': 'human', 'id': 'local'},
+        ],
+      });
+      final reply = Completer<void>();
+      final client = _RichFakeClient([])..beforeGroupPost = () => reply.future;
+      Future<void> settle() async {
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+      }
+
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: GroupThreadScreen(client: client, group: group),
+      ));
+      await settle();
+      final editor = find.byType(EditableText);
+      Future<void> send(String text) async {
+        await tester.enterText(editor, text);
+        await tester.pump();
+        await tester.tap(find.byType(platform == TargetPlatform.linux
+            ? DeskSendButton
+            : ComposerSendButton));
+        await settle();
+      }
+
+      final sent = find.textContaining('Ship it now', findRichText: true);
+      await send('Ship it now');
+      expect(client.thread, isEmpty);
+      expect(tester.widget<EditableText>(editor).controller.text, isEmpty);
+      expect(sent, findsOneWidget);
+
+      reply.complete();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(sent, findsOneWidget);
+      }
+      await settle();
+      expect(client.thread, hasLength(1));
+      expect(sent, findsOneWidget);
+
+      // A refused send keeps its bubble, marked not sent; Edit takes the
+      // words back into the box.
+      client.beforeGroupPost = () async => throw StateError('refused');
+      await send('Never arrives');
+      expect(tester.widget<EditableText>(editor).controller.text, isEmpty);
+      expect(find.text('Never arrives', findRichText: true), findsOneWidget);
+      expect(find.byKey(const ValueKey('not-sent-line')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('not-sent-edit')));
+      await settle();
+      expect(
+          tester.widget<EditableText>(editor).controller.text, 'Never arrives');
+      expect(find.byKey(const ValueKey('not-sent-line')), findsNothing);
+      await tester.enterText(editor, '');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 6));
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
   group('Group composer attachments', () {
     testWidgets('picked file shows tile in group composer and posts attachment',
@@ -585,8 +668,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 
-      final tmp = Directory.systemTemp.createTempSync('group_attach_test_');
-      addTearDown(() => tmp.deleteSync(recursive: true));
+      final tmp = testTempDir('group_attach_test_');
       final docFile = File('${tmp.path}/notes.txt')
         ..writeAsStringSync('launch notes');
 
@@ -618,7 +700,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 60));
       }
 
-      await tester.tap(find.byTooltip('Attach'));
+      await _chooseFiles(tester);
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
@@ -627,7 +709,7 @@ void main() {
       expect(find.byType(ComposerAttachmentTile), findsOneWidget);
       expect(find.text('notes.txt'), findsOneWidget);
 
-      await tester.tap(find.byType(DeskActionButton));
+      await tester.tap(find.byType(DeskSendButton));
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
@@ -641,7 +723,11 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    for (final scenario in ['untouched', 'new attachment', 'edited then cleared']) {
+    for (final scenario in [
+      'untouched',
+      'new attachment',
+      'edited then cleared'
+    ]) {
       testWidgets(
         'failed group send handles a composer that is $scenario',
         (tester) async {
@@ -651,8 +737,7 @@ void main() {
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
 
-          final tmp = Directory.systemTemp.createTempSync('group_failed_send_');
-          addTearDown(() => tmp.deleteSync(recursive: true));
+          final tmp = testTempDir('group_failed_send_');
           final post = Completer<void>();
           final client = _RichFakeClient([])
             ..beforeGroupPost = () => post.future;
@@ -663,7 +748,8 @@ void main() {
               home: GroupThreadScreen(
                 client: client,
                 group: GroupSummary.fromJson({
-                  'id': 'failed-send',
+                  // Its own group, so the draft a scenario leaves stays there.
+                  'id': 'failed-send-$scenario',
                   'title': 'Launch',
                   'members': [
                     {'kind': 'agent', 'id': 'argon'},
@@ -693,10 +779,10 @@ void main() {
           }
 
           final input = find.byType(TextField);
-          final send = find.byType(DeskActionButton);
+          final send = find.byType(DeskSendButton);
           await frames();
           await tester.enterText(input, 'first draft');
-          await tester.tap(find.byTooltip('Attach'));
+          await _chooseFiles(tester);
           await frames();
           await tester.tap(send);
           await frames();
@@ -713,47 +799,40 @@ void main() {
           }
           if (scenario == 'new attachment') {
             await tester.enterText(input, 'next draft');
-            await tester.tap(find.byTooltip('Attach'));
+            await _chooseFiles(tester);
             await frames();
             expect(find.byType(ComposerAttachmentTile), findsNWidgets(2));
           }
+          final added = scenario == 'new attachment';
           post.completeError(TimeoutException('response lost'));
           await frames();
 
+          // The failed post stays put with Retry; whatever the box holds
+          // now is left exactly as it is.
           expect(
             tester.widget<TextField>(input).controller!.text,
-            switch (scenario) {
-              'new attachment' => 'next draft',
-              'untouched' => 'first draft',
-              _ => '',
-            },
+            added ? 'next draft' : '',
           );
           expect(find.byType(ComposerAttachmentTile),
-              scenario == 'edited then cleared' ? findsNothing : findsNWidgets(2));
-          if (scenario != 'edited then cleared') {
-            final oldDraft = scenario == 'untouched';
-            final prefix = oldDraft ? 'first' : 'next';
-            final absent = oldDraft ? 'next' : 'first';
-            for (final suffix in ['a', 'b']) {
-              expect(find.text('$prefix-$suffix.txt'), findsOneWidget);
-              expect(find.text('$absent-$suffix.txt'), findsNothing);
-            }
-            client.beforeGroupPost = null;
-            await tester.tap(send);
-            await frames();
-            expect(client.groupPosts, hasLength(2));
-            final retried = client.groupPosts.last;
-            expect(retried.body, '$prefix draft');
-            expect(retried.attachments.map((a) => a.path), [
-              '/tmp/uploads/$prefix-a.txt',
-              '/tmp/uploads/$prefix-b.txt',
-            ]);
-            if (oldDraft) {
-              expect(retried.idempotencyKey, firstPost.idempotencyKey);
-            } else {
-              expect(retried.idempotencyKey, isNot(firstPost.idempotencyKey));
-            }
-          }
+              findsNWidgets(added ? 2 : 0));
+          expect(find.byKey(const ValueKey('not-sent-line')), findsOneWidget);
+          client.beforeGroupPost = null;
+          await tester.tap(find.byKey(const ValueKey('not-sent-retry')));
+          await frames();
+          expect(client.groupPosts, hasLength(2));
+          final retried = client.groupPosts.last;
+          expect(retried.body, 'first draft');
+          expect(retried.attachments.map((a) => a.path), [
+            '/tmp/uploads/first-a.txt',
+            '/tmp/uploads/first-b.txt',
+          ]);
+          // The same message again is one the service can recognise.
+          expect(retried.idempotencyKey, firstPost.idempotencyKey);
+          expect(find.byKey(const ValueKey('not-sent-line')), findsNothing);
+          expect(
+            tester.widget<TextField>(input).controller!.text,
+            added ? 'next draft' : '',
+          );
           await tester.pumpWidget(const SizedBox());
           debugDefaultTargetPlatformOverride = null;
         },
@@ -836,8 +915,7 @@ void main() {
         96,
         130,
       ]);
-      final tmp = Directory.systemTemp.createTempSync('group_img_test_');
-      addTearDown(() => tmp.deleteSync(recursive: true));
+      final tmp = testTempDir('group_img_test_');
       final imgFile = File('${tmp.path}/shot.png')..writeAsBytesSync(pngBytes);
 
       final group = GroupSummary.fromJson({
@@ -868,13 +946,13 @@ void main() {
         await tester.pump(const Duration(milliseconds: 60));
       }
 
-      await tester.tap(find.byTooltip('Attach'));
+      await _chooseFiles(tester);
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
       expect(find.byType(ComposerAttachmentTile), findsOneWidget);
 
-      await tester.tap(find.byType(DeskActionButton));
+      await tester.tap(find.byType(DeskSendButton));
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
@@ -1021,10 +1099,30 @@ void main() {
       ));
       await settle(tester);
 
-      expect(find.text('You: Can someone check CI?'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(ReplyContextLine),
+              matching: find.text('Can someone check CI?')),
+          findsOneWidget);
+      // Only the quoted words show; who wrote them is read out.
+      expect(find.textContaining('You:'), findsNothing);
+      expect(
+          find.bySemanticsLabel('In reply to You: Can someone check CI?'),
+          findsOneWidget);
       expect(find.text('Original message unavailable'), findsOneWidget);
       expect(bubbleFor(tester, 'On it, CI is green').onReply, isNotNull);
       expect(bubbleFor(tester, 'Not a group post').onReply, isNull);
+
+      // Escape drops the message being answered and keeps the draft.
+      bubbleFor(tester, 'On it, CI is green').onReply!();
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Thanks');
+      await tester.pump();
+      expect(find.byType(PendingReplyBanner), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byType(PendingReplyBanner), findsNothing);
+      expect(find.text('Thanks'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -1091,4 +1189,13 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   });
+}
+
+/// The desktop + opens its menu; Choose files picks them.
+Future<void> _chooseFiles(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Add'));
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+  await tester.tap(find.text('Choose files'));
 }

@@ -40,10 +40,12 @@ SessionInfo s(String id,
 class _FakeHandoffClient extends DaemonClient {
   _FakeHandoffClient() : super('https://daemon.invalid', 'test');
   final calls = <(String, String, String?)>[];
+  bool up = true;
   Map<String, dynamic> result = {'session': 's1', 'pending': false};
 
   @override
   Future<List<CoordinationAgent>> coordinationAgents() async => [
+        if (!up) throw Exception('offline'),
         CoordinationAgent.fromJson(
             {'id': 'snippet', 'display_name': 'Snippet', 'status': 'active'}),
         CoordinationAgent.fromJson({
@@ -183,6 +185,26 @@ void main() {
   });
 
   group('SessionHandOffSheet', () {
+    testWidgets('a list that did not load can be tried again on desktop',
+        (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final client = _FakeHandoffClient()..up = false;
+      await tester.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+              body: SessionHandOffPanel(client: client, sessionId: 's1'))));
+      await tester.pump();
+      expect(find.text("Couldn't load agents"), findsOneWidget);
+      client.up = true;
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Rook'), findsOneWidget);
+      expect(find.text("Couldn't load agents"), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('lists active agents minus owner and calls the API',
         (tester) async {
       final client = _FakeHandoffClient();

@@ -3,7 +3,27 @@ part of 'session.dart';
 class _QuestionRecord extends StatelessWidget {
   final Map<String, dynamic> event;
   final String? answer;
-  const _QuestionRecord(this.event, {this.answer});
+  final String? agentId;
+  final String? agentName;
+
+  /// The face and name lead a run of the agent's messages.
+  final bool firstOfRun;
+
+  /// A session's own agent: no face or name.
+  final bool bare;
+  const _QuestionRecord(this.event,
+      {this.answer,
+      this.agentId,
+      this.agentName,
+      this.firstOfRun = true,
+      this.bare = false});
+
+  /// Tight: plain text in the same selection as every message, so the
+  /// bubble is the height of the others; a text field's line is taller.
+  static Widget _selectable(bool tight, String text, {TextStyle? style}) =>
+      tight
+          ? MessageSelectionArea(child: Text(text, style: style))
+          : SelectableText(text, style: style);
 
   static String _displayAnswer(String s) =>
       s == 'user skipped the question' ? 'Skipped' : s;
@@ -67,59 +87,49 @@ class _QuestionRecord extends StatelessWidget {
     String shown(String? a) =>
         a == null || a.isEmpty ? 'Not answered' : _displayAnswer(a);
     if (!kMobile) {
-      if (rows.length <= 1) {
-        final (q, a) = rows.isEmpty ? ('Question', null) : rows.first;
-        final skipped = a == 'user skipped the question' || answers.isEmpty;
-        return Padding(
-          padding: EdgeInsets.symmetric(vertical: S.s2),
-          child: DecidedCard(
-            kind: skipped ? DecidedKind.skipped : DecidedKind.answered,
-            title: q.isEmpty ? 'Question' : q,
-            subtitle: skipped ? null : '→ ${shown(a)}',
-          ),
-        );
-      }
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: S.s2),
-        child: Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0) Container(height: 1, color: AppColors.border),
-                Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(rows[i].$1,
-                          style: sans(12,
-                              height: 17 / 12,
-                              weight: FontWeight.w500,
-                              color: AppColors.fg2)),
-                      const SizedBox(height: 1),
-                      Text('→ ${shown(rows[i].$2)}',
-                          style: sans(11.5,
-                              height: 16 / 11.5,
-                              color: rows[i].$2 == null || rows[i].$2!.isEmpty
-                                  ? AppColors.fg3
-                                  : AppColors.fg3)),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+      // Once answered, an ask is a conversation like any other: the agent's
+      // question as its message, your answer as yours. Nothing else stays.
+      final asked = [
+        for (final r in rows)
+          if (r.$1.trim().isNotEmpty) r.$1.trim(),
+      ].join('\n\n');
+      final said = [
+        for (final r in rows)
+          if ((r.$2 ?? '').trim().isNotEmpty)
+            rows.length > 1
+                ? '${r.$1.trim()}\n→ ${shown(r.$2)}'
+                : shown(r.$2),
+      ].join('\n\n');
+      final name = (agentName ?? '').trim().isEmpty ? 'Snippet' : agentName!;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (asked.isNotEmpty)
+            ReaderBubble(
+              mine: false,
+              name: name,
+              firstOfRun: firstOfRun,
+              bare: bare,
+              faceId: agentId ?? 'snippet',
+              child: _selectable(kTightChat, asked,
+                  // The same size and weight as every message.
+                  style: kTightChat
+                      ? readerBody(bubble: true)
+                      : sans(14, height: 21 / 14, color: AppColors.fg1)),
+            ),
+          if (said.isNotEmpty) ...[
+            const SizedBox(height: kBubbleTurnGap),
+            ReaderBubble(
+              mine: true,
+              name: 'You',
+              child: _selectable(kTightChat, said,
+                  style: kTightChat
+                      ? readerBody(bubble: true)
+                      : sans(14, height: 21 / 14, color: AppColors.fg1)),
+            ),
+          ],
+        ],
       );
     }
     if (rows.length <= 1) {
@@ -162,6 +172,25 @@ class _QuestionRecord extends StatelessWidget {
   }
 }
 
+/// The approval still waiting for the user, or null. A call an allow-rule covers
+/// can run beside it, so neither its automatic decision nor its result settles it.
+Map<String, dynamic>? pendingApprovalRequest(
+    List<Map<String, dynamic>> events) {
+  for (final e in events.reversed) {
+    if (e['kind'] == 'approval_request') return e;
+    if (e['kind'] == 'decision' &&
+        e['request'] == 'approval' &&
+        e['via'] != 'rule') {
+      return null;
+    }
+  }
+  return null;
+}
+
+/// Tells one approval from the next. An older service sends no id.
+String approvalKey(Map<String, dynamic> request) =>
+    '${request['request_id'] ?? '${request['at']}|${request['index']}|${request['summary']}'}';
+
 class ApprovalBar extends StatefulWidget {
   final List<Map<String, dynamic>> events;
   final void Function(Map<String, dynamic>) onSend;
@@ -173,8 +202,17 @@ class ApprovalBar extends StatefulWidget {
   final String? agentName;
   final String? stepLabel;
 
-  /// Whether this transcript is the keyboard-active desktop surface.
-  final bool active;
+  /// Desktop only. The kind of an answer to this request that never arrived,
+  /// and whether the connection is down.
+  final String? failed;
+  final bool offline;
+
+  /// This chat's key in [DeskSeam].
+  final String? deskKey;
+  final String? sessionId;
+
+  /// Desktop: drawn as the last row of the steps it holds up.
+  final bool inStep;
   const ApprovalBar(
       {super.key,
       required this.events,
@@ -183,50 +221,105 @@ class ApprovalBar extends StatefulWidget {
       this.agentId,
       this.agentName,
       this.stepLabel,
-      this.active = true});
+      this.failed,
+      this.offline = false,
+      this.deskKey,
+      this.sessionId,
+      this.inStep = false});
   @override
   State<ApprovalBar> createState() => ApprovalBarState();
 }
 
 class ApprovalBarState extends State<ApprovalBar> {
   bool _sent = false;
-  bool _always = false;
-  String _alwaysKind = 'approve_all';
+
+  final _card = FocusNode(debugLabel: 'approval', skipTraversal: true);
+  Map<String, dynamic>? _asked;
+  ApprovalWords? _words;
+
+  /// The request on show when a newer one took its place. It stays for a
+  /// moment, so a press meant for it cannot answer the new one.
+  ApprovalWords? _replaced;
+  Timer? _replacedFor;
 
   @override
   void initState() {
     super.initState();
-    if (!kMobile) HardwareKeyboard.instance.addHandler(_onEnter);
+    _asked = _request;
+    if (kMobile) return;
+    ApprovalAnswers.instance.addListener(_onAnswers);
+    DeskSeam.instance.approvalFocus.addListener(_takeFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocus());
+  }
+
+  @override
+  void didUpdateWidget(ApprovalBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (kMobile) return;
+    if (widget.failed != null && oldWidget.failed == null) _sent = false;
+    final was = _asked, now = _request;
+    _asked = now;
+    if (was == null || now == null || approvalKey(was) == approvalKey(now)) {
+      return;
+    }
+    _sent = false;
+    // The next request never opens with one of its buttons ready to press.
+    if (_card.hasFocus) _card.requestFocus();
+    if (_answered(was)) return;
+    _replaced = _words;
+    _replacedFor?.cancel();
+    _replacedFor = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _replaced = null);
+    });
+  }
+
+  /// True as well when [request] is no longer in the log to check.
+  bool _answered(Map<String, dynamic> request) {
+    final events = widget.events;
+    final i = events.lastIndexWhere((e) =>
+        e['kind'] == 'approval_request' &&
+        approvalKey(e) == approvalKey(request));
+    return i < 0 ||
+        events.skip(i + 1).any((e) =>
+            e['kind'] == 'decision' &&
+            e['request'] == 'approval' &&
+            e['via'] != 'rule');
+  }
+
+  void _onAnswers() {
+    if (mounted) setState(() {});
+  }
+
+  void _takeFocus() {
+    final key = widget.deskKey;
+    if (!mounted || key == null) return;
+    if (!DeskSeam.instance.takeApprovalFocus(key)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _card.requestFocus();
+      movingByKeyboard.value = true;
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
   void dispose() {
-    if (!kMobile) HardwareKeyboard.instance.removeHandler(_onEnter);
+    ApprovalAnswers.instance.removeListener(_onAnswers);
+    DeskSeam.instance.approvalFocus.removeListener(_takeFocus);
+    _replacedFor?.cancel();
+    _card.dispose();
     super.dispose();
-  }
-
-  // Enter approves unless a text field has focus (the composer below).
-  bool _onEnter(KeyEvent e) {
-    if (!widget.active || !deskPlainEnter(e) || _sent || deskTypingFocused()) {
-      return false;
-    }
-    _decide({'kind': _always ? _alwaysKind : 'approve'});
-    return true;
   }
 
   void _decide(Map<String, dynamic> m) {
     if (_sent) return;
+    if (!kMobile && _card.hasFocus) _card.requestFocus();
     setState(() => _sent = true);
-    widget.onSend(m);
+    final id = _request?['request_id'];
+    widget.onSend({...m, if (id is String) 'request_id': id});
   }
 
-  Map<String, dynamic>? get _request {
-    for (var i = widget.events.length - 1; i >= 0; i--) {
-      final e = widget.events[i];
-      if (e['kind'] == 'approval_request') return e;
-    }
-    return null;
-  }
+  Map<String, dynamic>? get _request => pendingApprovalRequest(widget.events);
 
   Widget _askRow(Map<String, dynamic>? req) {
     final raw = req?['at'] ?? req?['created_at'];
@@ -241,9 +334,12 @@ class ApprovalBarState extends State<ApprovalBar> {
         ? widget.agentId!
         : widget.agentName!;
     final step = widget.stepLabel;
+    final faces = ChatFaces.of(context);
     return Row(children: [
-      AgentMochi(widget.agentId!, size: 20),
-      SizedBox(width: S.s8),
+      if (faces) ...[
+        AgentMochi(widget.agentId!, size: 20),
+        SizedBox(width: S.s8),
+      ],
       Expanded(
         child: Text(step == null ? '$name asks' : '$name asks · $step',
             maxLines: 1,
@@ -263,16 +359,15 @@ class ApprovalBarState extends State<ApprovalBar> {
     final tool = req?['tool_name']?.toString() ?? '';
     var detail = (req?['summary']?.toString() ?? '').trim();
     if (detail.isEmpty) detail = toolArgSummary(tool, req?['arguments']);
-    final parsed = ApprovalSummary.parse(detail,
-        fullCommand: req == null
-            ? null
-            : fullApprovalCommand(widget.events, req, detail));
+    final fullCommand = req == null
+        ? null
+        : fullApprovalCommand(widget.events, req, detail);
+    final parsed = ApprovalSummary.parse(detail, fullCommand: fullCommand);
     final call = req == null ? -1 : widget.events.indexOf(req) - 1;
     final callArgs = call >= 0 ? widget.events[call]['arguments'] : null;
     final callLabel = parsed.lane == null &&
             parsed.customTool == null &&
-            call >= 0 &&
-            widget.events[call]['tool_name'] == tool &&
+            fullCommand != null &&
             callArgs is Map
         ? '${callArgs['label'] ?? ''}'.trim()
         : '';
@@ -319,57 +414,77 @@ class ApprovalBarState extends State<ApprovalBar> {
       final alwaysLabel = ruleLabel != null
           ? 'Always allow $ruleLabel'
           : (canAlways ? 'Always allow' : null);
-      _alwaysKind = ruleLabel != null ? 'approve_rule' : 'approve_all';
-      final agent = (widget.agentName ?? widget.agentId ?? '').trim();
-      final meta = [
-        if (agent.isNotEmpty) agent,
-        if (subtitle != null) subtitle,
-        // No pager on desktop, so a position reads as noise; say how many wait.
-        if (total > 1) '$total waiting',
-      ].join(' · ');
-      return DesktopAskCard(
-        kindLabel: isVault ? 'Vault approval' : 'Approval',
-        title: headline,
-        meta: meta,
-        payload: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (reason.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(reason,
-                    style: sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
-              ),
-            if (detail.isNotEmpty) AskCommandPlate(detail, shell: isShell),
-            if (isVault)
-              Padding(
-                padding: EdgeInsets.only(top: detail.isEmpty ? 0 : 8),
-                child: Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final name in secrets) AskVaultChip(name),
-                ]),
-              ),
-          ],
+      final at = (req?['at'] ?? req?['created_at']);
+      final seconds = at is num ? at.toInt() : 0;
+      final words = (
+        title: title == null ? headline : '${req!['title']}'.trim(),
+        reason: [
+          if (reason.isNotEmpty) reason,
+          if (subtitle != null) subtitle,
+        ].join('\n'),
+        command: detail,
+        secrets: secrets,
+        count: total > 1 ? '$index of $total' : null,
+        at: seconds > 100000000000 ? seconds ~/ 1000 : seconds,
+      );
+      final replaced = _replaced;
+      if (replaced != null) {
+        return ApprovalCard(words: replaced, inStep: widget.inStep);
+      }
+      _words = words;
+      final shared =
+          ApprovalAnswers.instance.of(widget.sessionId, req?['request_id']);
+      final lost = shared?.failed ?? false ? shared!.kind : widget.failed;
+      return ApprovalCard(
+        inStep: widget.inStep,
+        words: words,
+        focusNode: _card,
+        footer: ApprovalFooter(
+          icons: true,
+          inkPrimary: true,
+          start: true,
+          approveLabel: 'Approve',
+          state: ApprovalSend.of(shared?.failed ?? false ? null : shared,
+              busy: _sent, failed: lost, offline: widget.offline),
+          left: alwaysLabel == null
+              ? null
+              : ApprovalAlways(alwaysLabel,
+                  onTap: () => _decide({
+                        'kind':
+                            ruleLabel != null ? 'approve_rule' : 'approve_all'
+                      })),
+          onDecide: (ok) => _decide(ok
+              ? {
+                  // Retry sends what was first pressed.
+                  'kind': switch (lost) {
+                    null || 'deny' => 'approve',
+                    final kind => kind,
+                  }
+                }
+              : {'kind': 'deny'}),
         ),
-        actions: [
-          if (alwaysLabel != null)
-            AskButton(alwaysLabel,
-                variant: AskButtonVariant.ghost,
-                onTap: _sent
-                    ? null
-                    : () => _decide({
-                          'kind':
-                              ruleLabel != null ? 'approve_rule' : 'approve_all'
-                        })),
-          AskButton('Deny',
-              variant: AskButtonVariant.secondary,
-              onTap: _sent ? null : () => _decide({'kind': 'deny'})),
-          AskButton('Approve', busy: _sent,
-              variant: AskButtonVariant.primary,
-              shortcut: '↵',
-              onTap: () =>
-                  _decide({'kind': _always ? _alwaysKind : 'approve'})),
-        ],
+      );
+    }
+
+    // Phone: the ask as one compact row, as on desktop: what it is for on
+    // one line, the command, then Approve and Deny.
+    if (kMobile && !isVault) {
+      final always = ruleLabel != null || canAlways
+          ? () => _decide(
+              {'kind': ruleLabel != null ? 'approve_rule' : 'approve_all'})
+          : null;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(0, 2, 0, 6),
+        child: PhoneAskRow(
+          say: title ?? (reason.isNotEmpty ? reason.split('\n').first : headline),
+          note: title != null && reason.isNotEmpty ? reason : null,
+          command: detail,
+          count: total > 1 ? '$index of $total' : null,
+          busy: _sent,
+          onApprove: () => _decide({'kind': 'approve'}),
+          onDeny: () => _decide({'kind': 'deny'}),
+          onAlways: always,
+        ),
       );
     }
 
@@ -454,12 +569,31 @@ class QuestionBar extends StatefulWidget {
       required this.onSend,
       this.agentName,
       this.agentId,
-      this.active = true});
+      this.failed = false,
+      this.active = true,
+      this.ownAnswerInComposer = false});
+
+  /// The message box stays and takes your own answer, so the question
+  /// doesn't offer a box of its own.
+  final bool ownAnswerInComposer;
+
+  /// The last answer never arrived; it stays filled in to send again.
+  final bool failed;
 
   /// The asking agent's id, for the phone card's face.
   final String? agentId;
   @override
   State<QuestionBar> createState() => QuestionBarState();
+}
+
+/// One question with answers to tap, which the desktop's tight grid shows in
+/// the approval's form: your own answer can go in the message box.
+bool questionTakesComposer(Map<String, dynamic> question) {
+  final qs = question['questions'];
+  if (qs is! List || qs.length != 1 || qs.first is! Map) return false;
+  final k = (qs.first as Map)['answer_kind'];
+  final kind = k is Map ? '${k['kind']}' : 'free_text';
+  return kind != 'multi_choice' && kind != 'free_text';
 }
 
 /// One selectable answer to a question.
@@ -515,6 +649,7 @@ class QuestionBarState extends State<QuestionBar> {
   @override
   void didUpdateWidget(covariant QuestionBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.failed && !oldWidget.failed) _sent = false;
     if (oldWidget.active == widget.active) return;
     if (widget.active) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -813,6 +948,115 @@ class QuestionBarState extends State<QuestionBar> {
         ],
       ];
 
+  /// Tight: the question in the approval's form. A dot on the icon line
+  /// with the question beside it, then each answer as a faint panel like the
+  /// command an approval shows, its number at the left. A click sends.
+  Widget _tightQuestion(Map<String, dynamic> q, String title, String? ctx,
+      List<_QOption> opts, bool writing, bool failedNow) {
+    final id = q['id']?.toString() ?? '';
+    return Semantics(
+      container: true,
+      label: 'Needs your answer',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                width: 16,
+                height: 18,
+                child: Center(
+                  child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                          color: Desk.needsLabel, shape: BoxShape.circle)),
+                ),
+              ),
+              const SizedBox(width: kInlineIconGap),
+              Expanded(
+                child: Text(_sent ? 'Sending your answer' : title,
+                    style: sans(12, height: 18 / 12, color: AppColors.fg1)),
+              ),
+            ]),
+          ),
+          if (ctx != null && ctx.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: 2, left: TranscriptGrid.of(context).afterIcon),
+              child: Text(ctx,
+                  style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+            ),
+          const SizedBox(height: 4),
+          for (var i = 0; i < opts.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Padding(
+              padding: EdgeInsets.only(left: TranscriptGrid.of(context).afterIcon),
+              child: _TightChoice(
+                number: i < 9 ? '${i + 1}' : null,
+                label: opts[i].label,
+                description: opts[i].description,
+                recommended: opts[i].recommended,
+                selected: _choice[id] == opts[i].value && !writing,
+                disabled: _sent,
+                onTap: () {
+                  _pick(q, opts[i]);
+                  _submit();
+                },
+              ),
+            ),
+          ],
+          if (!widget.ownAnswerInComposer || writing) ...[
+          const SizedBox(height: 4),
+          Padding(
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).afterIcon),
+            child: writing
+                ? Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                      child: AskTextInput(
+                        controller: _controllerFor(id),
+                        enabled: !_sent,
+                        onSubmitted: (_) => _submit(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AskButton('Send',
+                        variant: AskButtonVariant.primary,
+                        busy: _sent,
+                        shortcut: '↵',
+                        onTap: (_ready && !_sent) ? _submit : null),
+                  ])
+                : _TightChoice(
+                    label: 'Type your own answer',
+                    quiet: true,
+                    selected: false,
+                    disabled: _sent,
+                    onTap: _toggleFreeText,
+                  ),
+          ),
+          ],
+          if (failedNow)
+            Padding(
+              padding: EdgeInsets.only(top: 6, left: TranscriptGrid.of(context).afterIcon),
+              child: Row(children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text("Couldn't send your answer. It is still here.",
+                        style: sans(12, height: 18 / 12, color: AppColors.fg1)),
+                  ),
+                ),
+                AskButton('Retry',
+                    variant: AskButtonVariant.primary,
+                    onTap: _ready ? _submit : null),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _deskCard({
     required Map<String, dynamic>? q,
     required String? ctx,
@@ -961,7 +1205,141 @@ class QuestionBarState extends State<QuestionBar> {
       );
     }
 
-    final body = _review ? reviewRows() : questionInput();
+    // One question with answers to tap: the agent's question as its message,
+    // a line that it waits on you, and the answers. A tap sends; no card.
+    final plain = !_review &&
+        total == 1 &&
+        q != null &&
+        _kind(q) != 'multi_choice' &&
+        _kind(q) != 'free_text';
+    if (plain) {
+      final id = q['id']?.toString() ?? '';
+      final opts = _options(q);
+      final writing = _freeText.contains(id);
+      final failedNow = widget.failed && !_sent;
+      if (kTightChat) {
+        return _tightQuestion(q, title, ctx, opts, writing, failedNow);
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            margin: EdgeInsets.only(left: TranscriptGrid.of(context).bubbleLeft),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            decoration: BoxDecoration(
+                color: Desk.agentBubble,
+                borderRadius: BorderRadius.circular(18)),
+            child: Text(title,
+                style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+          ),
+          if (ctx != null && ctx.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: 4, left: TranscriptGrid.of(context).text),
+              child: Text(ctx,
+                  style: sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
+            ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: Center(
+                  child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                          color: Desk.needsLabel, shape: BoxShape.circle)),
+                ),
+              ),
+              const SizedBox(width: kInlineIconGap),
+              Text(_sent ? 'Sending your answer' : 'Waiting for your answer',
+                  style: sans(12, height: 16 / 12, color: Desk.needsLabel)),
+            ]),
+          ),
+          const SizedBox(height: 4),
+          for (var i = 0; i < opts.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Padding(padding: EdgeInsets.only(left: TranscriptGrid.of(context).text), child: AskChoiceRow(
+              label: opts[i].label,
+              description: opts[i].description,
+              keyHint: i < 9 ? '${i + 1}' : null,
+              recommended: opts[i].recommended,
+              selected: _choice[id] == opts[i].value && !writing,
+              disabled: _sent,
+              onTap: () {
+                _pick(q, opts[i]);
+                _submit();
+              },
+            )),
+          ],
+          const SizedBox(height: 4),
+          Padding(padding: EdgeInsets.only(left: TranscriptGrid.of(context).text), child: AskChoiceRow(
+            label: writing ? 'Writing your own answer' : 'Or type your own answer',
+            custom: true,
+            selected: writing,
+            disabled: _sent,
+            onTap: _toggleFreeText,
+          )),
+          if (writing)
+            Padding(
+              padding: EdgeInsets.only(top: 8, left: TranscriptGrid.of(context).text),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: AskTextInput(
+                    controller: _controllerFor(id),
+                    enabled: !_sent,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AskButton('Send',
+                    variant: AskButtonVariant.primary,
+                    busy: _sent,
+                    shortcut: '↵',
+                    onTap: (_ready && !_sent) ? _submit : null),
+              ]),
+            ),
+          if (failedNow)
+            Padding(
+              padding: EdgeInsets.only(top: 8, left: TranscriptGrid.of(context).text),
+              child: Row(children: [
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text("Couldn't send your answer. It is still here.",
+                        style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+                  ),
+                ),
+                AskButton('Retry',
+                    variant: AskButtonVariant.primary,
+                    onTap: _ready ? _submit : null),
+              ]),
+            ),
+        ],
+      );
+    }
+    final input = _review ? reviewRows() : questionInput();
+    final failed = widget.failed && !_sent;
+    final body = !failed
+        ? input
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              input,
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text("Couldn't send your answer. It is still here.",
+                      style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+                ),
+              ),
+            ],
+          );
     return DesktopAskCard(
       kindLabel: kindLabel,
       title: title,
@@ -975,7 +1353,7 @@ class QuestionBarState extends State<QuestionBar> {
         if (_step > 0 || _review)
           AskButton('Back',
               variant: AskButtonVariant.secondary, onTap: _sent ? null : _back),
-        AskButton(nextLabel,
+        AskButton(failed && last ? 'Retry' : nextLabel,
             variant: AskButtonVariant.primary,
             busy: _sent,
             shortcut: '↵',
@@ -1128,9 +1506,21 @@ class _Attachment {
   final String? localPath;
   String? remotePath;
   bool uploading = true;
+
+  /// How much of the upload has gone, 0 to 1.
+  final progress = ValueNotifier<double>(0);
   bool removed = false;
 
-  /// Set when the upload failed: tapping Retry uploads it again.
+  /// The upload failed. It keeps its place until Retry succeeds or Remove
+  /// gives the place up; [missing] means the local file can no longer retry.
+  bool failed = false;
+  bool missing = false;
+
+  /// Bytes-only attachments (clipboard images and recordings) keep their data
+  /// for previews and in-memory retries; they are not written into drafts.
+  Uint8List? bytes;
+
+  /// Set when the upload failed and the local file is still there.
   VoidCallback? retry;
 
   /// Text pasted into the composer, kept as a card and sent inline.
@@ -1151,7 +1541,8 @@ class _Attachment {
         pastedText = text,
         uploading = false;
 
-  /// Brought back from a saved draft: already uploaded (or pasted), so ready.
+  /// Brought back from a saved draft. A failed file is retried from its local
+  /// path; when that path is gone it can only be removed.
   _Attachment.fromDraft(DraftAttachment d)
       : name = d.name,
         isImage = d.isImage,
@@ -1160,6 +1551,9 @@ class _Attachment {
         localPath = d.localPath,
         remotePath = d.remotePath,
         pastedText = d.pastedText,
+        failed = d.failed,
+        missing = d.failed &&
+            (d.localPath == null || !File(d.localPath!).existsSync()),
         uploading = false;
 
   DraftAttachment toDraft() => DraftAttachment(
@@ -1167,12 +1561,17 @@ class _Attachment {
         isImage: isImage,
         isAudio: isAudio,
         voiceNote: voiceNote,
+        failed: failed,
         localPath: localPath,
         remotePath: remotePath,
         pastedText: pastedText,
       );
 
   bool get ready => remotePath != null || pastedText != null;
+
+  /// Failed clipboard and keyboard images have no path to retry after a
+  /// restart, so only path-backed failures belong in a saved draft.
+  bool get savedInDraft => ready || (failed && localPath != null);
 
   /// The uploaded file as an `attachments` entry; null for pasted text.
   MessageAttachment? get file => pastedText != null || remotePath == null
@@ -1917,4 +2316,294 @@ class SessionShortcutTile extends StatelessWidget {
           ),
         ),
       );
+}
+
+
+/// An answer to a question, in the form of an approval's command: a faint
+/// panel, its number, the answer and what it means on one line.
+class _TightChoice extends StatefulWidget {
+  const _TightChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.number,
+    this.description,
+    this.recommended = false,
+    this.quiet = false,
+    this.disabled = false,
+  });
+  final String label;
+  final String? number;
+  final String? description;
+  final bool recommended;
+  final bool selected;
+  final bool quiet;
+  final bool disabled;
+  final VoidCallback onTap;
+
+  @override
+  State<_TightChoice> createState() => _TightChoiceState();
+}
+
+class _TightChoiceState extends State<_TightChoice> {
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = !widget.disabled;
+    final lit = on && (_hover || _focus);
+    final desc = widget.description?.trim() ?? '';
+    final fill = AppColors.fg1.withValues(
+        alpha: widget.selected
+            ? .12
+            : lit
+                ? .08
+                : .05);
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        selected: widget.selected,
+        enabled: on,
+        child: FocusableActionDetector(
+          enabled: on,
+          onShowFocusHighlight: (v) => setState(() => _focus = v),
+          onShowHoverHighlight: (v) => setState(() => _hover = v),
+          mouseCursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          actions: {
+            ActivateIntent:
+                CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap()),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: on ? widget.onTap : null,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              decoration: BoxDecoration(
+                  color: fill, borderRadius: BorderRadius.circular(9)),
+              foregroundDecoration: deskFocusRing(_focus, 9),
+              child: Row(children: [
+                if (widget.number != null) ...[
+                  SizedBox(
+                    width: 12,
+                    child: Text(widget.number!,
+                        style: sans(12,
+                            height: 18 / 12,
+                            color: AppColors.fg3,
+                            tabular: true)),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Flexible(
+                  flex: 0,
+                  child: Text(widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(13,
+                          height: 20 / 13,
+                          color:
+                              widget.quiet ? AppColors.fg3 : AppColors.fg1)),
+                ),
+                if (desc.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(desc,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            sans(12, height: 18 / 12, color: AppColors.fg3)),
+                  ),
+                ] else
+                  const Spacer(),
+                if (widget.recommended) ...[
+                  const SizedBox(width: 10),
+                  Text('Suggested',
+                      style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The phone's ask, one compact row: a dot and what it is for, the
+/// command, then Approve and Deny at the right, finger-sized.
+class PhoneAskRow extends StatelessWidget {
+  const PhoneAskRow({
+    super.key,
+    required this.say,
+    this.note,
+    required this.command,
+    required this.onApprove,
+    required this.onDeny,
+    this.onAlways,
+    this.alwaysLabel = 'Always allow',
+    this.count,
+    this.busy = false,
+  });
+  final String say;
+
+  /// Why, under a titled ask.
+  final String? note;
+  final String command;
+  final String? count;
+  final bool busy;
+  final String alwaysLabel;
+  final VoidCallback onApprove;
+  final VoidCallback onDeny;
+  final VoidCallback? onAlways;
+
+  Widget _btn(String label, VoidCallback? onTap, {required bool primary}) =>
+      Semantics(
+        button: true,
+        enabled: !busy,
+        label: label,
+        excludeSemantics: true,
+        child: TapDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: busy ? null : onTap,
+          child: Opacity(
+            opacity: busy ? .5 : 1,
+            child: Container(
+              constraints: BoxConstraints(minHeight: kTapTarget, minWidth: 64),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: primary
+                    ? AppColors.fg1
+                    : AppColors.fg1.withValues(alpha: Desk.light ? .07 : .09),
+                borderRadius: BorderRadius.circular(kTapTarget / 2),
+              ),
+              child: Text(label,
+                  maxLines: 1,
+                  style: sans(15,
+                      color: primary ? AppColors.bg : AppColors.fg1)),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final code = mono(13, height: 18 / 13, color: AppColors.fg1);
+    final box = command.isEmpty
+        ? null
+        : Container(
+            padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+            decoration: BoxDecoration(
+              color: AppColors.fg1.withValues(alpha: Desk.light ? .05 : .06),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(command,
+                maxLines: 4, overflow: TextOverflow.ellipsis, style: code),
+          );
+    final approve = _btn('Approve', onApprove, primary: true);
+    final deny = _btn('Deny', onDeny, primary: false);
+    return Semantics(
+      container: true,
+      label: 'Needs your approval',
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 10),
+        decoration: BoxDecoration(
+          color: Desk.askFill,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 7, right: 10),
+                child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                        color: Desk.needsLabel, shape: BoxShape.circle)),
+              ),
+              Expanded(
+                child: Text(say,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(15, height: 20 / 15, color: AppColors.fg1)),
+              ),
+              if (count != null) ...[
+                const SizedBox(width: 8),
+                Text(count!, style: sans(13, height: 20 / 13, color: AppColors.fg3)),
+              ],
+            ]),
+            if (note != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 17, top: 2),
+                child: Text(note!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13.5, height: 18 / 13.5, color: AppColors.fg2)),
+              ),
+            const SizedBox(height: 8),
+            Flexible(child: LayoutBuilder(builder: (context, c) {
+              // A short command shares its line with the two buttons.
+              final p = TextPainter(
+                  text: TextSpan(text: command, style: code),
+                  textDirection: TextDirection.ltr,
+                  textScaler: MediaQuery.textScalerOf(context),
+                  maxLines: 1)
+                ..layout();
+              final fits = onAlways == null &&
+                  !command.contains('\n') &&
+                  p.width + 24 <= c.maxWidth - 168;
+              if (fits) {
+                return Row(children: [
+                  Expanded(child: box ?? const SizedBox.shrink()),
+                  const SizedBox(width: 8),
+                  approve,
+                  const SizedBox(width: 6),
+                  deny,
+                ]);
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // A long command scrolls; the buttons always show.
+                  if (box != null)
+                    Flexible(child: SingleChildScrollView(child: box)),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    if (onAlways != null)
+                      Flexible(
+                        child: TapDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: busy ? null : onAlways,
+                          child: ConstrainedBox(
+                            constraints:
+                                BoxConstraints(minHeight: kTapTarget),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: 1,
+                              child: Text(alwaysLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sans(14, color: AppColors.fg2)),
+                            ),
+                          ),
+                        ),
+                      ),
+                    const Spacer(),
+                    approve,
+                    const SizedBox(width: 6),
+                    deny,
+                  ]),
+                ],
+              );
+            })),
+          ],
+        ),
+      ),
+    );
+  }
 }

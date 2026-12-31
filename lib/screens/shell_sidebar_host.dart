@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../desk/desk_nav.dart';
 import '../models.dart';
 import '../platform.dart';
 import '../shells.dart' show GlobalShell;
@@ -53,12 +54,7 @@ class ShellSidebarHost extends StatelessWidget {
     this.onNewSessionIn,
     required this.onSelectInstance,
     required this.onOpenLead,
-    this.onOpenPalette,
-    this.onOpenTasks,
-    this.onOpenPullRequests,
-    this.onOpenArtifacts,
-    this.onOpenWakes,
-    this.desktopFooter,
+    this.desk,
     required this.onAddInstance,
     required this.onRenameInstance,
     required this.onRemoveInstance,
@@ -72,7 +68,6 @@ class ShellSidebarHost extends StatelessWidget {
     required this.onMobileHome,
     required this.mobileAgent,
     required this.onMobileAgent,
-    this.topInset = true,
     this.onAfterPick,
     this.onSection,
   });
@@ -98,7 +93,6 @@ class ShellSidebarHost extends StatelessWidget {
   final void Function(String path, String name) onOpenFile;
 
   // Sidebar props:
-  final bool topInset;
   final VoidCallback? onAfterPick;
   final List<Instance> instances;
   final String? selectedSessionId;
@@ -111,12 +105,9 @@ class ShellSidebarHost extends StatelessWidget {
   final ValueChanged<String>? onNewSessionIn;
   final ValueChanged<Instance> onSelectInstance;
   final VoidCallback onOpenLead;
-  final VoidCallback? onOpenPalette;
-  final VoidCallback? onOpenTasks;
-  final VoidCallback? onOpenPullRequests;
-  final VoidCallback? onOpenArtifacts;
-  final VoidCallback? onOpenWakes;
-  final Widget? desktopFooter;
+
+  /// Desktop: the rail and list's place in the window and their tools.
+  final DeskNavHost? desk;
   final VoidCallback onAddInstance;
   final void Function(Instance inst, String name) onRenameInstance;
   final ValueChanged<Instance> onRemoveInstance;
@@ -137,16 +128,6 @@ class ShellSidebarHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final panel = _panel(context);
-    // Sidebar lays the footer tools into its own icon row; other panels get it below.
-    if (!kMobile && desktopFooter != null && panel is! Sidebar) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(child: panel),
-        SizedBox(
-          height: 44,
-          child: Align(alignment: Alignment.centerRight, child: desktopFooter),
-        ),
-      ]);
-    }
     final tool = kMobile &&
         (effectiveSection == ShellSection.terminal ||
             effectiveSection == ShellSection.git ||
@@ -257,14 +238,8 @@ class ShellSidebarHost extends StatelessWidget {
     }
 
     return Sidebar(
-      topInset: topInset,
-      onOpenPalette: onOpenPalette,
-      onOpenTasks: onOpenTasks,
-      onOpenPullRequests: onOpenPullRequests,
-      onOpenArtifacts: onOpenArtifacts,
-      onOpenWakes: onOpenWakes,
+      desk: desk,
       onAfterPick: onAfterPick,
-      desktopFooter: desktopFooter,
       onOpenAgent: onOpenRightAgent,
       instances: instances,
       active: activeInstance,

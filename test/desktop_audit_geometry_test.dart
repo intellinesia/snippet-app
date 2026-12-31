@@ -4,15 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
-import 'package:snippet/chat/group_post.dart';
+import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_card.dart';
-import 'package:snippet/screens/shell_card_tab_strip.dart';
-import 'package:snippet/screens/shell_models.dart';
-import 'package:snippet/screens/wake_rows.dart';
+import 'package:snippet/screens/desktop_shell.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/wake_models.dart';
 
 class _Client extends DaemonClient {
   _Client() : super('https://daemon.invalid', 'test-token');
@@ -84,55 +81,22 @@ void main() {
     });
   });
 
-  testWidgets('B3 wide wakes table switches to scalable rows at 200% text',
-      (t) async {
-    await _desktop(() async {
-      const entry = WakeEntry(
-        type: WakeType.every,
-        id: 'w1',
-        owner: 'builder',
-        ownerKind: 'agent',
-        title: 'Check desktop audit',
-        detail: 'every morning',
-        status: WakeStatus.pending,
-        nextAt: 1790000000,
-      );
-      await t.pumpWidget(_scaled(
-        SizedBox(
-          width: 900,
-          height: 500,
-          child: WakeDeskTable(
-            entries: const [entry],
-            ownerName: (_) => 'Builder',
-            actions: const WakeRowActions(),
-            now: DateTime(2026, 1, 1),
-          ),
-        ),
-        2,
-      ));
-      await t.pump();
-
-      expect(find.byType(WakePhoneRow), findsOneWidget);
-      expect(find.text('Check desktop audit'), findsOneWidget);
-      expect(t.takeException(), isNull);
-    });
-  });
-
   testWidgets('m10 desktop sender header grows at 200% text', (t) async {
     await _desktop(() async {
       Widget header() => const SizedBox(
             width: 500,
-            child: GroupPostHeader(
+            child: ReaderPost(
               agentId: 'builder',
               name: 'Builder',
               time: '09:30',
+              child: Text('Done'),
             ),
           );
 
       await t.pumpWidget(_scaled(header(), 1));
-      final normal = t.getSize(find.byType(GroupPostHeader)).height;
+      final normal = t.getSize(find.byType(ReaderPost)).height;
       await t.pumpWidget(_scaled(header(), 2));
-      final large = t.getSize(find.byType(GroupPostHeader)).height;
+      final large = t.getSize(find.byType(ReaderPost)).height;
 
       expect(large, greaterThan(normal));
       expect(t.takeException(), isNull);
@@ -158,7 +122,7 @@ void main() {
     });
   });
 
-  testWidgets('m1 narrow tab strip compresses cards before clipping labels',
+  testWidgets('m1 narrow tab strip compresses tabs before clipping labels',
       (t) async {
     await _desktop(() async {
       t.view.devicePixelRatio = 1;
@@ -177,26 +141,24 @@ void main() {
       await t.pumpWidget(MaterialApp(
         theme: buildAppTheme(),
         home: Scaffold(
-          body: CardTabStrip(
+          body: MainTabsStrip(
             controller: ScrollController(),
             tabs: tabs,
-            activeIndex: 0,
-            onMenu: () {},
-            subtitleForTab: (_) => 'session',
+            activeTab: tabs.first,
+            statusForTab: (_) => null,
             canCloseTab: (_) => true,
             onActivateTab: (_) {},
-            onTabMenu: (_) {},
             onCloseTab: (_) {},
-            onNewTab: () {},
-            chipKeyFor: (key) => GlobalKey(),
+            onNewSession: () {},
+            chipKeyFor: (_) => GlobalKey(),
           ),
         ),
       ));
       await t.pump();
 
-      final width = t.getSize(find.byType(CardTabChip).first).width;
-      expect(width, lessThan(220));
-      expect(width, greaterThanOrEqualTo(148));
+      final width = t.getSize(find.byType(TopWorkspaceTabChip).first).width;
+      expect(width, lessThanOrEqualTo(200));
+      expect(width, greaterThanOrEqualTo(112));
       expect(t.takeException(), isNull);
     });
   });

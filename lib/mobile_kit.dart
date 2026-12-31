@@ -9,3 +9,4 @@ export 'mobile_kit/lists.dart';
 export 'mobile_kit/morph.dart';
 export 'mobile_kit/search.dart';
 export 'mobile_kit/tokens.dart';
+export 'mobile_kit/swipe.dart';

@@ -242,7 +242,13 @@ class AgentCharacter extends StatefulWidget {
     this.staggerKey,
     this.badge,
     this.sleepMarks = true,
+    this.centreBody = false,
   });
+
+  /// Moves the body so what shows of it sits in the middle of the box, not
+  /// low in it: for a small face beside words, where a low shape (a dome, a
+  /// cloud) or a body with room above it would sit under the line.
+  final bool centreBody;
 
   final String characterId;
   final double size;
@@ -490,8 +496,8 @@ class _AgentCharacterState extends State<AgentCharacter> {
           child: Text('z',
               textScaler: TextScaler.noScaling,
               style: sans(font * (0.85 + 0.3 * p),
-                      weight: FontWeight.w600, color: AppColors.fg3)
-                  .copyWith(height: 1)),
+                      weight: FontWeight.w500, color: AppColors.fg3)
+                  .copyWith(fontSize: font * (0.85 + 0.3 * p), height: 1)),
         ),
       ),
     );
@@ -521,8 +527,8 @@ class _AgentCharacterState extends State<AgentCharacter> {
         child: Text(
           widget.badge!,
           textScaler: TextScaler.noScaling,
-          style: sans(d * 0.58, weight: FontWeight.w700, color: ink)
-              .copyWith(height: 1),
+          style: sans(d * 0.58, weight: FontWeight.w500, color: ink)
+              .copyWith(fontSize: d * 0.58, height: 1),
         ),
       ),
     );
@@ -682,6 +688,11 @@ class _AgentCharacterState extends State<AgentCharacter> {
       ),
     );
 
-    return _animatedState ? RepaintBoundary(child: stack) : stack;
+    // The body runs from its top down to the box's foot.
+    final lift = widget.centreBody ? ((spec.bodyTop + 1) / 2 - 0.5) * size : 0.0;
+    final placed = lift > 0.05
+        ? Transform.translate(offset: Offset(0, -lift), child: stack)
+        : stack;
+    return _animatedState ? RepaintBoundary(child: placed) : placed;
   }
 }

@@ -27,6 +27,8 @@ class PhoneTasksRoot extends StatefulWidget {
     this.leading,
     this.actions = const [],
     this.stateBody,
+    this.notice,
+    this.onSetStatus,
     this.hasMore,
     this.onLoadMore,
     this.title = 'Tasks',
@@ -44,6 +46,13 @@ class PhoneTasksRoot extends StatefulWidget {
 
   /// Loading or error block shown under the title instead of the groups.
   final Widget? stateBody;
+
+  /// A slim line over the groups, such as a refresh that could not connect,
+  /// while the last list stays on screen.
+  final Widget? notice;
+
+  /// Moves a task to another state; the rows' swipe actions use it.
+  final Future<void> Function(TaskItem task, TaskStatus to)? onSetStatus;
   final bool Function(TaskStatus)? hasMore;
   final Future<void> Function(TaskStatus)? onLoadMore;
 
@@ -53,9 +62,12 @@ class PhoneTasksRoot extends StatefulWidget {
 
 class _PhoneTasksRootState extends State<PhoneTasksRoot> {
   TaskScope _scope = TaskScope.all;
-  bool _loadingAll = false;
+  bool _loadingMore = false;
   bool _searching = false;
   final _q = TextEditingController();
+
+  /// Groups folded shut; Completed starts folded so open work leads.
+  final Set<String> _folded = {'Completed'};
 
   @override
   void dispose() {
@@ -90,17 +102,21 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
           for (final t in shown)
             if (s.contains(t.status)) t
         ];
-    final done = of({TaskStatus.done, TaskStatus.cancelled})
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    int newest(TaskItem a, TaskItem b) => b.updatedAt.compareTo(a.updatedAt);
+    final done = of({TaskStatus.done, TaskStatus.cancelled})..sort(newest);
     final groups = <(String, List<TaskItem>)>[
-      ('Needs you', [for (final t in shown) if (taskWaitsOnUser(t.status)) t]),
+      (
+        'Needs you',
+        [for (final t in shown) if (taskWaitsOnUser(t.status)) t]..sort(newest)
+      ),
       (
         'In progress',
         [
-          ...of({TaskStatus.inProgress}),
-          ...of({TaskStatus.todo})
+          ...of({TaskStatus.inProgress})..sort(newest),
+          ...of({TaskStatus.todo})..sort(newest),
         ]
       ),
+      ('Completed', done),
     ];
 
     final showChips = widget.stateBody == null && all.isNotEmpty;
@@ -134,28 +150,29 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
               body: _scope == TaskScope.agents
                   ? 'No tasks created by agents.'
                   : 'No tasks created by you.',
+              actionLabel: 'Show all tasks',
+              onAction: () => setState(() => _scope = TaskScope.all),
             );
     } else {
+      if (widget.notice != null) children.add(widget.notice!);
       for (final (label, items) in groups) {
         if (items.isEmpty) continue;
-        children.add(_label(label, items.length));
-        children.addAll(_rows(items));
+        final open = !_folded.contains(label);
+        // A group with more on the machine counts as "600+".
+        final more = _statusesOf(label).any(_hasMore);
+        children.add(_label(label, items.length, more: more, open: open));
+        if (open) children.addAll(_rows(items));
       }
-      if (done.isNotEmpty) {
-        children.add(_label('Completed', done.length));
-        children.addAll(_rows(done));
+      // The next page loads by itself as the list nears its end; while it
+      // does, two rows in the shape of tasks sit where they will land.
+      if (_loadingMore) {
+        children.add(const PhoneListSkeleton(
+            key: ValueKey('tasks-more'),
+            lead: BoneLead.ring,
+            heading: false,
+            rows: 2));
       }
-      final more = [
-        for (final s in TaskStatus.values)
-          if (widget.hasMore?.call(s) ?? false) s
-      ];
-      if (more.isNotEmpty) {
-        children.add(_FoldRow(
-            key: const ValueKey('load-more'),
-            label: _loadingAll ? 'Loading\u2026' : 'Load all',
-            open: false,
-            onTap: _loadingAll ? () {} : () => _loadAll(more)));
-      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLoadMore());
     }
 
     return CollapsingRoot(
@@ -181,10 +198,17 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
         child: Stack(fit: StackFit.expand, children: [
           PullToRefresh(
             onRefresh: widget.onRefresh,
-            child: MkScrollList(
-                empty: empty,
-                bottom: MkIndexComposer.clearance(context),
-                children: children),
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                _extentAfter = n.metrics.extentAfter;
+                _maybeLoadMore();
+                return false;
+              },
+              child: MkScrollList(
+                  empty: empty,
+                  bottom: MkIndexComposer.clearance(context),
+                  children: children),
+            ),
           ),
           // An empty page offers its one extended FAB instead (section 7).
           if (all.isNotEmpty || widget.stateBody != null)
@@ -197,30 +221,69 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
     );
   }
 
-  // Pages until the feed runs out; the cap guards a feed that never says done.
-  Future<void> _loadAll(List<TaskStatus> statuses) async {
+  /// How far the list can still scroll; a list shorter than the screen
+  /// reads as zero, so it loads on until it fills the screen.
+  double _extentAfter = 0;
+
+  static List<TaskStatus> _statusesOf(String group) => switch (group) {
+        'Needs you' => const [
+            TaskStatus.inReview,
+            TaskStatus.blocked,
+            TaskStatus.failed
+          ],
+        'In progress' => const [TaskStatus.inProgress, TaskStatus.todo],
+        _ => const [TaskStatus.done, TaskStatus.cancelled],
+      };
+
+  bool _hasMore(TaskStatus s) => widget.hasMore?.call(s) ?? false;
+
+  /// Loads one more page for an open group once the list nears its end.
+  /// A folded group waits until it is opened.
+  Future<void> _maybeLoadMore() async {
     final load = widget.onLoadMore;
-    if (load == null) return;
-    setState(() => _loadingAll = true);
-    try {
-      for (final s in statuses) {
-        for (var i = 0; i < 50 && (widget.hasMore?.call(s) ?? false); i++) {
-          await load(s);
-          if (!mounted) return;
+    if (load == null || _loadingMore || !mounted) return;
+    if (_extentAfter > 600) return;
+    TaskStatus? next;
+    for (final g in const ['Needs you', 'In progress', 'Completed']) {
+      if (_folded.contains(g)) continue;
+      for (final s in _statusesOf(g)) {
+        if (_hasMore(s)) {
+          next = s;
+          break;
         }
       }
+      if (next != null) break;
+    }
+    if (next == null) return;
+    setState(() => _loadingMore = true);
+    final before = widget.tasks.length;
+    try {
+      await load(next);
+      // A page that brought nothing new waits for the next scroll.
+      if (mounted && widget.tasks.length == before) {
+        _extentAfter = double.infinity;
+      }
     } catch (_) {
-      // A failed page ends the sweep; rows already loaded stay on screen.
-      if (mounted) toast(context, 'Could not load more tasks', danger: true);
+      // A failed page stops here; the next scroll tries again.
+      if (mounted) toast(context, "Couldn't load more tasks", danger: true);
+      _extentAfter = double.infinity;
     } finally {
-      if (mounted) setState(() => _loadingAll = false);
+      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
-  Widget _label(String t, int n) => KeyedSubtree(
+  Widget _label(String t, int n, {required bool open, bool more = false}) =>
+      KeyedSubtree(
         key: ValueKey('group-$t'),
-        child: MkIndexLabel(t,
-            count: n, dot: t == 'Needs you' ? MK.amber : null),
+        child: TaskGroupHead(
+          label: t,
+          count: n,
+          more: more,
+          open: open,
+          onTap: () => setState(() {
+            if (!_folded.remove(t)) _folded.add(t);
+          }),
+        ),
       );
 
   Widget _chips(List<TaskItem> all) {
@@ -244,47 +307,101 @@ class _PhoneTasksRootState extends State<PhoneTasksRoot> {
 
   Widget _row(TaskItem t) {
     final o = taskOwnerAgent(t, widget.sessions, widget.agentNames);
-    return TaskIndexRow(
+    final row = TaskIndexRow(
       key: ValueKey('t-${t.id}'),
       task: t,
       owner: o?.name,
       ownerId: o?.id,
       onTap: () => widget.onOpen(t),
     );
+    if (widget.onSetStatus == null) return row;
+    final finished =
+        t.status == TaskStatus.done || t.status == TaskStatus.cancelled;
+    return SwipeRow(
+      key: ValueKey('swipe-${t.id}'),
+      actions: [
+        if (finished)
+          SwipeAction('rotate', 'Reopen', () => _move(t, TaskStatus.todo, 'Reopened'),
+              key: const ValueKey('swipe-reopen'))
+        else ...[
+          SwipeAction('check', 'Done', () => _move(t, TaskStatus.done, 'Marked done'),
+              key: const ValueKey('swipe-done')),
+          SwipeAction('x', 'Cancel', () => _move(t, TaskStatus.cancelled, 'Task cancelled'),
+              danger: true, key: const ValueKey('swipe-cancel')),
+        ],
+      ],
+      child: row,
+    );
+  }
+
+  /// A swipe moves the task at once and offers Undo, which puts it back.
+  Future<void> _move(TaskItem t, TaskStatus to, String done) async {
+    final set = widget.onSetStatus!;
+    final was = t.status;
+    try {
+      await set(t, to);
+    } catch (e) {
+      if (mounted) toast(context, "Couldn't change the task", danger: true);
+      return;
+    }
+    if (!mounted) return;
+    toast(context, done, actionLabel: 'Undo', onAction: () {
+      set(t, was).catchError((_) {});
+    });
   }
 }
 
-/// A 48 high fold row: label 14/500 fg2 and a chevron 16.
-class _FoldRow extends StatelessWidget {
-  const _FoldRow(
+/// A group's heading, which folds the group: "Needs you · 2" and a chevron.
+class TaskGroupHead extends StatelessWidget {
+  const TaskGroupHead(
       {super.key,
       required this.label,
+      required this.count,
       required this.open,
-      required this.onTap});
+      required this.onTap,
+      this.more = false});
   final String label;
+  final int count;
+
+  /// There are more on the machine than the count: it reads "600+".
+  final bool more;
   final bool open;
   final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: label,
+        expanded: open,
+        label: '$label, $count${more ? ' or more' : ''}',
         excludeSemantics: true,
         child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: const BoxConstraints(minHeight: 44),
             child: Padding(
-              padding: EdgeInsets.symmetric(
-                  horizontal: kAndroidLook ? 28 : MK.gutter),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
               child: Row(children: [
                 Flexible(
-                  child: Text(label,
-                      style: sans(14, weight: W.label, color: AppColors.fg3)),
+                  child: Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: label),
+                      TextSpan(
+                          text: ' \u00b7 $count${more ? '+' : ''}',
+                          style: TextStyle(color: AppColors.fg3)),
+                    ]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(14, color: AppColors.fg2),
+                  ),
                 ),
-                const SizedBox(width: 6),
-                AppIcon(open ? 'chevron-up' : 'chevron-down',
-                    size: 16, color: AppColors.fg3),
+                const SizedBox(width: 4),
+                AnimatedRotation(
+                  turns: open ? 0 : -0.25,
+                  duration: Motion.quick,
+                  child:
+                      AppIcon('chevron-down', size: 16, color: AppColors.fg3),
+                ),
               ]),
             ),
           ),
@@ -292,10 +409,131 @@ class _FoldRow extends StatelessWidget {
       );
 }
 
-/// Index-family task row (spec section 3): title, then the owner's face,
-/// owner, the reason it sits where it does and its age. One right-edge
-/// glyph: the amber hand only where the user must act. Priority shows only
-/// when it is High, so the constant Low is gone.
+/// How a task's state reads in a row: the word and its colour.
+(String, Color) taskStateWord(TaskStatus s) => switch (s) {
+      TaskStatus.inReview => ('Ready for review', taskReadyColour()),
+      TaskStatus.blocked => ('Needs input', MK.amber),
+      TaskStatus.failed => ('Failed', AppColors.danger),
+      TaskStatus.inProgress => ('Working', AppColors.fg2),
+      TaskStatus.todo => ('Up next', AppColors.fg3),
+      TaskStatus.done => ('Done', AppColors.fg3),
+      TaskStatus.cancelled => ('Cancelled', AppColors.fg3),
+    };
+
+/// Ready reads green. The graphite themes keep their "ok" grey, so they get a
+/// soft sage here that sits with the warm greys; colour themes keep theirs.
+Color taskReadyColour() {
+  final ok = AppColors.ok;
+  if (HSLColor.fromColor(ok).saturation >= 0.15) return ok;
+  return MK.light ? const Color(0xFF3F7A55) : const Color(0xFF8DC09E);
+}
+
+/// The one line that says where the task is: why it waits, the step under
+/// way, or the first line of its description.
+String taskSummary(TaskItem t) {
+  for (final v in [t.statusReason, t.currentStep, t.description]) {
+    if (v == null) continue;
+    final line = v
+        .split('\n')
+        .map((l) => l.replaceAll(RegExp(r'[#*_`>]+'), '').trim())
+        .firstWhere((l) => l.isNotEmpty, orElse: () => '');
+    // A bare state word ("working", "in_progress") repeats the coloured
+    // state beside it, so it says nothing.
+    if (line.isNotEmpty && !_bareState.contains(line.toLowerCase())) {
+      return line;
+    }
+  }
+  return '';
+}
+
+const _bareState = {
+  'working', 'in progress', 'in_progress', 'todo', 'to do', 'up next',
+  'blocked', 'in_review', 'in review', 'ready for review', 'review',
+  'done', 'completed', 'cancelled', 'canceled', 'failed', 'needs input',
+};
+
+/// A small ring that shows how far a task has come: a quarter for up next,
+/// half while working, three quarters when it waits on you, whole when it
+/// is ready or failed, and a filled disc with a tick once done.
+class TaskRing extends StatelessWidget {
+  const TaskRing(this.status, {super.key, this.size = 18});
+  final TaskStatus status;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final (_, colour) = taskStateWord(status);
+    if (status == TaskStatus.done) {
+      return SizedBox.square(
+        dimension: size,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+              color: AppColors.fg3.withValues(alpha: 0.28),
+              shape: BoxShape.circle),
+          child: Center(
+              child: AppIcon('check', size: size * 0.62, color: AppColors.fg2)),
+        ),
+      );
+    }
+    final part = switch (status) {
+      TaskStatus.todo => 0.0,
+      TaskStatus.inProgress => 0.5,
+      TaskStatus.blocked => 0.75,
+      _ => 1.0,
+    };
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _RingPainter(
+        part: part,
+        colour: colour,
+        track: AppColors.fg3.withValues(alpha: 0.30),
+        cross: status == TaskStatus.cancelled,
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(
+      {required this.part,
+      required this.colour,
+      required this.track,
+      required this.cross});
+  final double part;
+  final Color colour;
+  final Color track;
+  final bool cross;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 2.0;
+    final r = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke,
+        size.height - stroke);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawOval(r, line..color = track);
+    if (part > 0) {
+      canvas.drawArc(r, -1.5707963, 6.2831853 * part, false, line..color = colour);
+    }
+    if (cross) {
+      final c = size.center(Offset.zero);
+      final d = size.width * 0.22;
+      canvas.drawLine(c + Offset(-d, d), c + Offset(d, -d), line..color = track);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.part != part ||
+      old.colour != colour ||
+      old.track != track ||
+      old.cross != cross;
+}
+
+/// One task in the phone list: a ring for its state, the title with its age
+/// at the right, then the state in its colour and the line that explains it.
 class TaskIndexRow extends StatelessWidget {
   const TaskIndexRow(
       {super.key,
@@ -308,61 +546,155 @@ class TaskIndexRow extends StatelessWidget {
   final String? ownerId;
   final VoidCallback onTap;
 
-  static String reason(TaskStatus s, {required bool owned}) => switch (s) {
-        TaskStatus.inReview => 'waiting on your approval',
-        TaskStatus.blocked => 'blocked on you',
-        TaskStatus.failed => 'failed, needs your call',
-        TaskStatus.inProgress => 'working',
-        TaskStatus.todo => owned ? 'up next' : 'unassigned',
-        TaskStatus.done => 'done',
-        TaskStatus.cancelled => 'cancelled',
-      };
-
   @override
   Widget build(BuildContext context) {
     final t = task;
-    final needs = taskWaitsOnUser(t.status);
+    final (word, colour) = taskStateWord(t.status);
+    final summary = taskSummary(t);
+    final rest = summary.isNotEmpty ? summary : (owner ?? '');
     final time = shortAgo(t.updatedAt);
-    final finished =
-        t.status == TaskStatus.done || t.status == TaskStatus.cancelled;
-    final why = reason(t.status, owned: owner != null);
-    final id = ownerId;
-    final dot = TextSpan(
-        text: ' \u00b7 ', style: TextStyle(color: AppColors.fg3));
-    final parts = <InlineSpan>[];
-    void add(InlineSpan sp) {
-      if (parts.isNotEmpty) parts.add(dot);
-      parts.add(sp);
-    }
+    final big = MediaQuery.textScalerOf(context).scale(10) > 13.5;
+    return Semantics(
+      button: true,
+      label: '${t.title}, $word${rest.isEmpty ? '' : ', $rest'}',
+      excludeSemantics: true,
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  // Centre the ring on the title's line.
+                  padding: const EdgeInsets.only(top: 2),
+                  child: TaskRing(t.status),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Expanded(
+                          child: Text(t.title,
+                              maxLines: big ? 2 : 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sans(16, height: 1.3, color: AppColors.fg1)),
+                        ),
+                        if (time.isNotEmpty) ...[
+                          const SizedBox(width: 12),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(time,
+                                style: sans(13, color: AppColors.fg3)),
+                          ),
+                        ],
+                      ]),
+                      const SizedBox(height: 3),
+                      Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: word, style: TextStyle(color: colour)),
+                          if (rest.isNotEmpty) TextSpan(text: ' \u00b7 $rest'),
+                        ]),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(13.5, height: 1.35, color: AppColors.fg3),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-    if (t.status == TaskStatus.todo && owner == null) {
-      add(const TextSpan(text: 'Up next'));
-    }
-    if (owner != null) add(TextSpan(text: owner));
-    add(TextSpan(text: why));
-    if (!finished && t.priority >= 2) {
-      add(TextSpan(text: 'High', style: TextStyle(color: AppColors.fg2)));
-    }
-    if (time.isNotEmpty) add(TextSpan(text: time));
-    final meta = TextSpan(children: [
-      if (id != null && id.isNotEmpty) ...[
-        WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: ExcludeSemantics(child: AgentMochi(id, size: 16))),
-        dot,
-      ],
-      ...parts,
-    ]);
-    final glyph = needs
-        ? AppIcon('hand', size: 22, color: MK.amber)
-        : TaskGlyph(t.status, size: 20);
-    return MkIndexRow(
-      title: t.title,
-      metaWidget: meta,
-      trailing: glyph,
-      onTap: onTap,
-      semanticLabel: '${t.title}, '
-          '${needs ? 'needs you, ' : ''}${owner == null ? '' : '$owner, '}$why',
+/// The phone task list while it loads: a group heading and rows in the shape
+/// of the real ones, ring, title, state line and age, under one soft sweep.
+class PhoneTaskSkeleton extends StatelessWidget {
+  const PhoneTaskSkeleton({super.key});
+
+  static const _title = [0.72, 0.56, 0.80, 0.48, 0.64, 0.58];
+  static const _sub = [0.86, 0.62, 0.74, 0.54, 0.80, 0.66];
+
+  @override
+  Widget build(BuildContext context) {
+    final strong = AppColors.fg1.withValues(alpha: 0.07);
+    final quiet = AppColors.fg1.withValues(alpha: 0.045);
+    Widget bar(double f, double h, Color c) => FractionallySizedBox(
+          widthFactor: f,
+          alignment: Alignment.centerLeft,
+          child: Container(
+              height: h,
+              decoration: BoxDecoration(
+                  color: c, borderRadius: BorderRadius.circular(h / 2))),
+        );
+    Widget head(double w) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+          child: Align(
+              alignment: Alignment.centerLeft,
+              child: SizedBox(width: w, child: bar(1, 10, strong))),
+        );
+    Widget row(int i) => SizedBox(
+          height: 64,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 11, 20, 0),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: strong, width: 2)),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Expanded(child: bar(_title[i % 6], 13, strong)),
+                      const SizedBox(width: 16),
+                      SizedBox(width: 24, child: bar(1, 10, quiet)),
+                    ]),
+                    const SizedBox(height: 10),
+                    bar(_sub[i % 6], 10, quiet),
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        );
+    return Semantics(
+      label: 'Loading tasks',
+      container: true,
+      child: ExcludeSemantics(
+        child: BoneSweep(
+          child: Builder(builder: (context) {
+            final room = MediaQuery.sizeOf(context).height * 0.8;
+            // Two groups, as the list opens: a short one, then the rest.
+            final rest = ((room - 2 * 54 - 2 * 64) / 64).floor().clamp(2, 12);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                head(96),
+                row(0),
+                row(1),
+                head(112),
+                for (var i = 0; i < rest; i++) row(i + 2),
+              ],
+            );
+          }),
+        ),
+      ),
     );
   }
 }

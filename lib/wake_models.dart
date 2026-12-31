@@ -32,10 +32,7 @@ class WakeReport {
   final String? group;
   final bool onlyOnChange;
   const WakeReport(
-      {this.to = 'lead',
-      this.taskId,
-      this.group,
-      this.onlyOnChange = true});
+      {this.to = 'lead', this.taskId, this.group, this.onlyOnChange = true});
 
   factory WakeReport.fromJson(dynamic j) => j is Map
       ? WakeReport(
@@ -124,6 +121,16 @@ class WakeSchedule {
 
   /// A job made by the user or a session rather than an agent's wake policy.
   bool get legacy => setBy.isEmpty;
+
+  /// A named wake's title, else its slug as words; empty for a default wake,
+  /// whose title is generated.
+  String get givenName {
+    final slug = name;
+    if (slug == null) return '';
+    if (title.trim().isNotEmpty && title.trim() != slug) return title.trim();
+    final words = slug.replaceAll(RegExp(r'[-_\s]+'), ' ').trim();
+    return words.isEmpty ? slug : words[0].toUpperCase() + words.substring(1);
+  }
 
   /// The text to put back in the schedule field when editing.
   String get editableSchedule => schedule.isNotEmpty ? schedule : scheduleText;
@@ -230,8 +237,18 @@ String wakeTime(int unixSec, DateTime now) {
       .inDays;
   const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec'
   ];
   final day = switch (days) {
     0 => 'today',
@@ -335,11 +352,8 @@ class WakeEntry {
       id: w.id,
       owner: w.owner,
       ownerKind: w.ownerKind,
-      // Named wakes carry a human title, else their slug; a default wake's
-      // title is generated, so it stays empty and the row says "Default wake".
-      title: w.name != null
-          ? (w.title.trim().isNotEmpty ? w.title.trim() : w.name!)
-          : (w.legacy ? w.title.trim() : ''),
+      // Empty for a default wake, so the row says "Default wake".
+      title: w.name == null && w.legacy ? w.title.trim() : w.givenName,
       wakeName: w.name,
       detail: w.scheduleText.isEmpty ? w.schedule : w.scheduleText,
       status: status,
@@ -360,7 +374,8 @@ class WakeEntry {
       ownerKind: w.ownerKind,
       title: w.title.trim(),
       detail: note == w.title.trim() ? '' : note,
-      status: due != null && due < now ? WakeStatus.overdue : WakeStatus.pending,
+      status:
+          due != null && due < now ? WakeStatus.overdue : WakeStatus.pending,
       nextAt: due,
     );
   }
@@ -455,3 +470,12 @@ int? parseTokens(String raw) {
   final mult = switch (m.group(2)) { 'k' => 1000, 'm' => 1000000, _ => 1 };
   return (n * mult).round();
 }
+
+/// A wake with no title of its own is named for its kind.
+String wakeTitle(WakeEntry e, String ownerName) => e.title.isNotEmpty
+    ? e.title
+    : switch (e.type) {
+        WakeType.once => 'One-off wake',
+        WakeType.every => 'Default wake',
+        WakeType.watch => ownerName,
+      };

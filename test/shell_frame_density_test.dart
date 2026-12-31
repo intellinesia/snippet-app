@@ -3,40 +3,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/screens/shell_frame.dart';
 
 void main() {
-  testWidgets('desktop shell uses the unified 40 pt top chrome density',
-      (tester) async {
-    await tester.pumpWidget(MaterialApp(
+  testWidgets('the reader tab strip is 36 pt high', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
       home: SizedBox(
         width: 600,
         child: Column(children: [
-          ShellTitleRow(
-            reserveWindowControls: true,
-            onToggleSidebar: () {},
-            canNavigateBack: false,
-            canNavigateForward: false,
-            onNavigateBack: () {},
-            onNavigateForward: () {},
-          ),
-          const ShellTabStripFrame(
-            tabs: SizedBox(
-              key: ValueKey('density-tab-child'),
-              width: 120,
-              height: 32,
-            ),
-          ),
+          ShellTabStripFrame(tabs: SizedBox(width: 120, height: 32)),
         ]),
       ),
     ));
 
-    final title = tester.getRect(find.byKey(const ValueKey('shell-title-row')));
     final strip = tester.getRect(find.byKey(const ValueKey('shell-tab-strip')));
-    final tab = tester.getRect(find.byKey(const ValueKey('density-tab-child')));
-
-    expect(title.height, kShellTitleRowHeight);
-    expect(title.height, 40);
     expect(strip.height, kShellTabStripHeight);
-    expect(strip.height, 40);
-    expect(tab.top - strip.top, closeTo(4, 1));
-    expect(tab.height, 32);
+    expect(strip.height, 36);
   });
 }

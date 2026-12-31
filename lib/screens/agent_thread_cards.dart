@@ -1,17 +1,30 @@
+import '../desk/reader/artifact_stack.dart';
+import '../desk/reader/picture_stack.dart' show StackItem;
 import '../diagnostics.dart';
 import 'package:flutter/material.dart';
+import '../chat/fold_card.dart';
+import '../chat/brief_disclosure.dart';
+import '../plain_error.dart';
+import '../screens/tasks/task_common.dart';
 
 import '../api.dart';
+import '../approval_answers.dart';
 import '../open_threads/chase_card.dart';
 import '../open_threads/open_thread.dart' show chaseItems;
 import '../approval_code.dart';
+import '../desk/approval_card.dart';
+import '../desk/desk_seam.dart';
 import '../chat/canvas_ask_card.dart';
 import '../chat/chat_card.dart';
 import '../mochi.dart';
 import '../chat/decided_card.dart';
 import '../chat/grouped_card.dart';
-import '../markdown_preview.dart' show plainPreview;
 import '../chat/chat_style.dart';
+import '../chat/message_body.dart' show ChatMessageBody;
+import '../desk/reader/reader_bubble.dart' show ReaderBubble;
+import '../desk/reader/density.dart' show kInlineIconGap;
+import '../desk/desk_status_row.dart'
+    show DeskGlyph, DeskStatusGlyph, DeskStatusInk;
 import '../media_views.dart';
 import '../models.dart';
 import '../notification_text.dart';
@@ -30,8 +43,8 @@ import 'presented_file_card.dart';
 import 'session.dart' show SessionScreen;
 import '../tap_detector.dart';
 import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
-import '../clock.dart';
 import 'tasks/task_checklist.dart' show TaskChecklistSection, TaskDetailUpdates;
+import '../error_text.dart';
 
 String daemonRelativeUrl(DaemonClient client, String url) {
   final raw = url.trim();
@@ -190,31 +203,45 @@ Widget _audioCard(
   final fromAttachment = (attachment['transcript'] ?? '').toString().trim();
   final transcriptText =
       fromAttachment.isNotEmpty ? fromAttachment : e.body.trim();
-  // One card per note: the phone draws it here around a bare player; the
-  // desktop player is its own bordered card.
-  return Container(
-    constraints: BoxConstraints(maxWidth: kMobile ? 272 : 360),
-    padding:
-        kMobile ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.s8) : EdgeInsets.zero,
-    decoration: kMobile
-        ? BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(ChatColors.radius),
-          )
-        : null,
-    child: VoiceNote(
-      client: client,
-      ink: AppColors.fg1,
-      path: fallbackPath,
-      url: resolvedUrl,
-      duration: duration,
-      transcript: AudioTranscriptCard(
-        items: [
-          if (transcriptText.isNotEmpty) AudioTranscriptItem(transcriptText),
-        ],
-      ),
-    ),
+  return VoiceNote(
+    client: client,
+    path: fallbackPath,
+    url: resolvedUrl,
+    duration: duration,
+    words: transcriptText,
   );
+}
+
+/// An artifact message as one card of a stack: the artifact, or the file it
+/// names when it has no id. Null when it names neither.
+({StackItem item, StackArtifact? artifact})? artifactStackPart(
+    CoordinationEvent e, String agentId) {
+  final artifact = e.payload['artifact'];
+  if (artifact is! Map) return null;
+  final id = (artifact['id'] ?? '').toString().trim();
+  final rawSession = (artifact['session'] ?? '').toString().trim();
+  final originSession = (e.payload['origin_session'] ?? '').toString().trim();
+  final session = rawSession.isNotEmpty
+      ? rawSession
+      : (originSession.isNotEmpty ? originSession : 'inbox-$agentId');
+  final rawTitle = (artifact['title'] ?? '').toString().trim();
+  final title =
+      rawTitle.isNotEmpty ? rawTitle : (id.isNotEmpty ? id : 'Artifact');
+  if (id.isEmpty) {
+    final path = (artifact['path'] ?? artifact['url'] ?? '').toString().trim();
+    if (path.isEmpty) return null;
+    return (item: (path: path, caption: title), artifact: null);
+  }
+  final kind = (artifact['kind'] ?? 'file').toString().trim();
+  final a = (
+    session: session,
+    id: id,
+    version: (artifact['version'] as num?)?.toInt() ?? 1,
+    title: title,
+    kind: kind.isEmpty ? 'file' : kind,
+    caption: (artifact['caption'] ?? '').toString().trim(),
+  );
+  return (item: stackItemOf(a), artifact: a);
 }
 
 Widget _artifactCard(
@@ -354,6 +381,7 @@ Widget _chatCardShell({
   String? body,
   Widget? child,
   Widget? footer,
+  VoidCallback? onTitle,
 }) {
   final cleanTitle = title?.trim() ?? '';
   final cleanBody = body?.trim() ?? '';
@@ -364,7 +392,7 @@ Widget _chatCardShell({
       width: double.infinity,
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         border: Border.all(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -405,8 +433,9 @@ Widget _chatCardShell({
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (cleanTitle.isNotEmpty)
-                    Text(
+                    _shellTitle(
                       cleanTitle,
+                      onTitle,
                       style: sans(13,
                           height: 18 / 13,
                           weight: FontWeight.w500,
@@ -414,8 +443,8 @@ Widget _chatCardShell({
                     ),
                   if (cleanBody.isNotEmpty) ...[
                     if (cleanTitle.isNotEmpty) const SizedBox(height: 3),
-                    Text(
-                      cleanBody,
+                    CardMarkdownBody(
+                      body: cleanBody,
                       style: sans(12, height: 17 / 12, color: AppColors.fg2),
                     ),
                   ],
@@ -443,7 +472,7 @@ Widget _chatCardShell({
     padding: EdgeInsets.all(kMobile ? 12 : S.of(14)),
     decoration: BoxDecoration(
       color: kMobile ? AppColors.surface1 : AppColors.surface2,
-      borderRadius: BorderRadius.circular(R.of(8)),
+      borderRadius: BorderRadius.circular(kCardRadius),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -465,8 +494,9 @@ Widget _chatCardShell({
         ),
         if (cleanTitle.isNotEmpty) ...[
           SizedBox(height: S.s6),
-          Text(
+          _shellTitle(
             cleanTitle,
+            onTitle,
             style: sans(
               13,
               weight: W.label,
@@ -476,8 +506,8 @@ Widget _chatCardShell({
         ],
         if (cleanBody.isNotEmpty) ...[
           SizedBox(height: cleanTitle.isEmpty ? 6 : 4),
-          Text(
-            cleanBody,
+          CardMarkdownBody(
+            body: cleanBody,
             style: kMobile
                 ? sans(12.5, height: 17 / 12.5, color: AppColors.fg2)
                 : chatText(mine: false).copyWith(color: ChatColors.meta),
@@ -698,10 +728,8 @@ Widget _approvalSegments({
       return DecidedCard(
         kind: kind,
         title: title,
-        subtitle: [
-          if (first.isNotEmpty) first,
-          if (from.isNotEmpty) from,
-        ].join(' · '),
+        command: code,
+        subtitle: from,
       );
     }
     return Padding(
@@ -817,6 +845,9 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
   bool _busy = false;
   String? _error;
 
+  /// Desktop: a finding that did not send.
+  String _unsentFinding = '';
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -834,6 +865,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
       _loaded = false;
       _busy = false;
       _error = null;
+      _unsentFinding = '';
       _future = _load();
     }
   }
@@ -874,28 +906,9 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
     super.dispose();
   }
 
-  static String _headerLabel(TaskItem task) {
-    final base = switch (task.status) {
-      TaskStatus.inReview => 'Task in review',
-      _ => 'Task \u00b7 ${task.status.label}',
-    };
-    final age =
-        _ageLabel(task.updatedAt.isNotEmpty ? task.updatedAt : task.createdAt);
-    return age.isEmpty ? base : '$base \u00b7 $age';
-  }
-
-  static String _ageLabel(String raw) {
-    final dt = DateTime.tryParse(raw.trim());
-    if (dt == null) return '';
-    final d = DateTime.now().toUtc().difference(dt.toUtc());
-    if (d.isNegative || d.inMinutes < 1) return '';
-    if (d.inHours < 1) return '${d.inMinutes} min';
-    if (d.inHours < 48) return '${d.inHours} h';
-    return '${d.inDays} d';
-  }
-
   Future<void> _submitVerdict(
-    String verdict, TaskItem seen, [
+    String verdict,
+    TaskItem seen, [
     List<String> findings = const [],
   ]) async {
     if (_busy || seen.id != widget.taskId) return;
@@ -912,6 +925,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
         seen.hasChecklist ? seen.checklist.revision : null,
       );
       if (!mounted) return;
+      _unsentFinding = '';
       final current = _task;
       if (current != null) {
         final optimistic = current.movedTo(nextStatus);
@@ -931,14 +945,21 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
       setState(() {
         if (refreshed != null) _task = refreshed;
         _busy = false;
-        _error =
-            e.message.isNotEmpty ? e.message : 'Task is no longer in review.';
+        _error = !kMobile
+            ? 'This task changed. Check it, then decide again.'
+            : e.message.isNotEmpty
+                ? e.message
+                : 'Task is no longer in review.';
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '$e';
+        _error = kMobile
+            ? thrownText(e)
+            : verdict == 'approve'
+                ? "Couldn't approve this task. Try again."
+                : "Couldn't send it back. Your note is kept.";
       });
     }
   }
@@ -946,13 +967,24 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
   Future<void> _promptSendBack() async {
     final seen = _task;
     if (_busy || seen == null) return;
-    final finding = await promptTaskReviewFinding(context);
+    final finding =
+        await promptTaskReviewFinding(context, initial: _unsentFinding);
     if (!mounted || finding == null || finding.trim().isEmpty) return;
+    if (!kMobile) _unsentFinding = finding.trim();
     await _submitVerdict('changes', seen, [finding.trim()]);
   }
 
   Widget _fallbackBubble(BuildContext context) {
     final body = widget.event.body.trim();
+    if (!kMobile) {
+      return body.isEmpty
+          ? const SizedBox.shrink()
+          : ReaderBubble(
+              mine: false,
+              name: '',
+              child: ChatMessageBody(
+                  client: widget.client, body: body, mine: false));
+    }
     return ChatBubble(
       mine: false,
       tail: true,
@@ -983,79 +1015,99 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
             : task.description.trim());
     final inReview = task.status == TaskStatus.inReview;
     final showFooter = inReview || _error != null;
-    return _chatCardShell(
-      icon: 'check-square',
-      label: _headerLabel(task),
+    void open() => openTaskDetail(context, widget.client, widget.taskId);
+    if (!showFooter) {
+      return TaskGoCard(
+          status: task.status.label,
+          title: task.title,
+          reason: bodyText,
+          onOpen: open,
+          client: widget.client);
+    }
+    // In review: the same quiet line and words, with the review's
+    // checklist and buttons under the words.
+    return TaskGoCard(
+      status: task.status.label,
       title: task.title,
-      body: bodyText.isNotEmpty ? bodyText : null,
-      footer: !showFooter
-          ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (inReview && task.hasChecklist)
-                  TaskChecklistSection(task, compact: true),
-                if (inReview)
-                  !kMobile
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            AskButton('Send back',
-                                variant: AskButtonVariant.secondary,
-                                onTap: _busy ? null : _promptSendBack),
-                            const SizedBox(width: 6),
-                            AskButton('Approve',
-                                variant: AskButtonVariant.primary,
-                                busy: _busy,
-                                onTap: _busy || task.checklistCompletionHold != null ? null : () => _submitVerdict('approve', task)),
-                          ],
-                        )
-                      : Row(
-                          children: [
-                            Expanded(
-                              child: _chatPill(
-                                label: 'Accept',
-                                primary: true,
-                                disabled: _busy || task.checklistCompletionHold != null,
-                                onTap: () => _submitVerdict('approve', task),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _chatPill(
-                                label: 'Send back',
-                                primary: false,
-                                disabled: _busy,
-                                onTap: _promptSendBack,
-                              ),
-                            ),
-                          ],
+      reason: bodyText,
+      onOpen: open,
+      client: widget.client,
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (inReview && task.hasChecklist)
+            TaskChecklistSection(task, compact: true),
+          if (inReview)
+            !kMobile
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      AskButton('Send back',
+                          variant: AskButtonVariant.secondary,
+                          onTap: _busy ? null : _promptSendBack),
+                      const SizedBox(width: 8),
+                      AskButton('Approve',
+                          variant: AskButtonVariant.primary,
+                          busy: _busy,
+                          onTap: _busy || task.checklistCompletionHold != null
+                              ? null
+                              : () => _submitVerdict('approve', task)),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: _chatPill(
+                          label: 'Approve',
+                          primary: true,
+                          disabled:
+                              _busy || task.checklistCompletionHold != null,
+                          onTap: () => _submitVerdict('approve', task),
                         ),
-                if (_error != null) ...[
-                  if (inReview) SizedBox(height: S.s6),
-                  Text(
-                    _error!,
-                    style: TS.caption(AppColors.danger),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _chatPill(
+                          label: 'Send back',
+                          primary: false,
+                          disabled: _busy,
+                          onTap: _promptSendBack,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ],
+          if (_error != null) ...[
+            if (inReview) SizedBox(height: S.s6),
+            ErrorText(
+              _error!,
+              style: TS.caption(AppColors.danger),
             ),
+          ],
+        ],
+      ),
     );
   }
 }
 
-Future<String?> promptTaskReviewFinding(BuildContext context) => showAppSheet<String>(
-      context, title: 'Send back', maxWidth: 500, child: const _SendBackSheet());
+/// [initial] is a finding that did not send, ready to try again.
+Future<String?> promptTaskReviewFinding(BuildContext context,
+        {String initial = ''}) =>
+    showAppSheet<String>(context,
+        title: 'Send back',
+        maxWidth: 500,
+        child: _SendBackSheet(initial: initial));
 
 class _SendBackSheet extends StatefulWidget {
-  const _SendBackSheet();
+  const _SendBackSheet({this.initial = ''});
+
+  final String initial;
 
   @override
   State<_SendBackSheet> createState() => _SendBackSheetState();
 }
 
 class _SendBackSheetState extends State<_SendBackSheet> {
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initial);
 
   @override
   void initState() {
@@ -1204,11 +1256,15 @@ class _ToolActivityCardState extends State<_ToolActivityCard> {
       if (code != null && code.isNotEmpty)
         'error': {'code': code, if (message != null) 'message': message},
     };
-    if (code == 'policy_rejected' || err != null || item['error_code'] != null) {
+    if (code == 'policy_rejected' ||
+        err != null ||
+        item['error_code'] != null) {
       return error;
     }
     return switch (status) {
-      'ok' || 'success' || 'succeeded' || 'completed' || 'done' => const {'status': 'ok'},
+      'ok' || 'success' || 'succeeded' || 'completed' || 'done' => const {
+          'status': 'ok'
+        },
       'error' || 'failed' => error,
       _ => null,
     };
@@ -1329,6 +1385,9 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
   bool _busy = false;
   String? _localOutcome;
 
+  /// The answer that did not arrive: 'approve', 'approve_rule' or 'deny'.
+  String? _failed;
+
   Map<String, dynamic>? get _daemonDecision {
     final raw = widget.event.payload['decision'] ?? widget.approval['decision'];
     return raw is Map ? Map<String, dynamic>.from(raw) : null;
@@ -1340,15 +1399,37 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
     if (oldWidget.event.eventId != widget.event.eventId ||
         '${oldWidget.approval['approval_id'] ?? ''}'.trim() !=
             _s('approval_id')) {
-      _localOutcome = null;
+      _localOutcome = _failed = null;
       _busy = false;
     }
   }
 
   String _s(String k) => '${widget.approval[k] ?? ''}'.trim();
 
+  @override
+  void initState() {
+    super.initState();
+    if (!kMobile) ApprovalAnswers.instance.addListener(_onAnswers);
+  }
+
+  @override
+  void dispose() {
+    ApprovalAnswers.instance.removeListener(_onAnswers);
+    super.dispose();
+  }
+
+  void _onAnswers() {
+    if (mounted) setState(() {});
+  }
+
+  ApprovalAnswer? get _shared =>
+      ApprovalAnswers.instance.of(_s('session'), _s('approval_id'));
+
   Future<void> _decide(bool approve, {bool rule = false}) async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failed = null;
+    });
     final ok = await quickSend(
       client: widget.client,
       session: _s('session'),
@@ -1357,13 +1438,22 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
           : rule
               ? const QuickApproveRule(via: 'desk')
               : const QuickApprove(via: 'desk'),
+      // A made-up id only keys the live card.
+      requestId:
+          _s('approval_id').startsWith('live-') ? null : _s('approval_id'),
     );
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (ok) _localOutcome = approve ? 'approved' : 'denied';
+      if (ok) {
+        _localOutcome = approve ? 'approved' : 'denied';
+      } else if (!kMobile) {
+        _failed = !approve ? 'deny' : (rule ? 'approve_rule' : 'approve');
+      }
     });
-    if (!ok) toast(context, 'Could not reach the session', danger: true);
+    if (!ok && kMobile)
+      toast(context, 'Could not send. Open the session to answer.',
+          danger: true);
   }
 
   @override
@@ -1383,13 +1473,16 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
     final context_ = '${widget.event.payload['context'] ?? ''}'.trim();
     // The daemon's decision record wins; the stamped outcome covers older daemons.
     final decision = _daemonDecision;
+    final shared = _shared;
+    final here = shared != null && shared.sent
+        ? (shared.denied ? 'denied' : 'approved')
+        : _localOutcome ?? '';
     final stamped = widget.approval['outcome'];
     final stampedState =
         stamped is Map ? '${stamped['state'] ?? ''}'.trim() : '';
     final outcome = '${decision?['outcome'] ?? ''}'.trim().isNotEmpty
         ? '${decision!['outcome']}'.trim().toLowerCase()
-        : (stampedState.isNotEmpty ? stampedState : (_localOutcome ?? ''))
-            .toLowerCase();
+        : (stampedState.isNotEmpty ? stampedState : here).toLowerCase();
     final title = parsed.headline(tool);
     // Commands read as themselves; other requests keep their headline.
     final isCommand = parsed.shownCommand.isNotEmpty && tool == 'bash';
@@ -1409,7 +1502,11 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
           DecidedKind.expired => 'expired',
           _ => 'declined',
         },
-        title: isCommand ? 'Ran a command' : line,
+        title: !isCommand
+            ? line
+            : kMobile
+                ? 'Ran a command'
+                : 'Run a command',
         from: from,
         code: isCommand ? parsed.shownCommand : '',
         shell: isCommand,
@@ -1426,63 +1523,55 @@ class _DeskApprovalCardState extends State<DeskApprovalCard> {
         : null;
     final asked = approvalTitle(widget.approval['title']);
     final reason = _s('reason');
-    final ruleLabel = parsed.secrets.isEmpty ? approvalRuleLabel(widget.approval['rule']) : null;
+    final ruleLabel = parsed.secrets.isEmpty
+        ? approvalRuleLabel(widget.approval['rule'])
+        : null;
     final multiline = parsed.shownCommand.contains('\n');
     final where = head.isNotEmpty ? head : from;
     if (!kMobile) {
-      final at = DateTime.tryParse(widget.event.createdAt)?.toLocal();
-      final time = at == null ? '' : wallClock(at);
-      final actor = widget.agentId.isNotEmpty
-          ? widget.agentId
-          : widget.event.actorId.trim();
-      final metaParts = [
-        if (actor.isNotEmpty) actor,
-        if (time.isNotEmpty) time,
-        if (counter != null) counter,
-      ];
+      final at = DateTime.tryParse(widget.event.createdAt);
+      // The session has the whole request when this card was sent part of it.
+      final tab = openSessionInTab;
+      final session = _s('session');
+      void review() {
+        if (tab == null || session.isEmpty) return;
+        DeskSeam.instance.requestApprovalFocus('session:$session');
+        tab(widget.client, session, _s('session_title'));
+      }
+
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s2),
-        child: DesktopAskCard(
-          kindLabel: parsed.secrets.isNotEmpty ? 'Vault approval' : 'Approval',
-          title: asked ?? (isCommand ? 'Run a command?' : title),
-          meta: metaParts.join(' · '),
-          payload: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (parsed.shownCommand.isNotEmpty)
-                AskCommandPlate(parsed.shownCommand,
-                    maxLines: multiline ? 8 : 3, shell: isCommand),
-              if (reason.isNotEmpty || context_.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.only(
-                      top: parsed.shownCommand.isNotEmpty ? 8 : 0),
-                  child: Text(
-                      [reason, context_].where((x) => x.isNotEmpty).join('\n'),
-                      style:
-                          sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
-                ),
-              if (parsed.secrets.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (final name in parsed.secrets) AskVaultChip(name),
-                  ]),
-                ),
-            ],
+        child: ApprovalCard(
+          words: (
+            title: asked == null
+                ? (isCommand ? 'Run a command?' : title)
+                : _s('title'),
+            reason: [reason, context_].where((x) => x.isNotEmpty).join('\n'),
+            command: parsed.shownCommand,
+            secrets: parsed.secrets,
+            count: total != null && total > 1 && index != null
+                ? '$index of $total'
+                : null,
+            at: at == null ? 0 : at.millisecondsSinceEpoch ~/ 1000,
           ),
-          actions: [
-            if (ruleLabel != null)
-              AskButton('Always allow $ruleLabel',
-                  variant: AskButtonVariant.ghost,
-                  onTap: _busy ? null : () => _decide(true, rule: true)),
-            AskButton('Deny',
-                variant: AskButtonVariant.secondary,
-                onTap: _busy ? null : () => _decide(false)),
-            AskButton('Approve', busy: _busy,
-                variant: AskButtonVariant.primary,
-                onTap: () => _decide(true)),
-          ],
+          footer: ApprovalFooter(
+            icons: true,
+            denyToo: true,
+            onReview: parsed.whole ? null : review,
+            state: ApprovalSend.of(shared,
+                busy: _busy,
+                failed: _failed,
+                offline:
+                    ApprovalAnswers.instance.offline(widget.client.baseUrl),
+                kinds: const {'approve', 'approve_rule', 'deny'}),
+            left: ruleLabel == null
+                ? null
+                : ApprovalAlways('Always allow $ruleLabel',
+                    onTap: () => _decide(true, rule: true)),
+            // Retry sends what was first pressed.
+            onDecide: (ok) => _decide(ok,
+                rule: ok && (shared?.kind ?? _failed) == 'approve_rule'),
+          ),
         ),
       );
     }
@@ -1656,38 +1745,6 @@ class TaskResultCard extends StatelessWidget {
 
   String _s(String key) => '${result[key] ?? ''}'.trim();
 
-  (String, String, Color) _status() => switch (_s('status').toLowerCase()) {
-        'done' => ('Task done', 'check-circle', AppColors.ok),
-        'blocked' => ('Task blocked', 'alert-circle', AppColors.run),
-        'failed' => ('Task failed', 'x-circle', AppColors.danger),
-        final other when other.isNotEmpty => (
-            'Task ${other.toLowerCase()}',
-            'clock',
-            AppColors.fg3,
-          ),
-        _ => ('Task', 'clock', AppColors.fg3),
-      };
-
-  String _date() {
-    final t = DateTime.tryParse(event.createdAt)?.toLocal();
-    if (t == null) return '';
-    const m = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec'
-    ];
-    return '${t.day} ${m[t.month - 1]}';
-  }
-
   void _openSession(BuildContext context, String sessionId, String title) {
     if (sessionId.isEmpty) return;
     Diag.crumb('task card tap -> $sessionId "$title"');
@@ -1719,131 +1776,237 @@ class TaskResultCard extends StatelessWidget {
     final fallback = event.body.trim();
     final title = rawTitle.isNotEmpty
         ? rawTitle
-        : (fallback.isNotEmpty ? fallback : 'Task result');
-    final rawSummary = _s('summary');
-    final summary = rawSummary.isNotEmpty
-        ? rawSummary
-        : (rawTitle.isNotEmpty && fallback != rawTitle ? fallback : '');
+        : (fallback.isNotEmpty ? firstWords(fallback) : 'Task result');
+    final summary = _s('summary');
+    final taskId =
+        _s('task_id').isNotEmpty ? _s('task_id') : (_eventTaskId(event) ?? '');
     final sessionId = _s('session_id');
-    final (statusLabel, icon, color) = _status();
-    final date = _date();
-    final tap = sessionId.isEmpty
-        ? null
-        : () => _openSession(context, sessionId, title);
-    final plain = plainPreview(summary);
-    if (!kMobile) {
-      final statusKey = _s('status').toLowerCase();
-      final blocked = statusKey == 'blocked';
-      final (badgeBg, badgeFg) = switch (statusKey) {
-        'done' => (
-            AppColors.diffAddFg.withValues(alpha: 0.13),
-            AppColors.diffAddFg,
-          ),
-        'blocked' => (AppColors.run.withValues(alpha: 0.13), AppColors.run),
-        'failed' => (
-            AppColors.danger.withValues(alpha: 0.13),
-            AppColors.danger,
-          ),
-        _ => (AppColors.surface2, AppColors.fg3),
-      };
-      return Material(
-        color: AppColors.surface1,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: tap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: AppColors.border)),
-                ),
-                child: Row(children: [
-                  Container(
-                    width: 18,
-                    height: 18,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: AppIcon(icon, size: 11, color: badgeFg),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(statusLabel,
-                        style: sans(11,
-                            height: 15 / 11,
-                            weight: FontWeight.w500,
-                            color: badgeFg)),
-                  ),
-                  const Spacer(),
-                  if (date.isNotEmpty)
-                    Text(date,
-                        style: sans(11.5,
-                            height: 15 / 11.5, color: AppColors.fg3)),
-                  if (sessionId.isNotEmpty) ...[
-                    const SizedBox(width: 6),
-                    AppIcon('chevron-right', size: 13, color: AppColors.fg3),
-                  ],
-                ]),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13,
-                            height: 18 / 13,
-                            weight: FontWeight.w500,
-                            color: AppColors.fg1)),
-                    if (plain.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(plain,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: blocked
-                              ? codeMono(11.5,
-                                  height: 17 / 11.5, color: AppColors.fg2)
-                              : sans(12,
-                                  height: 17 / 12, color: AppColors.fg2)),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return GroupedCard(segments: [
-      GroupedCardHeader(
-        icon: icon,
-        iconColor: color,
-        title: title,
-        sub: date.isEmpty ? statusLabel : '$statusLabel \u00b7 $date',
-        trailing: sessionId.isEmpty ? null : GroupedCardHeader.chevron(),
-        onTap: tap,
-      ),
-      if (plain.isNotEmpty)
-        GroupedCardBody(text: plain, maxLines: 2, onTap: tap),
-    ]);
+    final status = _s('status').replaceAll('_', ' ').toLowerCase();
+    return TaskGoCard(
+      client: client,
+      status: status.isEmpty
+          ? ''
+          : '${status[0].toUpperCase()}${status.substring(1)}',
+      title: title,
+      reason: summary.isNotEmpty
+          ? summary
+          : (rawTitle.isNotEmpty && fallback != rawTitle ? fallback : ''),
+      onOpen: taskId.isNotEmpty
+          ? () => openTaskDetail(context, client, taskId)
+          : sessionId.isEmpty
+              ? null
+              : () => _openSession(context, sessionId, title),
+    );
   }
+}
+
+/// A task update in a chat: one quiet line that names the task and where it
+/// stands, then the agent's own words as an ordinary message. The line
+/// opens the task. An update with no words is the line alone.
+class TaskGoCard extends StatelessWidget {
+  const TaskGoCard({
+    super.key,
+    required this.status,
+    required this.title,
+    this.reason = '',
+    this.onOpen,
+    this.client,
+    this.footer,
+  });
+
+  final String status;
+  final String title;
+
+  /// The agent's words, shown as its message under the line.
+  final String reason;
+  final VoidCallback? onOpen;
+  final DaemonClient? client;
+
+  /// Under the words, such as a review's buttons.
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = reason.trim();
+    return Column(
+      key: const ValueKey('task-update'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          // A little air above, so the line reads as its own message.
+          padding: const EdgeInsets.only(top: 2),
+          child: TaskStatusLine(status: status, title: title, onOpen: onOpen),
+        ),
+        if (words.isNotEmpty) ...[
+          SizedBox(height: kMobile ? 6 : 4),
+          // The phone caps an agent's bubble short of the far edge.
+          Padding(
+            padding: EdgeInsets.only(right: kMobile ? 24 : 0),
+            child: agentWords(context, client, words),
+          ),
+        ],
+        if (footer != null) ...[
+          const SizedBox(height: 10),
+          footer!,
+        ],
+      ],
+    );
+  }
+}
+
+/// The status glyph and colour for a task's status word.
+(DeskGlyph, Color) taskStatusLook(String status) =>
+    switch (status.toLowerCase()) {
+      'blocked' => (DeskGlyph.blocked, DeskStatusInk.blocked),
+      'failed' => (DeskGlyph.failed, DeskStatusInk.blocked),
+      'needs input' || 'needs you' || 'in review' || 'review' => (
+          DeskGlyph.needs,
+          DeskStatusInk.needs
+        ),
+      'working' || 'in progress' || 'running' => (
+          DeskGlyph.working,
+          DeskStatusInk.working
+        ),
+      'done' || 'completed' => (DeskGlyph.done, DeskStatusInk.done),
+      'cancelled' || 'canceled' => (DeskGlyph.cancelled, DeskStatusInk.quiet),
+      _ => (DeskGlyph.todo, DeskStatusInk.quiet),
+    };
+
+/// One quiet line for a task in a chat: a tiny status mark, the status in its
+/// colour, a dot, and the task's title cut at the edge. Pressing it opens
+/// the task.
+class TaskStatusLine extends StatefulWidget {
+  const TaskStatusLine(
+      {super.key, required this.status, required this.title, this.onOpen});
+  final String status;
+  final String title;
+  final VoidCallback? onOpen;
+
+  @override
+  State<TaskStatusLine> createState() => _TaskStatusLineState();
+}
+
+class _TaskStatusLineState extends State<TaskStatusLine> {
+  // The mark starts where the words in the bubble below do.
+  static double get _inset => kMobile ? 14 : 12;
+  bool _hover = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final (glyph, ink) = taskStatusLook(widget.status);
+    final status = widget.status.trim();
+    final lit = (_hover || _focus) && widget.onOpen != null;
+    final size = kMobile ? 14.0 : 13.0;
+    final style = sans(size, height: (kMobile ? 20 : 18) / size);
+    final line = Row(mainAxisSize: MainAxisSize.min, children: [
+      DeskStatusGlyph(glyph,
+          key: const ValueKey('task-line-mark'),
+          color: ink,
+          size: kMobile ? 13 : 12),
+      const SizedBox(width: kInlineIconGap),
+      if (status.isNotEmpty) ...[
+        Text(status,
+            key: const ValueKey('task-line-status'),
+            style: style.copyWith(color: ink)),
+        Text('  \u00b7  ', style: style.copyWith(color: AppColors.fg3)),
+      ],
+      Flexible(
+        child: Text(widget.title,
+            key: const ValueKey('task-line-title'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style.copyWith(
+                color: lit ? AppColors.fg1 : AppColors.fg2,
+                decoration:
+                    lit ? TextDecoration.underline : TextDecoration.none,
+                decorationColor: AppColors.fg3)),
+      ),
+    ]);
+    final spoken = [
+      'Task',
+      if (status.isNotEmpty) status,
+      widget.title,
+    ].join(', ');
+    if (widget.onOpen == null) {
+      return Semantics(
+          label: spoken,
+          excludeSemantics: true,
+          child: Padding(padding: EdgeInsets.only(left: _inset), child: line));
+    }
+    return Semantics(
+      button: true,
+      label: '$spoken. Open the task',
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focus = v),
+        actions: {
+          ActivateIntent:
+              CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onOpen!()),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onOpen,
+          child: Container(
+            constraints: BoxConstraints(minHeight: kMobile ? 32 : 22),
+            // The mark lines up with the words in the bubble below.
+            margin: EdgeInsets.only(left: _inset - 2),
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            alignment: Alignment.centerLeft,
+            decoration: _focus
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.accent, width: 1.5))
+                : null,
+            child: line,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An agent's words as its ordinary message in the chat.
+Widget agentWords(BuildContext context, DaemonClient? client, String body) {
+  if (!kMobile && client != null) {
+    return ReaderBubble(
+        mine: false,
+        name: '',
+        child: ChatMessageBody(client: client, body: body, mine: false));
+  }
+  return ChatBubble(
+    mine: false,
+    tail: true,
+    child: MarkdownBody(
+      data: unwrapCodedLinks(body),
+      selectable: false,
+      extensionSet: chatMarkdownExtensions,
+      styleSheet: chatMarkdownStyle(context, mine: false),
+      inlineSyntaxes: refInlineSyntaxes,
+      builders: {'pre': PreBlockBuilder(), ...refBuilders},
+      onTapLink: (txt, href, _) => openMarkdownLink(href, context, txt),
+    ),
+  );
+}
+
+/// The title, a link to the task when [onTap] is set.
+Widget _shellTitle(String title, VoidCallback? onTap,
+    {required TextStyle style}) {
+  final text = Text(title, style: style);
+  if (onTap == null) return text;
+  return CardRowPress(
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
+      child: Row(children: [
+        Expanded(child: text),
+        const SizedBox(width: 9),
+        AppIcon('chevron-right', size: 14, color: AppColors.fg3),
+        const SizedBox(width: 4),
+      ]),
+    ),
+  );
 }

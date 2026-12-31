@@ -3,6 +3,7 @@ import 'motion_column.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
+import 'empty_mochi.dart' show EmptyMood;
 import 'mobile_kit.dart';
 import 'notification_banner.dart'
     show
@@ -166,9 +167,14 @@ class _PhoneNotificationListState extends State<PhoneNotificationList> {
         ? const MkIndexEmpty(
             title: 'All caught up', body: 'New notifications show here.')
         : (_asksOnly && asks.isEmpty)
-            ? const MkIndexEmpty(
+            ? MkIndexEmpty(
+                mood: EmptyMood.done,
                 title: 'Nothing needs you',
-                body: 'Questions and approvals show here.')
+                body: 'Questions and approvals show here.',
+                actionLabel: 'Show all',
+                actionKey: const ValueKey('empty-show-all'),
+                quiet: true,
+                onAction: () => setState(() => _asksOnly = false))
             : null;
     // Same frame as Artifacts and Follow-ups: the header clears the status
     // bar, filters lead the sheet, labels carry the sections.

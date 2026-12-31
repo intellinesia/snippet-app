@@ -4,9 +4,13 @@ import 'package:markdown/markdown.dart' as md;
 
 import 'highlight.dart';
 import 'chat/desktop_rich_cards.dart';
+import 'chat/fold_card.dart';
+import 'chat/open_cards.dart';
+import 'keyboard_moves.dart';
 import 'screens/artifact_viewer.dart' show MermaidDiagram, canRenderMermaid;
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
+import 'markdown_preview.dart' show unTable;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -46,7 +50,8 @@ class MarkdownPreview extends StatelessWidget {
   });
 
   static String plain(String md) {
-    var t = md.replaceAll(RegExp(r'```[a-zA-Z0-9_-]*'), '');
+    var t = unTable(md);
+    t = t.replaceAll(RegExp(r'```[a-zA-Z0-9_-]*'), '');
     t = t.replaceAllMapped(
         RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m.group(1) ?? '');
     t = t.replaceAllMapped(RegExp(r'^\s{0,3}#{1,6}\s+(.*)$', multiLine: true),
@@ -330,6 +335,12 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
     final label = parsed.file == null || parsed.file!.isEmpty
         ? 'diff'
         : parsed.file!.split('/').last;
+    if (OpenCards.maybeOf(context) != null) {
+      return _fold(parsed.lines, gutterW,
+          name: label == 'diff' ? 'Changes' : label,
+          adds: parsed.adds,
+          dels: parsed.dels);
+    }
 
     if (kMobile && !_expanded) {
       return SizeEase(
@@ -411,13 +422,13 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
                   SizedBox(width: S.s6),
                   Text('+${parsed.adds}',
                       style: codeMono(11,
-                          weight: FontWeight.w600, color: AppColors.fg2)),
+                          weight: FontWeight.w500, color: AppColors.fg2)),
                 ],
                 if (parsed.dels > 0) ...[
                   SizedBox(width: S.s6),
                   Text('-${parsed.dels}',
                       style: codeMono(11,
-                          weight: FontWeight.w600, color: AppColors.fg2)),
+                          weight: FontWeight.w500, color: AppColors.fg2)),
                 ],
                 SizedBox(width: S.s6),
                 IconBtn(
@@ -492,10 +503,48 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
   );
   }
 
+  /// In a chat the block is a card that closes to its file name and counts.
+  Widget _fold(List<_MdDiffLine> lines, double gutterW,
+      {required String name, required int adds, required int dels}) {
+    Widget rows({required bool wrapped}) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final l in lines) _buildLine(l, gutterW, wrapped: wrapped),
+          ],
+        );
+    final counts = '+$adds \u2212$dels';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: FoldCard(
+        id: Object.hash('diff', widget.code),
+        icon: 'file-diff',
+        name: name,
+        kind: counts,
+        phoneKind: counts,
+        pinned: _staysOpen(context, lines.length),
+        edgeToEdge: true,
+        openActions: [_wrapAction(_wrap, () => setState(() => _wrap = !_wrap))],
+        actions: [_copyAction(context, widget.code)],
+        body: (_) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: _wrap
+              ? rows(wrapped: true)
+              : _HorizontalFadeScrollView(
+                  fade: !kMobile,
+                  child: IntrinsicWidth(child: rows(wrapped: false))),
+        ),
+      ),
+    );
+  }
+
   Widget _buildLine(_MdDiffLine l, double gutterW, {required bool wrapped}) {
+    // A bubble has its own fill, so its washes go one step up.
+    final wash = kMobile || InBubble.of(context)
+        ? AppColors.surface3
+        : AppColors.surface2;
     if (l.kind == _MdDiffKind.hunk || l.kind == _MdDiffKind.meta) {
       return Container(
-        color: kMobile ? AppColors.surface3 : AppColors.surface2,
+        color: wash,
         padding: EdgeInsets.symmetric(horizontal: S.of(10), vertical: S.of(3)),
         child: Text(
           l.text,
@@ -519,7 +568,7 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
           '-'
         ),
       _MdDiffKind.add => (
-          AppColors.surface2,
+          wash,
           AppColors.fg1,
           AppColors.fg3,
           '+'
@@ -558,7 +607,7 @@ class _MdDiffBlockState extends State<_MdDiffBlock> {
               sign,
               textAlign: TextAlign.center,
               style: codeMono(12,
-                  height: 1.45, weight: FontWeight.w600, color: fg),
+                  height: 1.45, weight: FontWeight.w500, color: fg),
             ),
           ),
           if (wrapped) Expanded(child: textWidget) else textWidget,
@@ -582,12 +631,15 @@ class _MdCodeBlockState extends State<_MdCodeBlock> {
   late bool _wrap = const {'md', 'markdown', 'mdx', 'text', 'txt'}
       .contains(widget.language.trim().toLowerCase());
 
+  void _toggleWrap() => setState(() => _wrap = !_wrap);
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
     final lines = widget.code.split('\n');
     final lang =
         widget.language.trim().isEmpty ? 'code' : widget.language.trim();
+    if (OpenCards.maybeOf(context) != null) return _fold();
     if (!kMobile) {
       return _desktop(lines, lang, () => setState(() => _wrap = !_wrap));
     }
@@ -668,7 +720,94 @@ class _MdCodeBlockState extends State<_MdCodeBlock> {
   }
 }
 
+final _languages = {
+  'js': 'JavaScript',
+  'jsx': 'JavaScript',
+  'ts': 'TypeScript',
+  'tsx': 'TypeScript',
+  'py': 'Python',
+  'rs': 'Rust',
+  'rb': 'Ruby',
+  'kt': 'Kotlin',
+  'md': 'Markdown',
+  'sh': 'Shell',
+  'bash': 'Shell',
+  'zsh': 'Shell',
+  'yml': 'YAML',
+  'cpp': 'C++',
+  'cs': 'C#',
+  'objc': 'Objective-C',
+  'txt': 'Text',
+  'javascript': 'JavaScript',
+  'typescript': 'TypeScript',
+  for (final id in ['json', 'yaml', 'toml', 'html', 'css', 'sql', 'xml', 'php'])
+    id: '',
+};
+
+String _languageName(String raw) {
+  final id = raw.trim().toLowerCase();
+  if (id.isEmpty) return '';
+  final known = _languages[id];
+  if (known != null) return known.isEmpty ? id.toUpperCase() : known;
+  return '${id[0].toUpperCase()}${id.substring(1)}';
+}
+
+/// Closing a block this short saves nothing, and the user's own never closes.
+bool _staysOpen(BuildContext context, int lines) =>
+    lines <= 5 || KeepOpen.of(context);
+
+FoldAction _copyAction(BuildContext context, String code) =>
+    FoldAction('copy', 'Copy', () {
+      Clipboard.setData(ClipboardData(text: code));
+      toast(context, 'Copied');
+    });
+
+FoldAction _wrapAction(bool on, VoidCallback onTap) =>
+    FoldAction('wrap', on ? 'Unwrap lines' : 'Wrap lines', onTap, quiet: true);
+
 extension on _MdCodeBlockState {
+  /// In a chat the block is a card that closes to its size and language.
+  Widget _fold() {
+    final code = widget.code.trimRight();
+    final count = code.split('\n').length;
+    final about = [
+      '$count ${count == 1 ? 'line' : 'lines'}',
+      _languageName(widget.language),
+    ].where((s) => s.isNotEmpty).join(', ');
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: FoldCard(
+        id: Object.hash('code', widget.code),
+        icon: 'code',
+        name: 'Code',
+        kind: about,
+        phoneKind: about,
+        pinned: _staysOpen(context, count),
+        edgeToEdge: true,
+        openActions: [_wrapAction(_wrap, _toggleWrap)],
+        actions: [_copyAction(context, widget.code)],
+        body: (_) {
+          final text = SelectableText.rich(highlightedCodeSpan(code,
+              language: widget.language, fontSize: 13, height: 21 / 13));
+          final flat = InBubble.of(context);
+          final side = kMobile ? 14.0 : (flat ? 0.0 : 12.0);
+          final right = flat ? 0.0 : 14.0;
+          return Padding(
+            padding: EdgeInsets.only(top: flat ? 8 : 10, bottom: flat ? 4 : 12),
+            child: _wrap
+                ? Padding(
+                    padding: EdgeInsets.fromLTRB(side, 0, right, 0), child: text)
+                : _HorizontalFadeScrollView(
+                    padding: EdgeInsets.fromLTRB(side, 0, right, 0),
+                    fade: !kMobile,
+                    child: text),
+          );
+        },
+      ),
+    );
+  }
+
+
   /// Desktop RC-12: a quiet surface-one block, language header and 28-point
   /// wrap/copy affordances.
   Widget _desktop(List<String> lines, String lang, VoidCallback toggleWrap) {
@@ -750,8 +889,9 @@ class _HoverToolsState extends State<_HoverTools> {
             Positioned(
               top: 4,
               right: 4,
-              child: AnimatedOpacity(
-                opacity: _hover ? 1 : 0,
+              child: KeyFocusWithin(
+                builder: (_, focused) => AnimatedOpacity(
+                opacity: _hover || focused ? 1 : 0,
                 duration: Motion.quick,
                 child: IgnorePointer(
                   ignoring: !_hover,
@@ -769,7 +909,7 @@ class _HoverToolsState extends State<_HoverTools> {
                     }),
                   ]),
                 ),
-              ),
+              )),
             ),
           ]),
         ),

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'desk_tokens.dart';
 import 'macos_system.dart';
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
@@ -203,6 +204,7 @@ ThemePreset _palette({
   required String name,
   required String label,
   required Color bg,
+  Color? canvas,
   required Color surface1,
   required Color surface2,
   required Color surface3,
@@ -229,7 +231,7 @@ ThemePreset _palette({
     name: name,
     label: label,
     bg: bg,
-    canvas: bg,
+    canvas: canvas ?? bg,
     floor: bg,
     surface1: surface1,
     surface2: surface2,
@@ -289,67 +291,65 @@ final _quiet = _palette(
   diffDelBg: const Color(0xFF2A1D1C),
 );
 
-// Desktop Quiet dark (Snippet Desk): the same warm graphite colours as the
-// phone app's Quiet, so both read as one product. A darker frame around one
-// lifted reading panel; surfaces separate by tone, not outlines.
+// Desktop graphite, dark: the darker cool set. Surfaces sit close to the
+// background in small steps; three text levels and a dimmer seen/disabled
+// level; calm green, red and amber. It keeps the Quiet id so saved choices
+// and every Quiet rule still hold; phones keep the warm Quiet pair.
 final _quietDesk = _palette(
   name: 'quiet',
-  label: 'Quiet',
-  bg: const Color(0xFF121211),
-  surface1: const Color(0xFF191918),
-  surface2: const Color(0xFF222220),
-  surface3: const Color(0xFF2C2C2A),
-  // Lines on desktop sit barely above the surfaces: a neutral the eye
-  // reads as a seam, never as an outline.
-  border: const Color(0xFF1F1F1E),
-  border2: const Color(0xFF272726),
-  accent: const Color(0xFFEDEDEA),
-  accentFg: const Color(0xFF121211),
-  fg1: const Color(0xFFEDEDEA),
-  fg2: const Color(0xFFB5B5B0),
-  // fg3/fg4 clear 4.5:1 on surface3 (4.99/4.81); warm tint kept.
-  fg3: const Color(0xFF9B9B91),
-  fg4: const Color(0xFF98988E),
-  // As on the phone: amber is the one signal, for what needs you.
-  ok: const Color(0xFFB5B5B0),
-  run: const Color(0xFFE9B44C),
-  danger: const Color(0xFFF08A80),
-  diffAddFg: const Color(0xFF9CC7AA),
-  diffDelFg: const Color(0xFFE8A39C),
-  diffAddBg: const Color(0xFF1C2620),
-  diffDelBg: const Color(0xFF2A1D1C),
+  label: 'Dark',
+  bg: const Color(0xFF0D0E10),
+  canvas: const Color(0xFF121316),
+  surface1: const Color(0xFF121316),
+  surface2: const Color(0xFF17181B),
+  surface3: const Color(0xFF212226),
+  border: const Color(0xFF212328),
+  border2: const Color(0xFF2C2E34),
+  accent: const Color(0xFFF2F3F5),
+  accentFg: const Color(0xFF0E0F11),
+  fg1: const Color(0xFFF2F3F5),
+  fg2: const Color(0xFFC9CBD0),
+  fg3: const Color(0xFF9EA1A8),
+  fg4: const Color(0xFF878A91),
+  ok: const Color(0xFF86CFA0),
+  run: const Color(0xFFFFC55C),
+  danger: const Color(0xFFF2978D),
+  diffAddFg: const Color(0xFF86CFA0),
+  diffDelFg: const Color(0xFFF2978D),
+  diffAddBg: const Color(0xFF13241A),
+  diffDelBg: const Color(0xFF2A1614),
 );
 
-/// Desktop Black: the Quiet dark palette taken down to near black, for a
-/// darker room or an OLED display. Same name, so every Quiet rule holds.
-final _quietDeskBlack = _palette(
-  name: 'quiet',
-  label: 'Black',
-  // Softer than pure black: a deep warm grey a clear step under Dark, so
-  // cards and seams still read without the hard contrast of #000.
-  bg: const Color(0xFF0D0D0C),
-  surface1: const Color(0xFF141413),
-  surface2: const Color(0xFF1C1C1B),
-  surface3: const Color(0xFF262624),
-  border: const Color(0xFF191918),
-  border2: const Color(0xFF21211F),
-  accent: const Color(0xFFEDEDEA),
-  accentFg: const Color(0xFF0D0D0C),
-  fg1: const Color(0xFFEDEDEA),
-  fg2: const Color(0xFFB5B5B0),
-  fg3: const Color(0xFF9B9B91),
-  fg4: const Color(0xFF98988E),
-  ok: const Color(0xFFB5B5B0),
-  run: const Color(0xFFE9B44C),
-  danger: const Color(0xFFF08A80),
-  diffAddFg: const Color(0xFF9CC7AA),
-  diffDelFg: const Color(0xFFE8A39C),
-  diffAddBg: const Color(0xFF18221B),
-  diffDelBg: const Color(0xFF261918),
+final _quietDeskLight = _palette(
+  name: 'quiet-light',
+  label: 'Light',
+  bg: const Color(0xFFEBECEC),
+  canvas: const Color(0xFFFDFEFD),
+  surface1: const Color(0xFFFDFEFD),
+  surface2: const Color(0xFFFFFFFE),
+  surface3: const Color(0xFFE2E2E4),
+  border: const Color(0xFFEBEBEC),
+  border2: const Color(0xFFE2E2E3),
+  accent: const Color(0xFF1D1D21),
+  accentFg: const Color(0xFFFFFFFF),
+  fg1: const Color(0xFF181819),
+  fg2: const Color(0xFF474849),
+  fg3: const Color(0xFF5E5F61),
+  fg4: const Color(0xFF5E5F61),
+  ok: const Color(0xFF36363C),
+  run: const Color(0xFF754700),
+  danger: const Color(0xFFA8382A),
+  // Added lines read green in light too.
+  diffAddFg: const Color(0xFF1D6B3E),
+  diffDelFg: const Color(0xFFA8382A),
+  // A soft green behind added lines, as red sits behind lines taken out.
+  diffAddBg: const Color(0xFFE6F3EA),
+  diffDelBg: const Color(0xFFFBE9E5),
 );
 
-/// The Black palette, for its preview in Settings.
-ThemePreset get quietBlackPreset => _quietDeskBlack;
+/// The two desktop palettes, for their previews in Settings.
+ThemePreset get deskDarkPreset => _quietDesk;
+ThemePreset get deskLightPreset => _quietDeskLight;
 
 final _quietLight = _palette(
   name: 'quiet-light',
@@ -624,136 +624,27 @@ class FontPreset {
   });
 }
 
+// Snippet ships its own two faces and no others: Snippet Text for the
+// interface and Snippet Code for code. Both are built from Geist and Geist
+// Mono under the SIL Open Font License (assets/fonts/Snippet*-LICENSE.txt).
 const List<FontPreset> allFonts = [
   FontPreset(
-    family: 'Cove',
-    label: 'Cove',
-    description: 'Rounded geometric with single-storey a',
-  ),
-  FontPreset(
-    family: 'Geist',
-    label: 'Geist',
-    description: 'Crisp technical neo-grotesque',
-  ),
-  FontPreset(
-    family: 'Inter',
-    label: 'Inter',
-    description: 'Classic high-legibility interface neo-grotesque',
-  ),
-  FontPreset(
-    family: 'PlusJakartaSans',
-    label: 'Plus Jakarta Sans',
-    description: 'Sharp modern geometric grotesque',
-  ),
-  FontPreset(
-    family: 'DMSans',
-    label: 'DM Sans',
-    description: 'Clean low-contrast geometric sans',
-  ),
-  FontPreset(
-    family: 'SpaceGrotesk',
-    label: 'Space Grotesk',
-    description: 'Proportional technical display grotesque',
-  ),
-  FontPreset(
-    family: 'IBMPlexSans',
-    label: 'IBM Plex Sans',
-    description: 'Engineered grotesque with crisp terminals',
-  ),
-  FontPreset(
-    family: 'Manrope',
-    label: 'Manrope',
-    description: 'Modern semi-condensed geometric sans',
-  ),
-  FontPreset(
-    family: 'Outfit',
-    label: 'Outfit',
-    description: 'Balanced geometric UI sans',
-  ),
-  FontPreset(
-    family: 'Halden',
-    label: 'Halden',
-    description: 'Neutral neo-grotesque interface workhorse',
-  ),
-  FontPreset(
-    family: 'Tessera',
-    label: 'Tessera',
-    description: 'Squared technical grotesque',
-  ),
-  FontPreset(
-    family: 'Beacon',
-    label: 'Beacon',
-    description: 'High-legibility sans with tailed l and serifed I',
-  ),
-  FontPreset(
-    family: 'Pebble',
-    label: 'Pebble',
-    description: 'Warm soft-square geometric sans',
-  ),
-  FontPreset(
-    family: 'Mallow',
-    label: 'Mallow',
-    description: 'Friendly rounded sans with single-storey a',
-  ),
-  FontPreset(
-    family: 'Rondel',
-    label: 'Rondel',
-    description: 'Poised geometric sans with tall ascenders',
-  ),
-  FontPreset(
-    family: 'Alder',
-    label: 'Alder',
-    description: 'Warm humanist sans with open forms',
+    family: 'SnippetText',
+    label: 'Snippet Text',
+    description: 'Snippet\'s own text face, built from Geist',
   ),
 ];
 
 const List<FontPreset> allMonoFonts = [
   FontPreset(
-    family: 'JetBrainsMono',
-    label: 'JetBrains Mono',
-    description: 'Developer monospace with tall x-height',
-  ),
-  FontPreset(
-    family: 'GeistMono',
-    label: 'Geist Mono',
-    description: 'Technical Swiss monospace',
-  ),
-  FontPreset(
-    family: 'FiraCode',
-    label: 'Fira Code',
-    description: 'Classic programming monospace',
-  ),
-  FontPreset(
-    family: 'IBMPlexMono',
-    label: 'IBM Plex Mono',
-    description: 'Engineered technical monospace',
-  ),
-  FontPreset(
-    family: 'SourceCodePro',
-    label: 'Source Code Pro',
-    description: 'Clean open-counter coding monospace',
-  ),
-  FontPreset(
-    family: 'Inconsolata',
-    label: 'Inconsolata',
-    description: 'Humanist programmer monospace',
-  ),
-  FontPreset(
-    family: 'Signal',
-    label: 'Signal',
-    description: 'Clean sans monospace with slab i, l and r',
-  ),
-  FontPreset(
-    family: 'Fathom',
-    label: 'Fathom',
-    description: 'Squared geometric monospace with square dots',
-  ),
-  FontPreset(
-    family: 'Tally',
-    label: 'Tally',
-    description: 'Warm slab monospace for code and logs',
+    family: 'SnippetCode',
+    label: 'Snippet Code',
+    description: 'Snippet\'s own code face, built from Geist Mono',
   ),
 ];
+
+/// Settings shows a font picker only when there is more than one font to pick.
+bool get kFontChoice => allFonts.length > 1 || allMonoFonts.length > 1;
 
 // ---------------------------------------------------------------------------
 // Color helpers
@@ -777,17 +668,19 @@ class ThemeManager extends ChangeNotifier {
   static const _systemPrefsKey = 'theme_system';
   static const activeJsonPrefsKey = 'theme_active_json';
   static const defaultTheme = 'quiet';
-  static const defaultFont = 'Inter';
+  static const defaultFont = 'SnippetText';
 
-  /// Phones and desktop both default to Inter. Phones moved from Geist:
-  /// Inter's taller lowercase reads better at chat sizes and sits closest
-  /// to the iPhone's own face.
-  static String get platformFont => defaultFont;
+  /// Phone and desktop both read in Snippet Text.
+  static String get platformFont => kMobile ? defaultFont : deskFont;
+  static const deskFont = 'SnippetText';
+
+  /// Set once a desktop has moved to the two graphite themes.
+  static const _graphiteKey = 'desk_graphite_v1';
 
   /// Set once a phone has moved off the old Geist default, so a later
   /// choice of Geist in settings is kept.
   static const _phoneInterKey = 'phone_font_inter_v1';
-  static const defaultMonoFont = 'GeistMono';
+  static const defaultMonoFont = 'SnippetCode';
   static const _accentPrefsKey = 'accent_name';
   static const _fontPrefsKey = 'ui_font_family';
   static const _monoFontPrefsKey = 'mono_font_family';
@@ -797,25 +690,10 @@ class ThemeManager extends ChangeNotifier {
 
   ResolvedTheme _resolved = ResolvedTheme.fromPreset(_quiet);
   bool _system = true;
-  bool _black = false;
-  static const _blackPrefsKey = 'desk_black';
-
-  /// Desktop only: Quiet dark taken down to near black.
-  bool get black => !kMobile && _black;
-
-  Future<void> setBlack(bool on) async {
-    if (on == _black) return;
-    _black = on;
-    syncMacWindowAppearance();
-    notifyListeners();
-    try {
-      final p = await SharedPreferences.getInstance();
-      await p.setBool(_blackPrefsKey, on);
-    } catch (_) {}
-  }
 
   /// True until the user picks a palette: dark or light follows the device.
-  bool get followsSystem => _system;
+  /// Phones only: desktop never follows the device.
+  bool get followsSystem => kMobile && _system;
   ResolvedTheme? _signedFor;
   String _signature = '';
 
@@ -826,7 +704,7 @@ class ThemeManager extends ChangeNotifier {
       _signedFor = _resolved;
       _signature = jsonEncode(_resolved.toJson());
     }
-    return black ? '$_signature|black' : _signature;
+    return _signature;
   }
 
   String? _activeId;
@@ -951,8 +829,11 @@ class ThemeManager extends ChangeNotifier {
     }
 
     _system = p.getBool(_systemPrefsKey) ?? true;
-    _black = p.getBool(_blackPrefsKey) ?? false;
     if (_system) name = null;
+    if (!kMobile) {
+      await _initDesktop(p, name);
+      return;
+    }
     // First run follows the system; a saved choice always wins.
     final isLight =
         PlatformDispatcher.instance.platformBrightness == Brightness.light;
@@ -1016,11 +897,69 @@ class ThemeManager extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Desktop offers Light and Dark only. Whatever was saved before maps to
+  /// one of them once; the device is read only when nothing was chosen.
+  Future<void> _initDesktop(SharedPreferences p, String? name) async {
+    final migrated = p.getBool(_graphiteKey) == true;
+    ResolvedTheme? cached;
+    final json = !migrated && _system ? null : p.getString(activeJsonPrefsKey);
+    final fontsJson = p.getString(activeJsonPrefsKey);
+    ResolvedTheme? saved;
+    try {
+      if (fontsJson != null && fontsJson.isNotEmpty) {
+        saved = ResolvedTheme.fromJson(
+            jsonDecode(fontsJson) as Map<String, dynamic>,
+            fallbackPreset: _quiet);
+      }
+    } catch (_) {}
+    if (json != null) cached = saved;
+
+    final bool light;
+    if (cached != null && !_retiredThemes.contains(cached.id)) {
+      light = cached.effectivePreset.bg.computeLuminance() > 0.18;
+    } else if (allPresets.any((t) => t.name == name)) {
+      light =
+          allPresets.firstWhere((t) => t.name == name).bg.computeLuminance() >
+              0.18;
+    } else {
+      light = WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+          Brightness.light;
+    }
+
+    var uiFont =
+        saved?.type.uiFont ?? p.getString(_fontPrefsKey) ?? platformFont;
+    if (!migrated && uiFont == defaultFont) uiFont = platformFont;
+    if (!allFonts.any((f) => f.family == uiFont)) uiFont = platformFont;
+    final mono = saved?.type.codeFont ?? p.getString(_monoFontPrefsKey);
+    final preset = _systemPreset(light);
+    final next = ResolvedTheme.fromPreset(
+      preset,
+      accentName: null,
+      uiFont: uiFont,
+      codeFont:
+          allMonoFonts.any((f) => f.family == mono) ? mono! : defaultMonoFont,
+    );
+    // Later launches keep a cached theme whole (scale, weights, radii).
+    _system = false;
+    _resolved =
+        migrated && saved != null && saved.id == preset.name ? saved : next;
+    _activeId = _resolved.id;
+    syncMacWindowAppearance();
+    notifyListeners();
+    await p.setBool(_graphiteKey, true);
+    await p.setBool(_systemPrefsKey, false);
+    await p.setString(_prefsKey, preset.name);
+    await p.setString(activeJsonPrefsKey, jsonEncode(_resolved.toJson()));
+    await p.remove(_accentPrefsKey);
+    await p.remove('desk_black');
+  }
+
   // Local only until the daemon theme store ships; the cache is what init restores.
   Future<void> _commit(ResolvedTheme next) async {
     final safe = _retiredThemes.contains(next.id)
         ? ResolvedTheme.fromPreset(_quiet)
         : next;
+    final before = _resolved;
     _resolved = safe;
     _activeId = safe.id;
     syncMacWindowAppearance();
@@ -1028,13 +967,21 @@ class ThemeManager extends ChangeNotifier {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(activeJsonPrefsKey, jsonEncode(safe.toJson()));
-    } catch (_) {}
+    } catch (_) {
+      if (kMobile) return;
+      _resolved = before;
+      _activeId = before.id;
+      syncMacWindowAppearance();
+      notifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> applyTheme(String id) => setName(id);
 
-  /// Follow the device: Quiet dark or light by the system brightness.
+  /// Phones only: Quiet dark or light by the system brightness.
   Future<void> useSystem() async {
+    if (!kMobile) return;
     _system = true;
     try {
       final p = await SharedPreferences.getInstance();
@@ -1053,7 +1000,7 @@ class ThemeManager extends ChangeNotifier {
 
   /// The device switched dark or light; only matters while following it.
   Future<void> syncSystem() async {
-    if (!_system) return;
+    if (!followsSystem) return;
     final light =
         PlatformDispatcher.instance.platformBrightness == Brightness.light;
     final want = _systemPreset(light);
@@ -1113,8 +1060,13 @@ class ThemeManager extends ChangeNotifier {
 /// Convenience accessor — same as `ThemeManager.instance.current`.
 ThemePreset get currentTheme {
   final t = ThemeManager.instance.current;
-  if (kMobile || t.name != 'quiet') return t;
-  return ThemeManager.instance.black ? _quietDeskBlack : _quietDesk;
+  // Phones share the desktop's cool sets, dark and light, so the message
+  // box, the panels and the ask read as one family.
+  return switch (t.name) {
+    'quiet' => _quietDesk,
+    'quiet-light' => _quietDeskLight,
+    _ => t,
+  };
 }
 
 /// Marks every descendant element dirty so theme token updates reach subtrees
@@ -1157,15 +1109,10 @@ class AppColors {
   /// Between rows of a tonal card: the page showing through, not an outline.
   static Color get cardGap => kMobile ? currentTheme.border : panelBg;
 
-  /// Behind the desktop Settings dialog: deep enough that the dialog reads
-  /// as the only thing on screen.
   /// Desktop dialogs sit on the page with no dimming; their own shadow
   /// lifts them. Phones keep a scrim under sheets.
   static const Color _noScrim = Color(0x00000000);
 
-  static Color get settingsScrim => !kMobile
-      ? _noScrim
-      : (_light ? const Color(0x4D000000) : const Color(0xA6000000));
   static Color get lineStrong => currentTheme.border2;
 
   /// Pane rows, pane dividers and the panel edge: keep these barely
@@ -1178,19 +1125,12 @@ class AppColors {
     return 1 / math.max(1.0, dpr);
   }
 
-  static Color get paneLine => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1A1A19)
-      : _quietDeskLight
-          ? const Color(0xFFEFEFEA)
-          : currentTheme.border;
+  static Color get paneLine => currentTheme.border;
 
   /// The seam between the chat and its side panel: clearly visible, unlike
   /// the in-pane hairlines.
-  static Color get paneSeam => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1D1D1C)
-      : _quietDeskLight
-          ? const Color(0xFFE2E2DC)
-          : currentTheme.border;
+  static Color get paneSeam =>
+      quietDesk ? currentTheme.border2 : currentTheme.border;
 
   static bool get _light => currentTheme.bg.computeLuminance() > 0.18;
 
@@ -1211,31 +1151,6 @@ class AppColors {
   static Color get glassScrim => const Color(0xFF000000).withValues(
       alpha: ThemeManager.instance.resolved.translucency.glassScrim);
 
-  /// The Settings dialog's page list: a step darker than its content, so
-  /// the two columns part by tone rather than by a rule.
-  static Color get dialogRail => _light
-      ? Color.lerp(panelBg, const Color(0xFF000000), 0.035)!
-      : Color.lerp(panelBg, const Color(0xFF000000), 0.4)!;
-
-  /// The Settings dialog's edge: a thin, quiet line that is still there, so
-  /// the window keeps a defined edge over the dimmed app.
-  static Color get dialogEdge =>
-      _light ? const Color(0x14000000) : const Color(0x17FFFFFF);
-
-  /// The Settings dialog's lift: a soft, wide shadow under its quiet edge.
-  static List<BoxShadow> get dialogShadow => [
-        BoxShadow(
-          color: const Color(0xFF000000).withValues(alpha: _light ? 0.16 : 0.5),
-          blurRadius: 60,
-          offset: const Offset(0, 24),
-        ),
-        BoxShadow(
-          color: const Color(0xFF000000).withValues(alpha: _light ? 0.08 : 0.3),
-          blurRadius: 8,
-          offset: const Offset(0, 2),
-        ),
-      ];
-
   /// Lift for a desktop sheet or dialog over the scrim; with the light 20
   /// percent scrim the shadow, not the wash, separates the sheet.
   static List<BoxShadow> get sheetShadow => [
@@ -1249,46 +1164,30 @@ class AppColors {
   /// Behind every centred desktop dialog, Settings included.
   static Color get modalScrim => !kMobile
       ? _noScrim
-      : _light &&
-          ThemeManager.instance.resolved.translucency.modalScrim == 0.38
-      ? _deskLightScrim
-      : const Color(0xFF000000).withValues(
-          alpha: ThemeManager.instance.resolved.translucency.modalScrim);
+      : _light && ThemeManager.instance.resolved.translucency.modalScrim == 0.38
+          ? _deskLightScrim
+          : const Color(0xFF000000).withValues(
+              alpha: ThemeManager.instance.resolved.translucency.modalScrim);
 
-  // Desktop Pure Black takes the reference's window, card and outline greys.
-  static bool get _deskBlack =>
-      ThemeManager.instance.black && currentTheme.name == 'quiet';
-  static bool get _quietDesk =>
+  static bool get _quietDeskOn =>
       !kMobile &&
       (currentTheme.name == 'quiet' || currentTheme.name == 'quiet-light');
-  static bool get _quietDeskLight =>
-      _quietDesk && currentTheme.name == 'quiet-light';
 
-  /// Desktop Quiet pair: neutral plus amber, no accent hue anywhere.
-  static bool get quietDesk => _quietDesk;
+  /// Desktop graphite pair: neutral plus amber, no accent hue anywhere.
+  static bool get quietDesk => _quietDeskOn;
 
-  /// Desktop window chrome: sidebar column, tab strip and status bar.
-  static Color get windowBg => kMobile
+  /// Desktop window chrome: sidebar column, tab strip and status bar. In
+  /// graphite it is the ground itself, with no dividers.
+  static Color get windowBg => kMobile || _quietDeskOn
       ? currentTheme.bg
-      : (_deskBlack
-          // A half-step above the near-black reading pane.
-          ? const Color(0xFF0C0C0C)
-          : _quietDesk
-              // Native layout: the sidebar sits a half-step above the
-              // reading pane, as a Mac source list does, still below
-              // the s2 hover and s3 selection.
-              ? (_quietDeskLight
-                  ? const Color(0xFFF4F4F1)
-                  : const Color(0xFF181817))
-              : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!);
+      : Color.lerp(currentTheme.bg, currentTheme.surface1, 0.45)!;
 
   /// Selected row plate: s3 is reserved for selection (and focus), so it
   /// always sits a clear step above the s2 hover plate.
   static Color get sidebarPlate => currentTheme.surface3;
 
-  /// Sidebar keyboard-focus plate (s3 dark, DCDCD5 light).
-  static Color get sidebarFocus =>
-      _quietDeskLight ? const Color(0xFFDCDCD5) : currentTheme.surface3;
+  /// Sidebar keyboard-focus plate.
+  static Color get sidebarFocus => currentTheme.surface3;
 
   /// Pointer hover plate: s2 on desktop, one step under the s3 selection.
   static Color get hoverPlate => kMobile
@@ -1302,9 +1201,7 @@ class AppColors {
   static Color get panelFill => panelBg;
 
   /// The inset desktop panel; phones keep the page background.
-  static Color get panelBg => kMobile || _quietDesk
-      ? currentTheme.bg
-      : (_deskBlack ? const Color(0xFF121213) : currentTheme.surface1);
+  static Color get panelBg => kMobile ? currentTheme.bg : currentTheme.surface1;
   static Color get panelOutline => currentTheme.border;
   static Color get sidebarPanel => currentTheme.surface1;
   static Color get paneBg =>
@@ -1349,11 +1246,22 @@ class AppColors {
   static Color get okBg => currentTheme.okBg;
   static Color get run => currentTheme.run;
 
+  // Desktop keeps amber for what needs you, so other states name their own.
+  /// Under way, or waiting on something other than you.
+  static Color get busy => kMobile ? run : fg2;
+  static Color get busyBg => kMobile ? runBg : surface3;
+
+  /// Something failed.
+  static Color get fault => kMobile ? run : danger;
+  static Color get lineGone => kMobile ? run : currentTheme.diffDelFg;
+
   /// Opaque amber tint for needs-you surfaces (attention bar, needs-you
   /// banner): 342F24 on dark, E8E4D9 on light (spec 3 rule G).
-  static Color get attentionTint => currentTheme.bg.computeLuminance() > 0.18
-      ? const Color(0xFFE8E4D9)
-      : const Color(0xFF342F24);
+  static Color get attentionTint => quietDesk
+      ? Desk.needsCard
+      : currentTheme.bg.computeLuminance() > 0.18
+          ? const Color(0xFFE8E4D9)
+          : const Color(0xFF342F24);
   static Color get runBg => currentTheme.runBg;
   static Color get danger => currentTheme.danger;
   static Color get dangerBg => currentTheme.dangerBg;
@@ -1397,19 +1305,14 @@ abstract final class Raised {
 abstract final class PaneRow {
   static bool get _quietLight => !kMobile && currentTheme.name == 'quiet-light';
 
-  /// Active pane-pill plate: the #1A, a step above the window tab.
-  static Color get plate => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1E1E22)
-      : _quietLight
-          ? currentTheme.surface3
-          : currentTheme.surface2;
+  /// Active pane-pill plate, a step above the window tab.
+  static Color get plate =>
+      _quietLight ? currentTheme.surface3 : currentTheme.surface2;
 
-  /// Active window-tab plate: the #15.
-  static Color get tabPlate => identical(currentTheme, _quietDesk)
-      ? const Color(0xFF1A1A1D)
-      : _quietLight
-          ? Color.lerp(currentTheme.surface2, currentTheme.surface3, 0.7)!
-          : currentTheme.surface2;
+  /// Active window-tab plate.
+  static Color get tabPlate => _quietLight
+      ? Color.lerp(currentTheme.surface2, currentTheme.surface3, 0.7)!
+      : currentTheme.surface2;
 
   /// Active labels sit well below white.
   static Color get labelOn => _quietLight
@@ -1495,6 +1398,11 @@ class SheetMotion {
   static const Duration settle = Duration(milliseconds: 300);
 }
 
+/// True inside a sheet or dialog that already dims the screen, so a sheet
+/// opened from it adds no second scrim.
+bool alreadyDimmed(BuildContext context) =>
+    (ModalRoute.of(context)?.barrierColor?.a ?? 0) > 0;
+
 AnimationStyle get sheetMotion => AnimationStyle(
       duration: SheetMotion.enter,
       reverseDuration: SheetMotion.exit,
@@ -1527,7 +1435,9 @@ class S {
 }
 
 /// Overlays lift with a surface step plus this shadow; nothing else casts one.
-List<BoxShadow> get overlayShadow => [
+/// Desktop floats with no shadow at all: menus, popovers, the palette and
+/// hover cards are set apart by their fill and a faint edge.
+List<BoxShadow> get overlayShadow => !kMobile ? const [] : [
       BoxShadow(
           color: Colors.black.withValues(
               alpha: currentTheme.bg.computeLuminance() > 0.18 ? 0.18 : 0.45),
@@ -1665,7 +1575,7 @@ class M {
 const double kComposerGutter = 16;
 
 // ---------------------------------------------------------------------------
-// Typography — Inter for UI and body, Geist Mono for code and data.
+// Typography — Snippet Text for UI and body, Snippet Code for code and data.
 //
 // Desktop: 400 for prose, 500 for titles, row titles and controls; nothing
 // heavier than 500. Phone: 400 for everything; size carries the hierarchy.
@@ -1698,13 +1608,23 @@ FontWeight weightFor(FontWeight w) {
 /// Text keeps the face's own spacing; only titles from 20px tighten, to -2%
 /// at 28px.
 double _tracking(double size) {
-  // Inter follows Inter's own dynamic metrics on phone and desktop: a hair
-  // looser at caption sizes, progressively tighter as the text grows.
-  if (kSansFamily == 'Inter' && (kMobile || size >= 11)) {
-    return size * (-0.0223 + 0.185 * math.exp(-0.1745 * size));
-  }
   return size < 20 ? 0 : size * -0.02 * ((size - 18) / 10).clamp(0.0, 1.0);
 }
+
+/// The smallest interface text on desktop.
+const kDeskSmallest = 12.0;
+
+/// One step denser on desktop and web: every size there is drawn this much
+/// smaller, never under [kDeskSmallest]. Phones keep their sizes.
+const kDeskDensity = 0.94;
+
+double _atLeast(double size) => kMobile
+    ? size
+    : math.max(kDeskSmallest, size <= kDeskSmallest ? size : size * kDeskDensity);
+
+/// Keeps the line as tall as [size] made it, so rows do not grow.
+double _sameLine(double size, double height) =>
+    math.max(height * size / _atLeast(size), math.min(height, 1.15));
 
 TextStyle sans(double size,
         {FontWeight? weight,
@@ -1714,26 +1634,28 @@ TextStyle sans(double size,
         bool tabular = false}) =>
     TextStyle(
       fontFamily: kSansFamily,
-      fontSize: size,
+      fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.body),
-      height: height ?? 1.33,
-      letterSpacing: spacing ?? _tracking(size),
+      height: _sameLine(size, height ?? 1.33),
+      letterSpacing: spacing ?? _tracking(_atLeast(size)),
       color: color ?? AppColors.fg2,
       // Proportional digits have different widths, so a ticking timer or a
       // counter shimmers and reflows as it updates. Inter ships `tnum`,
       // so this is a real substitution.
-      fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+      fontFeatures:
+          tabular || !kMobile ? const [FontFeature.tabularFigures()] : null,
     );
 
 TextStyle display(double size,
         {FontWeight? weight, Color? color, double? height}) =>
     TextStyle(
       fontFamily: kSansFamily,
-      fontSize: size,
+      fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.title),
       height: height ?? 1.15,
       letterSpacing: _tracking(size),
       color: color ?? AppColors.fg1,
+      fontFeatures: kMobile ? null : const [FontFeature.tabularFigures()],
     );
 
 /// Numbers, ids, commands and other data: the chosen monospace face.
@@ -1745,10 +1667,10 @@ TextStyle mono(double size,
         bool tabular = true}) =>
     TextStyle(
       fontFamily: monoFamily,
-      fontFamilyFallback: const ['GeistMono', 'monospace'],
-      fontSize: size,
+      fontFamilyFallback: const ['SnippetCode', 'monospace'],
+      fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.body),
-      height: height ?? 1.45,
+      height: _sameLine(size, height ?? 1.45),
       letterSpacing: spacing,
       color: color ?? AppColors.fg1,
       fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
@@ -1765,10 +1687,10 @@ TextStyle codeMono(double size,
     // accepted only so call sites can share one signature with `sans()`.
     TextStyle(
       fontFamily: monoFamily,
-      fontFamilyFallback: const ['GeistMono', 'monospace'],
-      fontSize: size,
+      fontFamilyFallback: const ['SnippetCode', 'monospace'],
+      fontSize: _atLeast(size),
       fontWeight: weightFor(weight ?? W.body),
-      height: height ?? 1.45,
+      height: _sameLine(size, height ?? 1.45),
       letterSpacing: spacing,
       color: color ?? AppColors.fg1,
       fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
@@ -1806,7 +1728,7 @@ TextStyle serif(double size,
       height: height ?? 1.6,
       color: color ?? AppColors.fg1,
     );
-const kMonoFamily = 'GeistMono';
+const kMonoFamily = 'SnippetCode';
 
 String get monoFamily => ThemeManager.instance.currentMonoFont.family;
 
@@ -1826,12 +1748,13 @@ class TS {
     final scale = _type.scale;
     return TextStyle(
       fontFamily: kSansFamily,
-      fontSize: s.size.current * scale,
+      fontSize: _atLeast(s.size.current * scale),
       fontWeight: _fontWeightFor(s.weight),
-      height: s.height.current,
+      height: _sameLine(s.size.current * scale, s.height.current),
       letterSpacing: s.tracking.current * scale,
       color: color ?? defaultColor,
-      fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+      fontFeatures:
+          tabular || !kMobile ? const [FontFeature.tabularFigures()] : null,
     );
   }
 
@@ -1841,10 +1764,10 @@ class TS {
     final tracking = s.tracking.current * scale;
     return TextStyle(
       fontFamily: monoFamily,
-      fontFamilyFallback: const ['GeistMono', 'monospace'],
-      fontSize: s.size.current * scale,
+      fontFamilyFallback: const ['SnippetCode', 'monospace'],
+      fontSize: _atLeast(s.size.current * scale),
       fontWeight: _fontWeightFor(s.weight),
-      height: s.height.current,
+      height: _sameLine(s.size.current * scale, s.height.current),
       letterSpacing: tracking == 0.0 ? null : tracking,
       color: color ?? defaultColor,
       fontFeatures: const [FontFeature.tabularFigures()],

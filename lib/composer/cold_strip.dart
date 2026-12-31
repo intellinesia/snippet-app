@@ -30,8 +30,6 @@ class ColdTab extends StatelessWidget {
       context,
       anchor: context,
       alignEnd: true,
-      minWidth: 180,
-      maxWidth: 220,
       items: [
         for (final m in const ['ask', 'lean', 'full'])
           appMenuItem<String>(
@@ -44,15 +42,20 @@ class ColdTab extends StatelessWidget {
   /// Phone: every resume choice in one sheet; the current mode is checked.
   Future<void> _phoneSheet(BuildContext context, String? tokens) async {
     Widget row(BuildContext c, String value, String label, String sub) =>
-        MkGroupRow(
-          key: ValueKey('cold-mode-$value'),
-          label: label,
-          subtitle: sub,
-          chevron: false,
-          trailing: value == mode
-              ? AppIcon('check', size: 20, color: AppColors.fg1)
-              : null,
-          onTap: () => Navigator.of(c).pop(value),
+        MergeSemantics(
+          child: Semantics(
+            selected: value == mode ? true : null,
+            child: MkGroupRow(
+              key: ValueKey('cold-mode-$value'),
+              label: label,
+              subtitle: sub,
+              chevron: false,
+              trailing: value == mode
+                  ? AppIcon('check', size: 20, color: AppColors.fg1)
+                  : null,
+              onTap: () => Navigator.of(c).pop(value),
+            ),
+          ),
         );
     final picked = await showMkSheet<String>(
       context,
@@ -155,8 +158,6 @@ class ColdChip extends StatelessWidget {
     final picked = await showAppMenu<String>(
       context,
       anchor: context,
-      minWidth: 180,
-      maxWidth: 220,
       items: [
         appMenuItem<String>(
             value: 'ask', label: 'Ask each time', selected: mode == 'ask'),
@@ -216,8 +217,6 @@ class DeskColdComposerStrip extends StatelessWidget {
     final picked = await showAppMenu<String>(
       context,
       anchor: context,
-      minWidth: 180,
-      maxWidth: 220,
       items: [
         appMenuItem<String>(
             value: 'ask', label: 'Ask each time', selected: mode == 'ask'),
@@ -253,6 +252,7 @@ class DeskColdComposerStrip extends StatelessWidget {
               child: DeskButton(
                 padding: const EdgeInsets.symmetric(horizontal: 9),
                 fill: AppColors.surface2,
+                outlined: true,
                 hoverFill: AppColors.surface3,
                 onTap: () => _menu(ctx),
                 child: Text('Warm up',

@@ -3,8 +3,11 @@ import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
 import '../inline_flow.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../theme.dart';
 import '../voice_rooms/passive_settings.dart';
 import '../widgets.dart';
@@ -31,7 +34,8 @@ class VoiceScreen extends StatefulWidget {
   State<VoiceScreen> createState() => _VoiceScreenState();
 }
 
-class _VoiceScreenState extends State<VoiceScreen> {
+class _VoiceScreenState extends State<VoiceScreen>
+    with SettingsDraft, SettingsSaves {
   VoiceSettings? _voice;
   Object? _error;
   bool _busy = false;
@@ -56,50 +60,88 @@ class _VoiceScreenState extends State<VoiceScreen> {
     }
   }
 
-  Future<void> _save({bool? enabled, int? maxSeconds, String? done}) async {
+  /// Saves one row. Desktop shows [value] on it meanwhile and any failure
+  /// under it; phones hold the page and say so in a toast.
+  Future<void> _change(
+      String row, Object? value, Future<void> Function() send,
+      {String failed = "Couldn't save: "}) async {
+    if (!kMobile) {
+      await saveRow(row, value, send);
+      return;
+    }
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final next = await widget.client.setVoice(
-        enabled: enabled,
-        maxSeconds: maxSeconds,
-      );
-      if (!mounted) return;
-      setState(() => _voice = next);
-      if (done != null) toast(context, done);
+      await send();
     } catch (e) {
-      if (mounted) toast(context, "Couldn't save: $e", danger: true);
+      if (mounted) toast(context, '$failed${thrownText(e)}', danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Widget _saves(String row, Widget child,
+          {String failed = "Couldn't save"}) =>
+      kMobile ? child : savedRow(row, child, failed: failed);
+
+  Future<void> _save({bool? enabled, int? maxSeconds}) =>
+      _change(enabled != null ? 'notes' : 'longest', enabled ?? maxSeconds,
+          () async {
+        final next = await widget.client.setVoice(
+          enabled: enabled,
+          maxSeconds: maxSeconds,
+        );
+        if (mounted) setState(() => _voice = next);
+      });
 
   RecordingPolicy? _rec;
 
   Future<void> _loadRecording() async {
     try {
       final r = await widget.client.getRecording();
-      if (mounted) setState(() => _rec = r);
-    } catch (_) {}
-  }
-
-  Future<void> _recAct(
-    Future<RecordingPolicy?> Function() call, {
-    String? done,
-  }) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final next = await call();
-      if (!mounted) return;
-      if (next != null) setState(() => _rec = next);
-      if (done != null) toast(context, done);
+      _loaded('recording', () => _rec = r);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't save: $e", danger: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      _notLoaded('recording', e);
     }
   }
+
+  final _missing = <String, Object>{};
+
+  void _loaded(String part, VoidCallback keep) {
+    if (!mounted) return;
+    setState(() {
+      _missing.remove(part);
+      keep();
+    });
+  }
+
+  void _notLoaded(String part, Object error) {
+    // An older service has no such settings to load.
+    if (!mounted || '$error'.contains('(HTTP 404)')) return;
+    setState(() => _missing[part] = error);
+  }
+
+  List<Widget> _failedPart(
+          String part, String header, String label, VoidCallback retry) =>
+      [
+        if (_missing[part] case final error?)
+          SettingsGroup(header: header, children: [
+            SettingsFailed(label, error: error, onRetry: retry),
+          ]),
+      ];
+
+  Future<void> _recAct(
+    String row,
+    Object? value,
+    Future<RecordingPolicy?> Function() call, {
+    String? done,
+  }) =>
+      _change(row, value, () async {
+        final next = await call();
+        if (!mounted) return;
+        if (next != null) setState(() => _rec = next);
+        if (done != null) toast(context, done);
+      });
 
   ({
     String key,
@@ -124,7 +166,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
   Widget _armable(String key, Widget row) {
     final armed = _armed;
-    if (armed == null || armed.key != key) return row;
+    if (armed == null || armed.key != key) return _saves(key, row);
     return InlineConfirmStrip(
       title: armed.title,
       body: armed.body,
@@ -146,7 +188,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
             ? 'The transcript is kept but its text is removed.'
             : 'This recording is deleted for good.',
         redact ? 'Redact' : 'Delete',
-        () => _recAct(() async {
+        () => _recAct('rec:${e.id}', null, () async {
           await widget.client
               .deleteRecording(e.id, redact ? 'redact' : 'delete');
           return widget.client.getRecording();
@@ -156,6 +198,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
   static String _clock(DateTime t) => wallClock(t);
 
   static String _when(int ms) {
+    if (ms == 0) return 'Time unknown';
     final t = DateTime.fromMillisecondsSinceEpoch(ms);
     const m = [
       'Jan',
@@ -178,25 +221,29 @@ class _VoiceScreenState extends State<VoiceScreen> {
 
   List<Widget> _recordingGroups() {
     final r = _rec;
-    if (r == null) return const [];
+    if (r == null) {
+      return _failedPart('recording', 'Recording',
+          "Couldn't load recording settings", _loadRecording);
+    }
     final days = <int>{7, 30, 60, 90, r.retentionDays}.toList()..sort();
+    final keep = shownValue('retention', r.retentionDays);
     return [
       SettingsGroup(
         header: 'Recording history',
         footer: 'The Passive experiment does not record or create transcripts.',
         children: [
-          SettingsPickerRow<int>(
+          _saves('retention', SettingsPickerRow<int>(
             label: 'Keep recordings',
             icon: 'archive',
-            value: _retentionLabel(r.retentionDays),
-            selected: r.retentionDays,
+            value: _retentionLabel(keep),
+            selected: keep,
             items: [
               for (final d in days.where((d) => d > 0)) (d, _retentionLabel(d)),
               (0, 'Forever'),
             ],
-            onSelected: (d) =>
-                _recAct(() => widget.client.setRecording(retentionDays: d)),
-          ),
+            onSelected: (d) => _recAct('retention', d,
+                () => widget.client.setRecording(retentionDays: d)),
+          )),
         ],
       ),
       SettingsGroup(
@@ -247,22 +294,22 @@ class _VoiceScreenState extends State<VoiceScreen> {
       SettingsGroup(
         header: 'Voice notes',
         children: [
-          SettingsRow(
+          _saves('notes', SettingsRow(
             label: 'Voice notes',
             icon: 'mic',
             trailing: SettingsSwitch(
-              value: v.enabled,
+              value: shownValue('notes', v.enabled),
               onChanged: _busy ? null : (on) => _save(enabled: on),
             ),
-          ),
-          SettingsPickerRow<int>(
+          )),
+          _saves('longest', SettingsPickerRow<int>(
             label: 'Longest note',
             icon: 'clock',
-            value: _lengthLabel(v.maxSeconds),
-            selected: v.maxSeconds,
+            value: _lengthLabel(shownValue('longest', v.maxSeconds)),
+            selected: shownValue('longest', v.maxSeconds),
             items: [for (final s in lengths) (s, _lengthLabel(s))],
             onSelected: (s) => _save(maxSeconds: s),
-          ),
+          )),
         ],
       ),
       SettingsGroup(
@@ -287,17 +334,8 @@ class _VoiceScreenState extends State<VoiceScreen> {
           children: [
             _error == null
                 ? const SettingsRow(label: 'Loading voice settings…')
-                : SettingsRow(
-                    label: "Couldn't load voice settings",
-                    sub: '$_error',
-                    danger: true,
-                    trailing: Btn(
-                      'Retry',
-                      small: true,
-                      variant: BtnVariant.secondary,
-                      onTap: _load,
-                    ),
-                  ),
+                : SettingsFailed("Couldn't load voice settings",
+                      error: _error, onRetry: _load),
           ],
         );
       }
@@ -313,7 +351,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
           : EmptyState(
               icon: 'alert-triangle',
               title: "Couldn't load voice settings",
-              body: '$_error',
+              body: thrownText(_error!),
               action: Btn('Retry', small: true, onTap: _load),
             );
     } else {

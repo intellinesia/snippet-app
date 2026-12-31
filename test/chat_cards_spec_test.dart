@@ -37,14 +37,14 @@ void main() {
                     {'path': 'lib/c.dart', 'add': 10, 'del': 2},
                     {'path': 'lib/d.dart', 'add': 10, 'del': 2},
                   ]
-                }, onReview: () {}),
+                }),
               ]),
             ),
           ),
         ));
         final w = vw - 32;
         final onceBtn = t.getRect(find.ancestor(
-            of: find.text('Allow once'), matching: find.byType(Material)).first);
+            of: find.text('Approve'), matching: find.byType(Material)).first);
         final always = t.getRect(find.ancestor(
             of: find.text('Always allow'), matching: find.byType(Material)).first);
         final deny = t.getRect(find.ancestor(

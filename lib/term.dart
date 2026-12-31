@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -5,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 
+import 'desk/desk_button.dart';
+import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -12,8 +15,11 @@ import 'widgets.dart';
 /// slots, falling back to the default palette for missing entries.
 TerminalTheme resolvedTerminalTheme() {
   final ansi = ThemeManager.instance.resolved.terminal.ansi;
-  Color slot(int i) =>
-      i < ansi.length ? ansi[i] : ThemeTerminalTokens.defaultAnsi[i];
+  Color slot(int i) {
+    final c = i < ansi.length ? ansi[i] : ThemeTerminalTokens.defaultAnsi[i];
+    return kMobile ? c : readableOn(c, AppColors.panelBg);
+  }
+
   return TerminalTheme(
     cursor: AppColors.accent,
     selection: AppColors.accent.withValues(alpha: 0.33),
@@ -41,6 +47,26 @@ TerminalTheme resolvedTerminalTheme() {
   );
 }
 
+/// [c] at the lightness nearest its own that reads at 4.5:1 on [ground].
+Color readableOn(Color c, Color ground) {
+  final g = ground.computeLuminance();
+  double ratio(Color x) {
+    final l = x.computeLuminance();
+    return (math.max(l, g) + 0.05) / (math.min(l, g) + 0.05);
+  }
+
+  if (ratio(c) >= 4.5) return c;
+  final hsl = HSLColor.fromColor(c);
+  final step = g > 0.18 ? -0.01 : 0.01;
+  var l = hsl.lightness;
+  var out = c;
+  while (ratio(out) < 4.5 && l > 0 && l < 1) {
+    l = (l + step).clamp(0.0, 1.0);
+    out = hsl.withLightness(l).toColor();
+  }
+  return out;
+}
+
 /// Session-shell view backed by xterm.dart so cursor, wrap, and CSI
 /// come from a real emulator instead of the homemade VT parser.
 ///
@@ -58,11 +84,14 @@ class SessionTermView extends StatefulWidget {
     this.mobileKeys = false,
     this.showChrome = true,
     this.flat = false,
+    this.page = false,
     this.ended = false,
     this.title,
     this.onRestart,
     this.cwd,
     this.branch,
+    this.attached = true,
+    this.onReconnect,
   });
 
   final bool alive;
@@ -75,6 +104,9 @@ class SessionTermView extends StatefulWidget {
   final bool showChrome;
   final bool flat;
 
+  /// Fills the desktop reader: its margins and its larger type.
+  final bool page;
+
   /// The shell was alive and has exited. Distinct from `!alive`, which is
   /// also true while a new shell is still starting.
   final bool ended;
@@ -86,6 +118,11 @@ class SessionTermView extends StatefulWidget {
   /// Desktop footer context; both optional.
   final String? cwd;
   final String? branch;
+
+  /// Desktop: false while the connection to the shell is down. Typing then
+  /// goes nowhere, so nothing is replayed into the shell later.
+  final bool attached;
+  final VoidCallback? onReconnect;
 
   @override
   State<SessionTermView> createState() => _SessionTermViewState();
@@ -154,8 +191,11 @@ class _SessionTermViewState extends State<SessionTermView> {
   }
 
   void _unbind(Terminal t) {
-    t.onOutput = null;
-    t.onResize = null;
+    // The next view of this shell may have taken it over before this one goes.
+    if (_phone || t.onOutput == _onOutput) {
+      t.onOutput = null;
+      t.onResize = null;
+    }
     t.removeListener(_onTermChanged);
   }
 
@@ -173,7 +213,7 @@ class _SessionTermViewState extends State<SessionTermView> {
   bool _shownStarting = false;
 
   void _onOutput(String data) {
-    if (data.isEmpty) return;
+    if (data.isEmpty || (!kMobile && !widget.attached)) return;
     var out = data;
     if (widget.mobileKeys && (_ctrl || _alt) && _isPrintableInsert(data)) {
       out = _applyStickyMods(data);
@@ -438,6 +478,12 @@ class _SessionTermViewState extends State<SessionTermView> {
 
   // ---- layout ----------------------------------------------------------------
 
+  double get _fontSize => _phone
+      ? 12
+      : widget.page
+          ? 13.5
+          : 12.5;
+
   Widget _terminal(EdgeInsets padding) {
     return TerminalView(
       widget.terminal,
@@ -452,7 +498,9 @@ class _SessionTermViewState extends State<SessionTermView> {
       keyboardType: TextInputType.visiblePassword,
       padding: padding,
       textStyle: TerminalStyle(
-          fontSize: _phone ? 12 : 12.5, height: 1.5, fontFamily: kMonoFamily),
+          fontSize: _fontSize,
+          height: widget.page ? 22 / 13.5 : 1.5,
+          fontFamily: _phone ? kMonoFamily : monoFamily),
     );
   }
 
@@ -473,7 +521,7 @@ class _SessionTermViewState extends State<SessionTermView> {
             child: IgnorePointer(
               child: Text('starting…',
                   key: const ValueKey('term-starting'),
-                  style: codeMono(_phone ? 12 : 12.5, color: AppColors.fg3)),
+                  style: codeMono(_fontSize, color: AppColors.fg3)),
             ),
           ),
         if (widget.ended)
@@ -482,6 +530,13 @@ class _SessionTermViewState extends State<SessionTermView> {
             right: padding.right,
             top: top,
             child: _deadCard(),
+          ),
+        if (!kMobile && !widget.attached)
+          Positioned(
+            left: padding.left,
+            right: padding.right,
+            bottom: 12,
+            child: _Unattached(onRetry: widget.onReconnect),
           ),
       ]);
     });
@@ -548,12 +603,72 @@ class _SessionTermViewState extends State<SessionTermView> {
         if (keys) _keyBar(context),
       ]);
     }
+    if (widget.page) {
+      // The columns are counted from the full width, so the side margins sit
+      // outside the terminal.
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: _body(const EdgeInsets.only(top: 21, bottom: 16)),
+      );
+    }
     return ColoredBox(
       color: AppColors.panelBg,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (widget.showChrome) _chrome(),
         Expanded(child: _body(const EdgeInsets.fromLTRB(12, 4, 12, 12))),
       ]),
+    );
+  }
+}
+
+/// Says that typing is not reaching the shell, unless that is over at once.
+class _Unattached extends StatefulWidget {
+  const _Unattached({this.onRetry});
+  final VoidCallback? onRetry;
+
+  @override
+  State<_Unattached> createState() => _UnattachedState();
+}
+
+class _UnattachedState extends State<_Unattached> {
+  bool _shown = false;
+  Timer? _wait;
+
+  @override
+  void initState() {
+    super.initState();
+    _wait = Timer(const Duration(milliseconds: 400),
+        () => setState(() => _shown = true));
+  }
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_shown) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.bottomLeft,
+      child: Container(
+        key: const ValueKey('term-unattached'),
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+        decoration: BoxDecoration(
+            color: AppColors.surface2, borderRadius: BorderRadius.circular(10)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(
+            child: Semantics(
+              liveRegion: true,
+              child: Text('Reconnecting. What you type is not sent.',
+                  style: sans(13, height: 18 / 13, color: AppColors.fg1)),
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (widget.onRetry != null) DeskButton('Retry', onTap: widget.onRetry),
+        ]),
+      ),
     );
   }
 }

@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/mobile_kit/chrome.dart';
 import 'package:snippet/quiet.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
+import 'package:snippet/app_icons.dart';
+import 'package:snippet/snippet_icons.dart';
 
 Widget _app(Widget child) => MaterialApp(theme: buildAppTheme(), home: child);
 
@@ -105,7 +106,7 @@ void main() {
     expect(find.text('Tasks'), findsNothing);
   });
 
-  testWidgets('AppIcon resolves Quiet v4 glyphs and keeps Solar fallback',
+  testWidgets('AppIcon resolves named glyphs and falls back to appIcons',
       (t) async {
     await t.pumpWidget(_app(const Scaffold(
       body: Column(children: [
@@ -115,15 +116,14 @@ void main() {
       ]),
     )));
     await t.pumpAndSettle();
-    // Mapped metaphors render the bundled SVG, outline-only even when the
-    // caller asks for a filled variant.
-    expect(find.byType(SvgPicture), findsNWidgets(2));
-    expect(find.byType(Icon), findsOneWidget);
-    final quiet = t.widget<AppIcon>(find
-        .ancestor(
-            of: find.byType(SvgPicture).first, matching: find.byType(AppIcon))
-        .first);
-    expect(quiet.name, 'search');
+    // Every name draws from the one SnippetIcons font: named glyphs through
+    // snippetGlyphs, the rest through appIcons.
+    final icons = t.widgetList<Icon>(find.byType(Icon)).toList();
+    expect(icons, hasLength(3));
+    expect(icons.map((i) => i.icon!.fontFamily).toSet(), {'SnippetIcons'});
+    expect(icons[0].icon, snippetGlyphs['search']);
+    expect(icons[1].icon, snippetGlyphs['tasks']);
+    expect(icons[2].icon, appIcons['git-commit']);
   });
 
   testWidgets('anchored menu groups rows and divides danger at the bottom',

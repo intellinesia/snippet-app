@@ -1,13 +1,17 @@
 import 'dart:math' as math;
 
+import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../error_text.dart';
 import '../api.dart';
+import '../desk/desk_tip.dart';
 import '../desktop_pick.dart';
 import '../mobile_kit/controls.dart' show kIPhoneLook;
 import '../mochi.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../settings_form.dart';
 import '../platform.dart';
 import '../pull_refresh.dart';
@@ -215,8 +219,6 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 260,
-      maxWidth: 380,
       items: [
         appMenuHeading<String>('Existing worktrees'),
         for (final w in worktrees)
@@ -241,16 +243,14 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 260,
-      maxWidth: 360,
       items: [
         appMenuHeading<String>('Inference profile'),
         for (final p in _profiles)
-          appMenuRow<String>(
+          profileMenuRow<String>(
             value: p.name,
-            icon: 'provider:${p.provider}',
-            label: p.name,
-            description: '${p.provider} · ${p.model}',
+            name: p.name,
+            provider: p.provider,
+            model: p.model,
             selected: p.name == _profile,
           ),
       ],
@@ -304,7 +304,7 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
       final files = await pickLocalFiles();
       if (files.isNotEmpty && mounted) _attachFiles(files);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -360,7 +360,7 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
     } catch (e) {
       if (mounted) {
         setState(() => _starting = false);
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     }
   }
@@ -585,8 +585,8 @@ class _NewSessionPickerState extends State<NewSessionPicker> {
                 ],
               ),
             ),
-            Tooltip(
-              message: 'Add context',
+            IconName(
+              'Add context',
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: _onAttachTap,
@@ -788,6 +788,10 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
   int _run = 0;
   final ScrollController _crumbScroll = ScrollController();
 
+  /// Folders Back returns through before it closes the sheet.
+  final List<String> _history = [];
+  String? _wanted;
+
   @override
   void initState() {
     super.initState();
@@ -800,8 +804,24 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     super.dispose();
   }
 
+  Future<void> _open(String path) {
+    if (_here.isNotEmpty && path != _here && _history.lastOrNull != _here) {
+      _history.add(_here);
+    }
+    return _go(path);
+  }
+
+  void _back() {
+    if (_error != null) {
+      setState(() => _error = null);
+      return;
+    }
+    _go(_history.removeLast());
+  }
+
   Future<void> _go(String? path) async {
     final id = ++_run;
+    _wanted = path;
     setState(() {
       _loading = true;
       _error = null;
@@ -825,7 +845,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     } catch (e) {
       if (!mounted || id != _run) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -854,8 +874,6 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     final picked = await showAppMenu<String>(
       context,
       anchor: anchor,
-      minWidth: 260,
-      maxWidth: 380,
       items: [
         appMenuHeading<String>('Existing worktrees'),
         for (final w in worktrees)
@@ -973,7 +991,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = null);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -984,7 +1002,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
     try {
       files = await pickLocalFiles();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
       return;
     }
     if (files.isEmpty) return;
@@ -999,7 +1017,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
             .uploadFile(await f.readAsBytes(), name: f.name, dir: dir);
         done++;
       } catch (e) {
-        if (mounted) toast(context, '${f.name}: $e', danger: true);
+        if (mounted) toast(context, '${f.name}: ${thrownText(e)}', danger: true);
       }
     }
     if (!mounted) return;
@@ -1046,7 +1064,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
           _breadcrumbs(),
           Expanded(
             child: _loading && _listing == null
-                ? const Center(child: Spinner(size: 20))
+                ? const DeskListSkeleton(faces: false)
                 : PullToRefresh(
                     onRefresh: () async => _go(_here),
                     child: _folderList(),
@@ -1058,14 +1076,8 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
       ],
     );
     if (!kMobile) {
-      return Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(R.card),
-          border: Border.all(color: AppColors.glassBorder),
-          boxShadow: overlayShadow,
-        ),
-        clipBehavior: Clip.antiAlias,
+      return DeskGlass(
+        radius: R.card,
         child: Material(type: MaterialType.transparency, child: content),
       );
     }
@@ -1080,6 +1092,17 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
         ),
       ),
     );
+  }
+
+  // Two folders with one name show their parent too.
+  String _recentName(String path) {
+    String leaf(String p) => lastPathSegment(p, ifEmpty: p);
+    final name = leaf(path);
+    if (widget.recentFolders.where((f) => leaf(f) == name).length < 2) {
+      return name;
+    }
+    final cut = path.lastIndexOf('/');
+    return cut > 0 ? '${leaf(path.substring(0, cut))}/$name' : path;
   }
 
   // Spec DL-05: large sheet, header, path line, folder rows, pinned Select.
@@ -1147,10 +1170,10 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
         color: AppColors.line);
     final items = <Widget>[
       if (parent != null)
-        row('arrow-up', '..', _busy == null ? () => _go(parent) : null),
+        row('arrow-up', '..', _busy == null ? () => _open(parent) : null),
       for (final d in dirs) ...[
         if (parent != null || d != dirs.first) rule(),
-        row('folder', d.name, _busy == null ? () => _go(d.path) : null),
+        row('folder', d.name, _busy == null ? () => _open(d.path) : null),
       ],
     ];
     Widget list;
@@ -1163,7 +1186,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                   style: sans(13, color: AppColors.fg2))),
           TextButton(
               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: () => _go(widget.startPath),
+              onPressed: () => _go(_wanted),
               child: Text('Retry',
                   style:
                       sans(14, weight: FontWeight.w500, color: AppColors.fg1))),
@@ -1184,7 +1207,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
       list = PullToRefresh(
           onRefresh: () async => _go(_here), child: ListView(children: items));
     }
-    return Material(
+    final sheet = Material(
       type: MaterialType.transparency,
       child: SizedBox(
         height: height,
@@ -1242,7 +1265,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                           borderRadius: BorderRadius.circular(kMobile ? 22 : R.of(7)),
                           splashFactory: NoSplash.splashFactory,
                           onTap: _busy == null
-                              ? () => _go(widget.recentFolders[i])
+                              ? () => _open(widget.recentFolders[i])
                               : null,
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 44),
@@ -1256,8 +1279,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
                                         size: 16, color: AppColors.fg2),
                                     const SizedBox(width: 6),
                                     Text(
-                                      lastPathSegment(widget.recentFolders[i],
-                                          ifEmpty: widget.recentFolders[i]),
+                                      _recentName(widget.recentFolders[i]),
                                       maxLines: 1,
                                       style: sans(13, color: AppColors.fg2),
                                     ),
@@ -1296,6 +1318,22 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
           ]),
         ),
       ),
+    );
+    return PopScope(
+      canPop: _history.isEmpty && (_error == null || _listing == null),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        // A tap above the sheet closes it; only Back walks the folders.
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: () => Navigator.of(context).pop(),
+          child: SizedBox(width: double.infinity, height: topInset + 16),
+        ),
+        sheet,
+      ]),
     );
   }
 
@@ -1651,7 +1689,7 @@ class _FolderBrowserSheetState extends State<_FolderBrowserSheet> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AppIcon('wifi-off', size: 22, color: AppColors.fg3),
             SizedBox(height: S.s12),
-            Text(_error!,
+            ErrorText(_error!,
                 textAlign: TextAlign.center,
                 style: sans(12, color: AppColors.fg3, height: 1.45)),
             SizedBox(height: S.of(14)),

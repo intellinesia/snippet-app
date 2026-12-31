@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../chat/signal_row.dart' show agentDisplayName;
 import '../chat/ask_kit.dart';
 import '../chat/chat_card.dart';
 import '../chat/decided_card.dart';
@@ -353,7 +354,9 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
         if (ok) {
           _sentAnswers = answers;
         } else {
-          _error = 'Could not reach the session.';
+          _error = kMobile
+              ? 'Could not reach the session.'
+              : "Couldn't send your answer. It is still here.";
         }
       });
       return;
@@ -383,7 +386,9 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = 'Could not send the answer.';
+        _error = kMobile
+            ? 'Could not send the answer.'
+            : "Couldn't send your answer. It is still here.";
       });
     }
   }
@@ -531,10 +536,10 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(_questionText(qs[i]),
-                      style: sans(12,
-                          height: 17 / 12,
+                      style: sans(13.5,
+                          height: 20 / 13.5,
                           weight: FontWeight.w500,
-                          color: AppColors.fg2)),
+                          color: AppColors.fg1)),
                 ),
               _desktopInputFor(qs[i], i, interactive: interactive),
             ],
@@ -545,8 +550,12 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
                   AskIcon('x', size: 12, color: AppColors.fg1),
                   const SizedBox(width: 5),
                   Expanded(
-                    child: Text(_error!,
-                        style: sans(12, height: 17 / 12, color: AppColors.fg1)),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(_error!,
+                          style: sans(13,
+                              height: 20 / 13, color: AppColors.fg1)),
+                    ),
                   ),
                 ]),
               ),
@@ -672,7 +681,7 @@ class _AgentQuestionsCardState extends State<AgentQuestionsCard> {
     final actor = widget.event.actorId.trim();
     final at = DateTime.tryParse(widget.event.createdAt)?.toLocal();
     final time = at == null ? '' : wallClock(at);
-    return [if (actor.isNotEmpty) actor, if (time.isNotEmpty) time].join(' · ');
+    return [if (actor.isNotEmpty) agentDisplayName(actor), if (time.isNotEmpty) time].join(' · ');
   }
 
   Widget _desktopInputFor(

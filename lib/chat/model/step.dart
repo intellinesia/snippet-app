@@ -1,6 +1,6 @@
 import '../../tool_activity.dart';
 
-export '../../tool_activity.dart' show ToolStep;
+export '../../tool_activity.dart' show StepMark, ToolStep;
 
 /// What a step does, for grouping, icons and the activity sheet filters.
 enum StepKind { search, read, web, edit, command, other }
@@ -38,6 +38,14 @@ StepStatus stepStatus(ToolStep s, {bool live = true}) {
   if (s.running) return live ? StepStatus.running : StepStatus.pending;
   if (s.skipped) return StepStatus.skipped;
   return stepFailed(s) ? StepStatus.failed : StepStatus.done;
+}
+
+/// The user or a restart ended the call before it had a result.
+bool stepStopped(ToolStep s) {
+  if (s.mark == StepMark.stopped) return true;
+  final r = s.result;
+  final error = r is Map ? r['error'] : null;
+  return error is Map && error['code'] == 'interrupted';
 }
 
 /// The one failure predicate: exit status, error status, or a verify command

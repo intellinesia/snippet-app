@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
+import 'fold_card.dart' show kCardRadius;
+import '../desk/desk_lines.dart' show DeskAct;
+import '../desk_tokens.dart';
+import 'event_line.dart';
+import '../desk/approval_card.dart' show ApprovalCommand;
 import '../platform.dart';
 import '../mochi.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'ask_kit.dart';
 
 /// How a desk request ended.
 enum DecidedKind {
@@ -58,6 +62,7 @@ class DecidedCard extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.code = false,
+    this.command = '',
     this.actionLabel,
     this.onAction,
   });
@@ -68,11 +73,28 @@ class DecidedCard extends StatelessWidget {
 
   /// The title is a command, shown in the code face.
   final bool code;
+
+  /// The whole command, on desktop.
+  final String command;
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// Desktop: an ask that went through leaves nothing in the chat. The work
+  /// it held up shows that it ran; the chat around it hides its row.
+  bool get settledAway =>
+      !kMobile &&
+      (kind == DecidedKind.approved || kind == DecidedKind.superseded);
+
   @override
   Widget build(BuildContext context) {
+    if (settledAway) return const SizedBox.shrink();
+    if (!kMobile &&
+        (kind == DecidedKind.answered || kind == DecidedKind.skipped)) {
+      var said = (subtitle ?? '').trim();
+      if (said.startsWith('→')) said = said.substring(1).trim();
+      if (kind == DecidedKind.skipped || said.isEmpty) said = 'Skipped';
+      return SettledAsk(question: title, answer: said);
+    }
     final dim = kind == DecidedKind.outdated ||
         kind == DecidedKind.skipped ||
         kind == DecidedKind.expired;
@@ -85,91 +107,34 @@ class DecidedCard extends StatelessWidget {
       final rest = startsWithVerb
           ? cleanTitle.substring(kind.label.length).trim()
           : cleanTitle;
-      final (badgeBg, badgeFg) = switch (kind) {
-        DecidedKind.approved || DecidedKind.answered => (
-            AppColors.diffAddFg.withValues(alpha: 0.13),
-            AppColors.diffAddFg,
-          ),
-        DecidedKind.denied => (
-            AppColors.danger.withValues(alpha: 0.13),
-            AppColors.danger,
-          ),
-        DecidedKind.outdated ||
-        DecidedKind.skipped ||
-        DecidedKind.expired ||
-        DecidedKind.superseded => (
-            AppColors.surface2,
-            AppColors.fg3,
-          ),
-      };
-      return Container(
-        width: double.infinity,
-        margin: EdgeInsets.symmetric(vertical: S.s2),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Container(
-            width: 18,
-            height: 18,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: badgeBg,
-              borderRadius: BorderRadius.circular(5),
-            ),
-            child: AppIcon(kind.icon, size: 11, color: badgeFg),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text.rich(
-                  TextSpan(children: [
-                    TextSpan(
-                      text: verb,
-                      style: sans(12,
-                          height: 17 / 12,
-                          weight: FontWeight.w500,
-                          color: dim ? AppColors.fg3 : AppColors.fg2),
-                    ),
-                    if (rest.isNotEmpty) ...[
-                      const TextSpan(text: '  '),
-                      TextSpan(
-                        text: rest,
-                        style: code
-                            ? codeMono(11.5,
-                                height: 17 / 11.5, color: AppColors.fg3)
-                            : sans(12,
-                                height: 17 / 12, color: AppColors.fg3),
-                      ),
-                    ],
-                  ]),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if (subtitle != null && subtitle!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: Text(subtitle!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(11.5,
-                            height: 16 / 11.5, color: AppColors.fg3)),
-                  ),
-              ],
-            ),
-          ),
-          if (actionLabel != null) ...[
-            const SizedBox(width: 10),
-            AskButton(actionLabel!,
-                variant: AskButtonVariant.ghost, onTap: onAction),
-          ],
-        ]),
+      final note = subtitle?.trim() ?? '';
+      return EventLine(
+        lead: AppIcon(kind.icon,
+            size: 14,
+            color: kind == DecidedKind.denied ? AppColors.danger : Desk.time),
+        words: [
+          TextSpan(
+              text: verb, style: eventInk(AppColors.fg1, weight: FontWeight.w500)),
+          if (rest.isNotEmpty)
+            TextSpan(
+                text: '  $rest',
+                style: code
+                    ? codeMono(12.5, height: 20 / 12.5, color: AppColors.fg2)
+                    : null),
+        ],
+        trailing: [
+          if (actionLabel != null) DeskAct(actionLabel!, onTap: onAction),
+        ],
+        body: command.isEmpty && note.isEmpty
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (command.isNotEmpty) ApprovalCommand(command),
+                  if (note.isNotEmpty) SelectableText(note, style: eventBodyStyle),
+                ],
+              ),
       );
     }
     return Container(
@@ -180,7 +145,7 @@ class DecidedCard extends StatelessWidget {
       decoration: BoxDecoration(
         // Phone board: surface2 on the surface1 thread, no outline.
         color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(kMobile ? 18 : R.card),
+        borderRadius: BorderRadius.circular(kCardRadius),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(
@@ -237,4 +202,52 @@ class DeskRequestHead extends StatelessWidget {
               style: sans(12, color: AppColors.fg3)),
         ),
       ]);
+}
+
+
+/// Desktop: an answered question reads as the talk it was. The agent's
+/// question as its message, your answer under it as yours.
+class SettledAsk extends StatelessWidget {
+  const SettledAsk({super.key, required this.question, required this.answer});
+
+  final String question;
+  final String answer;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bubble(String text, {required bool mine}) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: mine ? Desk.yourBubble : Desk.agentBubble,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: SelectableText(text,
+              style: sans(14, height: 21 / 14, color: AppColors.fg1)),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (question.trim().isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: bubble(question.trim(), mine: false),
+              ),
+            ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: bubble(answer, mine: true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

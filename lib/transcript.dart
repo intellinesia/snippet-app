@@ -3,21 +3,25 @@
 // and styled system rows for watches, goals, and compaction.
 
 import 'dart:async';
+import 'chat/event_line.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'chat/brief_disclosure.dart';
-import 'chat/ledger_line.dart';
+import 'chat/handoff_brief_card.dart';
 import 'chat/tool_call_row.dart';
 import 'chat/tool_output_sheet.dart';
 import 'chat/signal_row.dart';
 import 'api.dart' show DaemonClient;
 import 'crew_widgets.dart' show AgentProviderMark;
+import 'desk/reader/work_log.dart';
 import 'mobile_kit/morph.dart' show MkMorph;
 import 'mochi.dart';
 import 'models.dart';
+import 'plain_error.dart';
 import 'platform.dart';
+import 'desk_tokens.dart';
 import 'theme.dart';
 import 'tool_activity.dart';
 import 'chat/model/step.dart';
@@ -67,7 +71,7 @@ class RunSpinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Center(child: Spinner(size: size, color: color ?? AppColors.run));
+      Center(child: Spinner(size: size, color: color ?? AppColors.busy));
 }
 
 /// The fold line of a finished run of tool calls: "Worked for 38s", flush
@@ -339,21 +343,15 @@ class DenseToolRow extends StatefulWidget {
 
 class _DenseToolRowState extends State<DenseToolRow> {
   bool _localOpen = false;
-  bool _touched = false;
 
   ToolStep get _step => widget.step;
 
   bool get _isCommand => toolBaseName(widget.step.tool) == 'bash';
 
-  // A command still running starts open; a failed one stays folded like any
-  // other step.
-  bool get _autoOpen => _isCommand && widget.pending;
-
-  bool get _open => !_touched && _autoOpen ? true : (widget.open ?? _localOpen);
+  bool get _open => widget.open ?? _localOpen;
 
   void _toggle() {
     final next = !_open;
-    _touched = true;
     widget.onOpenChanged?.call(next);
     setState(() => _localOpen = next);
   }
@@ -791,6 +789,9 @@ class _StepDetailState extends State<_StepDetail> {
   }
 }
 
+/// A step that sends you a message or shares something with you.
+bool _toYou(ToolStep s) => s.args is Map && (s.args as Map)['to'] == 'human';
+
 /// A finished run folds into one line that opens into its steps; a run still
 /// working shows its rows directly. Shared by the transcript and [ToolRun].
 class ActivityFold extends StatelessWidget {
@@ -800,11 +801,16 @@ class ActivityFold extends StatelessWidget {
     required this.running,
     required this.open,
     required this.onTap,
+    this.stopped = false,
     this.took,
+    this.run,
   });
 
+  /// The run's key: its circles glide from the live line to the message.
+  final String? run;
   final List<Widget> rows;
   final bool running;
+  final bool stopped;
   final Duration? took;
   final bool open;
   final VoidCallback onTap;
@@ -812,20 +818,70 @@ class ActivityFold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final steps = [for (final r in rows.whereType<DenseToolRow>()) r.step];
-    if (!kMobile) {
-      final dense = rows.whereType<DenseToolRow>().toList();
-      // Plan and image rows ride along; the sentence is built from tool rows.
-      if (dense.isNotEmpty) {
-        return running
-            ? LedgerStrip(rows: rows, steps: steps)
-            : LedgerLine(
-                rows: dense,
-                allRows: rows,
-                steps: steps,
-                open: open,
-                onTap: onTap,
-                took: took);
+    if (!kMobile && steps.isNotEmpty) {
+      // Desktop: a run is one line, live or done: what it is doing now, the
+      // time and the count while it works, the count when it is done. A
+      // click opens its steps in the glass panel, which follows a live run.
+      // No list of rows ever opens under the line. An ask a step holds up
+      // is the one thing shown with it, as the ask itself.
+      final held = steps.any((s) => s.mark == StepMark.waiting && s.running);
+      // A step that sends you a message or shares something with you is
+      // that message, so it shows as itself; the rest of the run folds.
+      final toYou = [
+        for (final r in rows)
+          if (r is DenseToolRow && _toYou(r.step)) r
+      ];
+      if (toYou.isNotEmpty) {
+        final rest = [
+          for (final r in rows)
+            if (r is DenseToolRow && !_toYou(r.step)) r
+        ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (rest.isNotEmpty)
+              ActivityFold(
+                  rows: rest,
+                  running: running,
+                  stopped: stopped,
+                  took: took,
+                  open: false,
+                  onTap: onTap,
+                  run: run),
+            WorkLog(rows: toYou, live: running, stopped: stopped),
+          ],
+        );
       }
+      final working =
+          running && steps.any((s) => s.running && s.mark != StepMark.waiting);
+      final Widget line = working
+          ? WorkFold(
+              steps: steps,
+              open: false,
+              onTap: onTap,
+              took: took,
+              running: true,
+              stopped: stopped,
+              run: run)
+          // Done, stopped or waiting on an ask: its circles and count at the
+          // right, as every finished run's.
+          : Align(
+              alignment: Alignment.centerRight,
+              child: RunTag(
+                  steps: steps,
+                  open: false,
+                  onTap: onTap,
+                  took: took,
+                  stopped: stopped,
+                  run: run));
+      if (!held) return line;
+      if (kTightChat && steps.every((s) => s.mark == StepMark.waiting)) {
+        return const HeldAsk();
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [line, const HeldAsk()],
+      );
     }
     // Phone: a run of two or more steps folds into one summary line, as on
     // desktop; while running, the latest step stays in view under it.
@@ -1118,7 +1174,7 @@ class _LaneControlButtonState extends State<LaneControlButton> {
       try {
         await widget.client.cancelLane(widget.sessionId, lane.id);
       } catch (e) {
-        if (mounted) toast(context, '$e', danger: true);
+        if (mounted) toast(context, thrownText(e), danger: true);
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -1129,7 +1185,7 @@ class _LaneControlButtonState extends State<LaneControlButton> {
       try {
         await widget.client.retryLane(widget.sessionId, lane.id);
       } catch (e) {
-        if (mounted) toast(context, '$e', danger: true);
+        if (mounted) toast(context, thrownText(e), danger: true);
       } finally {
         if (mounted) setState(() => _busy = false);
       }
@@ -1144,12 +1200,12 @@ class _LaneControlButtonState extends State<LaneControlButton> {
     final label = running ? 'Stop' : 'Retry';
     if (widget.quiet) {
       return Opacity(
-        opacity: _busy ? 0.5 : 1.0,
+        opacity: kMobile && _busy ? 0.5 : 1.0,
         child: InkWell(
           borderRadius: BorderRadius.circular(R.sm),
           onTap: _busy ? null : _onTap,
           child: Container(
-            height: kMobile ? 36.0 : 26.0,
+            height: kMobile ? 36.0 : 28.0,
             padding: EdgeInsets.symmetric(horizontal: S.s8),
             alignment: Alignment.center,
             child: Text(label,
@@ -1158,13 +1214,14 @@ class _LaneControlButtonState extends State<LaneControlButton> {
         ),
       );
     }
-    final fg = AppColors.fg1;
-    final bg = AppColors.surface2;
-    final border = AppColors.line;
+    final fg = !kMobile && _busy ? AppColors.fg2 : AppColors.fg1;
+    final bg = !kMobile && _busy ? AppColors.surface3 : AppColors.surface2;
+    // Desktop: the fill alone, like the other quiet controls in a chat.
+    final border = kMobile ? AppColors.line : Colors.transparent;
     final height = kMobile ? 36.0 : 28.0;
     final radius = BorderRadius.circular(kMobile ? 6 : R.sm);
     return Opacity(
-      opacity: _busy ? 0.5 : 1.0,
+      opacity: kMobile && _busy ? 0.5 : 1.0,
       child: Material(
         color: bg,
         shape: RoundedRectangleBorder(
@@ -1220,6 +1277,13 @@ String laneAgentName(String id) => id
 // Styled system rows: watches, goals, compaction, generic decisions — each
 // recognizable at a glance instead of identical grey notes.
 // ---------------------------------------------------------------------------
+
+/// The icon for a note the system left in a chat: a restart says so.
+String systemNoteIcon(String said) =>
+    RegExp(r'restart|resum|carry on|went silent', caseSensitive: false)
+            .hasMatch(said)
+        ? 'refresh'
+        : 'info';
 
 class SystemRow extends StatelessWidget {
   final String step;
@@ -1293,6 +1357,12 @@ class SystemRow extends StatelessWidget {
           preview: (m?.group(3) ?? reasoning).trim(),
           time: time,
         );
+      case 'interrupted' when !kMobile:
+        return EventLine(
+          lead: AppIcon('stop', size: 14, color: Desk.time),
+          words: const [TextSpan(text: 'You stopped the run')],
+          time: time ?? '',
+        );
       case 'interrupted':
         return Padding(
           padding: EdgeInsets.symmetric(vertical: S.s6),
@@ -1305,6 +1375,15 @@ class SystemRow extends StatelessWidget {
             Text('You stopped the run', style: TS.label(AppColors.danger)),
           ]),
         );
+    }
+    // Desktop: on the grid of the tool rows, with a still icon, never the
+    // working arc, which reads as a spinner on something already over.
+    if (!kMobile) {
+      return EventLine(
+        lead: AppIcon(systemNoteIcon(reasoning), size: 14, color: Desk.time),
+        words: [TextSpan(text: reasoning.trim())],
+        time: time ?? '',
+      );
     }
     return Padding(
       padding: EdgeInsets.symmetric(vertical: S.s4),
@@ -1408,6 +1487,7 @@ class _WatchFiredState extends State<_WatchFired> {
         ),
     };
     final canExpand = read.lines.isNotEmpty;
+    final desk = !kMobile;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1416,12 +1496,14 @@ class _WatchFiredState extends State<_WatchFired> {
           tone: tone,
           text: text,
           time: widget.time,
-          onTap: canExpand ? () => setState(() => _open = !_open) : null,
+          onTap:
+              canExpand && !desk ? () => setState(() => _open = !_open) : null,
         ),
         Reveal(
-          show: _open && canExpand,
+          show: (desk || _open) && canExpand,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(S.of(28), S.s2, 0, S.s8),
+            padding: EdgeInsets.fromLTRB(
+                desk ? 36 : S.of(28), desk ? 0 : S.s2, desk ? 12 : 0, S.s8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1435,7 +1517,10 @@ class _WatchFiredState extends State<_WatchFired> {
                   child: SingleChildScrollView(
                     reverse: true,
                     child: SelectableText(read.lines.join('\n'),
-                        style: sans(11, height: 1.4, color: AppColors.fg3)),
+                        style: kMobile
+                            ? sans(11, height: 1.4, color: AppColors.fg3)
+                            : codeMono(12.5,
+                                height: 20 / 12.5, color: AppColors.fg2)),
                   ),
                 ),
               ],
@@ -1473,6 +1558,15 @@ class AgentEventRow extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     final color = accent ? AppColors.accent : AppColors.fg3;
+    if (!kMobile) {
+      return EventLine(
+        lead: AppIcon(icon, size: 14, color: Desk.time),
+        words: [TextSpan(text: label)],
+        body: detail.trim().isEmpty
+            ? null
+            : Text(detail.trim(), style: eventInk(Desk.time)),
+      );
+    }
     return Padding(
       padding: EdgeInsets.symmetric(vertical: S.s6, horizontal: S.s2),
       child: Row(
@@ -1562,7 +1656,7 @@ class HandoffNotice extends StatelessWidget {
     final to = '${event['to'] ?? ''}'.trim();
     final rawNote = '${event['note'] ?? ''}';
     final note = rawNote.trim();
-    final showBrief = BriefDisclosure.isLong(rawNote);
+    final showBrief = isLongBrief(rawNote);
     final by = '${event['by'] ?? ''}'.trim();
     final pending = event['pending'] == true;
     return AgentNamesBuilder(builder: (context, names) {
@@ -1585,6 +1679,23 @@ class HandoffNotice extends StatelessWidget {
         if (note.isNotEmpty && !showBrief) '"$note"',
         if (who.isNotEmpty) '${note.isEmpty || showBrief ? '' : '\u00b7 '}$who',
       ].join(' ');
+      if (!kMobile) {
+        return EventLine(
+          lead: to.isEmpty
+              ? AppIcon('arrow-right', size: 14, color: Desk.time)
+              : AgentMochi(to, size: 16),
+          words: [
+            ...signalSpans('**$toName** takes over from $fromName',
+                eventInk(AppColors.fg2)),
+            if (byLabel.isNotEmpty)
+              TextSpan(text: '  by $byLabel', style: eventInk(Desk.time)),
+          ],
+          time: time ?? '',
+          body: note.isEmpty
+              ? null
+              : BriefBody(body: rawNote, style: eventBodyStyle),
+        );
+      }
       final line = sans(kMobile ? 14 : 13, height: 1.4, color: AppColors.fg3);
       final rule =
           Expanded(child: Container(height: 1, color: AppColors.border2));
@@ -1617,7 +1728,7 @@ class HandoffNotice extends StatelessWidget {
           if (showBrief)
             Padding(
               padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, 0),
-              child: BriefDisclosure(body: rawNote),
+              child: HandoffBriefCard(body: rawNote),
             ),
           if (quote.isNotEmpty)
             Padding(

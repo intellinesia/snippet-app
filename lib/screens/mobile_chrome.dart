@@ -94,7 +94,7 @@ class RoundBtn extends StatelessWidget {
                       child: Text(
                         '$badgeCount',
                         style: TS.caption(AppColors.accentFg).copyWith(
-                            fontSize: 10, fontWeight: W.label, height: 1),
+                            fontSize: 12, fontWeight: W.label, height: 1),
                       ),
                     ),
                   ),
@@ -277,7 +277,7 @@ class MobileMissionBar extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: android
                 ? sans(18, weight: W.label, color: AppColors.fg1)
-                : sans(15, weight: FontWeight.w600, color: AppColors.fg1)),
+                : sans(15, weight: FontWeight.w500, color: AppColors.fg1)),
       ),
     ]);
     final chip = Semantics(
@@ -708,8 +708,8 @@ class _MobileMenu extends StatelessWidget {
           tapHaptic();
           onPick(pick);
         },
-        child: SizedBox(
-          height: M.minTarget + 8,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: M.minTarget + 8),
           child: Row(children: [
             AppIcon(icon, size: 19, color: AppColors.fg3),
             SizedBox(width: S.of(14)),

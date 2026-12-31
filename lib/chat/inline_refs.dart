@@ -7,6 +7,7 @@ import 'package:markdown/markdown.dart' as md;
 import '../api.dart';
 import '../canvas/canvas_link.dart';
 import '../media_views.dart' show DaemonScope;
+import '../platform.dart';
 import '../theme.dart';
 import '../toast.dart';
 import '../widgets.dart' show AppIcon, openMarkdownLink;
@@ -579,7 +580,9 @@ class _InlineRefChipState extends State<InlineRefChip> {
     final base = widget.textStyle ?? DefaultTextStyle.of(context).style;
     final size = (base.fontSize ?? 14) * 0.93;
     final ink = base.color ?? AppColors.fg1;
-    final fg = missing
+    final fg = !kMobile && (missing || archived)
+        ? AppColors.fg2
+        : missing
         ? ink.withValues(alpha: 0.5)
         : archived
             ? ink.withValues(alpha: 0.7)

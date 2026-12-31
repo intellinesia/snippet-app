@@ -1,11 +1,23 @@
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 
+import 'desk/desk_press.dart';
+import 'desk/desk_rail.dart' show deskFocusRing;
+import 'desk/desk_tip.dart';
+import 'desk/reader/reader_header.dart' show ReaderPressable;
+import 'desk_tokens.dart';
+import 'desktop_layout.dart' show SettingsChromeScope, SettingsFit;
+import 'plain_error.dart';
+import 'settings_landing.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'tap_detector.dart';
-import 'mobile_kit/tokens.dart' show MK, kAndroidLook, mkSectionHead, mkTileFill;
+import 'fill_decoration.dart';
+import 'mobile_kit/tokens.dart'
+    show MK, kAndroidLook, mkSectionHead, mkTileFill;
 
 // ---------------------------------------------------------------------------
 // Grouped rows, design language v7 (option A).
@@ -144,6 +156,12 @@ class SettingsIcon extends StatelessWidget {
     final size = Grouped.icon;
     final c = color ?? Grouped.iconColor;
     final data = iconData;
+    if (SettingsChromeScope.flat(context)) {
+      final ink = color ?? Desk.readerIcon;
+      return data != null
+          ? Icon(data, size: 18, color: ink)
+          : AppIcon(name!, size: 18, color: ink);
+    }
     if (!kMobile) {
       // Snippet Desk: a 28px tonal tile, the same well the agent panel uses.
       return Container(
@@ -205,15 +223,26 @@ class SettingsSectionLabel extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        // Desktop captions sit on the card edge, in line with page text and tables.
-        padding: EdgeInsets.fromLTRB(kMobile ? (kAndroidLook ? 12 : 16) : 0, 0,
-            kMobile ? (kAndroidLook ? 12 : 16) : 0, Grouped.labelGap),
-        child: Semantics(
+  Widget build(BuildContext context) => SettingsChromeScope.flat(context)
+      ? Semantics(
           header: true,
-          child: Text(text, style: Grouped.labelStyle()),
-        ),
-      );
+          // A step quieter than the rows it heads, so it reads as a heading
+          // and not as one more setting.
+          child: Text(text,
+              style: sans(12,
+                  height: 16 / 12,
+                  weight: FontWeight.w500,
+                  color: Desk.time)),
+        )
+      : Padding(
+          // Desktop captions sit on the card edge, in line with page text and tables.
+          padding: EdgeInsets.fromLTRB(kMobile ? (kAndroidLook ? 12 : 16) : 0,
+              0, kMobile ? (kAndroidLook ? 12 : 16) : 0, Grouped.labelGap),
+          child: Semantics(
+            header: true,
+            child: Text(text, style: Grouped.labelStyle()),
+          ),
+        );
 }
 
 /// A standalone caption with the section gap above it, for a page that lays
@@ -224,7 +253,9 @@ class SettingsGroupLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(top: Grouped.sectionGap),
+        padding: SettingsChromeScope.flat(context)
+            ? const EdgeInsets.only(top: 32, bottom: 8)
+            : EdgeInsets.only(top: Grouped.sectionGap),
         child: SettingsSectionLabel(text),
       );
 }
@@ -235,11 +266,17 @@ class SettingsFootnote extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(kMobile ? Grouped.padX : 0,
-            Grouped.footGap, kMobile ? Grouped.padX : 0, 0),
-        child: Text(text, style: Grouped.footStyle()),
-      );
+  Widget build(BuildContext context) => SettingsChromeScope.flat(context)
+      ? Padding(
+          padding: const EdgeInsets.only(top: 20),
+          child: Text(text,
+              style: sans(13, height: 18 / 13, color: AppColors.fg3)),
+        )
+      : Padding(
+          padding: EdgeInsets.fromLTRB(kMobile ? Grouped.padX : 0,
+              Grouped.footGap, kMobile ? Grouped.padX : 0, 0),
+          child: Text(text, style: Grouped.footStyle()),
+        );
 }
 
 /// One tile of a group: the row surface, clipped so ink stays inside.
@@ -266,6 +303,26 @@ class GroupedTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = children.length;
+    if (SettingsChromeScope.flat(context)) {
+      return Material(
+        type: MaterialType.transparency,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, row) in children.indexed)
+              Container(
+                foregroundDecoration: i == n - 1
+                    ? null
+                    : BoxDecoration(
+                        border: Border(
+                            bottom: BorderSide(color: AppColors.border))),
+                child: row,
+              ),
+          ],
+        ),
+      );
+    }
     if (!kMobile) {
       // Snippet Desk: one tonal surface1 card with no outline, rows split
       // by a hairline gap of the page showing through.
@@ -349,18 +406,75 @@ class SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(bottom: Grouped.sectionGap),
+        padding: SettingsChromeScope.flat(context)
+            ? EdgeInsets.only(top: (header ?? '').isEmpty ? 0 : 32)
+            : EdgeInsets.only(bottom: Grouped.sectionGap),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (header != null && header!.isNotEmpty)
+            if (header != null && header!.isNotEmpty) ...[
               SettingsSectionLabel(header!),
+              if (SettingsChromeScope.flat(context)) const SizedBox(height: 8),
+            ],
             if (children.isNotEmpty) GroupedTiles(children: children),
             if (footer != null && footer!.isNotEmpty) SettingsFootnote(footer!),
           ],
         ),
       );
+}
+
+/// A settings page that could not load: what to do, the technical text to copy,
+/// and Retry.
+class SettingsFailed extends StatelessWidget {
+  const SettingsFailed(this.label,
+      {super.key, required this.error, required this.onRetry});
+  final String label;
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final raw = redactToken(thrownText(error ?? ''));
+    final plain = plainError(raw);
+    return SettingsRow(
+      label: label,
+      sub: plain?.next ?? raw,
+      danger: true,
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (plain != null) ...[
+          Btn('Copy details',
+              small: true,
+              variant: BtnVariant.ghost,
+              onTap: () =>
+                  Clipboard.setData(ClipboardData(text: raw))),
+          const SizedBox(width: 8),
+        ],
+        Btn('Retry',
+            small: true, variant: BtnVariant.secondary, onTap: onRetry),
+      ]),
+    );
+  }
+}
+
+/// Marks the row inside it as being saved.
+class SettingsRowSaving extends InheritedWidget {
+  const SettingsRowSaving(
+      {super.key, required this.saving, required super.child});
+  final bool saving;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsRowSaving>()?.saving ??
+      false;
+
+  static Widget mark() => Semantics(
+        label: 'Saving',
+        child: const DelayedSpinner(
+            size: 14, inline: true, delay: Duration(milliseconds: 200)),
+      );
+
+  @override
+  bool updateShouldNotify(SettingsRowSaving old) => old.saving != saving;
 }
 
 /// A grouped row: bare icon or [leading], 17px title over an optional muted
@@ -383,6 +497,7 @@ class SettingsRow extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.chevron = false,
+    this.pick = false,
     this.danger = false,
     this.accent = false,
     this.labelWidget,
@@ -409,28 +524,78 @@ class SettingsRow extends StatelessWidget {
   final VoidCallback? onLongPress;
   final bool chevron;
 
+  /// Phone: the row opens a choice sheet, so it ends in a down indicator.
+  final bool pick;
+
   /// Danger and accent tint the title and icon; one accent row per screen.
   final bool danger;
   final bool accent;
   final Widget? labelWidget;
 
   @override
-  Widget build(BuildContext context) {
-    // Quiet: a load failure is amber; red stays for destructive actions.
+  Widget build(BuildContext context) => SettingsLanding.of(context) == null
+      ? _row(context)
+      : SettingsLandingRow(label: label, child: Builder(builder: _row));
+
+  /// Phone: a menu row is one target, with its choice under the name.
+  Widget _picker(SettingsPopup popup) => Builder(builder: (anchor) {
+        final s = sub;
+        final choice = Row(key: popup.key, children: [
+          if (popup.leading != null) ...[
+            popup.leading!,
+            const SizedBox(width: 7),
+          ],
+          Flexible(
+              child: Text(popup.label, style: Grouped.subStyle(popup.color))),
+        ]);
+        return SettingsRow(
+          label: label,
+          labelWidget: labelWidget,
+          icon: icon,
+          iconData: iconData,
+          iconColor: iconColor,
+          leading: leading,
+          danger: danger,
+          accent: accent,
+          pick: popup.enabled,
+          onTap: popup.enabled
+              ? () => popup._open(anchor, anchor, title: label)
+              : null,
+          subWidget: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (subWidget != null)
+                subWidget!
+              else if (s != null && s.isNotEmpty)
+                Text(s, style: Grouped.subStyle()),
+              choice,
+            ],
+          ),
+        )._row(anchor);
+      });
+
+  Widget _row(BuildContext context) {
+    final menu = trailing;
+    if (kMobile && menu is SettingsPopup) return _picker(menu);
     final failure =
         danger && RegExp(r"^(Couldn|Unable|Failed)").hasMatch(label);
     final tint = failure
-        ? AppColors.run
+        ? AppColors.fault
         : danger
             ? AppColors.danger
             : accent
                 ? AppColors.accent
                 : null;
+    // Desktop pages name their rows in words only.
     final lead = leading ??
-        (icon != null || iconData != null
+        ((icon != null || iconData != null) &&
+                !SettingsChromeScope.flat(context)
             ? SettingsIcon(icon, iconData: iconData, color: iconColor ?? tint)
             : null);
     final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.5;
+    final flat = SettingsChromeScope.flat(context);
+    final saving = SettingsRowSaving.of(context);
     final s = sub;
     final hasSub = subWidget != null || (s != null && s.isNotEmpty);
     final text = Column(
@@ -441,29 +606,70 @@ class SettingsRow extends StatelessWidget {
             Text(label,
                 maxLines: largeText ? null : 1,
                 overflow: largeText ? null : TextOverflow.ellipsis,
-                style: Grouped.titleStyle(tint)),
+                style: flat
+                    ? sans(14,
+                        height: 20 / 14,
+                        color: tint ?? AppColors.fg1)
+                    : Grouped.titleStyle(tint)),
         if (hasSub)
           Padding(
-            padding: const EdgeInsets.only(top: 2),
+            padding: EdgeInsets.only(top: flat ? 0 : 2),
             child: subWidget ??
                 Text(s!,
                     maxLines: subMaxLines,
                     overflow:
                         subMaxLines == null ? null : TextOverflow.ellipsis,
-                    style: Grouped.subStyle()),
+                    style: flat
+                        ? sans(13, height: 19 / 13, color: AppColors.fg3)
+                        : Grouped.subStyle()),
           ),
       ],
     );
+    final double minHeight = flat
+        ? 44
+        : hasSub
+            ? Grouped.rowMinTwoLine
+            : Grouped.rowMin;
+    final pad = EdgeInsets.symmetric(
+        horizontal: kMobile
+            ? Grouped.padX
+            : flat
+                ? 0
+                : 16,
+        vertical: flat ? 6 : Grouped.padY);
+    final double gap = flat ? 18 : 12;
+    TextStyle valueStyle() => flat
+        ? sans(13, height: 19 / 13, color: valueColor ?? AppColors.fg3)
+        : Grouped.valueStyle(valueColor);
     final v = value;
     final hasValue = v != null && v.isNotEmpty;
+    final control = trailing is SettingsSwitch || trailing is SettingsPopup;
+    // A narrow page gives the menu a line of its own.
+    if (flat && trailing is SettingsPopup && SettingsFit.of(context).stacked) {
+      return MergeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                if (lead != null) ...[lead, SizedBox(width: Grouped.iconGap)],
+                Expanded(child: text),
+                if (saving) SettingsRowSaving.mark(),
+              ]),
+              const SizedBox(height: 8),
+              trailing!,
+            ],
+          ),
+        ),
+      );
+    }
     // Large text: the value or control wraps under the name, never clips.
     if (largeText && (hasValue || trailing != null)) {
       final stacked = ConstrainedBox(
-        constraints: BoxConstraints(
-            minHeight: hasSub ? Grouped.rowMinTwoLine : Grouped.rowMin),
+        constraints: BoxConstraints(minHeight: minHeight),
         child: Padding(
-          padding: EdgeInsets.symmetric(
-              horizontal: kMobile ? Grouped.padX : 16, vertical: Grouped.padY),
+          padding: pad,
           child: Row(children: [
             if (lead != null) ...[lead, SizedBox(width: Grouped.iconGap)],
             Expanded(
@@ -478,14 +684,16 @@ class SettingsRow extends StatelessWidget {
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            if (hasValue)
-                              Text(v, style: Grouped.valueStyle(valueColor)),
+                            if (saving) SettingsRowSaving.mark(),
+                            if (hasValue) Text(v, style: valueStyle()),
                             if (trailing != null) trailing!,
                           ]),
                     ),
                   ]),
             ),
-            if (chevron && !(kMobile && kAndroidLook))
+            if (pick)
+              _down()
+            else if (chevron && !(kMobile && kAndroidLook))
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: AppIcon('chevron-right',
@@ -494,7 +702,11 @@ class SettingsRow extends StatelessWidget {
           ]),
         ),
       );
+      if (flat && control) return _controlRow(stacked);
       if (onTap == null && onLongPress == null) return stacked;
+      if (flat && onTap != null) {
+        return SettingsFlatTap(onTap: onTap!, child: stacked);
+      }
       return Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -510,19 +722,22 @@ class SettingsRow extends StatelessWidget {
     Widget row(double? valueMax) => Row(children: [
           if (lead != null) ...[lead, SizedBox(width: Grouped.iconGap)],
           Expanded(child: text),
+          if (saving) ...[SizedBox(width: gap), SettingsRowSaving.mark()],
           if (v != null && v.isNotEmpty) ...[
-            const SizedBox(width: 12),
+            SizedBox(width: gap),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: valueMax ?? 200),
               child: Text(v,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: Grouped.valueStyle(valueColor)),
+                  style: valueStyle()),
             ),
           ],
-          if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-          if (chevron && !(kMobile && kAndroidLook))
+          if (trailing != null) ...[SizedBox(width: gap), trailing!],
+          if (pick)
+            _down()
+          else if (chevron && !(kMobile && kAndroidLook))
             Transform.translate(
               offset: const Offset(4, 0),
               child: Padding(
@@ -533,11 +748,9 @@ class SettingsRow extends StatelessWidget {
             ),
         ]);
     final content = ConstrainedBox(
-      constraints: BoxConstraints(
-          minHeight: hasSub ? Grouped.rowMinTwoLine : Grouped.rowMin),
+      constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-            horizontal: kMobile ? Grouped.padX : 16, vertical: Grouped.padY),
+        padding: pad,
         child: v == null || v.isEmpty
             ? row(null)
             : LayoutBuilder(
@@ -545,7 +758,11 @@ class SettingsRow extends StatelessWidget {
                     row(c.maxWidth.isFinite ? c.maxWidth * 0.45 : null)),
       ),
     );
+    if (flat && control) return _controlRow(content);
     if (onTap == null && onLongPress == null) return content;
+    if (flat && onTap != null) {
+      return SettingsFlatTap(onTap: onTap!, child: content);
+    }
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -558,6 +775,51 @@ class SettingsRow extends StatelessWidget {
       ),
     );
   }
+
+  Widget _down() => Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: AppIcon('chevron-down',
+            size: Grouped.chevron, color: Grouped.faint),
+      );
+
+  /// The switch or menu takes the focus and is spoken with the row's name.
+  Widget _controlRow(Widget row) => MergeSemantics(
+        child: onTap == null
+            ? row
+            : GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: onTap,
+                child: row),
+      );
+}
+
+/// A pressable row on the reader: its focus ring reaches 10 past the text.
+class SettingsFlatTap extends StatelessWidget {
+  const SettingsFlatTap(
+      {super.key, required this.onTap, required this.child, this.focusNode});
+  final VoidCallback onTap;
+  final FocusNode? focusNode;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DeskPress(
+        onTap: onTap,
+        focusNode: focusNode,
+        builder: (context, state) => Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            left: -10,
+            right: -10,
+            top: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration:
+                  deskFocusRing(state.focus, 7) ?? const BoxDecoration(),
+            ),
+          ),
+          child,
+        ]),
+      );
 }
 
 /// A row that picks a value. Phones show the choice under the title, never
@@ -613,9 +875,8 @@ class SettingsPickerRow<T> extends StatelessWidget {
                       anchor: anchor,
                       below: true,
                       alignEnd: !kMobile,
-                      minWidth: 160,
-                      maxWidth: 300,
                       sheetHeightFactor: sheetHeightFactor,
+                      title: label,
                       items: [
                         for (final (v, l) in list)
                           appMenuItem(
@@ -636,8 +897,25 @@ class SettingsPickerRow<T> extends StatelessWidget {
             subWidget: valueColor == null
                 ? null
                 : Text(line, style: Grouped.subStyle(valueColor)),
-            chevron: true,
+            chevron: items == null,
+            pick: items != null && tap != null,
             onTap: tap,
+          );
+        }
+        final choices = items;
+        if (choices != null && SettingsChromeScope.flat(context)) {
+          return SettingsRow(
+            label: label,
+            icon: icon,
+            iconData: iconData,
+            sub: hasDetail ? d : null,
+            trailing: SettingsPopup<T?>(
+              label: value,
+              color: valueColor,
+              items: choices,
+              selected: selected,
+              onSelected: enabled ? (v) => onSelected!(v as T) : null,
+            ),
           );
         }
         return SettingsRow(
@@ -667,35 +945,42 @@ class SettingsDropdownBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 28,
-        constraints: const BoxConstraints(minWidth: 112, maxWidth: 240),
-        padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
-        decoration: BoxDecoration(
-          color: AppColors.fg1.withValues(alpha: 0.035),
-          borderRadius: BorderRadius.circular(R.of(6)),
-          border: Border.all(color: AppColors.fg1.withValues(alpha: 0.1)),
-        ),
-        child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (leading != null) ...[leading!, const SizedBox(width: 7)],
-                  Flexible(
-                    child: Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12.5, color: color ?? AppColors.fg1)),
-                  ),
-                ]),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: AppIcon('chevron-down', size: 12, color: AppColors.fg3),
-              ),
-            ]),
-      );
+          height: 28,
+          constraints: const BoxConstraints(minWidth: 112, maxWidth: 240),
+          padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
+          // Desktop: a flat fill like the buttons beside it, no outline.
+          decoration: BoxDecoration(
+            color: AppColors.fg1.withValues(alpha: kMobile ? 0.035 : 0.07),
+            borderRadius: BorderRadius.circular(R.of(6)),
+            border: kMobile
+                ? Border.all(color: AppColors.fg1.withValues(alpha: 0.1))
+                : null,
+          ),
+          child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (leading != null) ...[
+                      leading!,
+                      const SizedBox(width: 7)
+                    ],
+                    Flexible(
+                      child: Text(label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(12.5, color: color ?? AppColors.fg1)),
+                    ),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child:
+                      AppIcon('chevron-down', size: 12, color: AppColors.fg3),
+                ),
+              ]),
+        );
 }
 
 /// Compatibility name for the round 5 icon tile: now a bare icon, no tile.
@@ -780,7 +1065,9 @@ class GroupedCircleButton extends StatelessWidget {
         ),
       ),
     );
-    return tooltip == null ? button : Tooltip(message: tooltip!, child: button);
+    return tooltip == null
+        ? button
+        : IconName(tooltip!, excludeFromSemantics: !kMobile, child: button);
   }
 }
 
@@ -884,6 +1171,7 @@ class SettingsSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (SettingsChromeScope.flat(context)) return _deskSwitch(context);
     final w = kMobile ? 52.0 : 30.0;
     final h = kMobile ? 32.0 : 18.0;
     final knob = kMobile ? 24.0 : 14.0;
@@ -902,7 +1190,7 @@ class SettingsSwitch extends StatelessWidget {
             height: h,
             padding: EdgeInsets.all((h - knob) / 2),
             alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: value ? Grouped.toggleOn : Grouped.toggleOff,
               borderRadius: BorderRadius.circular(h / 2),
             ),
@@ -926,6 +1214,48 @@ class SettingsSwitch extends StatelessWidget {
       ),
     );
   }
+
+  Widget _deskSwitch(BuildContext context) {
+    final change = onChanged;
+    return MergeSemantics(
+      child: Semantics(
+        toggled: value,
+        child: ReaderPressable(
+          radius: 11,
+          onTap: change == null ? null : () => change(!value),
+          child: Padding(
+            // 22 tall to the eye, 28 to the pointer.
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: AnimatedContainer(
+              duration: reduceMotion(context) ? Duration.zero : Motion.fast,
+              width: 36,
+              height: 22,
+              padding: const EdgeInsets.all(4),
+              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+              decoration: FillDecoration(
+                color: value ? AppColors.accent : Desk.secondaryFill,
+                border: Border.all(
+                    color: value ? AppColors.accent : Desk.switchOutline),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: OverflowBox(
+                maxWidth: 14,
+                maxHeight: 14,
+                // Filling the track would centre the knob whichever way it is set.
+                fit: OverflowBoxFit.deferToChild,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: value ? AppColors.accentFg : Desk.readerIcon),
+                  child: const SizedBox.square(dimension: 14),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class SettingsPopup<T> extends StatelessWidget {
@@ -936,32 +1266,69 @@ class SettingsPopup<T> extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.leading,
+    this.color,
     this.sheetHeightFactor,
   });
   final double? sheetHeightFactor;
+  final Color? color;
   final String label;
   final List<(T, String)> items;
   final T selected;
-  final ValueChanged<T> onSelected;
+
+  /// Null while the choice cannot be changed.
+  final ValueChanged<T>? onSelected;
   final Widget? leading;
 
-  Future<void> _open(BuildContext context, BuildContext anchor) async {
+  // Read here: a caller holding an untyped popup cannot touch [onSelected].
+  bool get enabled => onSelected != null;
+
+  Future<void> _open(BuildContext context, BuildContext anchor,
+      {String? title}) async {
     final picked = await showAppMenu<T>(context,
         anchor: anchor,
         below: true,
         alignEnd: !kMobile,
-        minWidth: 160,
-        maxWidth: 300,
         sheetHeightFactor: sheetHeightFactor,
+        title: title,
         items: [
           for (final (v, l) in items)
             appMenuItem(value: v, label: l, selected: v == selected),
         ]);
-    if (picked != null) onSelected(picked);
+    if (picked != null) onSelected?.call(picked);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (SettingsChromeScope.flat(context)) {
+      return Builder(
+        builder: (anchor) => ReaderPressable(
+          label: label,
+          radius: 8,
+          outlined: true,
+          onTap: onSelected == null ? null : () => _open(context, anchor),
+          child: Container(
+            width: SettingsFit.of(context).control,
+            constraints: const BoxConstraints(minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 7)],
+              Expanded(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13,
+                        height: 20 / 13,
+                        color: onSelected == null
+                            ? AppColors.fg3
+                            : color ?? AppColors.fg1)),
+              ),
+              const SizedBox(width: 8),
+              AppIcon('chevron-down', size: 15, color: AppColors.fg2),
+            ]),
+          ),
+        ),
+      );
+    }
     if (!kMobile) {
       return Builder(
         builder: (anchor) => MouseRegion(
@@ -976,33 +1343,22 @@ class SettingsPopup<T> extends StatelessWidget {
     }
     return Builder(
       builder: (anchor) => Material(
-        color: kMobile ? Colors.transparent : AppColors.surface2,
-        borderRadius: BorderRadius.circular(R.of(7)),
+        type: MaterialType.transparency,
         child: InkWell(
           borderRadius: BorderRadius.circular(R.of(7)),
-          onTap: () async {
-            final picked = await showAppMenu<T>(context,
-                anchor: anchor,
-                sheetHeightFactor: sheetHeightFactor,
-                items: [
-                  for (final (v, l) in items)
-                    appMenuItem(value: v, label: l, selected: v == selected),
-                ]);
-            if (picked != null) onSelected(picked);
-          },
-          child: Container(
-            height: kMobile ? 32 : 26,
-            padding: EdgeInsets.fromLTRB(
-                kMobile ? S.s4 : S.of(10), 0, kMobile ? 0 : S.s8, 0),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (leading != null) ...[leading!, SizedBox(width: S.of(7))],
-              Text(label,
-                  style: sans(kMobile ? 15 : 13,
-                      color: kMobile ? AppColors.fg3 : AppColors.fg1)),
-              SizedBox(width: S.s6),
-              AppIcon(kMobile ? 'chevron-right' : 'chevrons-up-down',
-                  size: 14, color: AppColors.fg3),
-            ]),
+          onTap: enabled ? () => _open(context, anchor) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Padding(
+              padding: EdgeInsets.only(left: S.s4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (leading != null) ...[leading!, SizedBox(width: S.of(7))],
+                Flexible(
+                    child: Text(label, style: sans(15, color: AppColors.fg3))),
+                SizedBox(width: S.s6),
+                AppIcon('chevron-down', size: 14, color: AppColors.fg3),
+              ]),
+            ),
           ),
         ),
       ),
@@ -1037,23 +1393,36 @@ class SettingsField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final flat = SettingsChromeScope.flat(context);
     final style = mono
         ? sans(kMobile ? 15 : 13, color: AppColors.fg1)
         : sans(kMobile ? 15 : 13, color: AppColors.fg1);
     return SizedBox(
       width: kMobile ? (width > 210 ? 210 : width) : width,
       child: Container(
-        height: kMobile ? 34 : 28,
+        height: flat
+            ? null
+            : kMobile
+                ? 34
+                : 28,
+        constraints: flat ? const BoxConstraints(minHeight: 32) : null,
         padding: kMobile
             ? EdgeInsets.zero
-            : EdgeInsets.symmetric(horizontal: S.of(9)),
-        decoration: kMobile
-            ? null
-            : BoxDecoration(
-                color: AppColors.fg1.withValues(alpha: 0.035),
-                borderRadius: BorderRadius.circular(R.of(6)),
-                border: Border.all(color: AppColors.fg1.withValues(alpha: 0.1)),
-              ),
+            : EdgeInsets.symmetric(horizontal: flat ? 12 : S.of(9)),
+        decoration: flat
+            ? BoxDecoration(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: AppColors.border2),
+              )
+            : kMobile
+                ? null
+                : BoxDecoration(
+                    color: AppColors.fg1.withValues(alpha: 0.035),
+                    borderRadius: BorderRadius.circular(R.of(6)),
+                    border:
+                        Border.all(color: AppColors.fg1.withValues(alpha: 0.1)),
+                  ),
         child: Row(children: [
           Expanded(
             child: TextField(

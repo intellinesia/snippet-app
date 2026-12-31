@@ -123,6 +123,7 @@ Future<void> settle(WidgetTester tester, [int rounds = 6]) async {
 /// Mounts the desktop shell against [daemon] without opening a conversation.
 Future<void> mountShell(WidgetTester tester, FakeDaemon daemon,
     {Size size = const Size(1440, 900)}) async {
+  _mounted = daemon;
   HttpOverrides.global = null;
   final onError = FlutterError.onError;
   FlutterError.onError = (d) {
@@ -131,7 +132,17 @@ Future<void> mountShell(WidgetTester tester, FakeDaemon daemon,
   };
   _restoreOnError = onError;
   debugDefaultTargetPlatformOverride = TargetPlatform.linux;
-  DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) => _Socket();
+  shellSockets.clear();
+  DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
+    final socket = _Socket();
+    shellSockets.add((
+      uri: uri,
+      push: (f) {
+        if (!socket._c.isClosed) socket._c.add(jsonEncode(f));
+      }
+    ));
+    return socket;
+  };
   addTearDown(() => DaemonClient.wsConnector = null);
   SharedPreferences.setMockInitialValues({
     'instances':
@@ -148,15 +159,17 @@ Future<void> mountShell(WidgetTester tester, FakeDaemon daemon,
 }
 
 /// Mounts the desktop shell at 1440x900 against [daemon] and opens the agent
-/// tab for [agentId] from the agent rail.
+/// tab for [agentId] from the list's Agents section.
 Future<void> openAgentTab(
     WidgetTester tester, FakeDaemon daemon, String agentId) async {
   await mountShell(tester, daemon);
-  await tester.tap(find.byKey(const ValueKey('sidebar-mode-agents')));
-  await settle(tester);
-  await tester.tap(find.byKey(ValueKey('agent-card-$agentId')));
+  await openFromAgents(tester, 'agent:$agentId');
   await settle(tester);
 }
+
+/// Every socket the mounted shell opened, oldest first.
+final shellSockets =
+    <({Uri uri, void Function(Map<String, dynamic> frame) push})>[];
 
 class _Socket extends StreamChannelMixin implements WebSocketChannel {
   final _c = StreamController<dynamic>.broadcast();
@@ -190,11 +203,32 @@ class _Sink implements WebSocketSink {
 }
 
 FlutterExceptionHandler? _restoreOnError;
+FakeDaemon? _mounted;
 
+/// Unmounts the shell and stops its daemon. A request cut off here still holds
+/// its timeout, up to five minutes for the session list, so time runs past it.
 Future<void> closeShell(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
   await tester.pump(const Duration(seconds: 1));
+  final daemon = _mounted;
+  _mounted = null;
+  if (daemon != null) {
+    await tester.runAsync(() => daemon.server.close(force: true));
+  }
+  await tester.pump(const Duration(minutes: 5, seconds: 1));
   DaemonClient.wsConnector = null;
   debugDefaultTargetPlatformOverride = null;
   FlutterError.onError = _restoreOnError;
+}
+
+/// Opens an agent's or a group's chat from the Agents section of the list,
+/// by its `agent:<id>` or `group:<id>` key.
+Future<void> openFromAgents(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(const ValueKey('desk-section-agents')));
+  await settle(tester);
+  // The agent's own row: its sessions may sit under it in the same entry.
+  final row = find.byKey(ValueKey('desk-row-$key'));
+  final own = find.descendant(
+      of: row, matching: find.byWidgetPredicate((w) => '${w.runtimeType}' == 'DeskListRow'));
+  await tester.tap(own.evaluate().isEmpty ? row : own.first);
 }

@@ -1,34 +1,56 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api.dart';
+import '../desk/desk_lines.dart';
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
+import '../desk/desk_seam.dart';
+import '../desk/panels/panel_parts.dart' show panelInk;
+import '../desk/wakes/wake_words.dart' show wakeWhenLabel;
+import '../desk/wakes/wakes_model.dart' show wakeKey;
+import '../desk_tokens.dart';
 import '../mochi.dart';
-import '../platform.dart';
-import '../tap_detector.dart';
 import '../models.dart';
-import '../screens/agent_panel.dart' show PanelGroup, PanelRow;
+import '../plain_error.dart';
+import '../screens/pane_add_menu.dart' show PaneAddEntry;
+import '../screens/shell_nav.dart' show sessionBusy;
 import '../screens/tasks/task_common.dart' show openTaskDetail;
-import '../settings_form.dart' show Grouped, SettingsSwitch;
+import '../text_size.dart';
 import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
 import 'mc_panel_sections.dart';
-import '../clock.dart';
 
-/// One row of the panel's Settings section.
+/// In place of the panel of an agent the service no longer has.
+class AgentUnavailable extends StatelessWidget {
+  const AgentUnavailable({super.key, this.name = '', required this.onBack});
+  final String name;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => DeskNote(
+      'Agent unavailable',
+      '${name.isEmpty ? 'It' : name} was removed, or this machine no longer has it.',
+      action: DeskRetry(label: 'Back', onTap: onBack));
+}
+
+/// One row of the panel's Set up section.
 class AgentSettingRow {
-  const AgentSettingRow(this.icon, this.label, this.sub, this.onTap);
+  const AgentSettingRow(this.icon, this.label, this.onTap, {this.value});
   final String icon;
   final String label;
-  final String sub;
+  final String? value;
   final VoidCallback onTap;
 }
 
-/// The desktop agent panel, in the session panel's language: identity, a
-/// presence card, quick links, then accordion sections. Visual constants
-/// follow `session_rail.dart`.
+/// Lets the panel's header offer what the About page can do.
+class AgentPanelMenu {
+  List<PaneAddEntry> Function()? entries;
+}
+
+/// The desktop agent panel's About page: who it is, what waits on the user,
+/// what it is working on, when it wakes next, what opens beside the chat, and
+/// how it is set up.
 class AgentPanelBody extends StatefulWidget {
   const AgentPanelBody({
     super.key,
@@ -46,11 +68,24 @@ class AgentPanelBody extends StatefulWidget {
     this.onDesk,
     this.onNickname,
     this.onPicture,
+    this.paused = false,
+    this.onPause,
     this.onDelete,
-    this.onHeroLongPress,
+    this.onCopyId,
+    this.onOpenSession,
     this.sessionId,
     this.onModel,
+    this.menu,
+    this.onThreads,
+    this.onRetryAgent,
   });
+
+  /// Set when the panel's header shows More.
+  final AgentPanelMenu? menu;
+  final VoidCallback? onThreads;
+
+  /// Set when the agent's own record did not load.
+  final VoidCallback? onRetryAgent;
 
   /// Lead's session, for its model and cold-resume rows.
   final String? sessionId;
@@ -62,7 +97,7 @@ class AgentPanelBody extends StatefulWidget {
   final CoordinationAgent? agent;
   final List<AgentSettingRow> settings;
 
-  /// Shown above the presence card (Lead's context meter).
+  /// Shown under the name (Lead's context meter).
   final Widget? header;
   final VoidCallback? onInbox;
   final VoidCallback? onBoard;
@@ -73,470 +108,295 @@ class AgentPanelBody extends StatefulWidget {
 
   /// Opens the avatar and colour picker.
   final VoidCallback? onPicture;
+  final bool paused;
+  final VoidCallback? onPause;
   final VoidCallback? onDelete;
-  final VoidCallback? onHeroLongPress;
+  final VoidCallback? onCopyId;
+  final void Function(SessionInfo s)? onOpenSession;
 
   @override
   State<AgentPanelBody> createState() => _AgentPanelBodyState();
 }
 
-const String _openPref = 'agent_panel_open_';
-final Map<String, bool> _open = {};
+/// The sessions [agentId] is working in now, longest running first.
+List<SessionInfo> agentWorkingOn(List<SessionInfo> sessions, String agentId) {
+  int since(SessionInfo s) => s.runningSince ?? s.lastActive;
+  return [
+    for (final s in sessions)
+      if (!s.settled && sessionBusy(s) && s.displayAgentId == agentId) s
+  ]..sort((a, b) => since(a).compareTo(since(b)));
+}
 
 class _AgentPanelBodyState extends State<AgentPanelBody> {
   List<TaskItem> _tasks = const [];
   List<SessionInfo> _sessions = const [];
-  WakeSchedule? _wake;
+  WakeEntry? _wake;
   String? _loadedFor;
+  bool _loaded = false;
+  bool _allSessions = false;
+
+  /// What the last load could not get.
+  Set<String> _failed = const {};
+
+  /// What has been loaded at least once, so an empty answer means none.
+  final _known = <String>{};
+
+  bool get _lead => widget.agentId == 'lead' || (widget.agent?.isLead ?? false);
 
   @override
   void initState() {
     super.initState();
+    widget.menu?.entries = _menu;
     _load();
+    modelsRevision.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    modelsRevision.removeListener(_load);
+    if (widget.menu?.entries == _menu) widget.menu?.entries = null;
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(AgentPanelBody old) {
     super.didUpdateWidget(old);
-    if (old.agentId != widget.agentId) _load();
+    widget.menu?.entries = _menu;
+    if (old.agentId != widget.agentId) {
+      _loaded = _allSessions = false;
+      _tasks = const [];
+      _sessions = const [];
+      _wake = null;
+      _failed = const {};
+      _known.clear();
+    }
+    if (old.agentId != widget.agentId ||
+        old.agent?.presence?.state != widget.agent?.presence?.state ||
+        old.agent?.needsYouCount != widget.agent?.needsYouCount) {
+      _load();
+    }
   }
 
   Future<void> _load() async {
     final id = widget.agentId;
     _loadedFor = id;
     final c = widget.client;
-    final mc = _mc;
-    final r = await Future.wait<Object?>([
-      c
-          .tasks(agentId: mc ? null : id, limit: mc ? 300 : 60)
-          .catchError((_) => <TaskItem>[]),
-      c.wake(id).catchError((_) => null),
-      if (mc) c.sessions().catchError((_) => <SessionInfo>[]),
-    ]);
+    final failed = <String>{};
+    // Null when it failed, which is not the same as having none.
+    Future<T?> part<T>(String what, Future<T> load) =>
+        load.then<T?>((v) => v, onError: (_) {
+          failed.add(what);
+          return null;
+        });
+    final (tasks, sessions, book) = await (
+      part('tasks',
+          c.tasks(agentId: _lead ? null : id, limit: _lead ? 300 : 60)),
+      part('sessions', c.sessions()),
+      part('wake', c.wakeBook(owner: id)),
+    ).wait;
     if (!mounted || _loadedFor != id) return;
     setState(() {
-      if (mc) _sessions = r[2] as List<SessionInfo>;
-      _tasks = r[0] as List<TaskItem>;
-      _wake = r[1] as WakeSchedule?;
+      _loaded = true;
+      _failed = failed;
+      _known.addAll({'tasks', 'sessions', 'wake'}.difference(failed));
+      // A failed part keeps what was last loaded.
+      if (tasks != null) _tasks = tasks;
+      if (sessions != null) _sessions = sessions;
+      if (book != null) _wake = _next(book, id);
     });
   }
 
-  static String _elapsed(DateTime since) {
-    final d = DateTime.now().difference(since);
-    if (d.inMinutes < 1) return 'now';
-    if (d.inHours < 1) return '${d.inMinutes}m';
-    if (d.inDays < 1) return '${d.inHours}h';
-    return '${d.inDays}d';
-  }
+  /// The next time it wakes. A watch checks often without waking it.
+  static WakeEntry? _next(WakeBook book, String id) => WakeEntry.list(book,
+          now: wakeClock().millisecondsSinceEpoch ~/ 1000)
+      .where((e) =>
+          e.owner == id &&
+          e.type != WakeType.watch &&
+          e.status.live &&
+          e.nextAt != null)
+      .firstOrNull;
 
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
-  static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  List<PaneAddEntry> _menu() => [
+        if (widget.onPause != null)
+          PaneAddEntry(
+              label: widget.paused ? 'Resume' : 'Pause',
+              onTap: widget.onPause!),
+        if (widget.onNickname != null)
+          PaneAddEntry(
+              label: 'Rename', onTap: widget.onNickname!),
+        if (widget.onPicture != null)
+          PaneAddEntry(
+              label: 'Change picture', onTap: widget.onPicture!),
+        if (widget.onDelete != null)
+          PaneAddEntry(
+              label: 'Delete agent', onTap: widget.onDelete!),
+      ];
 
-  static String _dayOf(DateTime t) {
-    final now = DateTime.now();
-    final days = DateTime(now.year, now.month, now.day)
-        .difference(DateTime(t.year, t.month, t.day))
-        .inDays;
-    if (days == 0) return 'Today';
-    if (days < 7) return _days[t.weekday - 1];
-    return '${t.day} ${_months[t.month - 1]}';
-  }
+  List<Widget> _section(String label, List<Widget> rows) =>
+      rows.isEmpty ? const [] : [DeskLineGroup(label, top: 12), ...rows];
 
-  static String _nextAt(int unix) {
-    final t = DateTime.fromMillisecondsSinceEpoch(unix * 1000);
-    final d = t.difference(DateTime.now());
-    if (d.isNegative) return 'overdue';
-    final hm = wallClock(t);
-    if (d.inHours < 24) return hm;
-    return '${_days[t.weekday - 1]} $hm';
-  }
+  bool get _unknown =>
+      _failed.contains('tasks') || _failed.contains('sessions');
 
-  bool get _mc => widget.agentId == 'lead' || (widget.agent?.isLead ?? false);
+  List<Widget> _notLoaded() => [
+        if (widget.onRetryAgent != null)
+          DeskLineNote("Couldn't load this agent's details",
+              action: DeskAct('Retry', onTap: widget.onRetryAgent!)),
+        if (!_loaded)
+          const DeskLate(child: DeskLineLoading('Loading activity'))
+        else if (_unknown)
+          DeskLineNote("Couldn't load activity",
+              action: DeskAct('Retry', onTap: _load))
+        else if (_failed.contains('wake'))
+          DeskLineNote("Couldn't load the next wake",
+              action: DeskAct('Retry', onTap: _load)),
+      ];
 
-  // ---- header ---------------------------------------------------------
-
-  Widget _identity() {
-    final hasMenu = (widget.onDesk != null && !_mc) ||
-        widget.onNickname != null ||
-        widget.onDelete != null;
-    if (!kMobile) return _statusLine(hasMenu);
-    final sub = widget.sub;
-    return Semantics(
-      label: sub.isEmpty ? widget.name : '${widget.name}, $sub',
-      container: true,
-      child: GestureDetector(
-        onLongPress: widget.onHeroLongPress,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 2, 0, 0),
-          child: Row(children: [
-            AgentMochi(widget.agentId, size: 40),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(widget.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            sans(15, weight: W.strong, color: AppColors.fg1)),
-                    const SizedBox(height: 2),
-                    Text.rich(TextSpan(text: widget.sub),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12, color: AppColors.fg3)),
-                  ]),
-            ),
-            if (hasMenu)
-              Builder(
-                builder: (bc) => IconBtn('ellipsis',
-                    size: 30,
-                    iconSize: 16,
-                    tooltip: 'More',
-                    onTap: () => _menu(bc)),
-              ),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  /// Desktop Overview head: the agent, its name and role, then its state.
-  Widget _statusLine(bool hasMenu) {
-    final p = widget.agent?.presence;
-    final waiting = p != null && const {'waiting', 'blocked'}.contains(p.state);
-    final word =
-        waiting ? p.state[0].toUpperCase() + p.state.substring(1) : null;
-    final since = waiting && p.since != null ? _elapsed(p.since!) : null;
-    final color = waiting ? AppColors.run : AppColors.ok;
-    return Semantics(
-      label: '${widget.name}, ${widget.sub}',
-      container: true,
-      child: GestureDetector(
-        onLongPress: widget.onHeroLongPress,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(R.lg),
-          ),
-          child: Row(children: [
-            Stack(clipBehavior: Clip.none, children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  shape: BoxShape.circle,
-                ),
-                child: Center(child: AgentMochi(widget.agentId, size: 30)),
-              ),
-              Positioned(
-                right: -1,
-                bottom: -1,
-                child: Container(
-                  width: 11,
-                  height: 11,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.surface1, width: 2),
-                  ),
-                ),
-              ),
-            ]),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(widget.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(15, weight: W.title, color: AppColors.fg1)),
-                    const SizedBox(height: 2),
-                    Text.rich(
-                      TextSpan(children: [
-                        if (word != null)
-                          TextSpan(
-                              text: since == null ? word : '$word $since',
-                              style: sans(12.5,
-                                  weight: W.label,
-                                  color: AppColors.run,
-                                  tabular: true)),
-                        if (word != null && widget.sub.isNotEmpty)
-                          TextSpan(
-                              text: '  ·  ',
-                              style: sans(12.5, color: AppColors.fg3)),
-                        TextSpan(text: widget.sub),
-                      ]),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12.5, color: AppColors.fg3),
-                    ),
-                  ]),
-            ),
-            if (hasMenu)
-              Builder(
-                builder: (bc) => IconBtn('ellipsis',
-                    size: 28,
-                    iconSize: 15,
-                    tooltip: 'More',
-                    onTap: () => _menu(bc)),
-              ),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _menu(BuildContext anchor) async {
-    final pick = await showAppMenu<String>(anchor,
-        anchor: anchor,
-        minWidth: 180,
-        items: [
-          if (widget.onNickname != null)
-            appMenuItem(value: 'nickname', icon: 'edit', label: 'Nickname'),
-          if (widget.onDelete != null)
-            appMenuItem(
-                value: 'delete',
-                icon: 'trash',
-                label: 'Delete agent',
-                danger: true),
-        ]);
-    switch (pick) {
-      case 'desk':
-        widget.onDesk?.call();
-      case 'nickname':
-        widget.onNickname?.call();
-      case 'delete':
-        widget.onDelete?.call();
+  /// In one word, and only once it is known: a failed load is not idle.
+  String get _state {
+    if (widget.paused) return 'Paused';
+    final presence = widget.agent?.presence?.state;
+    if (!_loaded) return '';
+    if (agentWorkingOn(_sessions, widget.agentId).isNotEmpty) {
+      return _failed.contains('sessions') ? '' : 'Working';
     }
+    if (_unknown) return '';
+    return switch (presence) {
+      'waiting' => 'Waiting',
+      'blocked' => 'Blocked',
+      'working' => 'Working',
+      _ => 'Idle',
+    };
   }
 
-  // ---- presence -------------------------------------------------------
-
-  /// Waiting and blocked presence are actionable; working or typing presence
-  /// is never shown as a status card.
-  Widget? _presence() {
+  /// What a waiting or blocked agent is held up by. Any other presence is
+  /// already said by the session it is working on.
+  List<Widget> _held() {
     final p = widget.agent?.presence;
     if (p == null ||
         !const {'waiting', 'blocked'}.contains(p.state) ||
         p.detail.isEmpty) {
-      return null;
+      return const [];
     }
-    final color = AppColors.run;
-    final state = p.state[0].toUpperCase() + p.state.substring(1);
-    final since = p.since == null ? null : _elapsed(p.since!);
-    final line = p.detail;
-    if (!kMobile) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(R.of(10)),
-          ),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Now', style: sans(11, color: AppColors.fg3)),
-            const SizedBox(height: 4),
-            Text(line,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: sans(12.5, height: 1.4, color: AppColors.fg1)),
-          ]),
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
-        decoration: _cardDecoration(),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            _Dot(color),
-            const SizedBox(width: 6),
-            Text(state, style: sans(12, color: color)),
-            if (since != null) ...[
-              const SizedBox(width: 6),
-              Text('· $since', style: sans(12, color: color, tabular: true)),
-            ],
-          ]),
-          const SizedBox(height: 5),
-          Text(line,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: sans(13, color: AppColors.fg1)),
-        ]),
+    return _section(p.state == 'waiting' ? 'Waiting on' : 'Blocked by', [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        child: Text(p.detail, style: deskLineText()),
       ),
-    );
+    ]);
   }
 
-  // ---- quick links ----------------------------------------------------
-
-  Widget _strip() {
-    final cells = <(String, String, VoidCallback)>[
-      if (widget.onInbox != null) ('inbox', 'Inbox', widget.onInbox!),
-      if (widget.onBoard != null) ('kanban', 'Board', widget.onBoard!),
-      if (widget.onMemory != null) ('book', 'Memory', widget.onMemory!),
-      if (widget.onTasks != null) ('task', 'Tasks', widget.onTasks!),
-    ];
-    if (cells.isEmpty) return const SizedBox.shrink();
-    final row = <Widget>[];
-    for (final c in cells) {
-      if (row.isNotEmpty) {
-        row.add(Container(width: 1, color: Grouped.hairline));
-      }
-      row.add(Expanded(
-        child: InkWell(
-          onTap: c.$3,
-          hoverColor: Colors.transparent,
-          child: SizedBox(
-            height: 54,
-            child:
-                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              AppIcon(c.$1, size: 15, color: AppColors.fg3),
-              const SizedBox(height: 4),
-              Text(c.$2,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(11.5, color: AppColors.fg3)),
-            ]),
-          ),
+  List<Widget> _workingOn() {
+    final all = agentWorkingOn(_sessions, widget.agentId);
+    final more = all.length - 3;
+    return _section(
+        _failed.contains('sessions') ? 'Last seen working on' : 'Working on', [
+      for (final s in _allSessions ? all : all.take(3))
+        DeskLinkLine(
+          key: ValueKey('working-${s.id}'),
+          icon: 'sessions',
+          title: s.title.isEmpty ? 'Untitled session' : s.title,
+          detail: switch (s.runningSince ?? s.lastActive) {
+            <= 0 => '',
+            final at =>
+              mcAge(DateTime.fromMillisecondsSinceEpoch(at * 1000)),
+          },
+          chevron: widget.onOpenSession != null,
+          onTap: widget.onOpenSession == null
+              ? null
+              : () => widget.onOpenSession!(s),
         ),
-      ));
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Container(
-        decoration: _cardDecoration(),
-        clipBehavior: Clip.antiAlias,
-        child: Material(
-          type: MaterialType.transparency,
-          child: IntrinsicHeight(
-            child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch, children: row),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Desktop: the quick links as the outlined "Open" pills.
-  Widget _openPills() {
-    final cells = <(String, String, VoidCallback)>[
-      if (widget.onInbox != null) ('inbox', 'Inbox', widget.onInbox!),
-      if (widget.onBoard != null) ('kanban', 'Board', widget.onBoard!),
-      if (widget.onMemory != null) ('book', 'Memory', widget.onMemory!),
-      if (widget.onTasks != null) ('task', 'Tasks', widget.onTasks!),
-      if (widget.onDesk != null && !_mc)
-        ('layers', 'Desk work', widget.onDesk!),
-    ];
-    if (cells.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 18, 14, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _sectionHead('Open'),
-        const SizedBox(height: 8),
-        LayoutBuilder(builder: (context, c) {
-          const gap = 6.0;
-          final cols = c.maxWidth >= 300 ? 3 : 2;
-          final w = (c.maxWidth - gap * (cols - 1)) / cols;
-          return Wrap(spacing: gap, runSpacing: gap, children: [
-            for (final cell in cells)
-              SizedBox(
-                width: w,
-                child: _OpenTile(icon: cell.$1, label: cell.$2, onTap: cell.$3),
-              ),
-          ]);
-        }),
-      ]),
-    );
-  }
-
-  // ---- sections -------------------------------------------------------
-
-  Widget? _onNow() {
-    final rows = <Widget>[];
-    final live = _tasks
-        .where((t) => const {
-              TaskStatus.inProgress,
-              TaskStatus.inReview,
-              TaskStatus.blocked,
-            }.contains(t.status))
-        .take(4);
-    for (final t in live) {
-      final step = (t.currentStep ?? '').trim();
-      final stuck = t.status == TaskStatus.blocked;
-      rows.add(_Row(
-        icon: 'task',
-        title: t.title,
-        dot: stuck ? AppColors.run : AppColors.accent,
-        sub: step.isEmpty ? t.status.label : '${t.status.label} · $step',
-        chevron: true,
-        onTap: () => openTaskDetail(context, widget.client, t.id),
-      ));
-    }
-    if (rows.isEmpty) return null;
-    return _Section('On now', meta: '${rows.length}', children: rows);
-  }
-
-  Widget? _next() {
-    final w = _wake;
-    final rows = <Widget>[
-      if (w != null && w.enabled)
-        _Row(
-          icon: 'calendar-clock',
-          title: w.title.isNotEmpty ? w.title : w.scheduleText,
-          value: w.nextRunAt > 0 ? _nextAt(w.nextRunAt) : null,
-        ),
-    ];
-    if (rows.isEmpty) return null;
-    return _Section('Next', children: rows);
-  }
-
-  Widget? _cameBack() {
-    final done = _tasks.where((t) => t.status == TaskStatus.done).toList()
-      ..sort((a, b) => (b.completedAt ?? b.updatedAt)
-          .compareTo(a.completedAt ?? a.updatedAt));
-    if (done.isEmpty) return null;
-    return _Section('Completed', meta: '${done.length}', children: [
-      for (final t in done.take(3))
-        _Row(
-          icon: 'check',
-          title: t.title,
-          sub: () {
-            final at = DateTime.tryParse(t.completedAt ?? t.updatedAt);
-            return at == null ? 'Task' : 'Task · ${_dayOf(at.toLocal())}';
-          }(),
-          onTap: () => openTaskDetail(context, widget.client, t.id),
+      if (more > 0)
+        DeskLinkLine(
+          key: const ValueKey('working-more'),
+          icon: _allSessions ? 'chevron-up' : 'chevron-down',
+          title: _allSessions ? 'Show fewer' : '$more more',
+          chevron: false,
+          onTap: () => setState(() => _allSessions = !_allSessions),
         ),
     ]);
   }
 
-  // ---- Lead ------------------------------------------------------------
-
-  AgentSettingRow? get _wakesSetting {
-    for (final s in widget.settings) {
-      if (s.label == 'Automated wakes') return s;
+  List<({String title, VoidCallback? open})> _waiting() {
+    final c = widget.client;
+    final items = widget.agent?.externalAttention;
+    if (_lead || items == null) {
+      final own = _lead
+          ? _sessions
+          : [
+              for (final s in _sessions)
+                if (s.displayAgentId == widget.agentId) s
+            ];
+      return [
+        for (final n in mcNeeds(c, _tasks, own))
+          (title: n.title, open: () => n.open(context))
+      ];
     }
-    return null;
+    return [
+      for (final item in items)
+        if (item.sessionId case final id?)
+          (
+            title: switch (_sessions.where((s) => s.id == id).firstOrNull) {
+              final s? when s.title.isNotEmpty => s.title,
+              _ => item.label,
+            },
+            open: () => mcOpenSession(context, c, id, '')
+          )
+        else if (item.taskId case final id?)
+          (
+            title: switch (_tasks.where((t) => t.id == id).firstOrNull) {
+              final t? when t.title.isNotEmpty => t.title,
+              _ => item.label,
+            },
+            open: () => openTaskDetail(context, c, id)
+          )
+        else
+          (
+            title: item.label,
+            open: item.kind == 'loose_end' ? widget.onThreads : null
+          ),
+    ];
   }
 
-  Widget _mcNow() {
+  List<Widget> _needs() => _section('Needs you', [
+        for (final n in _waiting())
+          DeskLinkLine(
+            icon: 'hand',
+            title: n.title,
+            maxLines: 2,
+            color: Desk.needsLabel,
+            chevron: n.open != null,
+            onTap: n.open,
+          ),
+      ]);
+
+  List<Widget> _nextWake() {
     final w = _wake;
+    if (w == null) return const [];
+    final open = DeskSeam.instance.openWakes;
+    return _section('Next wake', [
+      DeskLinkLine(
+        key: const ValueKey('agent-next-wake'),
+        icon: 'wakes',
+        title: wakeTitle(w, widget.name),
+        detail: wakeWhenLabel(w.nextAt!, wakeClock()),
+        chevron: open != null,
+        onTap: open == null
+            ? null
+            : () {
+                DeskSeam.instance.wakePick.value = wakeKey(w);
+                open();
+              },
+      ),
+    ]);
+  }
+
+  List<Widget> _today() {
+    if (!_lead || !_known.contains('tasks')) return const [];
     final now = DateTime.now();
     final flight =
         _tasks.where((t) => t.status == TaskStatus.inProgress).length;
-    final doneToday = _tasks.where((t) {
+    final done = _tasks.where((t) {
       final at = DateTime.tryParse(t.completedAt ?? '')?.toLocal();
       return t.status == TaskStatus.done &&
           at != null &&
@@ -544,73 +404,28 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           at.month == now.month &&
           at.day == now.day;
     }).length;
-    final next = w != null && w.enabled && w.nextRunAt > 0
-        ? DateTime.fromMillisecondsSinceEpoch(w.nextRunAt * 1000)
-        : null;
-    final wakes = _wakesSetting;
-    final on = w?.enabled ?? false;
-    return _Section('Now', children: [
-      _Row(
-        icon: 'check',
-        title: 'Activity',
-        sub: '$flight in flight · $doneToday done today',
-      ),
-      _Row(
-        icon: 'calendar-clock',
-        title: 'Next wake',
-        value: next == null
-            ? 'Off'
-            : '${_nextAt(w!.nextRunAt)} · ${mcUntil(next)}',
-        valueMono: true,
-      ),
-      _Row(
-        icon: 'activity',
-        title: 'Automated wakes',
-        trailing: SettingsSwitch(value: on, onChanged: (_) => wakes?.onTap()),
-        onTap: wakes?.onTap,
-      ),
-    ]);
-  }
-
-  Widget _mcGoTo() {
-    final open = _tasks.where((t) => !t.status.isTerminal).length;
-    final rows = <(String, String, String?, VoidCallback?)>[
-      ('inbox', 'Inbox', null, widget.onInbox),
-      ('kanban', 'Board', null, widget.onBoard),
-      ('book', 'Memory', null, widget.onMemory),
-      ('task', 'Tasks', _tasks.isEmpty ? null : '$open open', widget.onTasks),
-    ];
-    return _Section('Go to', children: [
-      for (final r in rows)
-        if (r.$4 != null)
-          _Row(
-              icon: r.$1,
-              title: r.$2,
-              value: r.$3,
-              valueMono: true,
-              chevron: true,
-              onTap: r.$4),
+    return _section('Now', [
+      DeskLinkLine(
+          icon: 'check',
+          title: 'Tasks today',
+          detail: '$flight running, $done done',
+          chevron: false),
     ]);
   }
 
   String? _resumeOverride;
 
-  String? get _resumeMode {
-    if (_resumeOverride != null) return _resumeOverride;
-    final id = widget.sessionId;
-    if (id == null) return null;
-    for (final s in _sessions) {
-      if (s.id == id) return s.resumeMode;
-    }
-    return null;
-  }
+  SessionInfo? get _leadSession =>
+      _sessions.where((s) => s.id == widget.sessionId).firstOrNull;
+
+  String get _resumeMode =>
+      _resumeOverride ?? _leadSession?.resumeMode ?? '';
 
   Future<void> _pickResume(BuildContext anchor) async {
     final id = widget.sessionId;
     if (id == null) return;
     final pick = await showAppMenu<String>(anchor,
         anchor: anchor,
-        minWidth: 180,
         items: [
           appMenuItem(value: 'ask', icon: 'help-circle', label: 'Ask'),
           appMenuItem(value: 'lean', icon: 'zap', label: 'Lean'),
@@ -624,600 +439,106 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _resumeOverride = before);
-      toast(context, "Couldn't change cold resume: $e", danger: true);
+      toast(context, "Couldn't change cold resume: ${thrownText(e)}", danger: true);
     }
   }
 
-  Widget? _mcSession() {
-    if (widget.onModel == null && widget.sessionId == null) return null;
-    final profile = (widget.agent?.profile ?? '').trim();
-    final mode = _resumeMode;
-    return _Section('Session', children: [
-      if (widget.onModel != null)
-        _Row(
+  List<Widget> _setUp() {
+    // The row changes the session's model, so it shows the session's, not the
+    // agent's saved one.
+    final session = _leadSession;
+    final profile = (session?.profile ?? '').trim();
+    return _section('Set up', [
+      if (_lead && widget.onModel != null)
+        DeskLinkLine(
             icon: 'cpu',
             title: 'Model',
-            value: profile.isEmpty ? 'Default' : profile,
-            chevron: true,
+            detail: session == null
+                ? ''
+                : profile.isEmpty
+                    ? 'Default'
+                    : profile,
             onTap: widget.onModel),
-      if (widget.sessionId != null)
+      if (_lead && widget.sessionId != null)
         Builder(
-          builder: (bc) => _Row(
+          builder: (anchor) => DeskLinkLine(
               icon: 'repeat',
               title: 'Cold resume',
-              value: switch (mode) {
+              detail: switch (_resumeMode) {
                 'lean' => 'Lean',
                 'full' => 'Full',
-                null => null,
+                '' => '',
                 _ => 'Ask',
               },
-              chevron: true,
-              onTap: () => _pickResume(bc)),
+              onTap: () => _pickResume(anchor)),
         ),
+      for (final r in widget.settings)
+        DeskLinkLine(
+            icon: r.icon, title: r.label, detail: r.value ?? '', onTap: r.onTap),
     ]);
   }
 
-  Widget _buildMc() {
-    final needs = mcNeeds(widget.client, _tasks, _sessions);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _identity(),
-            if (_presence() case final p?) p,
-          ]),
-        ),
-        McNeedsYou(needs: needs, carded: true),
-        _mcNow(),
-        _mcGoTo(),
-        if (_mcSession() case final s?) s,
-        _Section('Settings', initiallyOpen: false, children: [
-          for (final s in widget.settings)
-            _Row(
-                icon: s.icon,
-                title: s.label,
-                sub: s.sub,
-                chevron: true,
-                onTap: s.onTap),
-        ]),
-        const SizedBox(height: 20),
-      ],
-    );
-  }
-
-  /// Desktop: no dashboard. The agent's face and state, then plain rows:
-  /// its name and picture, what opens beside the chat, and its settings.
-  Widget _deskEmpty(Widget? presence) {
-    final p = widget.agent?.presence;
-    final waiting = p != null && const {'waiting', 'blocked'}.contains(p.state);
-    final word =
-        waiting ? p.state[0].toUpperCase() + p.state.substring(1) : null;
-    final since = waiting && p.since != null ? _elapsed(p.since!) : null;
-    final opens = <(String, String, VoidCallback)>[
-      if (widget.onInbox != null) ('inbox', 'Inbox', widget.onInbox!),
-      if (widget.onBoard != null) ('kanban', 'Board', widget.onBoard!),
-      if (widget.onMemory != null) ('book', 'Memory', widget.onMemory!),
-      if (widget.onTasks != null) ('task', 'Tasks', widget.onTasks!),
-      if (widget.onDesk != null && !_mc)
-        ('layers', 'Desk work', widget.onDesk!),
-    ];
-    Widget caption(String s) => Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 8),
-          child: Text(s, style: sans(12, color: AppColors.fg3)),
-        );
-    return Column(
-      key: const ValueKey('agent-panel-empty'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.header != null)
-          Padding(
-              padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
-              child: widget.header!),
-        if (presence != null)
-          Padding(
-              padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-              child: presence),
-        Semantics(
-          label: '${widget.name}, ${widget.sub}',
-          container: true,
-          child: GestureDetector(
-            onLongPress: widget.onHeroLongPress,
+  @override
+  Widget build(BuildContext context) {
+    final w = widget;
+    final state = _state;
+    final large = largeDesktopText(context);
+    DeskLinkLine page(String icon, String label, VoidCallback tap) =>
+        DeskLinkLine(icon: icon, title: label, onTap: tap);
+    final stateText =
+        Text(state, key: const ValueKey('agent-state'), style: deskLineText());
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GestureDetector(
+            onLongPress: w.onCopyId,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
               child: Row(children: [
-                AgentMochi(widget.agentId, size: 44),
-                const SizedBox(width: 14),
+                AgentMochi(w.agentId, size: 48, tile: false),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(widget.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(16, color: AppColors.fg1)),
-                        const SizedBox(height: 2),
-                        Text.rich(
-                          TextSpan(children: [
-                            if (word != null)
-                              TextSpan(
-                                  text: since == null ? word : '$word $since',
-                                  style: sans(12.5,
-                                      color: AppColors.run, tabular: true)),
-                            if (word != null && widget.sub.isNotEmpty)
-                              const TextSpan(text: '  \u00b7  '),
-                            TextSpan(text: widget.sub),
-                          ]),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(12.5, color: AppColors.fg3),
-                        ),
-                      ]),
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(w.name,
+                          style: panelInk(17, 23, weight: W.label)),
+                      Text(w.sub, style: deskLineText(color: AppColors.fg3)),
+                      if (large && state.isNotEmpty) stateText,
+                    ],
+                  ),
                 ),
+                if (!large && state.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  stateText,
+                ],
               ]),
             ),
           ),
-        ),
-        if (widget.onNickname != null || widget.onPicture != null)
-          PanelGroup(children: [
-            if (widget.onNickname != null)
-              PanelRow(
-                  key: const ValueKey('agent-panel-name'),
-                  label: 'Name',
-                  value: widget.name,
-                  icon: 'edit',
-                  chevron: true,
-                  onTap: widget.onNickname),
-            if (widget.onPicture != null)
-              PanelRow(
-                  key: const ValueKey('agent-panel-picture'),
-                  label: 'Picture',
-                  icon: 'sparkles',
-                  chevron: true,
-                  onTap: widget.onPicture),
+          if (w.header != null)
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: w.header!),
+          ..._notLoaded(),
+          ..._needs(),
+          ..._held(),
+          ..._workingOn(),
+          ..._nextWake(),
+          ..._today(),
+          ..._section('Open', [
+            if (w.onInbox != null) page('inbox', 'Inbox', w.onInbox!),
+            if (w.onBoard != null) page('board', 'Board', w.onBoard!),
+            if (w.onMemory != null) page('memory', 'Memory', w.onMemory!),
+            if (w.onTasks != null) page('tasks', 'Tasks', w.onTasks!),
+            if (w.onDesk != null && !_lead)
+              page('layers', 'Desk work', w.onDesk!),
           ]),
-        if (opens.isNotEmpty) ...[
-          caption('Opens beside the chat'),
-          PanelGroup(children: [
-            for (final o in opens)
-              PanelRow(label: o.$2, icon: o.$1, chevron: true, onTap: o.$3),
-          ]),
+          ..._setUp(),
         ],
-        if (widget.settings.isNotEmpty) ...[
-          caption('Settings'),
-          PanelGroup(children: [
-            for (final r in widget.settings)
-              PanelRow(
-                  label: r.label,
-                  icon: r.icon,
-                  chevron: r.sub.isNotEmpty,
-                  onTap: r.onTap),
-          ]),
-        ],
-        if (widget.onDelete != null)
-          PanelGroup(children: [
-            PanelRow(
-                label: 'Delete agent',
-                icon: 'trash',
-                danger: true,
-                onTap: widget.onDelete),
-          ]),
-        const SizedBox(height: 12),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_mc) return _buildMc();
-    final presence = _presence();
-    if (!kMobile) return _deskEmpty(presence);
-    final sections = [_onNow(), _next(), _cameBack()].whereType<Widget>();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 16, 14, 0),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _identity(),
-            if (widget.header != null) ...[
-              const SizedBox(height: 12),
-              widget.header!,
-            ],
-            if (presence != null) presence,
-            if (kMobile) _strip(),
-          ]),
-        ),
-        for (final s in sections) s,
-        if (!kMobile) _openPills(),
-        _Section('Settings', initiallyOpen: false, children: [
-          for (final s in widget.settings)
-            _Row(
-                icon: s.icon,
-                title: s.label,
-                sub: s.sub,
-                chevron: true,
-                onTap: s.onTap),
-        ]),
-        const SizedBox(height: 20),
-      ],
-    );
-  }
-}
-
-Widget _sectionHead(String label, {String? meta, Widget? trailing}) => SizedBox(
-      height: 22,
-      child: Row(children: [
-        Expanded(
-          child: Text(label,
-              style: sans(12.5, weight: W.label, color: AppColors.fg2)),
-        ),
-        if (meta != null)
-          Text(meta, style: sans(12, color: AppColors.fg3, tabular: true)),
-        if (trailing != null) ...[const SizedBox(width: 6), trailing],
-      ]),
-    );
-
-/// One quick link on the desktop Overview: icon over label in a quiet tile.
-class _OpenTile extends StatefulWidget {
-  const _OpenTile(
-      {required this.icon, required this.label, required this.onTap});
-  final String icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  State<_OpenTile> createState() => _OpenTileState();
-}
-
-class _OpenTileState extends State<_OpenTile> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: Motion.quick,
-            height: 58,
-            decoration: BoxDecoration(
-              color: _hover ? AppColors.surface2 : AppColors.surface1,
-              borderRadius: BorderRadius.circular(R.of(10)),
-            ),
-            child:
-                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              AppIcon(widget.icon, size: 16, color: AppColors.fg2),
-              const SizedBox(height: 6),
-              Text(widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12, weight: W.label, color: AppColors.fg2)),
-            ]),
-          ),
-        ),
-      );
-}
-
-/// The settings card: faint fill, 1px border, 10px corners.
-BoxDecoration _cardDecoration() => BoxDecoration(
-      color: Grouped.card,
-      border: Border.all(color: Grouped.cardBorder),
-      borderRadius: BorderRadius.circular(Grouped.radiusEnd),
-    );
-
-class _Dot extends StatelessWidget {
-  const _Dot(this.color);
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-      width: 6,
-      height: 6,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle));
-}
-
-/// An accordion section, same chrome as the session panel's `_RailGroup`.
-class _Section extends StatefulWidget {
-  const _Section(this.label,
-      {required this.children, this.meta, this.initiallyOpen = true});
-  final String label;
-  final String? meta;
-  final bool initiallyOpen;
-  final List<Widget> children;
-
-  @override
-  State<_Section> createState() => _SectionState();
-}
-
-class _SectionState extends State<_Section> {
-  bool get _isOpen => _open[widget.label] ?? widget.initiallyOpen;
-
-  @override
-  void initState() {
-    super.initState();
-    if (!_open.containsKey(widget.label)) {
-      SharedPreferences.getInstance().then((p) {
-        final v = p.getBool('$_openPref${widget.label}');
-        if (v == null || !mounted) return;
-        setState(() => _open[widget.label] = v);
-      });
-    }
-  }
-
-  Future<void> _toggle() async {
-    final v = !_isOpen;
-    setState(() => _open[widget.label] = v);
-    final p = await SharedPreferences.getInstance();
-    await p.setBool('$_openPref${widget.label}', v);
-  }
-
-  Widget _desktop() {
-    final open = _isOpen;
-    final radius = BorderRadius.circular(R.lg);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 18, 14, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _toggle,
-          child: _sectionHead(widget.label,
-              meta: widget.meta,
-              trailing: DisclosureChevron(
-                  open: open, size: 11, color: AppColors.fg3)),
-        ),
-        Reveal(
-          show: open && widget.children.isNotEmpty,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.surface1,
-                borderRadius: radius,
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < widget.children.length; i++) ...[
-                      if (i > 0) Container(height: 1, color: AppColors.line),
-                      widget.children[i],
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ]),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!kMobile) return _desktop();
-    final open = _isOpen;
-    final head = InkWell(
-      onTap: _toggle,
-      hoverColor: Colors.transparent,
-      highlightColor: Colors.transparent,
-      splashColor: Colors.transparent,
-      borderRadius: BorderRadius.circular(R.sm),
-      child: SizedBox(
-        height: 24,
-        child: Row(children: [
-          const SizedBox(width: 2),
-          Text(widget.label,
-              style: sans(12.5, weight: FontWeight.w500, color: AppColors.fg2)),
-          if (widget.meta != null) ...[
-            const SizedBox(width: 6),
-            Text(widget.meta!,
-                style: sans(12.5, color: AppColors.fg3, tabular: true)),
-          ],
-          const Spacer(),
-          DisclosureChevron(open: open, size: 12, color: AppColors.fg3),
-          const SizedBox(width: 2),
-        ]),
-      ),
-    );
-    final rows = <Widget>[];
-    for (final c in widget.children) {
-      if (rows.isNotEmpty) {
-        rows.add(Container(height: 1, color: Grouped.hairline));
-      }
-      rows.add(c);
-    }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 20, 14, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          head,
-          Reveal(
-            show: open && rows.isNotEmpty,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Container(
-                decoration: _cardDecoration(),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: rows),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.icon,
-    required this.title,
-    this.sub,
-    this.value,
-    this.valueMono = false,
-    this.dot,
-    this.trailing,
-    this.chevron = false,
-    this.onTap,
-  });
-  final String icon;
-  final String title;
-  final String? sub;
-  final String? value;
-  final bool valueMono;
-  final Color? dot;
-  final Widget? trailing;
-  final bool chevron;
-  final VoidCallback? onTap;
-
-  /// Desktop: a tile, the title over its detail, then the value.
-  Widget _desktop() {
-    final hasSub = sub != null && sub!.isNotEmpty;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        hoverColor: AppColors.hoverPlate,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: hasSub ? 52 : 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Row(children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(R.of(7)),
-                ),
-                child: Center(
-                  child: dot != null
-                      ? _Dot(dot!)
-                      : AppIcon(icon, size: 14, color: AppColors.fg2),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              sans(13, weight: W.label, color: AppColors.fg1)),
-                      if (hasSub)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1),
-                          child: Text(sub!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(12, color: AppColors.fg3)),
-                        ),
-                    ]),
-              ),
-              if (value != null) ...[
-                const SizedBox(width: 8),
-                Text(value!,
-                    style: sans(12, color: AppColors.fg3, tabular: true)),
-              ],
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ],
-              if (chevron) ...[
-                const SizedBox(width: 6),
-                AppIcon('chevron-right', size: 13, color: AppColors.fg3),
-              ],
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!kMobile) return _desktop();
-    final hasSub = sub != null && sub!.isNotEmpty;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        hoverColor: Colors.transparent,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: hasSub ? 52 : 46),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Row(children: [
-              Container(
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.fg1.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(R.of(7)),
-                ),
-                child: AppIcon(icon, size: 15, color: AppColors.fg2),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(13,
-                              weight: FontWeight.w500, color: AppColors.fg1)),
-                      if (hasSub)
-                        Row(children: [
-                          if (dot != null) ...[
-                            _Dot(dot!),
-                            const SizedBox(width: 6),
-                          ],
-                          Expanded(
-                            child: Text(sub!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: sans(12, color: AppColors.fg3)),
-                          ),
-                        ]),
-                    ]),
-              ),
-              if (value != null) ...[
-                const SizedBox(width: 8),
-                Text(value!,
-                    style: valueMono
-                        ? mono(11.5, color: AppColors.fg3)
-                        : sans(12, color: AppColors.fg3, tabular: true)),
-              ],
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                trailing!,
-              ],
-              if (chevron) ...[
-                const SizedBox(width: 6),
-                AppIcon('chevron-right', size: 13, color: AppColors.fg3),
-              ],
-            ]),
-          ),
-        ),
       ),
     );
   }

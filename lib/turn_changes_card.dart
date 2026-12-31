@@ -1,208 +1,109 @@
+import 'desk/reader/density.dart';
 import 'package:flutter/material.dart';
 
-import 'file_icons.dart';
-import 'mobile_kit/tokens.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'tap_detector.dart';
+import 'desk/desk_press.dart';
+import 'desk_tokens.dart';
+import 'screens/turn_changes_page.dart';
 
-/// End-of-turn summary of what the turn changed on disk. One line until
-/// tapped; each file opens, and the footer opens every change.
+/// End-of-turn summary of what the turn changed on disk: one line, whatever
+/// the count, that opens the full list of changes.
 class TurnChangesCard extends StatefulWidget {
   const TurnChangesCard({
     super.key,
     required this.event,
     this.onOpenFile,
-    this.onReview,
+    this.onOpenAll,
   });
 
   final Map<String, dynamic> event;
   final void Function(String path)? onOpenFile;
 
-  /// Opens the whole changes view (the Review changes button).
-  final VoidCallback? onReview;
+  /// The whole list: its own page on phone, the panel beside the chat on
+  /// desktop.
+  final VoidCallback? onOpenAll;
 
   @override
   State<TurnChangesCard> createState() => _TurnChangesCardState();
 }
 
 class _TurnChangesCardState extends State<TurnChangesCard> {
-  bool _open = false;
-
   static int _n(dynamic v) => (v as num?)?.toInt() ?? 0;
 
   String get _status =>
       (widget.event['status'] ?? widget.event['state'] ?? '').toString();
 
-  Widget _deskAction(BuildContext context) {
-    return TapDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.onReview,
-      child: Container(
-        height: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: AppColors.border2),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          AppIcon('file-diff', size: 12.5, color: AppColors.fg1),
-          const SizedBox(width: 6),
-          Text('Review changes',
-              style: sans(11.5, weight: W.label, color: AppColors.fg1)),
-        ]),
-      ),
-    );
-  }
-
-  Widget _desktop(
-    BuildContext context, {
-    required List<({String path, int add, int del})> files,
-    required int total,
-    required int hidden,
-  }) {
+  /// Desktop: the tight line on the transcript's grid, the size of a tool
+  /// line. Any count, one file too, opens the list beside the chat.
+  Widget _desktop(BuildContext context, {required int total}) {
     final e = widget.event;
-    final shown = _open ? files : files.take(3).toList();
     final status = _status;
     final reverting = status == 'reverting';
     final reverted = status == 'reverted';
+    final count = '${groupDigits(total)} ${total == 1 ? 'file' : 'files'}';
     final title = reverting
-        ? 'Reverting $total ${total == 1 ? 'file' : 'files'}'
+        ? 'Reverting $count'
         : reverted
-            ? 'Reverted $total ${total == 1 ? 'file' : 'files'}'
-            : '$total ${total == 1 ? 'file' : 'files'} changed';
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: S.s4),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _open = !_open),
-            child: SizedBox(
-              height: 30,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 4, 0),
-                child: Row(children: [
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: Center(
-                      child: reverting
-                          ? Spinner(size: 13, color: AppColors.fg2)
-                          : AppIcon(reverted ? 'undo' : 'file-diff',
-                              size: 13,
-                              color: reverted ? AppColors.fg3 : AppColors.fg2),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12,
-                            color: reverting ? AppColors.fg1 : AppColors.fg2)),
-                  ),
-                  const SizedBox(width: 10),
-                  _Delta(_n(e['add']), _n(e['del']), size: 11),
-                  const SizedBox(width: 4),
-                  SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: Center(
-                      child: DisclosureChevron(
-                          open: _open, size: 12, color: AppColors.fg3),
-                    ),
-                  ),
-                ]),
+            ? 'Reverted $count'
+            : '$count changed';
+    final opens = !reverting && widget.onOpenAll != null;
+    final rowHeight = kTightChat ? 20.0 : 28.0;
+    Widget line(bool lit) => SizedBox(
+          height: rowHeight,
+          child: Padding(
+            padding: kTightChat
+                ? EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft)
+                : const EdgeInsets.fromLTRB(12, 0, 8, 0),
+            child: Row(children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: Center(
+                  child: reverting
+                      ? Spinner(size: 13, color: AppColors.fg2)
+                      : AppIcon(reverted ? 'undo' : 'file-diff',
+                          size: kTightChat ? 12 : 14, color: AppColors.fg3),
+                ),
               ),
-            ),
-          ),
-          Reveal(
-            show: _open,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(height: 1, color: AppColors.line),
-                SizeEase(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final f in shown)
-                        TapDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: widget.onOpenFile == null
-                              ? null
-                              : () => widget.onOpenFile!(f.path),
-                          child: SizedBox(
-                            height: 28,
-                            child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 10),
-                              child: Row(children: [
-                                FileGlyph(f.path.split('/').last, size: 14),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(f.path,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: mono(12,
-                                          weight: W.label,
-                                          color: AppColors.fg1)),
-                                ),
-                                const SizedBox(width: 10),
-                                _Delta(f.add, f.del,
-                                    size: 11, color: AppColors.fg3),
-                              ]),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (hidden > 0 || files.length > shown.length)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(32, 0, 10, 0),
-                    child: SizedBox(
-                      height: 24,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                            '${total - shown.length} more ${total - shown.length == 1 ? 'file' : 'files'}',
-                            style: sans(11, color: AppColors.fg3)),
-                      ),
-                    ),
-                  ),
-                Container(
-                  height: 36,
-                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-                  decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: AppColors.line))),
-                  child: Row(children: [
-                    if (reverted)
-                      Text('Reverted', style: sans(11.5, color: AppColors.fg3))
-                    else if (reverting)
-                      Text('Reverting',
-                          style: sans(11.5, color: AppColors.fg2))
-                    else
-                      const SizedBox.shrink(),
-                    const Spacer(),
-                    _deskAction(context),
-                  ]),
-                ),
+              const SizedBox(width: kTightChat ? kInlineIconGap : 8),
+              Flexible(
+                child: Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(kTightChat ? 12 : 13,
+                        height: kTightChat ? 18 / 12 : 20 / 13,
+                        color:
+                            lit || reverting ? AppColors.fg1 : AppColors.fg2)),
+              ),
+              const SizedBox(width: 10),
+              if (!reverted) TurnDelta(_n(e['add']), _n(e['del']), size: 12),
+              if (opens) ...[
+                const SizedBox(width: 4),
+                AppIcon('chevron-right', size: 12, color: AppColors.fg3),
               ],
-            ),
+            ]),
           ),
-        ]),
-      ),
+        );
+    return Padding(
+      key: const ValueKey('turn-changes-line'),
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            opens
+                ? DeskPress(
+                    label: '$title, open the list',
+                    onTap: widget.onOpenAll!,
+                    builder: (context, state) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: line(state.lit)),
+                  )
+                : Align(alignment: Alignment.centerLeft, child: line(false))
+          ]),
     );
   }
 
@@ -221,258 +122,70 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
     final total =
         _n(e['total_files']) > 0 ? _n(e['total_files']) : files.length;
     if (total == 0) return const SizedBox.shrink();
-    final hidden = total - files.length;
-    if (!kMobile) {
-      return _desktop(context, files: files, total: total, hidden: hidden);
-    }
-    // v19 TC-09: the collapsed entry is the row itself. Opening it reveals
-    // per-file rows; there is no full-width review CTA on phone.
+    if (!kMobile) return _desktop(context, total: total);
+    return _phone(context, total: total);
+  }
+
+  /// Phone: one quiet line on the transcript's grid, like the work lines
+  /// around it, with no box. Any count, one file too, opens the list.
+  Widget _phone(BuildContext context, {required int total}) {
+    final e = widget.event;
     final status = _status;
     final reverting = status == 'reverting';
     final reverted = status == 'reverted';
+    final count = '${groupDigits(total)} ${total == 1 ? 'file' : 'files'}';
     final title = reverting
-        ? 'Reverting $total ${total == 1 ? 'file' : 'files'}'
+        ? 'Reverting $count'
         : reverted
-            ? 'Reverted $total ${total == 1 ? 'file' : 'files'}'
-            : '$total ${total == 1 ? 'file' : 'files'} changed';
-    final names = files.take(2).map((f) => f.path.split('/').last).join(', ');
-    final more = total - (files.length < 2 ? files.length : 2);
-    final fileLine = [names, if (more > 0) 'and $more more']
-        .where((x) => x.isNotEmpty)
-        .join(' ');
-    final hair = Container(
-        height: 0.5,
-        margin: const EdgeInsets.only(left: 52),
-        color: MK.hairline);
-
-    Widget action(String label, VoidCallback? onTap) {
-      return TapDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.surface3,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(label,
-                style: sans(14, weight: W.label, color: AppColors.fg1)),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: S.s6),
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          // The phone transcript sits on surface1, so the card steps up one.
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(MK.groupRadius),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Semantics(
-            button: true,
-            expanded: _open,
-            child: TapDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _open = !_open),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 64),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
-                  child: Row(children: [
-                    SizedBox(
-                      width: 24,
-                      child: Center(
-                        child: reverting
-                            ? Spinner(size: 16, color: AppColors.fg2)
-                            : AppIcon(reverted ? 'check' : 'file-diff',
-                                size: 20, color: AppColors.fg2),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(15.5,
-                                  weight: W.label, color: AppColors.fg1)),
-                          if (fileLine.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(fileLine,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: sans(13, color: AppColors.fg3)),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    _Delta(_n(e['add']), _n(e['del']), size: 13.5, tint: true),
-                    const SizedBox(width: 10),
-                    DisclosureChevron(
-                        open: _open,
-                        down: true,
-                        size: 16,
-                        color: AppColors.fg3),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-          Reveal(
-            show: _open,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(height: 0.5, color: MK.hairline),
-                for (var i = 0; i < files.length; i++) ...[
-                  if (i > 0) hair,
-                  _PhoneFileRow(
-                    path: files[i].path,
-                    add: files[i].add,
-                    del: files[i].del,
-                    onTap: widget.onOpenFile == null
-                        ? null
-                        : () => widget.onOpenFile!(files[i].path),
-                  ),
-                ],
-                if (hidden > 0) ...[
-                  hair,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(52, 0, 16, 0),
-                    child: SizedBox(
-                      height: 44,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                            '$hidden more ${hidden == 1 ? 'file' : 'files'}',
-                            style: sans(13, color: AppColors.fg3)),
-                      ),
-                    ),
-                  ),
-                ],
-                Container(height: 0.5, color: MK.hairline),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
-                  child: Row(children: [
-                    if (reverting)
-                      Text('Reverting', style: sans(13, color: AppColors.fg2))
-                    else if (reverted)
-                      Text('Reverted', style: sans(13, color: AppColors.fg3)),
-                    const Spacer(),
-                    if (reverted)
-                      action('Undo', widget.onReview)
-                    else if (!reverting)
-                      action('Revert all', widget.onReview),
-                  ]),
-                ),
-              ],
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-/// One changed file on phone: name over its folder, deltas trailing.
-class _PhoneFileRow extends StatelessWidget {
-  const _PhoneFileRow(
-      {required this.path, required this.add, required this.del, this.onTap});
-  final String path;
-  final int add;
-  final int del;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cut = path.lastIndexOf('/');
-    final name = cut < 0 ? path : path.substring(cut + 1);
-    final dir = cut <= 0 ? '' : path.substring(0, cut);
-    return TapDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
-          child: Row(children: [
-            SizedBox(
-                width: 24, child: Center(child: FileGlyph(name, size: 18))),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: mono(13.5, color: AppColors.fg1)),
-                  if (dir.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(dir,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: mono(11.5, color: AppColors.fg3)),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            _Delta(add, del, size: 13, tint: true),
-          ]),
+            ? 'Reverted $count'
+            : '$count changed';
+    final opens = !reverting && widget.onOpenAll != null;
+    final line = Row(children: [
+      SizedBox(
+        width: 15,
+        child: Center(
+          child: reverting
+              ? Spinner(size: 13, color: AppColors.fg3)
+              : AppIcon(reverted ? 'undo' : 'file-diff',
+                  size: 15, color: AppColors.fg3),
         ),
       ),
-    );
-  }
-}
-
-class _Delta extends StatelessWidget {
-  const _Delta(this.add, this.del,
-      {required this.size, this.color, this.tint = false});
-
-  /// Phone: the theme's diff colours.
-  final bool tint;
-
-  final Color? color;
-
-  final int add;
-  final int del;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      if (add > 0)
-        Text('+$add',
-            style: kMobile
-                ? sans(size,
-                    color: tint ? AppColors.diffAddFg : color ?? AppColors.fg1,
-                    tabular: true)
-                : mono(size, color: color ?? AppColors.fg2)),
-      if (add > 0 && del > 0) SizedBox(width: S.s6),
-      if (del > 0)
-        Text('−$del',
-            style: kMobile
-                ? sans(size,
-                    color: tint ? AppColors.diffDelFg : color ?? AppColors.fg2,
-                    tabular: true)
-                : mono(size, color: color ?? AppColors.fg3)),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: sans(13.5, height: 18 / 13.5, color: AppColors.fg2)),
+      ),
+      const SizedBox(width: 8),
+      if (!reverted) TurnDelta(_n(e['add']), _n(e['del']), size: 13),
+      if (opens) ...[
+        const SizedBox(width: 4),
+        AppIcon('chevron-right', size: 13, color: AppColors.fg3),
+      ],
     ]);
+    return Padding(
+      key: const ValueKey('turn-changes-line'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      // Sized to the line, wherever it is placed.
+      child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: opens,
+              label: opens ? '$title, open the list' : null,
+              child: TapDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: opens ? widget.onOpenAll : null,
+                child: ConstrainedBox(
+                  // A thumb-sized target around the 18pt line.
+                  constraints: const BoxConstraints(minHeight: 32),
+                  child: Align(alignment: Alignment.centerLeft, child: line),
+                ),
+              ),
+            )
+          ]),
+    );
   }
 }

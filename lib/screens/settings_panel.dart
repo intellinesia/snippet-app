@@ -1,9 +1,12 @@
+import '../error_text.dart';
+import '../desk/settings/about_snippet.dart';
 import '../desk_prefs.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../solar_icons.dart';
+import '../plain_error.dart';
+import '../snippet_icons.dart';
 
 import '../api.dart';
 import '../models.dart';
@@ -13,6 +16,8 @@ import '../mobile_kit/controls.dart' show MkToggle;
 import '../mobile_kit/lists.dart' show MkGroup, MkGroupRow;
 import '../platform.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../settings_target.dart';
 import '../inline_flow.dart';
 import '../store.dart';
@@ -191,6 +196,9 @@ enum SettingsPage {
   voice,
   webSearch,
   accounts,
+
+  /// Desktop only.
+  about,
 }
 
 /// Settings dialog: Zed-style sidebar + content pane. Models and vault
@@ -344,6 +352,7 @@ class SettingsPanelState extends State<SettingsPanel> {
         case SettingsPage.voice:
         case SettingsPage.webSearch:
         case SettingsPage.accounts:
+        case SettingsPage.about:
           break;
       }
     });
@@ -730,10 +739,10 @@ class SettingsPanelState extends State<SettingsPanel> {
         ),
         (
           'This device',
-          'Theme and accent',
+          kMobile ? 'Theme and accent' : 'Appearance',
           'sliders',
           SettingsPage.appearance,
-          'Theme, accent and fonts'
+          kMobile ? 'Theme and accent' : 'Light or dark, text width and motion'
         ),
       ];
 
@@ -811,7 +820,7 @@ class SettingsPanelState extends State<SettingsPanel> {
                       style: Grouped.subStyle(),
                     ),
               leading: _SettingsTile(null,
-                  iconData: SolarIcons.monitor, ok: active != null),
+                  iconData: SnippetIcons.monitor, ok: active != null),
               chevron: true,
               onTap: () => widget.onSection?.call(SettingsPage.general),
             ),
@@ -918,6 +927,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           embedded: true,
           onBack: back,
         ),
+      SettingsPage.about => const SizedBox.shrink(),
     };
   }
 
@@ -966,7 +976,7 @@ class SettingsPanelState extends State<SettingsPanel> {
       if (mounted) {
         setState(() {
           _addMachineBusy = false;
-          _addMachineError = 'Connection failed: $e';
+          _addMachineError = 'Connection failed: ${thrownText(e)}';
         });
       }
     }
@@ -1192,13 +1202,14 @@ class SettingsPanelState extends State<SettingsPanel> {
             Expanded(
               child: Padding(
                 padding: EdgeInsets.only(left: S.s4, right: S.s12),
-                child: Text(_addMachineError!,
+                child: ErrorText(_addMachineError!,
                     style: sans(12, height: 1.4, color: AppColors.danger)),
               ),
             ),
           SettingsPill('Cancel', onTap: _addMachineBusy ? null : back),
           SizedBox(width: S.s8),
-          SettingsPill('Connect', busy: _addMachineBusy,
+          SettingsPill('Connect',
+              busy: _addMachineBusy,
               onTap: canConnect ? _submitAddMachine : null),
         ]),
       ],
@@ -1220,7 +1231,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           label: i.label,
           subtitle: hostOf(i.url),
           leading:
-              _SettingsTile(null, iconData: SolarIcons.monitor, ok: isActive),
+              _SettingsTile(null, iconData: SnippetIcons.monitor, ok: isActive),
           value: isActive ? 'Active' : (canConnect ? 'Connect' : null),
           trailing: const SizedBox.shrink(),
           onTap: () => _showMachineMenu(
@@ -1247,7 +1258,7 @@ class SettingsPanelState extends State<SettingsPanel> {
           child: Row(
             children: [
               if (compact)
-                _SettingsTile(null, iconData: SolarIcons.monitor, ok: isActive)
+                _SettingsTile(null, iconData: SnippetIcons.monitor, ok: isActive)
               else
                 IconTile('server', tone: isActive ? Tone.ok : Tone.neutral),
               SizedBox(width: S.s12),
@@ -1315,7 +1326,7 @@ class SettingsPanelState extends State<SettingsPanel> {
         icon: 'bell',
         onTap: _notifBusy ? null : () => _toggleNotif(!_notif),
         trailing: _notifBusy
-            ? const DelayedSpinner(size: 18)
+            ? const DelayedSpinner(size: 18, inline: true)
             : SettingsSwitch(value: _notif, onChanged: _toggleNotif),
       );
     }
@@ -1348,7 +1359,7 @@ class SettingsPanelState extends State<SettingsPanel> {
         ),
         SizedBox(width: S.s8),
         if (_notifBusy)
-          const DelayedSpinner(size: 18)
+          const DelayedSpinner(size: 18, inline: true)
         else
           AppSwitch(on: _notif, onChanged: _toggleNotif),
       ]),
@@ -1400,18 +1411,12 @@ Future<void> _showMachineMenu(
   required VoidCallback onRename,
   required VoidCallback onRemove,
 }) async {
-  final picked = await showAppMenu<String>(context,
-      anchor: anchor,
-      below: true,
-      alignEnd: true,
-      minWidth: 160,
-      items: [
-        if (connect)
-          appMenuItem(value: 'connect', label: 'Connect', icon: 'link'),
-        appMenuItem(value: 'rename', label: 'Rename', icon: 'edit'),
-        appMenuItem(
-            value: 'remove', label: 'Remove', icon: 'trash', danger: true),
-      ]);
+  final picked = await showAppMenu<
+      String>(context, anchor: anchor, below: true, alignEnd: true, items: [
+    if (connect) appMenuItem(value: 'connect', label: 'Connect', icon: 'link'),
+    appMenuItem(value: 'rename', label: 'Rename', icon: 'edit'),
+    appMenuItem(value: 'remove', label: 'Remove', icon: 'trash', danger: true),
+  ]);
   if (picked == 'connect') onSelect();
   if (picked == 'rename') onRename();
   if (picked == 'remove') onRemove();
@@ -1469,7 +1474,8 @@ class SettingsSectionView extends StatefulWidget {
   State<SettingsSectionView> createState() => SettingsSectionViewState();
 }
 
-class SettingsSectionViewState extends State<SettingsSectionView> {
+class SettingsSectionViewState extends State<SettingsSectionView>
+    with SettingsDraft, SettingsSaves {
   late final List<Instance> _instances = [...widget.instances];
   final GlobalKey<AccountsScreenState> _accountsKey =
       GlobalKey<AccountsScreenState>();
@@ -1486,8 +1492,16 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   bool _vaultAdding = false;
 
   String? _renamingUrl;
+  String _renamedFrom = '';
   String? _removingUrl;
   bool _connecting = false;
+
+  @override
+  bool get draftDirty =>
+      _renamingUrl != null && _renameController.text.trim() != _renamedFrom;
+
+  @override
+  void discardDraft() => setState(() => _renamingUrl = null);
 
   final TextEditingController _renameController = TextEditingController();
 
@@ -1503,6 +1517,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
     SettingsPage.usage,
     SettingsPage.voice,
     SettingsPage.webSearch,
+    SettingsPage.about,
   };
 
   @override
@@ -1571,6 +1586,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       case SettingsPage.memory:
       case SettingsPage.routing:
       case SettingsPage.voice:
+      case SettingsPage.about:
       case SettingsPage.webSearch:
         break;
     }
@@ -1633,11 +1649,19 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _manual = before);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
   Future<void> _toggleNotif(bool v) async {
+    if (!kMobile) {
+      await saveRow('notifications', v, () async {
+        final err = await setNotificationsEnabled(v);
+        if (err != null) throw err;
+        if (mounted) setState(() => _notif = v);
+      });
+      return;
+    }
     setState(() => _notifBusy = true);
     final err = await setNotificationsEnabled(v);
     if (!mounted) return;
@@ -1700,16 +1724,16 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       if (mounted) {
         setState(() {
           _addMachineBusy = false;
-          _addMachineError = 'Connection failed: $e';
+          _addMachineError = 'Connection failed: ${thrownText(e)}';
         });
       }
     }
   }
 
-  void _startRename(Instance i) => setState(() {
+  void _startRename(Instance i) => leaveDraft(() => setState(() {
         _renamingUrl = i.url;
-        _renameController.text = i.label;
-      });
+        _renamedFrom = _renameController.text = i.label;
+      }));
 
   Future<void> _commitRename(Instance inst) async {
     final newName = _renameController.text.trim();
@@ -1767,7 +1791,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
   String _pageTitle(SettingsPage page) => switch (page) {
         SettingsPage.general => widget.v5Desktop ? 'Machines' : 'General',
         SettingsPage.appearance =>
-          widget.v5Desktop ? 'Theme and accent' : 'Appearance',
+          'Appearance',
         SettingsPage.models => 'Profiles',
         SettingsPage.routing => 'Routing',
         SettingsPage.memory => 'Memory',
@@ -1777,6 +1801,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsPage.voice => 'Voice',
         SettingsPage.webSearch => 'Web search',
         SettingsPage.accounts => 'Accounts',
+        SettingsPage.about => 'About Snippet',
       };
 
   String _pageSubtitle(SettingsPage page) => switch (page) {
@@ -1784,8 +1809,10 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             ? _machinesSummary()
             : 'Machines this app connects to, and how sessions behave.',
         SettingsPage.appearance => widget.v5Desktop
-            ? 'Look of the app on this device. Does not change other machines.'
-            : 'Theme palette, UI typeface and code font saved on this device.',
+            ? ''
+            : kFontChoice
+                ? 'Theme palette, UI typeface and code font saved on this device.'
+                : 'Theme palette and accent, saved on this device.',
         SettingsPage.routing => 'Which model does each kind of work',
         SettingsPage.usage => 'Tokens and rate limits by provider',
         // Every page opens on one line that says what it is for.
@@ -1839,7 +1866,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       ),
       SettingsGroup(
         header: 'Here',
-        footer: _addMachineError,
+        footer: _addMachineError == null ? null : shownError(_addMachineError!),
         children: [
           SettingsRow(
             label: 'Link',
@@ -1860,7 +1887,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             variant: BtnVariant.secondary,
             onTap: _addMachineBusy ? null : _closeAddMachine),
         SizedBox(width: S.s8),
-        Btn('Connect', busy: _addMachineBusy,
+        Btn('Connect',
+            busy: _addMachineBusy,
             disabled: !canConnect,
             onTap: canConnect ? _submitAddMachine : null),
       ]),
@@ -1881,7 +1909,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
+          child: Container(
+            constraints: BoxConstraints(minHeight: kMobile ? 0 : 28),
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             child: Text(label,
                 style: sans(12, weight: FontWeight.w500, color: AppColors.fg2)),
@@ -1889,7 +1918,12 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         ),
       );
 
-  Widget _manageMachineBtn(Instance i, {required bool canConnect}) => Builder(
+  // Its words end on the page's right line, as the button above does; the
+  // hover reaches past them.
+  Widget _manageMachineBtn(Instance i, {required bool canConnect}) =>
+      Transform.translate(
+        offset: Offset(kMobile ? 0 : 9, 0),
+        child: Builder(
         builder: (anchor) => _machineGhostBtn(
           'Manage',
           () => _showMachineMenu(
@@ -1902,7 +1936,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             onRemove: () => _confirmRemove(i),
           ),
         ),
-      );
+      ));
 
   Widget _activeMachineCard(Instance i) {
     final health = _health[i.url];
@@ -1934,36 +1968,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         crossAxisAlignment:
             largeText ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.border),
-                ),
-                alignment: Alignment.center,
-                child: Icon(SolarIcons.monitor, size: 16, color: AppColors.fg1),
-              ),
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Container(
-                  width: 9,
-                  height: 9,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: health == true ? AppColors.ok : AppColors.fg3,
-                    border: Border.all(color: AppColors.bg, width: 2),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1984,7 +1988,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
                         color: AppColors.diffAddBg,
                         borderRadius: BorderRadius.circular(999),
                       ),
-                      child: Text('Active',
+                      child: Text('In use',
                           style: sans(11,
                               weight: FontWeight.w500, color: AppColors.ok)),
                     ),
@@ -2020,20 +2024,13 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       );
     }
     return Padding(
-      padding: EdgeInsets.only(bottom: Grouped.sectionGap),
+      padding: const EdgeInsets.only(top: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SettingsSectionLabel('Active machine'),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: AppColors.bg,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: inner,
-          ),
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14), child: inner),
         ],
       ),
     );
@@ -2085,18 +2082,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         crossAxisAlignment:
             largeText ? CrossAxisAlignment.start : CrossAxisAlignment.center,
         children: [
-          Padding(
-            padding: EdgeInsets.only(top: largeText ? 6 : 0),
-            child: Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: health == true ? AppColors.ok : AppColors.fg3,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -2154,11 +2139,13 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           onConnected: _connected,
         ),
       if (_instances.isEmpty && !_connecting)
-        const SettingsGroup(children: [
+        SettingsGroup(children: [
           SettingsRow(
-            iconData: SolarIcons.monitor,
+            iconData: SnippetIcons.monitor,
             label: 'No saved machines',
             sub: 'Run snippet serve on one and add its link.',
+            trailing: Btn('Add machine',
+                small: true, onTap: () => setState(() => _connecting = true)),
           ),
         ])
       else ...[
@@ -2182,16 +2169,17 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsGroup(
           header: 'Notifications',
           children: [
-            SettingsRow(
-              icon: 'bell',
-              label: 'Notifications',
-              sub: 'When a chat needs you or finishes',
-              onTap: _notifBusy ? null : () => _toggleNotif(!_notif),
-              trailing: _notifBusy
-                  ? const DelayedSpinner(size: 18)
-                  : SettingsSwitch(
-                      value: _notif,
-                      onChanged: _notifBusy ? null : _toggleNotif),
+            savedRow(
+              'notifications',
+              SettingsRow(
+                icon: 'bell',
+                label: 'Notifications',
+                sub: 'When a chat needs you or finishes',
+                onTap: () => _toggleNotif(!shownValue('notifications', _notif)),
+                trailing: SettingsSwitch(
+                    value: shownValue('notifications', _notif),
+                    onChanged: _toggleNotif),
+              ),
             ),
           ],
         ),
@@ -2367,7 +2355,12 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             AppearanceScreen(client: widget.client, embedded: true),
           ],
         SettingsPage.routing => [
-            RoutingScreen(client: widget.client, embedded: true)
+            RoutingScreen(
+                client: widget.client,
+                embedded: true,
+                onAddProfile: widget.onSelectPage == null
+                    ? null
+                    : () => widget.onSelectPage!(SettingsPage.models))
           ],
         SettingsPage.usage => [
             UsageScreen(client: widget.client, embedded: true)
@@ -2378,6 +2371,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
         SettingsPage.webSearch => [
             WebSearchScreen(client: widget.client, embedded: true)
           ],
+        SettingsPage.about => [AboutSnippet(client: widget.client)],
         _ => const [],
       };
 
@@ -2445,7 +2439,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
       if (_addMachineError != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0),
-          child: Text(_addMachineError!,
+          child: ErrorText(_addMachineError!,
               style: sans(12, height: 1.4, color: AppColors.danger)),
         ),
       SizedBox(height: S.s16),
@@ -2454,7 +2448,8 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             variant: BtnVariant.secondary,
             onTap: _addMachineBusy ? null : _closeAddMachine),
         SizedBox(width: S.s8),
-        Btn('Connect', busy: _addMachineBusy,
+        Btn('Connect',
+            busy: _addMachineBusy,
             disabled: !canConnect,
             onTap: canConnect ? _submitAddMachine : null),
       ]),
@@ -2479,8 +2474,12 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
             onEditingChanged: (editing) =>
                 setState(() => _modelsEditing = editing),
           ),
-        SettingsPage.routing =>
-          RoutingScreen(client: widget.client, embedded: true),
+        SettingsPage.routing => RoutingScreen(
+            client: widget.client,
+            embedded: true,
+            onAddProfile: widget.onSelectPage == null
+                ? null
+                : () => widget.onSelectPage!(SettingsPage.models)),
         SettingsPage.usage =>
           UsageScreen(client: widget.client, embedded: true),
         SettingsPage.voice =>
@@ -2500,6 +2499,7 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           ),
         SettingsPage.wakes =>
           WakesScreen(key: _wakesKey, client: widget.client, embedded: true),
+        SettingsPage.about => const SizedBox.shrink(),
       };
 
   Widget _pageBody() {
@@ -2529,12 +2529,6 @@ class SettingsSectionViewState extends State<SettingsSectionView> {
           chromeless: widget.chromeless,
           targetId: widget.targetId,
           onAddingChanged: (adding) => setState(() => _vaultAdding = adding),
-        ),
-      SettingsPage.wakes => WakesScreen(
-          key: _wakesKey,
-          client: widget.client,
-          embedded: true,
-          chromeless: widget.chromeless,
         ),
       _ => const SizedBox.shrink(),
     };
@@ -2681,7 +2675,7 @@ class _ApprovalsRowState extends State<ApprovalsRow> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _manual = current);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -2825,15 +2819,17 @@ class AppearanceScreen extends StatelessWidget {
                         style: TS.meta(),
                       ),
                     ),
-                    const SettingsGroupLabel('Typography'),
-                    ListGroup(children: typographyChildren),
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0),
-                      child: Text(
-                        'UI typeface applies to headings, chat and controls; code font applies to diffs, terminals and IDs.',
-                        style: TS.meta(),
+                    if (kFontChoice) ...[
+                      const SettingsGroupLabel('Typography'),
+                      ListGroup(children: typographyChildren),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, 0),
+                        child: Text(
+                          'UI typeface applies to headings, chat and controls; code font applies to diffs, terminals and IDs.',
+                          style: TS.meta(),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -2841,258 +2837,117 @@ class AppearanceScreen extends StatelessWidget {
           );
         }
 
-        // Four looks: Light, the device's own, Dark, and Black (Quiet dark
-        // taken down to near black). Selection reads in words as well.
-        ThemePreset preset(String name) => allPresets
-            .firstWhere((p) => p.name == name, orElse: () => allPresets.first);
-        final isQuiet = tm.current.name == 'quiet';
-        final looks = <(
-          String,
-          ThemePreset,
-          ThemePreset?,
-          bool,
-          Future<void> Function()
-        )>[
-          (
-            'Light',
-            preset('quiet-light'),
-            null,
-            !tm.followsSystem && tm.current.name == 'quiet-light',
-            () async {
-              await tm.setBlack(false);
-              await tm.applyTheme('quiet-light');
-            }
-          ),
-          (
-            'System',
-            preset('quiet-light'),
-            preset('quiet'),
-            tm.followsSystem,
-            () async {
-              await tm.setBlack(false);
-              await tm.useSystem();
-            }
-          ),
-          (
-            'Dark',
-            preset('quiet'),
-            null,
-            !tm.followsSystem && isQuiet && !tm.black,
-            () async {
-              await tm.setBlack(false);
-              await tm.applyTheme('quiet');
-            }
-          ),
-          (
-            'Black',
-            quietBlackPreset,
-            null,
-            !tm.followsSystem && isQuiet && tm.black,
-            () async {
-              await tm.applyTheme('quiet');
-              await tm.setBlack(true);
-            }
-          ),
-        ];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SettingsSectionLabel('Theme'),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < looks.length; i++) ...[
-                  if (i > 0) SizedBox(width: S.s12),
-                  Expanded(
-                    child: _ThemeTile(
-                      key: ValueKey('theme-look-${looks[i].$1.toLowerCase()}'),
-                      preset: looks[i].$2,
-                      split: looks[i].$3,
-                      label: looks[i].$1,
-                      selected: looks[i].$4,
-                      onTap: () =>
-                          unawaited(_runThemeUpdate(context, looks[i].$5)),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            SizedBox(height: S.s20),
-            ListenableBuilder(
-              listenable: DeskPrefs.instance,
-              builder: (context, _) {
-                final dp = DeskPrefs.instance;
-                return SettingsGroup(
-                  header: 'Reading',
-                  children: [
-                    SettingsRow(
-                      label: 'Text width',
-                      sub: 'How wide chats and transcripts can grow',
-                      trailing: SettingsPopup<ChatWidth>(
-                        key: const Key('appearance-chat-width'),
-                        label: dp.width.label,
-                        items: [for (final w in ChatWidth.values) (w, w.label)],
-                        selected: dp.width,
-                        onSelected: (w) => unawaited(dp.setWidth(w)),
-                      ),
-                    ),
-                    SettingsRow(
-                      label: 'Reduce motion',
-                      sub: 'Fewer and gentler animations. On by itself when '
-                          'the system asks for it.',
-                      onTap: () =>
-                          unawaited(dp.setReduceMotion(!dp.reduceMotion)),
-                      trailing: SettingsSwitch(
-                        key: const Key('appearance-reduce-motion'),
-                        value: dp.reduceMotion,
-                        onChanged: (on) => unawaited(dp.setReduceMotion(on)),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            SettingsGroup(
-              header: 'Typography',
-              children: [
-                SettingsRow(
-                  label: 'Interface font',
-                  sub: 'Headings, chat and controls',
-                  trailing: SettingsPopup<String>(
-                    key: const Key('appearance-ui-font'),
-                    label: tm.currentFont.label,
-                    items: [for (final f in allFonts) (f.family, f.label)],
-                    selected: tm.currentFont.family,
-                    onSelected: (f) => unawaited(
-                        _runThemeUpdate(context, () => tm.setFontFamily(f))),
-                  ),
-                ),
-                SettingsRow(
-                  label: 'Code font',
-                  sub: 'Diffs, terminals and IDs',
-                  trailing: SettingsPopup<String>(
-                    key: const Key('appearance-code-font'),
-                    label: tm.currentMonoFont.label,
-                    items: [for (final f in allMonoFonts) (f.family, f.label)],
-                    selected: tm.currentMonoFont.family,
-                    onSelected: (f) => unawaited(_runThemeUpdate(
-                        context, () => tm.setMonoFontFamily(f))),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
+        return const _DeskAppearance();
       },
     );
   }
 }
 
-/// Flat theme tile: the palette's own ground and ink, name, and a worded
-/// selected state so selection never rests on colour alone.
-class _ThemeTile extends StatelessWidget {
-  const _ThemeTile({
-    super.key,
-    this.split,
-    required this.preset,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-  final ThemePreset preset;
+class _DeskAppearance extends StatefulWidget {
+  const _DeskAppearance();
 
-  /// A second palette shown on the right half (System: light and dark).
-  final ThemePreset? split;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  @override
+  State<_DeskAppearance> createState() => _DeskAppearanceState();
+}
 
-  Widget _sample(ThemePreset p, BorderRadius r) => Container(
-        height: 44,
-        padding: EdgeInsets.symmetric(horizontal: S.s12),
-        alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(color: p.bg, borderRadius: r),
-        child: Text('Aa', style: sans(14, weight: W.label, color: p.fg1)),
+class _DeskAppearanceState extends State<_DeskAppearance> with SettingsSaves {
+  Widget _pick<V>(String row, String label, String? sub, String shown,
+          List<(V, String)> items, V selected, Future<void> Function(V) save,
+          {required Key key}) =>
+      savedRow(
+        row,
+        SettingsRow(
+          label: label,
+          sub: sub,
+          trailing: SettingsPopup<V>(
+            key: key,
+            label: shown,
+            items: items,
+            selected: selected,
+            onSelected: (v) => unawaited(saveRow(row, v, () => save(v))),
+          ),
+        ),
       );
 
   @override
-  Widget build(BuildContext context) {
-    final r = R.of(6);
-    final other = split;
-    final sample = other == null
-        ? Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(r),
-              border: Border.all(color: preset.border),
-            ),
-            child: _sample(preset, BorderRadius.circular(r - 1)),
-          )
-        : Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(r),
-              border: Border.all(color: AppColors.paneLine),
-            ),
-            child: Row(children: [
-              Expanded(
-                  child: _sample(preset,
-                      BorderRadius.horizontal(left: Radius.circular(r - 1)))),
-              Expanded(
-                  child: _sample(other,
-                      BorderRadius.horizontal(right: Radius.circular(r - 1)))),
-            ]),
-          );
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label theme',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            padding: EdgeInsets.all(S.s8),
-            decoration: BoxDecoration(
-              // Desktop tiles use the settings card plate; selection is the brighter edge.
-              color: kMobile
-                  ? (selected ? AppColors.surface2 : AppColors.surface1)
-                  : Grouped.card,
-              borderRadius: BorderRadius.circular(R.of(8)),
-              border: Border.all(
-                  color: selected
-                      ? (kMobile ? AppColors.border2 : AppColors.fg3)
-                      : (kMobile ? AppColors.border : Grouped.cardBorder)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                sample,
-                SizedBox(height: S.s8),
-                SizedBox(
-                  height: 20,
-                  child: Row(children: [
-                    Expanded(
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(12,
-                              weight: selected ? W.label : null,
-                              color: AppColors.fg1)),
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable:
+            Listenable.merge([ThemeManager.instance, DeskPrefs.instance]),
+        builder: (context, _) {
+          final tm = ThemeManager.instance;
+          final prefs = DeskPrefs.instance;
+          final light = tm.current.name == 'quiet-light';
+          final locked = MediaQuery.disableAnimationsOf(context);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsGroup(header: 'Colour', children: [
+                _pick(
+                    'mode',
+                    'Colour mode',
+                    null,
+                    light ? 'Light' : 'Dark',
+                    const [('quiet', 'Dark'), ('quiet-light', 'Light')],
+                    light ? 'quiet-light' : 'quiet',
+                    tm.applyTheme,
+                    key: const Key('appearance-colour-mode')),
+              ]),
+              SettingsGroup(header: 'Reading', children: [
+                _pick(
+                    'width',
+                    'Text width',
+                    'How wide chats and transcripts can grow.',
+                    prefs.width.label,
+                    [for (final w in ChatWidth.values) (w, w.label)],
+                    prefs.width,
+                    prefs.setWidth,
+                    key: const Key('appearance-chat-width')),
+                savedRow(
+                  'motion',
+                  SettingsRow(
+                    label: 'Reduce motion',
+                    sub: locked
+                        ? 'Always on while ${kMacOS ? 'macOS' : 'the system'} '
+                            'reduces motion.'
+                        : 'Use fewer and gentler animations.',
+                    onTap: locked ? null : () => _motion(!prefs.reduceMotion),
+                    trailing: SettingsSwitch(
+                      key: const Key('appearance-reduce-motion'),
+                      value: locked || prefs.reduceMotion,
+                      onChanged: locked ? null : _motion,
                     ),
-                    if (selected) ...[
-                      AppIcon('check', size: 12, color: AppColors.fg2),
-                      SizedBox(width: S.s4),
-                      Text('Selected', style: sans(11, color: AppColors.fg2)),
-                    ],
-                  ]),
+                  ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+              ]),
+              if (kFontChoice)
+                SettingsGroup(header: 'Type', children: [
+                  _pick(
+                      'font',
+                      'Interface font',
+                      'Headings, chat and controls.',
+                      tm.currentFont.label,
+                      [for (final f in allFonts) (f.family, f.label)],
+                      tm.currentFont.family,
+                      tm.setFontFamily,
+                      key: const Key('appearance-ui-font')),
+                  _pick(
+                      'code',
+                      'Code font',
+                      'Diffs, terminals and code.',
+                      tm.currentMonoFont.label,
+                      [for (final f in allMonoFonts) (f.family, f.label)],
+                      tm.currentMonoFont.family,
+                      tm.setMonoFontFamily,
+                      key: const Key('appearance-code-font')),
+                ]),
+              const SettingsFootnote('Saved on this device only.'),
+            ],
+          );
+        },
+      );
+
+  void _motion(bool on) => unawaited(
+      saveRow('motion', on, () => DeskPrefs.instance.setReduceMotion(on)));
 }
 
 Future<void> _runThemeUpdate(
@@ -3100,7 +2955,7 @@ Future<void> _runThemeUpdate(
   try {
     await action();
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
   }
 }
 
@@ -3548,7 +3403,7 @@ class _FontCardCarouselState extends State<_FontCardCarousel> {
                                       style: TextStyle(
                                         fontFamily: font.family,
                                         fontSize: widget.mono ? 16 : 20,
-                                        fontWeight: weightFor(FontWeight.w600),
+                                        fontWeight: weightFor(FontWeight.w500),
                                         color: AppColors.fg1,
                                         height: 1,
                                       ),
@@ -3775,15 +3630,24 @@ class _ConnectMachinePanel extends StatefulWidget {
   State<_ConnectMachinePanel> createState() => _ConnectMachinePanelState();
 }
 
-class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
+class _ConnectMachinePanelState extends State<_ConnectMachinePanel>
+    with SettingsDraft {
   static const _command = 'snippet serve --enable';
   final TextEditingController _link = TextEditingController();
+  final _linkFocus = FocusNode();
   bool _busy = false;
+
+  @override
+  bool get draftDirty => _link.text.trim().isNotEmpty;
+
+  @override
+  void discardDraft() => _link.clear();
   String? _error;
 
   @override
   void dispose() {
     _link.dispose();
+    _linkFocus.dispose();
     super.dispose();
   }
 
@@ -3796,13 +3660,16 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
     });
     try {
       final inst = await _connectMachineFromLink(raw);
-      if (mounted) widget.onConnected(inst);
+      if (!mounted) return;
+      _link.clear();
+      widget.onConnected(inst);
     } catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'Connection failed: $e';
+          _error = 'Connection failed: ${thrownText(e)}';
         });
+        _linkFocus.requestFocus();
       }
     }
   }
@@ -3847,21 +3714,15 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
     final canConnect = !_busy && _link.text.trim().isNotEmpty;
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            leaveDraft(widget.onCancel),
       },
       child: Focus(
         autofocus: true,
         child: Material(
           type: MaterialType.transparency,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 20),
-            padding: const EdgeInsets.fromLTRB(16, 14, 12, 16),
-            decoration: BoxDecoration(
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(R.of(10)),
-              border: Border.all(
-                  color: AppColors.paneLine, width: AppColors.hairline),
-            ),
+          child: Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3885,7 +3746,7 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                       size: 26,
                       iconSize: 13,
                       tooltip: 'Close',
-                      onTap: widget.onCancel),
+                      onTap: () => leaveDraft(widget.onCancel)),
                 ]),
                 const SizedBox(height: 18),
                 Padding(
@@ -3922,6 +3783,9 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                         decoration: _plate,
                         child: TextField(
                           controller: _link,
+                          focusNode: _linkFocus,
+                          // The link carries a token; the host is named below.
+                          obscureText: true,
                           style: mono(12.5, color: AppColors.fg1),
                           cursorColor: AppColors.fg1,
                           textAlignVertical: TextAlignVertical.center,
@@ -3936,9 +3800,15 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                           onSubmitted: (_) => _connect(),
                         ),
                       ),
+                      if (parseConnection(_link.text.trim())
+                          case (final url, _)) ...[
+                        const SizedBox(height: 8),
+                        Text('Connects to ${hostOf(url)}',
+                            style: sans(12, color: AppColors.fg3)),
+                      ],
                       if (_error != null) ...[
                         const SizedBox(height: 8),
-                        Text(_error!,
+                        ErrorText(_error!,
                             style:
                                 sans(12, height: 1.4, color: AppColors.danger)),
                       ],
@@ -3951,7 +3821,8 @@ class _ConnectMachinePanelState extends State<_ConnectMachinePanel> {
                               'The link and its token stay on this device',
                               style: sans(12, color: AppColors.fg3)),
                         ),
-                        Btn('Connect', busy: _busy,
+                        Btn('Connect',
+                            busy: _busy,
                             small: true,
                             disabled: !canConnect,
                             onTap: canConnect ? _connect : null),

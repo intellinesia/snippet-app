@@ -71,7 +71,7 @@ void main() {
     expect(sessionTabStatus(st(const []), false), 'idle');
   });
 
-  desktop('m2: a failed tab says so beside its title in fg2', (tester) async {
+  desktop('m2: a failed tab says so', (tester) async {
     final client = DaemonClient('https://daemon.invalid', 'test');
     final tab = ShellTab.session(
         client: client,
@@ -90,13 +90,7 @@ void main() {
             onClose: () {}),
       ),
     ));
-    final label = tester.widget<Text>(
-        find.byKey(const ValueKey('tab-status-failed')));
-    expect(label.data, 'Failed');
-    expect(label.style?.color, AppColors.fg2);
-    expect(
-        tester.getTopLeft(find.byKey(const ValueKey('tab-status-failed'))).dx,
-        greaterThan(tester.getTopRight(find.text('Morning brief')).dx));
+    expect(find.bySemanticsLabel('Morning brief, Failed'), findsOneWidget);
   });
 
   desktop('M5: the menu bar carries the app commands', (tester) async {

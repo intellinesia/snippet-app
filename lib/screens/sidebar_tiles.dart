@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
+import '../desk/desk_tip.dart';
+import '../keyboard_moves.dart';
 import '../mochi.dart';
 import '../platform.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../fill_decoration.dart';
 
-// The dark sidebar keeps labels near B6; a selected title goes to fg1.
 Color sidebarTitleInk() {
-  if (!kMobile && currentTheme.name == 'quiet') {
-    return const Color(0xFFC2C2C8);
-  }
-  if (!kMobile && currentTheme.name == 'quiet-light') return PaneRow.labelOn;
-  return AppColors.fg2;
+  return AppColors.quietDesk ? Desk.listText : AppColors.fg2;
 }
 
 /// Selected sidebar row: an s3 plate (hover is s2) at [kSidebarRowRadius],
@@ -307,27 +306,24 @@ class _SectionBtn extends StatefulWidget {
   State<_SectionBtn> createState() => _SectionBtnState();
 }
 
-class _SectionBtnState extends State<_SectionBtn> {
+class _SectionBtnState extends State<_SectionBtn> with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.enabled && widget.onTap != null;
     final radius = BorderRadius.circular(R.of(6));
-    final fill = _focus
+    final fill = keyFocus
         ? AppColors.sidebarFocus
         : _hover && enabled
             ? AppColors.hoverPlate
             : Colors.transparent;
-    return Tooltip(
-      message: widget.tooltip,
+    return IconName(
+      widget.tooltip,
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
-        onFocusChange: (v) => setState(() => _focus = v &&
-            FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional),
+        onFocusChange: focusChanged,
         child: MouseRegion(
           onEnter: (_) => setState(() => _hover = true),
           onExit: (_) => setState(() => _hover = false),
@@ -349,7 +345,7 @@ class _SectionBtnState extends State<_SectionBtn> {
                     width: 24,
                     height: 24,
                     decoration:
-                        BoxDecoration(color: fill, borderRadius: radius),
+                        FillDecoration(color: fill, borderRadius: radius),
                     child: Center(
                       child: AppIcon(widget.icon,
                           size: widget.iconSize,
@@ -357,7 +353,7 @@ class _SectionBtnState extends State<_SectionBtn> {
                               (enabled ? AppColors.fg3 : AppColors.fgDisabled)),
                     ),
                   ),
-                  if (_focus)
+                  if (keyFocus)
                     Positioned(
                       left: 0,
                       top: 0,
@@ -448,7 +444,7 @@ class _SidebarNavRowState extends State<SidebarNavRow> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
+                decoration: FillDecoration(
                   color: fill,
                   borderRadius: BorderRadius.circular(R.of(7)),
                 ),

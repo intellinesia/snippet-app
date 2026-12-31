@@ -5,7 +5,8 @@ import 'package:markdown/markdown.dart' as md;
 
 import '../api.dart';
 import '../canvas/canvas_link.dart';
-import '../canvas/artifact_link_card.dart' show linkCardFor;
+import '../desk/reader/reader_markdown.dart';
+import '../canvas/artifact_link_card.dart' show linkCardFor, linkCardsFor;
 import '../media_views.dart';
 import '../message_reactions.dart';
 import '../plain_text.dart';
@@ -14,6 +15,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'chat_style.dart';
 import 'desktop_rich_cards.dart';
+import 'fold_card.dart';
+import 'open_cards.dart';
+import 'signal_row.dart' show agentDisplayName;
 import 'inline_refs.dart';
 import 'link_preview.dart';
 export 'link_preview.dart'
@@ -86,6 +90,22 @@ class _CanvasSegment extends _BodySegment {
   final CanvasMarkdownSegment card;
 }
 
+/// Segments in runs: each canvas or artifact link run is one group, every
+/// other segment a group of its own.
+List<List<_BodySegment>> _runs(List<_BodySegment> segs) {
+  final out = <List<_BodySegment>>[];
+  for (final s in segs) {
+    if (s is _CanvasSegment &&
+        out.isNotEmpty &&
+        out.last.first is _CanvasSegment) {
+      out.last.add(s);
+    } else {
+      out.add([s]);
+    }
+  }
+  return out;
+}
+
 List<_BodySegment> _splitBodySegments(String shown) {
   final unwrapped = unwrapCodedLinks(shown);
   final canvasSegs = splitCanvasMarkdown(unwrapped);
@@ -154,17 +174,7 @@ String _blockquotePlainText(md.Node node) {
 }
 
 Widget _phoneListBullet(MarkdownBulletParameters parameters) {
-  if (!kMobile) {
-    return Text(
-      parameters.style == BulletStyle.unorderedList
-          ? '•'
-          : '${parameters.index + 1}.',
-      textAlign: parameters.style == BulletStyle.unorderedList
-          ? TextAlign.center
-          : TextAlign.right,
-      style: sans(15, color: AppColors.fg2),
-    );
-  }
+  if (!kMobile) return readerBullet(parameters);
   if (parameters.style == BulletStyle.unorderedList) {
     // A glyph, not a drawn dot: list rows align on the text baseline, and a
     // box with no baseline gets pinned to the top of the row.
@@ -621,61 +631,54 @@ class _ForwardedBlock extends StatelessWidget {
     final text =
         normalizeLiteralNewlines(hideAttachmentMarkers(quote.text)).trim();
     final attachments = parseSentAttachments(quote.text);
-    final place = quote.place.isEmpty ? '' : ' in a ${quote.place}';
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: IntrinsicHeight(
-        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(width: 2, color: AppColors.fg3),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Forwarded from ${quote.from}$place',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(12,
-                          weight: FontWeight.w500, color: AppColors.fg2)),
-                  if (text.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    MarkdownBody(
-                      data: unwrapCodedLinks(text),
-                      selectable: false,
-                      softLineBreak: softLineBreak,
-                      extensionSet: chatMarkdownExtensions,
-                      inlineSyntaxes: refInlineSyntaxes,
-                      styleSheet: styleSheet,
-                      builders: <String, MarkdownElementBuilder>{
-                        'pre': PreBlockBuilder(),
-                        ...refBuilders,
-                      },
-                      bulletBuilder: _phoneListBullet,
-                      onTapLink: (txt, href, title) =>
-                          openMarkdownLink(href, context, txt),
-                    ),
-                  ],
-                  for (final a in attachments) ...[
-                    const SizedBox(height: 4),
-                    QuotedReplyLine(
-                      text: a.name ??
-                          (a.path.isEmpty ? 'Attachment' : baseName(a.path)),
-                      author:
-                          a.kind == MediaKind.image ? 'Image' : 'Attachment',
-                      mine: mine,
-                    ),
-                  ],
-                ],
-              ),
+    final from =
+        quote.from == 'you' ? quote.from : agentDisplayName(quote.from);
+    final gaps = kMobile ? null : ReaderGaps(blocks: 8);
+    final words = styleSheet.copyWith(p: FoldCard.bodyStyle);
+    return FoldCard(
+      id: Object.hash('forward', quote.from, quote.text),
+      // The reply arrow, facing the other way.
+      lead: Transform.flip(
+          flipX: true,
+          child: AppIcon('corner-up-left', size: 16, color: AppColors.fg2)),
+      name: kMobile
+          ? (quote.from == 'you' ? 'You' : from)
+          : 'Forwarded from $from',
+      kind: quote.place.isEmpty ? '' : 'in a ${quote.place}',
+      text: firstWords(text),
+      files: attachments.length,
+      more: attachments.isNotEmpty || moreThanFirstWords(text),
+      body: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (text.isNotEmpty)
+            MarkdownBody(
+              data: unwrapCodedLinks(text),
+              selectable: false,
+              softLineBreak: softLineBreak,
+              extensionSet: chatMarkdownExtensions,
+              inlineSyntaxes: refInlineSyntaxes,
+              styleSheet: words,
+              builders: <String, MarkdownElementBuilder>{
+                'pre': gaps?.pre ?? PreBlockBuilder(),
+                ...refBuilders,
+              },
+              paddingBuilders: gaps?.paddings ?? const {},
+              bulletBuilder: _phoneListBullet,
+              onTapLink: (txt, href, title) =>
+                  openMarkdownLink(href, context, txt),
             ),
-          ),
-        ]),
+          for (final a in attachments) ...[
+            const SizedBox(height: 4),
+            QuotedReplyLine(
+              text: a.name ??
+                  (a.path.isEmpty ? 'Attachment' : baseName(a.path)),
+              author: a.kind == MediaKind.image ? 'Image' : 'Attachment',
+              mine: mine,
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -702,12 +705,17 @@ class ChatMessageBody extends StatelessWidget {
     this.softLineBreak = false,
     this.forwarded,
     this.attachments,
+    this.blockGap,
   });
 
   final DaemonClient client;
   final String body;
   final bool mine;
   final bool draft;
+
+  /// Desktop: the space between paragraphs, 8 in a bubble and 16 elsewhere
+  /// unless set.
+  final double? blockGap;
 
   /// The event's `attachments` field; null or empty reads [body] markers.
   final Object? attachments;
@@ -742,58 +750,49 @@ class ChatMessageBody extends StatelessWidget {
             blockquoteDecoration: const BoxDecoration(),
           )
         : textStyle;
-    final builders = <String, MarkdownElementBuilder>{
-      'pre': PreBlockBuilder(),
-      if (showDraft) 'blockquote': DraftBlockBuilder(mine: mine),
-      ...refBuilders,
-    };
-    Widget? textWidget;
-    if (segments.length == 1 && segments.first is _MarkdownSegment) {
-      final seg = segments.first as _MarkdownSegment;
-      textWidget = MarkdownBody(
-        data: unwrapCodedLinks(markdown?.call(seg.text) ?? seg.text),
+    Widget prose(String text) {
+      final gaps = kMobile
+          ? null
+          : ReaderGaps(blocks: blockGap ?? (InBubble.of(context) ? 8 : 16));
+      return MarkdownBody(
+        data: unwrapCodedLinks(markdown?.call(text) ?? text),
         selectable: false,
         softLineBreak: softLineBreak,
         extensionSet: chatMarkdownExtensions,
         inlineSyntaxes: refInlineSyntaxes,
         styleSheet: styleSheet,
-        builders: builders,
+        builders: {
+          'pre': gaps?.pre ?? PreBlockBuilder(),
+          if (showDraft) 'blockquote': DraftBlockBuilder(mine: mine),
+          ...refBuilders,
+        },
+        paddingBuilders: gaps?.paddings ?? const {},
         bulletBuilder: _phoneListBullet,
         onTapLink: (txt, href, title) => openMarkdownLink(href, context, txt),
       );
+    }
+
+    Widget? textWidget;
+    if (segments.length == 1 && segments.first is _MarkdownSegment) {
+      final seg = segments.first as _MarkdownSegment;
+      textWidget = prose(seg.text);
     } else if (segments.isNotEmpty) {
       textWidget = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (var i = 0; i < segments.length; i++) ...[
+          for (final (i, run) in _runs(segments).indexed) ...[
             if (i > 0)
               SizedBox(
-                height: !kMobile &&
-                        (segments[i] is! _MarkdownSegment ||
-                            segments[i - 1] is! _MarkdownSegment)
-                    ? (segments[i] is! _MarkdownSegment &&
-                            segments[i - 1] is! _MarkdownSegment
-                        ? 8
-                        : 10)
-                    : S.s6,
+                height: kMobile ? S.s6 : 16,
               ),
-            switch (segments[i]) {
-              _MarkdownSegment(:final text) => MarkdownBody(
-                  data: unwrapCodedLinks(markdown?.call(text) ?? text),
-                  selectable: false,
-                  softLineBreak: softLineBreak,
-                  extensionSet: chatMarkdownExtensions,
-                  inlineSyntaxes: refInlineSyntaxes,
-                  styleSheet: styleSheet,
-                  builders: builders,
-                  bulletBuilder: _phoneListBullet,
-                  onTapLink: (txt, href, title) =>
-                      openMarkdownLink(href, context, txt),
-                ),
+            switch (run.first) {
+              _MarkdownSegment(:final text) => prose(text),
               _LinkSegment(:final url, :final uri) =>
                 _LinkCard(url: url, uri: uri),
-              _CanvasSegment(:final card) => linkCardFor(card, client),
+              // Shared things one after another: one stack, or one row.
+              _CanvasSegment() => linkCardsFor(
+                  [for (final c in run) (c as _CanvasSegment).card], client),
             },
           ],
         ],
@@ -807,7 +806,7 @@ class ChatMessageBody extends StatelessWidget {
         : (kMobile ? textWidget : MessageSelectionArea(child: textWidget));
     final hasExtras = attachments.isNotEmpty || pasted.isNotEmpty;
     final hasOwn = styledText != null || hasExtras;
-    final Widget content;
+    Widget content;
     if (!hasExtras) {
       content = styledText ?? const SizedBox.shrink();
     } else {
@@ -820,8 +819,9 @@ class ChatMessageBody extends StatelessWidget {
               client: client,
               text: body,
               attachments: this.attachments,
-              crossAxisAlignment:
-                  mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              crossAxisAlignment: kMobile && mine
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
             ),
             if (styledText != null || pasted.isNotEmpty) SizedBox(height: S.s6),
           ],
@@ -833,6 +833,7 @@ class ChatMessageBody extends StatelessWidget {
         ],
       );
     }
+    if (mine) content = KeepOpen(child: content);
     final quote = forwarded;
     if (quote == null) return content;
     return Column(
@@ -897,8 +898,13 @@ List<ChatBodyPiece>? chatBodyPieces(String body) {
       } else {
         out.add(ChatTextPiece(s.text));
       }
+    } else if (s is _CanvasSegment &&
+        out.isNotEmpty &&
+        out.last is ChatCardPiece &&
+        (out.last as ChatCardPiece)._seg is List<_CanvasSegment>) {
+      ((out.last as ChatCardPiece)._seg as List<_CanvasSegment>).add(s);
     } else {
-      out.add(ChatCardPiece(s));
+      out.add(ChatCardPiece(s is _CanvasSegment ? <_CanvasSegment>[s] : s));
     }
   }
   return out;
@@ -909,6 +915,8 @@ Widget chatCardFor(ChatCardPiece piece, DaemonClient client) =>
     switch (piece._seg) {
       _LinkSegment(:final url, :final uri) => _LinkCard(url: url, uri: uri),
       _CanvasSegment(:final card) => linkCardFor(card, client),
+      final List<_CanvasSegment> run =>
+        linkCardsFor([for (final c in run) c.card], client),
       _ => const SizedBox.shrink(),
     };
 
@@ -1030,19 +1038,21 @@ class ChatMessageWithAttachments extends StatelessWidget {
       client: client,
       text: body,
       attachments: attachments,
-      crossAxisAlignment:
-          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: kMobile && mine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
     );
     if (!chatMessageHasTextContent(body) && forwarded == null) {
       return withQuote(media);
     }
     return withQuote(Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment:
-          mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: kMobile && mine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         media,
-        SizedBox(height: S.s6),
+        SizedBox(height: kMobile ? S.s6 : 4),
         textOrPieces(),
       ],
     ));

@@ -34,12 +34,15 @@ dependencies:
   file_picker: ^12.0.0
   share_plus: ^13.3.0
   path_provider: ^2.1.5
+  package_info_plus: ^10.2.1
   media_store_plus: ^0.1.3
   open_filex: ^4.7.0
   video_player: ^2.11.1
   chewie: ^1.13.1
   audioplayers: ^6.8.1
-  xterm: ^4.0.0
+  # Carried copy with a typing fix, see third_party/xterm/VENDORED.md.
+  xterm:
+    path: third_party/xterm
   pasteboard: ^0.5.0
   webview_flutter: ^4.14.1
   flutter_foreground_task: ^11.0.3
@@ -55,6 +58,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/icon.png
     - assets/art/
     - assets/providers/
     - assets/avatars/
@@ -105,131 +109,28 @@ flutter:
     - assets/avatars/44/
     - assets/avatars/45/
     - assets/avatars/46/
-    - assets/icons/quiet/
+    - assets/icons/
   fonts:
-    - family: Solar
+    - family: SnippetIcons
       fonts:
-        - asset: assets/fonts/Solar.ttf
-    - family: SolarFill
+        - asset: assets/fonts/SnippetIcons.ttf
+    - family: SnippetText
       fonts:
-        - asset: assets/fonts/Solar-Fill.ttf
-    - family: Cove
-      fonts:
-        - asset: assets/fonts/Cove-400.ttf
+        - asset: assets/fonts/SnippetText-400.ttf
           weight: 400
-        - asset: assets/fonts/Cove-500.ttf
+        - asset: assets/fonts/SnippetText-500.ttf
           weight: 500
-        - asset: assets/fonts/Cove-600.ttf
+        - asset: assets/fonts/SnippetText-600.ttf
           weight: 600
-        - asset: assets/fonts/Cove-700.ttf
-          weight: 700
-    - family: Geist
+    - family: SnippetCode
       fonts:
-        - asset: assets/fonts/Geist-400.ttf
+        - asset: assets/fonts/SnippetCode-400.ttf
           weight: 400
-        - asset: assets/fonts/Geist-500.ttf
+        - asset: assets/fonts/SnippetCode-500.ttf
           weight: 500
-        - asset: assets/fonts/Geist-600.ttf
+        - asset: assets/fonts/SnippetCode-600.ttf
           weight: 600
-    - family: Halden
-      fonts:
-        - asset: assets/fonts/Halden-400.ttf
-          weight: 400
-        - asset: assets/fonts/Halden-500.ttf
-          weight: 500
-        - asset: assets/fonts/Halden-600.ttf
-          weight: 600
-        - asset: assets/fonts/Halden-700.ttf
-          weight: 700
-    - family: Tessera
-      fonts:
-        - asset: assets/fonts/Tessera-400.ttf
-          weight: 400
-        - asset: assets/fonts/Tessera-500.ttf
-          weight: 500
-        - asset: assets/fonts/Tessera-600.ttf
-          weight: 600
-        - asset: assets/fonts/Tessera-700.ttf
-          weight: 700
-    - family: Pebble
-      fonts:
-        - asset: assets/fonts/Pebble-400.ttf
-          weight: 400
-        - asset: assets/fonts/Pebble-500.ttf
-          weight: 500
-        - asset: assets/fonts/Pebble-600.ttf
-          weight: 600
-        - asset: assets/fonts/Pebble-700.ttf
-          weight: 700
-    - family: Beacon
-      fonts:
-        - asset: assets/fonts/Beacon-400.ttf
-          weight: 400
-        - asset: assets/fonts/Beacon-500.ttf
-          weight: 500
-        - asset: assets/fonts/Beacon-600.ttf
-          weight: 600
-        - asset: assets/fonts/Beacon-700.ttf
-          weight: 700
-    - family: Mallow
-      fonts:
-        - asset: assets/fonts/Mallow-400.ttf
-          weight: 400
-        - asset: assets/fonts/Mallow-500.ttf
-          weight: 500
-        - asset: assets/fonts/Mallow-600.ttf
-          weight: 600
-        - asset: assets/fonts/Mallow-700.ttf
-          weight: 700
-    - family: Rondel
-      fonts:
-        - asset: assets/fonts/Rondel-400.ttf
-          weight: 400
-        - asset: assets/fonts/Rondel-500.ttf
-          weight: 500
-        - asset: assets/fonts/Rondel-600.ttf
-          weight: 600
-        - asset: assets/fonts/Rondel-700.ttf
-          weight: 700
-    - family: Alder
-      fonts:
-        - asset: assets/fonts/Alder-400.ttf
-          weight: 400
-        - asset: assets/fonts/Alder-500.ttf
-          weight: 500
-        - asset: assets/fonts/Alder-600.ttf
-          weight: 600
-        - asset: assets/fonts/Alder-700.ttf
-          weight: 700
-    - family: Signal
-      fonts:
-        - asset: assets/fonts/Signal-400.ttf
-          weight: 400
-        - asset: assets/fonts/Signal-500.ttf
-          weight: 500
-        - asset: assets/fonts/Signal-600.ttf
-          weight: 600
-        - asset: assets/fonts/Signal-700.ttf
-          weight: 700
-    - family: Fathom
-      fonts:
-        - asset: assets/fonts/Fathom-400.ttf
-          weight: 400
-        - asset: assets/fonts/Fathom-500.ttf
-          weight: 500
-        - asset: assets/fonts/Fathom-600.ttf
-          weight: 600
-        - asset: assets/fonts/Fathom-700.ttf
-          weight: 700
-    - family: Tally
-      fonts:
-        - asset: assets/fonts/Tally-400.ttf
-          weight: 400
-        - asset: assets/fonts/Tally-500.ttf
-          weight: 500
-        - asset: assets/fonts/Tally-600.ttf
-          weight: 600
-        - asset: assets/fonts/Tally-700.ttf
+        - asset: assets/fonts/SnippetCode-700.ttf
           weight: 700
     - family: Literata
       fonts:
@@ -238,136 +139,6 @@ flutter:
         - asset: assets/fonts/Literata-400-italic.ttf
           weight: 400
           style: italic
-    - family: GeistMono
-      fonts:
-        - asset: assets/fonts/GeistMono-400.ttf
-          weight: 400
-        - asset: assets/fonts/GeistMono-500.ttf
-          weight: 500
-        - asset: assets/fonts/GeistMono-600.ttf
-          weight: 600
-        - asset: assets/fonts/GeistMono-700.ttf
-          weight: 700
-    - family: Inter
-      fonts:
-        - asset: assets/fonts/Inter-400.ttf
-          weight: 400
-        - asset: assets/fonts/Inter-500.ttf
-          weight: 500
-        - asset: assets/fonts/Inter-600.ttf
-          weight: 600
-        - asset: assets/fonts/Inter-700.ttf
-          weight: 700
-    - family: PlusJakartaSans
-      fonts:
-        - asset: assets/fonts/PlusJakartaSans-400.ttf
-          weight: 400
-        - asset: assets/fonts/PlusJakartaSans-500.ttf
-          weight: 500
-        - asset: assets/fonts/PlusJakartaSans-600.ttf
-          weight: 600
-        - asset: assets/fonts/PlusJakartaSans-700.ttf
-          weight: 700
-    - family: DMSans
-      fonts:
-        - asset: assets/fonts/DMSans-400.ttf
-          weight: 400
-        - asset: assets/fonts/DMSans-500.ttf
-          weight: 500
-        - asset: assets/fonts/DMSans-600.ttf
-          weight: 600
-        - asset: assets/fonts/DMSans-700.ttf
-          weight: 700
-    - family: SpaceGrotesk
-      fonts:
-        - asset: assets/fonts/SpaceGrotesk-400.ttf
-          weight: 400
-        - asset: assets/fonts/SpaceGrotesk-500.ttf
-          weight: 500
-        - asset: assets/fonts/SpaceGrotesk-600.ttf
-          weight: 600
-        - asset: assets/fonts/SpaceGrotesk-700.ttf
-          weight: 700
-    - family: Outfit
-      fonts:
-        - asset: assets/fonts/Outfit-400.ttf
-          weight: 400
-        - asset: assets/fonts/Outfit-500.ttf
-          weight: 500
-        - asset: assets/fonts/Outfit-600.ttf
-          weight: 600
-        - asset: assets/fonts/Outfit-700.ttf
-          weight: 700
-    - family: Manrope
-      fonts:
-        - asset: assets/fonts/Manrope-400.ttf
-          weight: 400
-        - asset: assets/fonts/Manrope-500.ttf
-          weight: 500
-        - asset: assets/fonts/Manrope-600.ttf
-          weight: 600
-        - asset: assets/fonts/Manrope-700.ttf
-          weight: 700
-    - family: IBMPlexSans
-      fonts:
-        - asset: assets/fonts/IBMPlexSans-400.ttf
-          weight: 400
-        - asset: assets/fonts/IBMPlexSans-500.ttf
-          weight: 500
-        - asset: assets/fonts/IBMPlexSans-600.ttf
-          weight: 600
-        - asset: assets/fonts/IBMPlexSans-700.ttf
-          weight: 700
-    - family: JetBrainsMono
-      fonts:
-        - asset: assets/fonts/JetBrainsMono-400.ttf
-          weight: 400
-        - asset: assets/fonts/JetBrainsMono-500.ttf
-          weight: 500
-        - asset: assets/fonts/JetBrainsMono-600.ttf
-          weight: 600
-        - asset: assets/fonts/JetBrainsMono-700.ttf
-          weight: 700
-    - family: FiraCode
-      fonts:
-        - asset: assets/fonts/FiraCode-400.ttf
-          weight: 400
-        - asset: assets/fonts/FiraCode-500.ttf
-          weight: 500
-        - asset: assets/fonts/FiraCode-600.ttf
-          weight: 600
-        - asset: assets/fonts/FiraCode-700.ttf
-          weight: 700
-    - family: IBMPlexMono
-      fonts:
-        - asset: assets/fonts/IBMPlexMono-400.ttf
-          weight: 400
-        - asset: assets/fonts/IBMPlexMono-500.ttf
-          weight: 500
-        - asset: assets/fonts/IBMPlexMono-600.ttf
-          weight: 600
-        - asset: assets/fonts/IBMPlexMono-700.ttf
-          weight: 700
-    - family: SourceCodePro
-      fonts:
-        - asset: assets/fonts/SourceCodePro-400.ttf
-          weight: 400
-        - asset: assets/fonts/SourceCodePro-500.ttf
-          weight: 500
-        - asset: assets/fonts/SourceCodePro-600.ttf
-          weight: 600
-        - asset: assets/fonts/SourceCodePro-700.ttf
-          weight: 700
-    - family: Inconsolata
-      fonts:
-        - asset: assets/fonts/Inconsolata-400.ttf
-          weight: 400
-        - asset: assets/fonts/Inconsolata-500.ttf
-          weight: 500
-        - asset: assets/fonts/Inconsolata-600.ttf
-          weight: 600
-        - asset: assets/fonts/Inconsolata-700.ttf
-          weight: 700
 
 flutter_launcher_icons:
   android: true

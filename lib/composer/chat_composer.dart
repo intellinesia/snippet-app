@@ -6,16 +6,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ambient/live_caption.dart';
+import '../desktop_pick.dart' show maxMessageAttachments;
+import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../motion.dart';
 import '../platform.dart';
 import '../theme.dart';
 import 'composer_card.dart';
+import 'desk_plus_menu.dart';
+import 'attachment_tile.dart';
+import 'composer_wait_line.dart';
 import 'voice_note.dart';
 
 /// Desktop transcript column; the composer card uses the same measure.
 /// The chat column's cap on desktop, as picked under Text width in Settings.
 double get kChatMeasure => DeskPrefs.instance.chatMeasure;
-double get kDesktopComposerWidth => kChatMeasure;
 
 /// The one composer for session chats, agent threads and group threads, on
 /// phone and desktop: field, attach, voice note, send and stop, docked with
@@ -32,15 +36,17 @@ class ChatComposer extends StatelessWidget {
     required this.hasDraft,
     this.listen,
     required this.onAttach,
+    this.onAttachPhotos,
     this.onAttachFrom,
     this.attach,
     this.deskAttach,
-    this.deskRecipient,
+    this.deskModel,
     this.onStop,
     this.onSteer,
     this.running = false,
     this.sending = false,
-    this.recipient = '',
+    this.fileCount = 0,
+    this.uploading = false,
     this.onRecordMore,
     this.above = const [],
     this.attachments,
@@ -51,16 +57,24 @@ class ChatComposer extends StatelessWidget {
     this.fieldWrapper,
     this.contentInsertion,
     this.trailing,
-    this.deskModel,
-    this.deskCold,
-    this.deskHint,
-    this.deskUsage,
+    this.deskNotes = const [],
     this.highlight = false,
     this.attentionExclude,
     this.besideCard,
     this.hintColor,
     this.quietCapsule = false,
+    this.offline = false,
+    this.stopping = false,
+    this.fileProblem,
+    this.notSent = '',
+    this.lastSent,
   });
+
+  /// Why the message in the box did not go out. Desktop only.
+  final String notSent;
+
+  /// Desktop: the newest message of yours, which Up brings back to an empty box.
+  final ValueGetter<String>? lastSent;
 
   final TextEditingController input;
   final FocusNode focus;
@@ -77,6 +91,9 @@ class ChatComposer extends StatelessWidget {
   /// Default attach button action; [attach] replaces the phone button.
   final VoidCallback onAttach;
 
+  /// Desktop: Photos in the + menu, for a chat that can pick images alone.
+  final VoidCallback? onAttachPhotos;
+
   /// Phone attach with the tapped button as anchor, for the anchored menu.
   final void Function(BuildContext anchor)? onAttachFrom;
   final Widget? attach;
@@ -84,17 +101,17 @@ class ChatComposer extends StatelessWidget {
   /// Desktop-specific attach control; [attach] remains the phone slot.
   final Widget? deskAttach;
 
-  /// Recipient label or chip immediately left of the desktop action button.
-  final Widget? deskRecipient;
+  /// Desktop: the session's inference profile, beside mic and send.
+  final Widget Function(bool compact)? deskModel;
 
-  /// Stop is offered while [running]; [onSteer] is the long-press send.
+  /// Stop is offered while [running]; [onSteer] is the phone's long-press send
+  /// and the desktop's second shortcut.
   final VoidCallback? onStop;
   final VoidCallback? onSteer;
   final bool running;
   final bool sending;
-
-  /// Who a voice note is for, named on the desktop recorder.
-  final String recipient;
+  final int fileCount;
+  final bool uploading;
 
   /// Attach this take and record another; defaults to the controller's own.
   final VoidCallback? onRecordMore;
@@ -111,12 +128,9 @@ class ChatComposer extends StatelessWidget {
   final Widget Function(Widget field)? fieldWrapper;
   final ContentInsertionConfiguration? contentInsertion;
   final Widget Function(bool compact)? trailing;
-  final Widget? deskModel;
-  final Widget? deskCold;
-  final Widget? Function()? deskHint;
 
-  /// Context usage, shown at the right of the line under the card.
-  final Widget? deskUsage;
+  /// See [DeskComposerCard.notes].
+  final List<Widget> deskNotes;
   final bool highlight;
   final String? attentionExclude;
 
@@ -128,21 +142,67 @@ class ChatComposer extends StatelessWidget {
   /// hairline edge, tonal attach and mic, a bright 48pt send end-cap.
   final bool quietCapsule;
 
+  /// Desktop: nothing can be sent. The screen says so in [above].
+  final bool offline;
+
+  /// Desktop: Stop was pressed and the turn has not ended yet.
+  final bool stopping;
+
+  /// Desktop: why the attached files stop the message from being sent.
+  final ValueGetter<String?>? fileProblem;
+
+  /// Desktop: the one line over the card. What stops the message comes before
+  /// what it answers.
+  Widget? _notice() {
+    if (highlight) {
+      return const ComposerWaitLine(
+          key: ValueKey('composer-drop'),
+          icon: 'upload',
+          text: 'Drop to attach');
+    }
+    if (offline) return null;
+    final problem = fileProblem?.call();
+    if (problem != null) {
+      return ComposerWaitLine(
+          key: const ValueKey('composer-file-problem'),
+          icon: 'alert-circle',
+          text: problem);
+    }
+    if (notSent.isNotEmpty && hasDraft()) {
+      return ComposerWaitLine(
+          key: const ValueKey('composer-not-sent'),
+          icon: 'alert-circle',
+          text: 'Not sent. $notSent');
+    }
+    if (fileCount >= maxMessageAttachments) {
+      return const ComposerWaitLine(
+          key: ValueKey('composer-file-limit'),
+          icon: 'alert-circle',
+          text: 'Attachment limit reached. Remove a file to add another.');
+    }
+    return banner;
+  }
+
   Map<ShortcutActivator, VoidCallback> get _bindings =>
       shortcuts ??
       {
         const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (!kMobile && canSend()) onSend();
+          if (!kMobile && (canSend() || uploading)) onSend();
         },
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): onSend,
         const SingleActivator(LogicalKeyboardKey.enter, control: true): onSend,
+        // Choose files, as the + menu says.
+        if (!kMobile)
+          SingleActivator(LogicalKeyboardKey.keyU,
+              meta: kMacOS, control: !kMacOS): onAttach,
       };
 
   void _submit() {
     if (canSend()) onSend();
   }
 
-  Widget _phoneCard() => ComposerCard(
+  Widget _phoneCard({Widget? files}) => ComposerCard(
+        files: files,
         highlight: highlight,
         quiet: quietCapsule,
         text: input,
@@ -215,67 +275,58 @@ class ChatComposer extends StatelessWidget {
     );
   }
 
-  Widget _deskCard(Widget? attachmentBar) {
+  void _recall(String text) => input.value = TextEditingValue(
+      text: text, selection: TextSelection.collapsed(offset: text.length));
+
+  Widget _deskCard({Widget? files}) {
     Widget field = TextField(
       controller: input,
       focusNode: focus,
-      contentInsertionConfiguration: kMobile ? contentInsertion : null,
       minLines: 1,
-      maxLines: 4,
+      maxLines: null,
       cursorWidth: 1.5,
       cursorColor: AppColors.fg1,
       onSubmitted: (_) => _submit(),
       style: DeskComposerCard.fieldStyle,
-      decoration: DeskComposerCard.decoration(hint),
+      decoration: DeskComposerCard.decoration(stopping ? 'Stopping' : hint),
     );
     if (fieldWrapper != null) field = fieldWrapper!(field);
+    final stop = running && onStop != null && !hasDraft();
+    final last = input.text.isEmpty ? lastSent?.call() ?? '' : '';
     return DeskComposerCard(
-      attentionExclude: attentionExclude,
-      highlight: highlight,
-      focus: focus,
-      attachments: attachmentBar,
-      field: CallbackShortcuts(bindings: _bindings, child: field),
+      files: files,
+      field: CallbackShortcuts(bindings: {
+        ..._bindings,
+        // Anywhere else Up moves the caret.
+        if (last.isNotEmpty)
+          const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+              _recall(last),
+      }, child: field),
       attach: deskAttach ??
-          DeskIconButton('plus',
-              tooltip: 'Attach',
-              onTap: onAttach,
-              iconSize: 14,
-              color: AppColors.fg2),
+          DeskComposerPlusButton(
+              onFile: onAttach, onPhoto: onAttachPhotos, enabled: !offline),
       model: deskModel,
-      cold: deskCold,
-      hint: deskHint?.call(),
-      recipient: deskRecipient,
-      usage: deskUsage,
-      // The mic always sits beside send, as its own button.
+      notes: deskNotes,
       mic: kCanRecord
-          ? DeskIconButton('mic',
+          ? ReaderIconButton('mic',
               tooltip: 'Record',
-              onTap: () => unawaited(voice.toggleRecording()),
-              iconSize: 14,
-              color: AppColors.fg3)
+              size: 30,
+              iconSize: 17,
+              onTap: () => unawaited(voice.toggleRecording()))
           : null,
-      action: _deskAction(),
+      action: DeskSendButton(
+        busy: sending,
+        stop: stop,
+        steers: running && onSteer != null,
+        onTap: offline
+            ? null
+            : stop
+                ? (stopping ? null : onStop)
+                : canSend() && fileProblem?.call() == null
+                    ? onSend
+                    : null,
+      ),
     );
-  }
-
-  /// Desktop has one 28×28 action. It is mic when empty, send when armed,
-  /// stop while the turn runs, and a spinner while a stop/send is in flight.
-  Widget _deskAction() {
-    if (sending) {
-      return DeskActionButton(
-          icon: 'arrow-up', tooltip: 'Sending', busy: true, onTap: null);
-    }
-    if (running && onStop != null) {
-      return DeskActionButton(
-          icon: 'stop', tooltip: 'Stop', soft: true, onTap: onStop);
-    }
-    if (canSend()) {
-      return DeskActionButton(
-          icon: 'arrow-up', tooltip: 'Send', on: true, onTap: onSend);
-    }
-    // Nothing typed yet: send waits, greyed; the mic is beside it.
-    return DeskActionButton(
-        icon: 'arrow-up', tooltip: 'Send', on: false, onTap: null);
   }
 
   /// Space under the phone pill: [rest] with no keyboard, 8 above it, and
@@ -303,25 +354,28 @@ class ChatComposer extends StatelessWidget {
           child: ConstrainedBox(
             // The gutter sits outside the column so it lines up with the rows.
             constraints: BoxConstraints(
-                maxWidth: kMobile
-                    ? double.infinity
-                    : kDesktopComposerWidth + 2 * S.s20),
+                maxWidth: kMobile ? double.infinity : kChatMeasure + 2 * 24),
             child: LiveCaptionAnchor(
               padding: EdgeInsets.fromLTRB(
-                  kMobile ? 12 : S.s20,
+                  kMobile ? 12 : 24,
                   S.s8,
-                  kMobile ? 12 : S.s20,
+                  kMobile ? 12 : 24,
                   // Board: the phone composer floats 26 off the bottom edge.
                   // Over the keyboard it sits 8 off; the gap eases between
                   // the two as the keyboard moves, so it never snaps.
                   kMobile
-                      ? _dockGap(keyboard, math.max(26.0, mq.padding.bottom - 8))
+                      ? _dockGap(
+                          keyboard, math.max(26.0, mq.padding.bottom - 8))
                       : 18),
               child: ListenableBuilder(
                 listenable: Listenable.merge([voice, input, listen]),
                 builder: (context, _) {
                   final recording = voice.isActive;
-                  final attachmentBar = attachments?.call();
+                  final tray = attachments?.call();
+                  final attachmentBar = tray == null || kMobile
+                      ? tray
+                      : AttachmentField(focus: focus, child: tray);
+                  final notice = kMobile ? null : _notice();
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -329,7 +383,8 @@ class ChatComposer extends StatelessWidget {
                       // Rows over the card (mentions, queue, reply, files)
                       // open and close by growing from the card's top edge.
                       AnimatedSize(
-                        duration: Motion.base,
+                        duration:
+                            reduceMotion(context) ? Duration.zero : Motion.base,
                         curve: Motion.enter,
                         alignment: Alignment.bottomCenter,
                         child: Column(
@@ -339,16 +394,19 @@ class ChatComposer extends StatelessWidget {
                             ...above,
                             // The reply banner is the desktop strip directly
                             // above the card; phone keeps it inside the pill.
-                            if (!kMobile && banner != null)
+                            if (notice != null)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: Align(
                                     alignment: Alignment.centerLeft,
-                                    child: banner),
+                                    child: notice),
                               ),
-                            // Phone attachments sit above the pill; desktop
-                            // attachment rows are chips inside the card.
-                            if (kMobile && attachmentBar != null) attachmentBar,
+                            // Phone: the files sit inside the card, above the
+                            // words; over the recorder they stay above it.
+                            if (attachmentBar != null && recording)
+                              Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: attachmentBar),
                           ],
                         ),
                       ),
@@ -358,8 +416,8 @@ class ChatComposer extends StatelessWidget {
                         child: recording
                             ? VoiceNoteRecorderStrip(
                                 controller: voice,
+                                atLimit: fileCount >= 8,
                                 sending: sending,
-                                recipient: recipient,
                                 onSend: onSend,
                                 onMore: onRecordMore ??
                                     () => unawaited(voice.recordMore()),
@@ -374,8 +432,8 @@ class ChatComposer extends StatelessWidget {
                                         child: KeyedSubtree(
                                           key: cardKey,
                                           child: kMobile
-                                              ? _phoneCard()
-                                              : _deskCard(attachmentBar),
+                                              ? _phoneCard(files: attachmentBar)
+                                              : _deskCard(files: attachmentBar),
                                         ),
                                       ),
                                     ],
@@ -383,8 +441,8 @@ class ChatComposer extends StatelessWidget {
                                 : KeyedSubtree(
                                     key: cardKey,
                                     child: kMobile
-                                        ? _phoneCard()
-                                        : _deskCard(attachmentBar)),
+                                        ? _phoneCard(files: attachmentBar)
+                                        : _deskCard(files: attachmentBar)),
                       ),
                     ],
                   );

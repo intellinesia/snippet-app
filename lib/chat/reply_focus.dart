@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,10 +10,13 @@ import '../platform.dart' show kMobile;
 import '../tap_detector.dart' show TapDetector;
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
+import '../fill_decoration.dart';
 
-/// The reply's context, one quiet line above the bubble on phone and
-/// desktop: a bent arrow and the start of the message it answers. No box,
-/// no bar.
+/// The reply's context, one quiet line above the message it answers, on
+/// the phone and the desktop: a line that rises from the face (or the
+/// bubble) below, bends in one round curve, and runs into the start of the
+/// message it answers. Only the quoted words show; who wrote them is read
+/// out, not shown.
 class ReplyContextLine extends StatelessWidget {
   const ReplyContextLine({
     super.key,
@@ -20,31 +25,52 @@ class ReplyContextLine extends StatelessWidget {
     this.mine = false,
     this.deleted = false,
     this.onTap,
+    this.spineX = 6,
+    this.indent,
+    this.reach = 9,
   });
 
   final String text;
 
-  /// Group chats name who wrote the original; a 1:1 leaves it out.
+  /// Who wrote the original, for the screen reader only.
   final String? author;
   final bool mine;
   final bool deleted;
   final VoidCallback? onTap;
 
+  /// Where the line rises, from the row's leading edge (its right edge for
+  /// your own replies): over the centre of the face below, or into the
+  /// bubble's top.
+  final double spineX;
+
+  /// Where the quoted words start, from the same edge; by default just past
+  /// the curve.
+  final double? indent;
+
+  /// How far below the row the line runs, to meet the face or bubble.
+  final double reach;
+
+  static const _lineH = 18.0;
+
   @override
   Widget build(BuildContext context) {
-    final fs = kMobile ? 13.0 : 12.5;
-    final style = sans(fs, height: 18 / fs, color: AppColors.fg3);
-    final line = deleted
-        ? 'Original message deleted'
-        : author == null
-            ? text
-            : '$author: $text';
-    // The spine drops from the line into the bubble's top edge, so the
-    // quote reads as attached to the reply under it.
-    const gap = 5.0;
+    final style = sans(13, height: _lineH / 13, color: AppColors.fg3);
+    final line = deleted ? 'Original message deleted' : text;
+    final scaler = MediaQuery.textScalerOf(context);
+    final lineH = scaler.scale(_lineH);
+    // The curve: one quarter circle, as round as the room allows. Where the
+    // words start further along, as over a face, the bend takes all the
+    // width between the face's centre and the words.
+    final room = lineH / 2 + reach - 2;
+    final across = indent;
+    final radius = across == null
+        ? math.min(12.0, room)
+        : math.max(2.0, math.min(across - 4 - spineX, room));
+    final start = across ?? spineX + radius + 6;
     final spine = CustomPaint(
-        size: const Size(18, 18),
-        painter: _ReplySpine(AppColors.border2, mirror: mine, reach: gap + 4));
+        size: Size(start - 4, lineH),
+        painter: ReplySpinePainter(AppColors.border2,
+            x: spineX, radius: radius, reach: reach, mirror: mine));
     final words = Flexible(
       child: Text(line,
           maxLines: 1,
@@ -52,9 +78,9 @@ class ReplyContextLine extends StatelessWidget {
           style: deleted ? style.copyWith(fontStyle: FontStyle.italic) : style),
     );
     final row = ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: kMobile ? 260 : 420),
+      constraints: BoxConstraints(maxWidth: kMobile ? 300 : 420),
       child: Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: gap),
+        padding: const EdgeInsets.only(top: 4, bottom: 4),
         child: Row(
             mainAxisSize: MainAxisSize.min,
             children: mine
@@ -62,38 +88,49 @@ class ReplyContextLine extends StatelessWidget {
                 : [spine, const SizedBox(width: 4), words]),
       ),
     );
+    final who = author;
+    final spoken = deleted
+        ? line
+        : who == null
+            ? 'In reply to $line'
+            : 'In reply to $who: $line';
     final labelled = Semantics(
       button: onTap != null,
-      label: deleted ? line : 'In reply to $line',
+      label: spoken,
       excludeSemantics: true,
       child: row,
     );
     if (onTap == null) return labelled;
-    if (!kMobile) {
-      return MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: TapDetector(
-            behavior: HitTestBehavior.opaque, onTap: onTap, child: labelled),
-      );
-    }
     // No 44pt hit box here: it pushed the line away from its bubble. The
     // line and its padding take the tap.
-    return TapDetector(
+    final tap = TapDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: labelled,
     );
+    if (kMobile) return tap;
+    return Tooltip(
+      message: 'Go to message',
+      excludeFromSemantics: true,
+      child: MouseRegion(cursor: SystemMouseCursors.click, child: tap),
+    );
   }
 }
 
-/// A thin spine from the bubble below up into the quoted line: up, a soft
-/// bend, then across to the words. [reach] runs it past the bottom edge to
-/// meet the bubble. [mirror] bends the other way for your own replies.
-class _ReplySpine extends CustomPainter {
-  const _ReplySpine(this.color, {this.mirror = false, this.reach = 0});
+/// The reply line: from below the row, up at [x], one round quarter turn of
+/// [radius], then across to the row's end at the middle of the words.
+/// [mirror] turns it the other way for your own replies.
+class ReplySpinePainter extends CustomPainter {
+  const ReplySpinePainter(this.color,
+      {required this.x,
+      required this.radius,
+      this.reach = 0,
+      this.mirror = false});
   final Color color;
-  final bool mirror;
+  final double x;
+  final double radius;
   final double reach;
+  final bool mirror;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -101,25 +138,29 @@ class _ReplySpine extends CustomPainter {
       canvas.translate(size.width, 0);
       canvas.scale(-1, 1);
     }
-    const x = 6.0, r = 6.0;
     final mid = size.height / 2;
     final p = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawPath(
-        Path()
-          ..moveTo(x, size.height + reach)
-          ..lineTo(x, mid + r)
-          ..quadraticBezierTo(x, mid, x + r, mid)
-          ..lineTo(size.width, mid),
-        p);
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path()
+      ..moveTo(x, size.height + reach)
+      ..lineTo(x, mid + radius)
+      ..arcToPoint(Offset(x + radius, mid),
+          radius: Radius.circular(radius), clockwise: true);
+    if (size.width > x + radius) path.lineTo(size.width, mid);
+    canvas.drawPath(path, p);
   }
 
   @override
-  bool shouldRepaint(_ReplySpine old) =>
-      old.color != color || old.mirror != mirror || old.reach != reach;
+  bool shouldRepaint(ReplySpinePainter old) =>
+      old.color != color ||
+      old.x != x ||
+      old.radius != radius ||
+      old.reach != reach ||
+      old.mirror != mirror;
 }
 
 /// Phone: who has read your message, as small faces tucked under the
@@ -155,7 +196,7 @@ class SeenFaces extends StatelessWidget {
               width: d,
               height: d,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(kMobile ? d / 2 : d * 0.3),
+                borderRadius: BorderRadius.circular(d / 2),
                 color: AppColors.bg,
                 border: Border.all(color: AppColors.bg, width: 1.5),
               ),
@@ -169,6 +210,23 @@ class SeenFaces extends StatelessWidget {
         : names.length == 1
             ? 'Seen by ${names.first}'
             : 'Seen by ${names.take(names.length - 1).join(', ')} and ${names.last}';
+    if (!kMobile) {
+      // Desktop: the faces, then the words, quiet, under your newest message.
+      final words = names.isEmpty
+          ? 'Seen'
+          : names.length == 1
+              ? 'Seen by ${names.first}'
+              : 'Seen by ${names.length}';
+      return Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          stack,
+          const SizedBox(width: 6),
+          Text(words, style: sans(12, height: 16 / 12, color: AppColors.fg3)),
+        ]),
+      );
+    }
     return Semantics(
       label: label,
       excludeSemantics: true,
@@ -477,7 +535,7 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
                             duration: const Duration(milliseconds: 140),
                             width: 34,
                             height: 34,
-                            decoration: BoxDecoration(
+                            decoration: FillDecoration(
                               color: canSend
                                   ? AppColors.fg1
                                   : AppColors.surface3,

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/tool_call_row.dart';
 import 'package:snippet/theme.dart';
@@ -133,9 +134,10 @@ void main() {
   });
 
   group('desktop turn changes', () {
-    testWidgets('collapsed card expands to dense rows and a 26pt review action',
+    testWidgets('any count is one line that opens the list beside the chat',
         (tester) async {
       useDesktop();
+      final opened = <String>[];
       await tester.pumpWidget(wrap(TurnChangesCard(
         event: const {
           'total_files': 2,
@@ -146,22 +148,38 @@ void main() {
             {'path': 'lib/b.dart', 'add': 2, 'del': 1},
           ],
         },
-        onReview: () {},
+        onOpenAll: () => opened.add('all'),
       )));
       await tester.pump();
-
       expect(find.text('2 files changed'), findsOneWidget);
-      expect(find.text('Review changes'), findsNothing);
+      expect(find.textContaining('a.dart', findRichText: true), findsNothing);
       await tester.tap(find.text('2 files changed'));
-      await tester.pump();
+      expect(opened, ['all']);
 
-      expect(find.text('lib/a.dart'), findsOneWidget);
-      expect(find.text('Review changes'), findsOneWidget);
-      final review = tester.getRect(find
-          .ancestor(
-              of: find.text('Review changes'), matching: find.byType(Container))
-          .first);
-      expect(review.height, closeTo(26, 1));
+      await tester.pumpWidget(wrap(TurnChangesCard(
+        event: {
+          'total_files': 910,
+          'add': 96603,
+          'del': 38037,
+          'files': [
+            for (var i = 0; i < 12; i++)
+              {'path': 'lib/f$i.dart', 'add': 9, 'del': 1},
+          ],
+        },
+        onOpenAll: () => opened.add('all'),
+      )));
+      await tester.pump();
+      expect(find.text('910 files changed'), findsOneWidget);
+      expect(find.textContaining('f0.dart', findRichText: true), findsNothing);
+      expect(
+          tester.getSize(find.byKey(const ValueKey('turn-changes-line'))).height,
+          lessThan(34));
+      // The keyboard reaches it too.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(opened.last, 'all');
       debugDefaultTargetPlatformOverride = null;
     });
   });

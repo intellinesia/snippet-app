@@ -7,6 +7,7 @@ import '../models.dart';
 import '../mobile_kit.dart';
 import '../motion_routes.dart';
 import '../panel.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -102,7 +103,7 @@ class _GitScreenState extends State<GitScreen> {
       }
       await _load();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _initing = false);
     }
@@ -132,7 +133,7 @@ class _GitScreenState extends State<GitScreen> {
     } catch (e) {
       if (mounted && gen == _loadGen) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _loading = false;
           _refreshing = false;
         });
@@ -172,7 +173,7 @@ class _GitScreenState extends State<GitScreen> {
         _toast(err == null || err.isEmpty ? 'git failed' : err);
       }
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
     }
     await _load();
     if (mounted) {
@@ -200,7 +201,7 @@ class _GitScreenState extends State<GitScreen> {
         _toast(okMsg);
       }
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -271,7 +272,7 @@ class _GitScreenState extends State<GitScreen> {
     try {
       data = await widget.client.gitBranches(_repo);
     } catch (e) {
-      _toast('$e');
+      _toast(thrownText(e));
       return;
     }
     if (!mounted) return;
@@ -344,8 +345,8 @@ class _GitScreenState extends State<GitScreen> {
           color: AppColors.accent,
         ),
       if (_loading)
-        Expanded(
-          child: Center(child: DelayedSpinner(size: 22)),
+        const Expanded(
+          child: DeskListSkeleton(faces: false),
         )
       else if (_error != null && (st == null || !st.ok))
         Expanded(
@@ -393,7 +394,7 @@ class _GitScreenState extends State<GitScreen> {
     if (_loading) {
       slivers.add(SliverFillRemaining(
         hasScrollBody: false,
-        child: Center(child: DelayedSpinner(size: 22)),
+        child: const DeskListSkeleton(faces: false),
       ));
     } else if (_error != null && (st == null || !st.ok)) {
       slivers.add(SliverFillRemaining(
@@ -630,7 +631,7 @@ class _GitScreenState extends State<GitScreen> {
           decoration:
               BoxDecoration(color: AppColors.surface3, shape: BoxShape.circle),
           child: Text(code == '?' ? 'U' : code,
-              style: mono(12, weight: FontWeight.w600, color: fg)),
+              style: mono(12, weight: FontWeight.w500, color: fg)),
         ),
         title: Text(name,
             maxLines: 1,
@@ -1010,7 +1011,7 @@ class _GitScreenState extends State<GitScreen> {
                     borderRadius: BorderRadius.circular(R.sm),
                   ),
                   child: Text(code == '?' ? 'U' : code,
-                      style: mono(11, weight: FontWeight.w600, color: fg)),
+                      style: mono(11, weight: FontWeight.w500, color: fg)),
                 ),
                 SizedBox(width: S.of(10)),
                 Expanded(
@@ -1304,8 +1305,8 @@ class _GitBranchPickerState extends State<GitBranchPicker> {
       leading: AppIcon('git-branch',
           size: 16, color: current ? AppColors.accent : AppColors.fg3),
       titleWidget: Text(remote ? _localNameForRemote(name) : name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          maxLines: kMobile ? null : 1,
+          overflow: kMobile ? null : TextOverflow.ellipsis,
           style: TS.code(current ? AppColors.accent : AppColors.fg1)),
       subtitle: remote ? name : null,
       trailing: current ? const Tag('Current', tone: Tone.accent) : null,
@@ -1359,6 +1360,14 @@ class GitFileDiffView extends StatefulWidget {
   final bool untracked;
   final bool embedded;
 
+  /// Where the patch comes from instead of the folder's git diff, as for a
+  /// turn's changes between two snapshots.
+  final Future<String> Function()? load;
+
+  /// Desktop: the header names the file. Off under a title that already
+  /// does, where the header keeps the folder, the counts and Copy.
+  final bool nameInHeader;
+
   const GitFileDiffView({
     super.key,
     required this.client,
@@ -1367,6 +1376,8 @@ class GitFileDiffView extends StatefulWidget {
     required this.staged,
     required this.untracked,
     this.embedded = false,
+    this.load,
+    this.nameInHeader = true,
   });
 
   @override
@@ -1389,12 +1400,15 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
 
   Future<void> _load() async {
     try {
-      final p = await widget.client.gitDiff(
-        widget.sessionId,
-        file: widget.file,
-        staged: widget.staged,
-        untracked: widget.untracked,
-      );
+      final load = widget.load;
+      final p = load != null
+          ? await load()
+          : await widget.client.gitDiff(
+              widget.sessionId,
+              file: widget.file,
+              staged: widget.staged,
+              untracked: widget.untracked,
+            );
       if (!mounted) return;
       final parsed = _parseDiff(p);
       setState(() {
@@ -1407,7 +1421,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _loading = false;
         });
       }
@@ -1435,11 +1449,13 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         oldLine = int.parse(match.group(1)!);
         newLine = int.parse(match.group(2)!);
         final context = match.group(3)!.trim();
-        if (!kMobile || inHunk || context.isNotEmpty) {
+        // Only the code's context reads, as on the phone: a band between
+        // hunks, never the raw @@ range.
+        if (inHunk || context.isNotEmpty) {
           result.add(_DiffLineData(
             oldLine: null,
             newLine: null,
-            text: kMobile ? context : raw,
+            text: context,
             type: _DiffLineType.hunk,
           ));
         }
@@ -1511,10 +1527,10 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         Expanded(
           child: Text.rich(
             TextSpan(children: [
-              TextSpan(text: name),
+              if (widget.nameInHeader) TextSpan(text: name),
               if ((parentDir ?? '').isNotEmpty)
                 TextSpan(
-                    text: '  $parentDir',
+                    text: widget.nameInHeader ? '  $parentDir' : parentDir,
                     style: sans(12, color: AppColors.fg3)),
             ]),
             maxLines: 1,
@@ -1584,7 +1600,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         Expanded(
           child: EmptyState(
             icon: 'alert-triangle',
-            title: 'Diff failed',
+            title: widget.load != null ? 'Changes not available' : 'Diff failed',
             body: _error!,
           ),
         )
@@ -1649,10 +1665,15 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
               .style
               .merge(codeMono(12, height: 1.4))),
       textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
     )..layout();
     final width = painter.width;
     painter.dispose();
-    return width + (kMobile ? _gutterWidth + 40 : (_gutterWidth + 14) * 2 + 32);
+    // A little room past the measure: the rows inherit their page's text
+    // style, which this state's context sits above.
+    return width +
+        16 +
+        (kMobile ? _gutterWidth + 40 : (_gutterWidth + 14) * 2 + 32);
   }
 
   double _measureGutter() {
@@ -1685,7 +1706,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         padding: const EdgeInsets.only(left: 12),
         alignment: Alignment.centerLeft,
         color: AppColors.tint1,
-        child: Text(line.text,
+        child: Text(line.text.isEmpty ? '\u22ef' : line.text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style:
@@ -1717,22 +1738,20 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
 
     Color? bg;
     Color fg = AppColors.fg2;
-    Color gutterFg = kMobile ? AppColors.fg3 : AppColors.diffGutter;
+    // Line numbers in fg3, tinted on changed lines: the theme's gutter colour
+    // is a border's, too faint to read in dark.
+    Color gutterFg = AppColors.fg3;
     String sign = ' ';
 
     if (isAdd) {
       bg = AppColors.diffAddBg;
       fg = AppColors.diffAddFg;
-      gutterFg = kMobile
-          ? AppColors.diffAddFg.withValues(alpha: 0.6)
-          : AppColors.diffGutter;
+      gutterFg = AppColors.diffAddFg.withValues(alpha: 0.6);
       sign = '+';
     } else if (isDel) {
       bg = AppColors.diffDelBg;
       fg = AppColors.diffDelFg;
-      gutterFg = kMobile
-          ? AppColors.diffDelFg.withValues(alpha: 0.6)
-          : AppColors.diffGutter;
+      gutterFg = AppColors.diffDelFg.withValues(alpha: 0.6);
       sign = '-';
     }
 

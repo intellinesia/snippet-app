@@ -29,8 +29,6 @@ Future<void> showNewMenu(
     anchor,
     anchor: anchor,
     below: true,
-    minWidth: 330,
-    maxWidth: 330,
     items: [
       appMenuRow<Object>(
         value: _NewAction.session,

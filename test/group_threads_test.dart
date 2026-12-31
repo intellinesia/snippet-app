@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/artifact_stack.dart' show PhoneArtifactRow;
 import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/chat/inline_refs.dart' show MentionPill;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,16 +16,16 @@ import 'package:snippet/chat/message_info.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/voice_note.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/motion.dart' show TabShown;
 import 'package:snippet/mochi.dart';
 import 'package:snippet/screens/agent_questions_card.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
-import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/group_messaging.dart';
-import 'package:snippet/screens/session.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/stage_bar.dart';
 import 'package:snippet/message_reactions.dart';
+import 'package:snippet/screens/tasks/task_phone_detail.dart';
 import 'package:snippet/theme.dart';
 
 void main() {
@@ -59,6 +60,53 @@ void main() {
       expect(g.lead, isNull);
       expect(g.unread, 0);
     });
+  });
+
+  testWidgets('a hidden desktop group tab loads nothing until it is shown',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    SharedPreferences.setMockInitialValues({});
+    final client = _GroupClient([
+      CoordinationEvent.fromJson({
+        'event_id': 'e1',
+        'thread_id': 'g1',
+        'sequence': 1,
+        'actor_kind': 'agent',
+        'actor_id': 'argon',
+        'created_at': '2026-11-22T12:00:00Z',
+        'payload': {'body': 'hi'},
+      }),
+    ]);
+    final group = GroupSummary.fromJson({'id': 'g1', 'title': 'Launch'});
+    Future<int> loads({required bool shown, bool message = false}) async {
+      final before = client.groupEventsCalls;
+      await tester.pumpWidget(MaterialApp(
+        home: TabShown(
+            shown: shown,
+            child: GroupThreadScreen(client: client, group: group)),
+      ));
+      if (message) {
+        client.deviceEvents.add({
+          'kind': 'coordination_event',
+          'event': {'thread_id': 'g1'},
+        });
+      }
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      return client.groupEventsCalls - before;
+    }
+
+    expect(await loads(shown: true), greaterThan(0));
+    expect(await loads(shown: false, message: true), 0,
+        reason: 'loading marks the group read');
+    expect(await loads(shown: true), 1);
+    expect(await loads(shown: false), 0);
+    expect(await loads(shown: true), 0, reason: 'nothing was missed');
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    debugDefaultTargetPlatformOverride = null;
   });
 
   group('group receipts', () {
@@ -606,7 +654,7 @@ void main() {
       expect(find.text('Waiting for approval · t1 · Auth fix · Worker session'),
           findsOneWidget);
 
-      await tester.tap(find.text('Allow once'));
+      await tester.tap(find.text('Approve'));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
 
@@ -777,7 +825,7 @@ void main() {
       }
 
       final before = client.groupEventsCalls;
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
 
       client.thread = [
         makeApproval(
@@ -791,7 +839,7 @@ void main() {
       });
       await tester.pump(const Duration(milliseconds: 400));
       expect(client.groupEventsCalls, before);
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
 
       client.deviceEvents.add({
         'kind': 'coordination_event_updated',
@@ -803,14 +851,14 @@ void main() {
 
       expect(client.groupEventsCalls, before + 1);
       expect(find.text('No longer waiting on this'), findsOneWidget);
-      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets(
-        'task_result payload renders TaskResultCard and tap opens session',
+        'task_result payload renders TaskResultCard and goes to its task',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -860,7 +908,9 @@ void main() {
       }
 
       expect(find.byType(TaskResultCard), findsOneWidget);
-      expect(find.byType(ChatBubble), findsNothing);
+      // The summary is the agent's own message, in its bubble.
+      expect(find.byType(ChatBubble), findsOneWidget);
+      expect(find.text('Task'), findsNothing);
       expect(
         find.descendant(
           of: find.byType(GroupPostHeader),
@@ -869,22 +919,23 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Build API'), findsOneWidget);
-      expect(find.textContaining('Task done'), findsOneWidget);
-      expect(find.textContaining('Shipped'), findsOneWidget);
+      expect(find.text('Done'), findsOneWidget);
 
-      await tester.tap(find.byType(TaskResultCard));
+      await tester.tap(find.byKey(const ValueKey('task-line-title')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      final opened = tester.widget<SessionScreen>(find.byType(SessionScreen));
-      expect(opened.sessionId, 'sess-res-1');
+      final opened =
+          tester.widget<TaskPhoneDetail>(find.byType(TaskPhoneDetail));
+      expect(opened.taskId, 't-res-1');
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 20));
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('artifact payload renders ArtifactRow without a bubble',
+    testWidgets(
+        'artifact payload renders the phone artifact row without a bubble',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -930,7 +981,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      expect(find.byType(ArtifactRow), findsOneWidget);
+      // The phone shows an agent's artifacts as one row of tiles, or one at
+      // full width; a web page with no picture is its icon and name.
+      expect(find.byType(PhoneArtifactRow), findsOneWidget);
       expect(find.byType(ChatBubble), findsNothing);
       expect(
         find.descendant(
@@ -959,6 +1012,9 @@ class _GroupClient extends DaemonClient {
   final _deviceEvents = DeviceEventHub.local();
 
   @override
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [];
+
+  @override
   DeviceEventHub get deviceEvents => _deviceEvents;
 
   @override
@@ -973,7 +1029,9 @@ class _GroupClient extends DaemonClient {
 
   @override
   Future<String> uploadFile(List<int> bytes,
-      {String? name, String? dir}) async {
+      {String? name,
+      String? dir,
+      void Function(double sent)? onProgress}) async {
     uploads.add((name: name, length: bytes.length));
     return '/tmp/uploads/${name ?? 'voice'}';
   }

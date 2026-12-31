@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
@@ -11,16 +12,20 @@ class _FakeDaemon extends DaemonClient {
 
   List<SessionInfo> sessionList = const [];
   int sessionsCalls = 0;
+  bool configFails = false;
+  String active = 'opus';
 
   @override
-  Future<ServerConfig> getConfig({bool force = false}) async =>
-      ServerConfig.fromJson({
-        'profiles': [
-          {'name': 'opus', 'provider': 'anthropic', 'model': 'claude'},
-          {'name': 'gemini-pro', 'provider': 'gemini', 'model': 'gemini'},
-        ],
-        'active': 'opus',
-      });
+  Future<ServerConfig> getConfig({bool force = false}) async {
+    if (configFails) throw Exception('offline');
+    return ServerConfig.fromJson({
+      'profiles': [
+        {'name': 'opus', 'provider': 'anthropic', 'model': 'claude'},
+        {'name': 'gemini-pro', 'provider': 'gemini', 'model': 'gemini'},
+      ],
+      'active': active,
+    });
+  }
 
   @override
   Future<RepoWorktrees> worktrees(String folder) async =>
@@ -67,6 +72,8 @@ Future<void> _pump(
   List<SessionInfo>? recents,
   ValueChanged<String>? onOpen,
   String? folder = '/repo',
+  NewSessionLayout layout = NewSessionLayout.sheet,
+  void Function(String? profile)? onStart,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = const Size(800, 900);
@@ -81,7 +88,8 @@ Future<void> _pump(
         source: source,
         recentSessions: recents,
         onOpenSession: onOpen,
-        onStart: (_, __, ___, ____) async {},
+        layout: layout,
+        onStart: (_, __, profile, ____) async => onStart?.call(profile),
       ),
     ),
   ));
@@ -104,4 +112,42 @@ void main() {
     expect(find.text('src-project'), findsOneWidget);
     expect(find.text('gemini-pro'), findsOneWidget);
   });
+
+  final desktop = TargetPlatformVariant.only(TargetPlatform.linux);
+
+  testWidgets('a missing default still leaves the profiles to choose from',
+      (tester) async {
+    final client = _FakeDaemon()..active = 'gone';
+    String? started;
+    await _pump(tester, client,
+        layout: NewSessionLayout.hero, onStart: (p) => started = p);
+
+    await tester.tap(find.text('Choose profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('gemini-pro').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Choose profile'), findsNothing);
+
+    await tester.enterText(find.byType(TextField).first, 'hello');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(started, 'gemini-pro');
+  }, variant: desktop);
+
+  testWidgets('profiles that did not load can be retried', (tester) async {
+    final client = _FakeDaemon()..configFails = true;
+    await _pump(tester, client, layout: NewSessionLayout.hero);
+
+    await tester.tap(find.text('Retry profiles'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Profiles did not load. Try again.'), findsOneWidget);
+    expect(find.text('Retry profiles'), findsOneWidget);
+
+    client.configFails = false;
+    await tester.tap(find.text('Retry profiles'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inference profile'), findsOneWidget);
+    expect(find.text('gemini-pro'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 6));
+  }, variant: desktop);
 }

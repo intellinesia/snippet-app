@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/panels/panel_parts.dart';
 import '../chat/chat_info.dart'
     show
         AgentPageCaption,
@@ -10,6 +12,7 @@ import '../chat/chat_info.dart'
         DockedInfoNav,
         dockedPick,
         dockedPromptText;
+import '../plain_error.dart';
 import '../settings_form.dart' show Grouped, SettingsGroup, SettingsSwitch;
 import '../models.dart';
 import '../platform.dart';
@@ -17,6 +20,7 @@ import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
 import 'agent_panel.dart';
+import '../fill_decoration.dart';
 
 /// Inference profile, desk model and context length for one agent, in a
 /// popover on desktop and a sheet on phones.
@@ -121,6 +125,10 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
   @override
   void initState() {
     super.initState();
+    _loadModels();
+  }
+
+  void _loadModels() {
     widget.client.getConfig().then((c) {
       if (mounted) setState(() => _cfg = c);
     }).catchError((_) {
@@ -147,7 +155,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
     } catch (e) {
       if (!mounted) return;
       setState(revert);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -309,16 +317,15 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
           Expanded(
               child: Text(text,
                   style:
-                      sans(13, weight: FontWeight.w600, color: AppColors.fg1))),
+                      sans(13, weight: FontWeight.w500, color: AppColors.fg1))),
         ]),
       );
 
   Widget _radioRow(String label, String? sub, bool on, VoidCallback onTap) =>
-      PanelRow(
+      DeskPanelRow(
         label: label,
         sub: sub,
         leading: PanelRadio(on: on),
-        minHeight: 46,
         onTap: onTap,
       );
 
@@ -334,6 +341,18 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
   }
 
   static const _presets = [null, 128000, 200000, 400000];
+
+  void _pickContext(int i) {
+    if (i == 4) {
+      _editContext();
+      return;
+    }
+    final next = _presets[i];
+    if (next == _context) return;
+    final before = _context;
+    _save(() => widget.client.setAgentContext(widget.agent.id, next),
+        () => _context = next, () => _context = before);
+  }
 
   Widget _desktop(ServerConfig cfg, String? statusLine) {
     final inPanel = DockedInfoNav.maybeOf(context) != null;
@@ -357,16 +376,15 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
                 p.name == _work, () => _pickWork(p.name)),
         ]),
         PanelGroup(top: S.s4, children: [
-          PanelRow(
+          DeskPanelRow(
             label: 'Separate desk model',
             sub: 'Keep the desk on its own model while tasks use the one above',
-            minHeight: 44,
-            trailing:
-                SettingsSwitch(value: _separate, onChanged: _toggleSeparate),
+            trailing: DeskPanelSwitch(value: _separate),
+            toggled: _separate,
             onTap: () => _toggleSeparate(!_separate),
           ),
           if (_separate && inPanel)
-            PanelRow(
+            DeskPanelRow(
               label: 'Desk runs on',
               value: _desk ?? _work ?? 'Routing default',
               chevron: true,
@@ -380,48 +398,33 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
         if (statusLine != null) PanelFootnote(statusLine),
         PanelGroup(top: S.s4, children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            padding: EdgeInsets.fromLTRB(kPanelBleed, 12, kPanelBleed, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Compact above',
-                    style: sans(13.5,
-                        weight: W.label,
-                        height: 19 / 13.5,
-                        color: AppColors.fg1)),
+                Text('Compact above', style: panelText()),
                 Text('Smaller ceilings compact sooner and cost less per turn',
-                    style: sans(12.5, height: 17 / 12.5, color: AppColors.fg3)),
+                    style: panelNote()),
                 SizedBox(height: S.of(10)),
-                PanelSegments(
-                  labels: const [
+                Wrap(spacing: 2, runSpacing: 2, children: [
+                  for (final (i, label) in const [
                     'Model window',
                     '128k',
                     '200k',
                     '400k',
                     'Custom'
-                  ],
-                  index: ctxIndex,
-                  onSelect: (i) {
-                    if (i == 4) {
-                      _editContext();
-                      return;
-                    }
-                    final next = _presets[i];
-                    if (next == _context) return;
-                    final before = _context;
-                    _save(
-                        () => widget.client
-                            .setAgentContext(widget.agent.id, next),
-                        () => _context = next,
-                        () => _context = before);
-                  },
-                ),
+                  ].indexed)
+                    DeskPanelFilter(
+                        label: label,
+                        selected: i == ctxIndex,
+                        onTap: () => _pickContext(i)),
+                ]),
                 SizedBox(height: S.of(10)),
                 Text(
                     _context == null || ctxIndex < 4
                         ? 'Custom takes at least 16k, for example 160k.'
                         : 'Custom ceiling: ${tokensLabel(_context!)}. Minimum 16k.',
-                    style: sans(12, color: AppColors.fg3, height: 1.4)),
+                    style: panelNote()),
               ],
             ),
           ),
@@ -433,6 +436,15 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
   @override
   Widget build(BuildContext context) {
     final cfg = _cfg;
+    if (_failed && !kMobile) {
+      return DeskPanelRow(
+          label: "Couldn't load models",
+          maxLines: null,
+          trailing: DeskRetry(onTap: () {
+            setState(() => _failed = false);
+            _loadModels();
+          }));
+    }
     if (_failed) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s24),
@@ -444,10 +456,7 @@ class _AgentProfilePanelState extends State<AgentProfilePanel> {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s24),
         child: Center(
-            child: SizedBox(
-                width: 18,
-                height: 18,
-                child: Spinner(size: 18))),
+            child: SizedBox(width: 18, height: 18, child: Spinner(size: 18))),
       );
     }
     final running = widget.agent.deskProfile;
@@ -579,7 +588,7 @@ class _AgentModelRowsState extends State<AgentModelRows> {
     } catch (e) {
       if (!mounted) return;
       setState(revert);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -592,7 +601,7 @@ class _AgentModelRowsState extends State<AgentModelRows> {
       setState(() => _cfg = cfg);
       return cfg;
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
       return null;
     }
   }
@@ -893,13 +902,11 @@ class _Radio extends StatelessWidget {
         width: 22,
         height: 22,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           shape: BoxShape.circle,
           color: on ? AppColors.fg1 : Colors.transparent,
           border: on ? null : Border.all(color: AppColors.fg3, width: 1.5),
         ),
-        child: on
-            ? AppIcon('check', size: 13, color: AppColors.bg)
-            : null,
+        child: on ? AppIcon('check', size: 13, color: AppColors.bg) : null,
       );
 }

@@ -234,7 +234,7 @@ class _MkPageState extends State<MkPage> {
                             ? sans(22, weight: W.label, color: AppColors.fg1)
                             : sans(
                                 16.5,
-                                weight: FontWeight.w600,
+                                weight: FontWeight.w500,
                                 color: AppColors.fg1,
                               ),
                       ),
@@ -569,7 +569,7 @@ class _MkTabBarState extends State<MkTabBar> {
               ),
               child: Text(
                 badges[i]! > 99 ? '99+' : '${badges[i]}',
-                style: sans(11, height: 1, color: MK.onPrimary, tabular: true),
+                style: sans(12, height: 1, color: MK.onPrimary, tabular: true),
               ),
             ),
           )
@@ -710,7 +710,7 @@ class MkChatHeader extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: a
               ? sans(18, weight: W.label, color: AppColors.fg1)
-              : sans(15, weight: FontWeight.w600, color: AppColors.fg1),
+              : sans(15, weight: FontWeight.w500, color: AppColors.fg1),
         ),
         if (subtitle != null && subtitle!.isNotEmpty)
           Text(
@@ -943,7 +943,9 @@ Future<T?> showMkSheet<T>(
     isScrollControlled: scrollable,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: a ? 0.32 : 0.45),
+    barrierColor: alreadyDimmed(context)
+        ? Colors.transparent
+        : Colors.black.withValues(alpha: a ? 0.32 : 0.45),
     elevation: 0,
     builder: (ctx) {
       final bottom = MediaQuery.paddingOf(ctx).bottom;
@@ -965,16 +967,12 @@ Future<T?> showMkSheet<T>(
               ),
             ),
           ),
+          // The same header as every other sheet; the body already pads 16,
+          // so the title lands on the shared 24 edge.
           if (title != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Text(
-                title,
-                textAlign: a ? TextAlign.start : TextAlign.center,
-                style: a
-                    ? sans(22, weight: W.label, color: AppColors.fg1)
-                    : sans(17, weight: FontWeight.w600, color: AppColors.fg1),
-              ),
+              padding: const EdgeInsets.only(bottom: 4),
+              child: SheetHeader(title: title, edge: kSheetEdge - 16),
             ),
           Flexible(child: builder(ctx)),
         ],
@@ -1266,7 +1264,7 @@ class MkSheetHeader extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(17, weight: FontWeight.w600, color: AppColors.fg1),
+                style: sans(17, weight: FontWeight.w500, color: AppColors.fg1),
               ),
               if (subtitle != null && subtitle!.isNotEmpty)
                 Text(

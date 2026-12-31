@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../chat/agent_cluster.dart' show GroupGlyph;
 import '../api.dart';
+import '../desk/desk_confirm.dart';
+import '../desk/desk_lines.dart' show DeskAct, DeskLineNote;
 import '../mobile_kit.dart';
 import '../models.dart';
 import '../mochi.dart';
 import '../notification_conversation.dart';
 import '../open_threads/open_thread.dart';
 import '../open_threads/open_thread_sheets.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../swr.dart' show DeviceEventHub;
@@ -100,6 +103,9 @@ class _Bucket {
   List<OpenThread> items = [];
   String? cursor;
   bool loadingMore = false;
+
+  /// Desktop: the last Show more did not load.
+  bool moreFailed = false;
 }
 
 /// Loose ends the daemon is tracking: what the user left open with agents,
@@ -153,14 +159,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
   void initState() {
     super.initState();
     _load();
-    widget.client
-        .coordinationAgents()
-        .then((a) => mounted ? setState(() => _agents = a) : null)
-        .catchError((_) {});
-    widget.client
-        .groups()
-        .then((g) => mounted ? setState(() => _groups = g) : null)
-        .catchError((_) {});
+    _loadNames();
     _events = widget.client.deviceEvents.stream.listen((event) {
       final kind = event['kind'];
       final coordination = event['event'];
@@ -185,6 +184,30 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         _debounce?.cancel();
         _debounce = Timer(const Duration(milliseconds: 150), _load);
       }
+    });
+  }
+
+  bool _agentsFailed = false;
+  bool _groupsFailed = false;
+
+  void _loadNames() {
+    widget.client.coordinationAgents().then((a) {
+      if (!mounted) return;
+      setState(() {
+        _agents = a;
+        _agentsFailed = false;
+      });
+    }).catchError((_) {
+      if (mounted) setState(() => _agentsFailed = true);
+    });
+    widget.client.groups().then((g) {
+      if (!mounted) return;
+      setState(() {
+        _groups = g;
+        _groupsFailed = false;
+      });
+    }).catchError((_) {
+      if (mounted) setState(() => _groupsFailed = true);
     });
   }
 
@@ -283,7 +306,10 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
   Future<void> _more(String state) async {
     final b = _buckets[state];
     if (b == null || b.cursor == null || b.loadingMore) return;
-    setState(() => b.loadingMore = true);
+    setState(() {
+      b.loadingMore = true;
+      b.moreFailed = false;
+    });
     try {
       final page = await widget.client.openThreads(
           owner: _owner,
@@ -305,8 +331,11 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => b.loadingMore = false);
-      toast(context, '$e', danger: true);
+      setState(() {
+        b.loadingMore = false;
+        b.moreFailed = !kMobile;
+      });
+      if (kMobile) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -324,12 +353,32 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     for (final a in _agents) {
       if (a.id == id) return a.humanShortName;
     }
+    if (!kMobile && _agentsFailed && id != 'lead') return 'Owner unavailable';
     return agentIdTitle(id);
   }
 
-  Future<void> _act(OpenThread t, String action) async {
+  /// The thread changed under a decision: shows what it is now and sends the
+  /// same answer again only if the user still wants it.
+  Future<void> _askAgain(
+      OpenThread latest, String action, Map<String, String> input) async {
+    final name = latest.title.isEmpty ? 'Open thread' : latest.title;
+    final yes = await confirmDesk(context,
+        title: 'This thread changed since you looked',
+        body: action == 'edit'
+            ? 'It is now called \u201c$name\u201d. '
+                'Your title is \u201c${input['title']}\u201d.'
+            : '\u201c$name\u201d is now in '
+                '${_stateTitles[latest.state] ?? 'another list'}.',
+        keep: 'Keep the latest',
+        act: action == 'edit' ? 'Use my title' : actionLabels[action]!);
+    if (yes && mounted) await _act(latest, action, answer: input);
+  }
+
+  Future<void> _act(OpenThread t, String action,
+      {Map<String, String>? answer}) async {
     if (_pending.contains(t.id)) return;
-    final input = await collectActionInput(context, action, t.title);
+    final input =
+        answer ?? await collectActionInput(context, action, t.title);
     if (input == null || !mounted) return;
     final sig = '$action|${t.version}|${t.cycle}|${input.toString()}';
     final key = _keys.take(t.id, sig);
@@ -348,8 +397,15 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     } on OpenThreadConflict catch (c) {
       _keys.settle(t.id);
       if (mounted) {
-        if (c.item != null) _replace(c.item!);
-        toast(context, 'Changed since you looked. Showing the latest.');
+        final latest = c.item;
+        if (latest != null) _replace(latest);
+        if (!kMobile && latest != null && latest.can(action)) {
+          _pending.remove(t.id);
+          await _askAgain(latest, action, input);
+          if (!mounted) return;
+        } else {
+          toast(context, 'Changed since you looked. Showing the latest.');
+        }
       }
     } catch (e) {
       if (!isTransientFailure(e)) _keys.settle(t.id);
@@ -358,7 +414,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
             context,
             isTransientFailure(e)
                 ? 'No answer yet. Try again to retry safely.'
-                : '$e',
+                : thrownText(e),
             danger: true);
       }
     } finally {
@@ -728,7 +784,6 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
     }
 
     final canScope = _agents.length > 1 || _groups.isNotEmpty;
-    final scoped = _owner != null || _thread != null;
     final chips = MkFilterGroup<String>(
       padding: MK.filterPad,
       options: [
@@ -741,14 +796,15 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
       onSelect: pick,
     );
     final sections = _loaded || _error != null ? _sections() : <Widget>[];
+    final scoped = _owner != null || _thread != null;
     Widget? empty;
     if (!_loaded && _error == null) {
-      empty = const Center(child: DelayedSpinner(size: 20));
+      empty = const DeskListSkeleton();
     } else if (_error != null && sections.isEmpty) {
       empty = MkIndexEmpty(
           mood: EmptyMood.error,
           title: "Couldn't load follow-ups",
-          body: 'Check that your Mac is on, then try again.',
+          body: 'Check that your computer is on, then try again.',
           actionLabel: 'Retry',
           onAction: _load);
     } else if (sections.isEmpty) {
@@ -764,6 +820,10 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
           body: view == 'closed'
               ? 'Completed, dropped and dormant follow-ups show here.'
               : openThreadsEmptyBody,
+          actionLabel: scoped ? 'Clear filter' : null,
+          onAction: scoped
+              ? () => _clearScope(owner: true, thread: true)
+              : null,
         ),
       );
     }
@@ -782,11 +842,14 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                 label: 'Filter by agent',
                 bare: !a,
                 onTap: () async {
-                  final picked =
-                      await showAppMenu<String>(ctx, anchor: ctx, items: [
+                  final picked = await showAppMenu<String>(ctx,
+                      anchor: ctx,
+                      title: 'Filter by',
+                      items: [
                     appMenuHeading<String>('Agent'),
                     for (final ag in _agents)
                       appMenuItem(
+                          selected: ag.id == _owner,
                           value: 'a:${ag.id}',
                           label: ag.humanShortName,
                           icon: 'agent',
@@ -795,6 +858,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                       appMenuHeading<String>('Group'),
                       for (final g in _groups)
                         appMenuItem(
+                            selected: g.id == _thread,
                             value: 'g:${g.id}',
                             label: g.title.trim().isEmpty ? 'Group' : g.title,
                             icon: 'users',
@@ -867,7 +931,10 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
             _row(t, now, last: i == b.items.length - 1),
         ]));
       }
-      if (b.cursor != null) {
+      if (b.moreFailed) {
+        out.add(DeskLineNote("Couldn't load more",
+            action: DeskAct('Retry', onTap: () => unawaited(_more(s)))));
+      } else if (b.cursor != null) {
         out.add(TextLink('Show more', () => unawaited(_more(s)),
             key: ValueKey('open-more-$s')));
       }
@@ -886,7 +953,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         child: EmptyState(
           icon: 'alert-circle',
           title: "Couldn't load open threads",
-          body: '$_error',
+          body: thrownText(_error!),
           action: Btn('Retry', onTap: _load),
         ),
       );
@@ -913,7 +980,18 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
         ),
       );
     }
-    return Column(children: sections);
+    return Column(children: [
+      if (_error != null)
+        DeskLineNote("Couldn't refresh open threads",
+            action: DeskAct('Retry', onTap: _load)),
+      if (_agentsFailed || _groupsFailed)
+        DeskLineNote(
+            _agentsFailed
+                ? "Couldn't load who owns these"
+                : "Couldn't load your groups",
+            action: DeskAct('Retry', onTap: _loadNames)),
+      ...sections,
+    ]);
   }
 
   @override
@@ -934,7 +1012,7 @@ class OpenThreadsScreenState extends State<OpenThreadsScreen> {
                   children: [
                     Text(title,
                         style: sans(16,
-                            weight: FontWeight.w600, color: AppColors.fg1)),
+                            weight: FontWeight.w500, color: AppColors.fg1)),
                     const SizedBox(height: 4),
                     Text(
                         'What you left open with your agents, and what they chased back.',

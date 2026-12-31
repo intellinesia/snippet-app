@@ -1,5 +1,5 @@
 import '../../task_reason.dart';
-import '../../solar_icons.dart';
+import '../../snippet_icons.dart';
 import 'package:flutter/material.dart';
 
 import '../../models.dart';
@@ -308,7 +308,7 @@ class _FoldedTasksState extends State<FoldedTasks> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: widget.hidden),
         ),
-        GestureDetector(
+        TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => setState(() => _open = !_open),
           child: Container(
@@ -637,7 +637,7 @@ class PhoneTaskRow extends StatelessWidget {
                       width: 1.5),
                 ),
                 child: finished
-                    ? Icon(SolarIcons.check, size: 14, color: AppColors.bg)
+                    ? Icon(SnippetIcons.check, size: 14, color: AppColors.bg)
                     : null,
               ),
             ),

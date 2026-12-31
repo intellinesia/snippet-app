@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'desk/desk_layout.dart' show kMacLightsCentre;
 import 'macos_system.dart';
 import 'platform.dart';
 
@@ -54,6 +55,9 @@ double desktopTextScale(BuildContext context) {
 double scaledChrome(BuildContext context, double size) =>
     size * desktopTextScale(context);
 
+/// Text large enough that a desktop row needs more lines, not just more room.
+bool largeDesktopText(BuildContext context) => desktopTextScale(context) > 1.3;
+
 /// Applies [TextSize] over the system scaler on desktop; phones keep theirs.
 class TextSizeScope extends StatelessWidget {
   const TextSizeScope({super.key, required this.child});
@@ -68,7 +72,7 @@ class TextSizeScope extends StatelessWidget {
         // Always wrapped, so a size change never remounts the app below.
         final mq = MediaQuery.of(context);
         final effective = mq.textScaler.scale(1) * scale;
-        if (kMacOS) MacOSSystem.syncTitlebarHeight(40 * effective);
+        if (kMacOS) MacOSSystem.syncTitlebarHeight(kMacLightsCentre * 2);
         return MediaQuery(
           data: mq.copyWith(textScaler: TextScaler.linear(effective)),
           child: child!,

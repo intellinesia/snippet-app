@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../solar_icons.dart';
+import '../platform.dart';
+import '../snippet_icons.dart';
 import 'settings_panel.dart' show SettingsPage;
 
-/// One row in the settings page list shared by the dialog's list column and
+/// One row in the settings page list shared by desktop Settings' list and
 /// the phone sheet's index.
 typedef SettingsPageRow = ({
   SettingsPage page,
@@ -14,7 +15,7 @@ typedef SettingsPageRow = ({
 
 /// The settings pages in their 4 groups (spec D2): This machine, Models,
 /// Agents, This device.
-const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
+List<(String, List<SettingsPageRow>)> get kSettingsGroups => [
   (
     'This machine',
     [
@@ -22,7 +23,7 @@ const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
         page: SettingsPage.general,
         label: 'Machines',
         icon: null,
-        iconData: SolarIcons.monitor,
+        iconData: SnippetIcons.monitor,
       ),
     ],
   ),
@@ -95,10 +96,17 @@ const List<(String, List<SettingsPageRow>)> kSettingsGroups = [
     [
       (
         page: SettingsPage.appearance,
-        label: 'Theme and accent',
+        label: 'Appearance',
         icon: 'sliders',
         iconData: null,
       ),
+      if (!kMobile)
+        (
+          page: SettingsPage.about,
+          label: 'About Snippet',
+          icon: 'info',
+          iconData: null,
+        ),
     ],
   ),
 ];
@@ -126,8 +134,12 @@ const Map<SettingsPage, (String, List<String>)> _kSettingsMeta = {
     ['machines', 'connection', 'notifications'],
   ),
   SettingsPage.appearance: (
-    'Theme palette, accent colour, UI typeface and code font saved on this device.',
-    ['theme', 'accent', 'color', 'font', 'typeface', 'cove', 'geist'],
+    'Light or dark, text width and motion, saved on this device.',
+    ['theme', 'light', 'dark', 'font', 'typeface', 'cove', 'geist'],
+  ),
+  SettingsPage.about: (
+    'The version installed here',
+    ['version', 'build', 'update', 'installation', 'status'],
   ),
   SettingsPage.models: (
     'Models, providers and the keys they use',
@@ -206,8 +218,7 @@ List<SettingsHit> searchSettingsPages(String query,
     for (final row in rows) {
       final value = values[row.page] ?? '';
       final keys = settingsPageKeywords(row.page);
-      final hay =
-          [row.label, group, value, ...keys].join(' ').toLowerCase();
+      final hay = [row.label, group, value, ...keys].join(' ').toLowerCase();
       if (!words.every(hay.contains)) continue;
       final named = '${row.label} $group'.toLowerCase();
       final keyHit = words.every(named.contains)

@@ -483,7 +483,7 @@ Color _statusColor(String status) {
     'dispatched' ||
     'draining' ||
     'progress' =>
-      AppColors.run,
+      AppColors.busy,
     'failed' || 'blocked' || 'cancelled' => AppColors.danger,
     'todo' || 'waiting_for_input' => AppColors.accent,
     _ when status.endsWith('unread') => AppColors.accent,

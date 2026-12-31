@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../menu_widgets.dart';
 import '../theme.dart';
-import 'shell_components.dart';
 import 'shell_models.dart';
 import 'shell_rail.dart' show RailIcon;
 
@@ -52,13 +51,12 @@ List<Widget> buildShellRailTools({
       anchor: ctx,
       below: true,
       alignEnd: true,
-      minWidth: 260,
-      maxWidth: 280,
       items: [
         if (win > 0 && used > 0) ...[
           PopupMenuItem<VoidCallback>(
             enabled: false,
             height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: S.s6),
               child: Column(
@@ -93,6 +91,7 @@ List<Widget> buildShellRailTools({
           PopupMenuItem<VoidCallback>(
             enabled: false,
             height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Builder(
               builder: (ctx) => Align(
                 alignment: Alignment.centerLeft,

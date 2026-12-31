@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../chat/fold_card.dart' show kCardRadius;
 import '../api.dart';
 import '../chat/chat_card.dart';
 import '../composer/desktop_composer.dart' show DeskIconButton;
+import '../desk/desk_tip.dart';
 import '../media_views.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -78,7 +81,7 @@ class PresentedFileCard extends StatelessWidget {
           path: path, name: _name);
       if (msg != null && context.mounted) toast(context, msg);
     } catch (e) {
-      if (context.mounted) toast(context, '$e', danger: true);
+      if (context.mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -94,8 +97,8 @@ class PresentedFileCard extends StatelessWidget {
         _ => _ext.isEmpty ? 'File' : _ext.toUpperCase(),
       };
 
-  Widget _downloadButton(BuildContext context) => Tooltip(
-        message: 'Download',
+  Widget _downloadButton(BuildContext context) => IconName(
+        'Download',
         child: Pressable(
           child: InkWell(
             onTap: () => _download(context),
@@ -166,7 +169,7 @@ class PresentedFileCard extends StatelessWidget {
     return Material(
       color: AppColors.surface1,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
         side: BorderSide(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -227,7 +230,7 @@ class PresentedFileCard extends StatelessWidget {
   /// Desktop: one 30pt TC row in the tool rows' language, not a big card.
   Widget _deskRow(BuildContext context) {
     final meta = [_kindLabel, if (caption.isNotEmpty) caption].join(' · ');
-    final radius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(kCardRadius);
     return Material(
       color: AppColors.surface1,
       shape: RoundedRectangleBorder(
@@ -369,7 +372,7 @@ class MediaRow extends StatelessWidget {
         radius: 12,
         child: Material(
           color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(R.lg),
+          borderRadius: BorderRadius.circular(kCardRadius),
           clipBehavior: Clip.antiAlias,
           child: row,
         ),
@@ -405,7 +408,7 @@ class _PresentedFilesState extends State<PresentedFiles> {
     final files = widget.files;
     Widget link(String label, VoidCallback onTap) => MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
+          child: TapDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: Padding(
@@ -473,7 +476,7 @@ class _PresentedFilesState extends State<PresentedFiles> {
           path: path, name: 'files.zip');
       if (msg != null && mounted) toast(context, msg);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -518,7 +521,7 @@ class _PresentedFilesState extends State<PresentedFiles> {
           child: SizeEase(
             child: Material(
               color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(R.lg),
+              borderRadius: BorderRadius.circular(kCardRadius),
               clipBehavior: Clip.antiAlias,
               child: Column(children: [
                 for (var i = 0; i < visible.length; i++) ...[

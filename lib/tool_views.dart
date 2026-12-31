@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'toast.dart' show toast;
 
 import 'coordination_tool_views.dart';
 import 'media_views.dart';
@@ -40,6 +42,7 @@ String toolIcon(String tool) {
   final base = toolBaseName(tool);
   return switch (base) {
     'change_files' => 'edit',
+    'code_run' || 'code_resume' || 'code_describe' => 'code',
     'view_image' => 'image',
     'bash' => 'terminal',
     'read_file' || 'view_file' => 'file-text',
@@ -126,6 +129,8 @@ String toolArgSummary(String tool, dynamic args) {
         ? 'saved tool output'
         : s('AbsolutePath'),
     'ping_user' => s('title'),
+    'code_run' => scriptFirstLine(s('code')),
+    'code_describe' => s('name'),
     'schedule_wake' || 'schedule_followup' => s('note'),
     _ => '',
   };
@@ -208,6 +213,9 @@ bool toolHasDetail(ToolStep step) {
       return resultHasBody();
     case 'read_file':
       return true;
+    case 'code_run':
+    case 'code_resume':
+      return arg('code').trim().isNotEmpty || resultHasBody() || data != null;
     case 'manage_process':
       return (data?['log'] ?? '').toString().trim().isNotEmpty;
     default:
@@ -394,6 +402,9 @@ List<Widget> _toolBody(BuildContext context, String tool, Map? a, Map? d,
       return _presentView(context, a, d);
     case 'read_file':
       return _readFileView(a, d);
+    case 'code_run':
+    case 'code_resume':
+      return _codeRunView(a, d, running: running);
     case 'manage_process':
       final log = d?['log']?.toString() ?? '';
       if (log.trim().isNotEmpty) {
@@ -445,6 +456,13 @@ List<String> toolMetaParts(ToolStep step) {
     case 'search_content':
       final n = _searchMatches(d).length;
       return [if (n > 0) plural(n, 'match', 'matches')];
+    case 'code_run':
+    case 'code_resume':
+      final n = scriptCalls(d);
+      return [
+        if (d?['status'] == 'paused') 'paused',
+        if (n != null && n > 0) plural(n, 'call', 'calls'),
+      ];
     case 'web_search':
       final n = _mapItems(d?['results']).length;
       return [if (n > 0) plural(n, 'result', 'results')];
@@ -640,6 +658,94 @@ List<Widget> _bashView(Map? a, Map? d, {required bool running, String? error}) {
     if (command != null) ...[command, const SizedBox(height: 8)],
     _hscroll(Text.rich(TextSpan(style: _code(), children: spans))),
   ];
+}
+
+/// The first line of a script that says what it does: no blank lines,
+/// comments or lone brackets.
+String scriptFirstLine(String code) {
+  for (final raw in code.split('\n')) {
+    final l = raw.trim();
+    if (l.isEmpty || l.startsWith('//') || RegExp(r'^[{}()\[\];,]+$').hasMatch(l)) {
+      continue;
+    }
+    return l;
+  }
+  return '';
+}
+
+/// How many tool calls a script made, from its result.
+int? scriptCalls(Map? d) => (d?['calls'] as num?)?.toInt();
+
+/// A part of a step with its own Copy at the right of its first line, and
+/// no heading.
+Widget _copyable(Widget child, String text) => kMobile
+    ? child
+    : Stack(clipBehavior: Clip.none, children: [
+        Padding(padding: const EdgeInsets.only(right: 30), child: child),
+        Positioned(
+          right: 0,
+          top: -4,
+          child: Builder(
+            builder: (context) => IconBtn('copy',
+                size: 26,
+                iconSize: 13,
+                tooltip: 'Copy',
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: text));
+                  toast(context, 'Copied');
+                }),
+          ),
+        ),
+      ]);
+
+// A script is told from what it returned and logged by form alone: a gap
+// and no label.
+Widget _section(String label) => SizedBox(height: S.s4);
+
+/// A script: its code with line numbers, then what it returned and logged.
+List<Widget> _codeRunView(Map? a, Map? d, {required bool running}) {
+  final code = _displayText((a?['code'] ?? '').toString()).trimRight();
+  final out = <Widget>[];
+  if (code.isNotEmpty) {
+    out.addAll([_section('Script'), _copyable(_numberedCode(code), code)]);
+  }
+  final paused = d?['status'] == 'paused';
+  final question = (d?['question'] ?? '').toString().trim();
+  if (paused && question.isNotEmpty) {
+    out.addAll([
+      SizedBox(height: S.s12),
+      _section('Paused to ask'),
+      Text(question, style: sans(_bodySize, height: 1.45, color: AppColors.fg1)),
+    ]);
+  }
+  final value = d?['result'];
+  if (value != null) {
+    final text = value is String
+        ? value
+        : const JsonEncoder.withIndent('  ').convert(value);
+    out.addAll([
+      SizedBox(height: S.s12),
+      _section('Returned'),
+      _copyable(_hscroll(Text(_displayText(text).trimRight(), style: _code())),
+          _displayText(text).trimRight()),
+    ]);
+  }
+  final logs = d?['logs'];
+  if (logs is List && logs.isNotEmpty) {
+    out.addAll([
+      SizedBox(height: S.s12),
+      _section('Logged'),
+      _copyable(
+          _hscroll(Text(logs.map((l) => _displayText('$l')).join('\n'),
+              style: _code(AppColors.fg2))),
+          logs.map((l) => _displayText('$l')).join('\n')),
+    ]);
+  }
+  if (out.isEmpty) {
+    out.add(Text(running ? 'Running' : 'No details.',
+        style: sans(_bodySize, color: AppColors.fg3)));
+  }
+  return out;
 }
 
 Widget _numberedCode(String text, {int start = 1}) {
@@ -950,60 +1056,25 @@ String? _jsonTail(dynamic value) {
 }
 
 List<Widget> _simpleFallback(Map? a, Map? d) {
-  final bits = <String>[];
-  void take(dynamic v) {
-    if (v is String && v.trim().isNotEmpty) bits.add(v.trim());
-  }
-
-  if (a != null) {
-    for (final k in const [
-      'title',
-      'id',
-      'name',
-      'path',
-      'query',
-      'content',
-      'text'
-    ]) {
-      take(a[k]);
+  // The step page already shows what was asked on its own line, so this is
+  // only what came back, as text, with no args or result labels.
+  String? said;
+  for (final k in const ['text', 'content', 'message', 'output']) {
+    final t = (d?[k] ?? '').toString();
+    if (t.trim().isNotEmpty) {
+      said = t;
+      break;
     }
   }
-  if (d != null) {
-    for (final k in const [
-      'title',
-      'id',
-      'name',
-      'path',
-      'content',
-      'text',
-      'message'
-    ]) {
-      take(d[k]);
-    }
+  final tail = _jsonTail(d);
+  if (said != null) {
+    return [
+      Text(_displayText(said).trimRight(),
+          style: sans(_bodySize, height: 1.45, color: AppColors.fg1))
+    ];
   }
-  final rows = <Widget>[];
-  if (bits.isNotEmpty) {
-    rows.add(Text(_displayText(bits.first).trimRight(),
-        style: sans(_bodySize, height: 1.45, color: AppColors.fg2)));
-  }
-  final argTail = _jsonTail(a);
-  final resultTail = _jsonTail(d);
-  void jsonRow(String label, String tail) {
-    rows.add(Padding(
-      padding: EdgeInsets.only(top: rows.isEmpty ? 0 : S.s6),
-      child: Text('$label $tail',
-          style: codeMono(11.5, height: 1.5, color: AppColors.fg3)),
-    ));
-  }
-
-  if (argTail != null) jsonRow('args', argTail);
-  if (resultTail != null && resultTail != argTail) {
-    jsonRow('result', resultTail);
-  }
-  if (rows.isEmpty) {
-    rows.add(Text('Done', style: sans(_bodySize, color: AppColors.fg3)));
-  }
-  return rows;
+  if (tail != null) return [Text(tail, style: _code())];
+  return [Text('Done', style: sans(_bodySize, color: AppColors.fg3))];
 }
 
 // ---- shared pieces ----
@@ -1353,4 +1424,43 @@ Widget? compactStepDiff(dynamic args, {int maxLines = 5}) {
     );
   }
   return null;
+}
+
+/// A tool's text as it is shown: no colour codes, no trailing blank lines.
+List<String> shownLines(Object? text) =>
+    _splitLines(_displayText('${text ?? ''}'));
+
+typedef ChangeLine = ({String sign, String text});
+
+/// The lines one file change adds, removes and keeps, signed `+`, `-` or a space.
+List<ChangeLine> changeLines(Map change) {
+  final lines = switch (change['action']) {
+    'replace' => _diff('${change['find'] ?? ''}', '${change['with'] ?? ''}'),
+    'create' => [
+        for (final l in _splitLines('${change['content'] ?? ''}'))
+          _DLine(_DKind.add, l)
+      ],
+    _ => const <_DLine>[],
+  };
+  return [
+    for (final l in lines)
+      (
+        sign: switch (l.kind) {
+          _DKind.add => '+',
+          _DKind.del => '-',
+          _DKind.ctx => ' '
+        },
+        text: l.text
+      )
+  ];
+}
+
+/// How many places a search found, or null when it did not say.
+int? searchMatchCount(ToolStep step) {
+  final d = step.data;
+  final count = d?['count'] ?? d?['total'];
+  if (count is num) return count.toInt();
+  return (d?['matches'] ?? d?['results']) is List
+      ? _searchMatches(d).length
+      : null;
 }

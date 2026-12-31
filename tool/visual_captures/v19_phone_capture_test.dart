@@ -10,7 +10,7 @@ import 'package:snippet/chat/ask_kit.dart';
 import 'package:snippet/chat/canvas_ask_card.dart';
 import 'package:snippet/chat/chat_card.dart';
 import 'package:snippet/chat/chat_style.dart';
-import 'package:snippet/chat/run_head.dart';
+import 'package:snippet/desk/reader/reader_post.dart';
 import 'package:snippet/chat/unread_divider.dart';
 import 'package:snippet/composer/composer_card.dart';
 import 'package:snippet/message_reactions.dart';
@@ -62,7 +62,7 @@ Widget _coreScene() => SafeArea(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const UnreadDivider(count: 3),
               const SizedBox(height: 10),
-              SoftLane(
+              ReaderPost(
                 agentId: 'rook',
                 name: 'Rook',
                 time: '12:41',

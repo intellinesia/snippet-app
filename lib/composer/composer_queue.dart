@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_tip.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -289,6 +290,6 @@ class ComposerQueueList extends StatelessWidget {
         ),
       ),
     );
-    return kMobile ? w : Tooltip(message: tip, child: w);
+    return kMobile ? w : IconName(tip, excludeFromSemantics: true, child: w);
   }
 }

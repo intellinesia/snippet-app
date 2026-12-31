@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:snippet/chat/fold_card.dart';
+import 'package:snippet/platform.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
 import 'package:snippet/screens/session_coordination_cards.dart';
 import 'package:snippet/theme.dart';
@@ -49,6 +51,25 @@ void _expectNoFoldControls() {
   expect(find.text('Show less'), findsNothing);
 }
 
+/// On phones a card that informs shows its first words, and everything once
+/// pressed. On desktop it is all there.
+Future<void> _expectOneLineThenAll(WidgetTester tester) async {
+  final card = find.byType(FoldCard);
+  if (!kMobile) {
+    expect(find.textContaining('must be visible'), findsOneWidget);
+    return;
+  }
+  expect(find.byType(CardMarkdownBody), findsNothing);
+  expect(tester.getSize(card).height, 48);
+  await tester.tap(card);
+  await tester.pumpAndSettle();
+  expect(find.textContaining('must be visible'), findsOneWidget);
+  expect(tester.getSize(card).height, greaterThan(400));
+  await tester.tapAt(tester.getTopLeft(card) + const Offset(60, 20));
+  await tester.pumpAndSettle();
+  expect(tester.getSize(card).height, 48);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
@@ -57,7 +78,7 @@ void main() {
     ('desktop', TargetPlatform.linux),
     ('mobile', TargetPlatform.android),
   ]) {
-    testWidgets('agent prose renders fully on $label', (tester) async {
+    testWidgets('an agent message is whole or one press away on $label', (tester) async {
       await _pumpChatWidget(
         tester,
         AgentMessageCard(
@@ -67,15 +88,12 @@ void main() {
         ),
         platform: platform,
         verify: () async {
-          _expectNoFoldControls();
-          expect(find.byType(CardMarkdownBody), findsOneWidget);
-          expect(tester.getSize(find.byType(CardMarkdownBody)).height,
-              greaterThan(100));
+          await _expectOneLineThenAll(tester);
         },
       );
     });
 
-    testWidgets('coordination prose renders fully on $label', (tester) async {
+    testWidgets('a board message is whole or one press away on $label', (tester) async {
       await _pumpChatWidget(
         tester,
         BoardMessageCard(
@@ -88,10 +106,7 @@ void main() {
         ),
         platform: platform,
         verify: () async {
-          _expectNoFoldControls();
-          expect(find.byType(CardMarkdownBody), findsOneWidget);
-          expect(tester.getSize(find.byType(CardMarkdownBody)).height,
-              greaterThan(100));
+          await _expectOneLineThenAll(tester);
         },
       );
     });

@@ -340,6 +340,7 @@ Future<T?> showSpringSheet<T>(
     largeGap: largeGap,
     detents: detents,
     builder: builder,
+    dim: !alreadyDimmed(context),
     capturedThemes: InheritedTheme.capture(from: context, to: nav.context),
     instant: reduceMotion(context),
   ));
@@ -358,8 +359,12 @@ class AppSheetRoute<T> extends PopupRoute<T> {
     required this.builder,
     required this.capturedThemes,
     this.instant = false,
+    this.dim = true,
     super.settings,
   });
+
+  /// False when the screen behind is already dimmed.
+  final bool dim;
 
   /// Hand the [ScrollController] to the sheet's main scroller so a drag
   /// passes between the sheet and its content.
@@ -396,7 +401,7 @@ class AppSheetRoute<T> extends PopupRoute<T> {
   AnimationController? get _sheetController => controller;
 
   @override
-  Color? get barrierColor => AppColors.scrim;
+  Color? get barrierColor => dim ? AppColors.scrim : Colors.transparent;
   @override
   bool get barrierDismissible => true;
   @override

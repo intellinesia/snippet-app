@@ -1,4 +1,5 @@
 import '../models.dart';
+import '../plain_error.dart';
 
 /// How long after posting the user may unsend a channel message. The daemon
 /// enforces the same window; the client only hides the action after it.
@@ -96,7 +97,7 @@ List<String> notificationIdList(Object? raw) => raw is List
     : const [];
 
 /// The daemon refused an unsend; [code] is its machine-readable reason.
-class UnsendFailure implements Exception {
+class UnsendFailure implements Exception, PlainlySaid {
   const UnsendFailure(this.code, {this.status = 0, this.detail = ''});
 
   final String code;

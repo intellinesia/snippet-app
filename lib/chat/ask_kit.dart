@@ -3,11 +3,16 @@ import 'package:flutter/material.dart';
 import '../app_icons.dart';
 import '../approval_code.dart' show calmShellSpan;
 import '../components.dart' show Spinner;
+import '../desk/reader/reader_header.dart'
+    show ReaderPressable, ReaderPrimaryEdge;
+import '../desk_tokens.dart';
+import '../page_action.dart';
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 
 /// Desktop Quiet asks share one locked treatment: tonal surfaces, one 6px
-/// amber dot, neutral type, and compact 28pt actions. These primitives are
+/// amber dot, neutral type, and the standard 32pt actions. These primitives are
 /// desktop-only; phone surfaces keep their existing larger touch geometry.
 class AskIcon extends StatelessWidget {
   const AskIcon(this.name, {super.key, this.size = 14, this.color});
@@ -34,22 +39,23 @@ class NeedsYouHeader extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 18,
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 18),
         child: Row(children: [
           Container(
             width: 6,
             height: 6,
             margin: const EdgeInsets.only(top: 1),
-            decoration:
-                BoxDecoration(color: AppColors.run, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+                color: kMobile ? AppColors.run : Desk.needsLabel,
+                shape: BoxShape.circle),
           ),
           const SizedBox(width: 7),
           Text(label,
-              style: sans(kMobile ? 13 : 11.5,
-                  height: kMobile ? 18 / 13 : 16 / 11.5,
+              style: sans(kMobile ? 13 : 12.5,
+                  height: kMobile ? 18 / 13 : 17 / 12.5,
                   weight: FontWeight.w500,
-                  color: AppColors.fg2)),
+                  color: kMobile ? AppColors.fg2 : Desk.needsLabel)),
           // Expanded, not Spacer plus Flexible: those split the row in half
           // and left the meta floating mid-card.
           const SizedBox(width: 12),
@@ -76,7 +82,7 @@ class AskActionWideGap extends StatelessWidget {
 
 enum AskButtonVariant { primary, secondary, ghost }
 
-/// Locked desktop action button: 28 high, radius 6, crisp hairline on secondary.
+/// Action button. Desktop: 32 high, the shared button corners, filled, no outline.
 class AskButton extends StatelessWidget {
   const AskButton(
     this.label, {
@@ -95,17 +101,76 @@ class AskButton extends StatelessWidget {
   final String? icon;
   final String? shortcut;
 
+  Widget _desk(BuildContext context, bool enabled) {
+    final primary = variant == AskButtonVariant.primary;
+    final fill = switch (variant) {
+      AskButtonVariant.ghost => null,
+      AskButtonVariant.primary when enabled => AppColors.accent,
+      _ => Desk.secondaryFill,
+    };
+    final ink = !enabled
+        ? AppColors.fgDisabled
+        : switch (variant) {
+            AskButtonVariant.primary => AppColors.accentFg,
+            AskButtonVariant.secondary => AppColors.fg1,
+            AskButtonVariant.ghost => Desk.secondText,
+          };
+    return ReaderPressable(
+      label: label,
+      onTap: enabled ? onTap : null,
+      radius: Desk.buttonRadius(32),
+      fill: fill,
+      outlined: variant == AskButtonVariant.secondary,
+      hoverFill: fill == null
+          ? AppColors.surface3
+          : fill.fade(primary ? 0.88 : 0.86),
+      child: Stack(children: [
+        if (primary && enabled)
+          Positioned.fill(child: ReaderPrimaryEdge(radius: Desk.buttonRadius(32))),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (busy) ...[
+                Spinner(size: 12, color: ink),
+                const SizedBox(width: 6),
+              ] else if (icon != null) ...[
+                AskIcon(icon!, size: 15, color: ink),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: sans(13.5,
+                        height: 20 / 13.5, weight: W.label, color: ink)),
+              ),
+              if (shortcut != null && shortcut!.isNotEmpty && !busy) ...[
+                const SizedBox(width: 6),
+                Text(shortcut!,
+                    style: codeMono(12, height: 20 / 12, color: ink)),
+              ],
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PageAction(child: _face(context));
+
+  Widget _face(BuildContext context) {
     final enabled = !busy && onTap != null;
+    if (!kMobile) return _desk(context, enabled);
     final fill = !enabled
         ? (variant == AskButtonVariant.ghost
             ? Colors.transparent
             : AppColors.surface2)
         : switch (variant) {
             AskButtonVariant.primary => AppColors.fg1,
-            AskButtonVariant.secondary =>
-              kMobile ? AppColors.surface3 : AppColors.surface2,
+            AskButtonVariant.secondary => AppColors.surface3,
             AskButtonVariant.ghost => Colors.transparent,
           };
     final ink = !enabled
@@ -115,14 +180,7 @@ class AskButton extends StatelessWidget {
             AskButtonVariant.secondary => AppColors.fg1,
             AskButtonVariant.ghost => AppColors.fg3,
           };
-    final borderSide = !kMobile && variant == AskButtonVariant.secondary
-        ? BorderSide(color: enabled ? AppColors.border2 : AppColors.border)
-        : !kMobile && variant == AskButtonVariant.primary && enabled
-            ? BorderSide(color: AppColors.fg1)
-            : BorderSide.none;
-    final radius = BorderRadius.circular(kMobile ? 8 : 6);
-    final hPad =
-        kMobile ? 10.0 : (variant == AskButtonVariant.ghost ? 8.0 : 11.0);
+    final radius = BorderRadius.circular(8);
     return Semantics(
       button: true,
       enabled: enabled,
@@ -132,18 +190,15 @@ class AskButton extends StatelessWidget {
             enabled ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
         child: Material(
           color: fill,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: borderSide,
-          ),
+          shape: RoundedRectangleBorder(borderRadius: radius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: enabled ? onTap : null,
             borderRadius: radius,
             child: SizedBox(
-              height: kMobile ? 36 : 28,
+              height: 36,
               child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: hPad),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -159,18 +214,11 @@ class AskButton extends StatelessWidget {
                       child: Text(label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: sans(kMobile ? 12.5 : 12,
-                              height: 16 / (kMobile ? 12.5 : 12),
+                          style: sans(12.5,
+                              height: 16 / 12.5,
                               weight: FontWeight.w500,
                               color: ink)),
                     ),
-                    if (shortcut != null && shortcut!.isNotEmpty && !busy) ...[
-                      const SizedBox(width: 6),
-                      Text(shortcut!,
-                          style: codeMono(10,
-                              height: 14 / 10,
-                              color: ink.withValues(alpha: 0.6))),
-                    ],
                   ],
                 ),
               ),
@@ -223,15 +271,18 @@ class DesktopAskCard extends StatelessWidget {
         right.add(a);
       }
     }
+    // The main action ends the row, whatever order it was given in.
+    bool main(Widget w) =>
+        w is AskButton && w.variant == AskButtonVariant.primary;
+    final ordered = [
+      ...right.where((w) => !main(w)),
+      ...right.where(main),
+    ];
     final leadingGhost = left.isNotEmpty &&
         left.first is AskButton &&
         (left.first as AskButton).variant == AskButtonVariant.ghost;
-    return Container(
-      padding: EdgeInsets.fromLTRB(leadingGhost ? 6 : 14, 9, 14, 9),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(leadingGhost ? 6 : 14, 2, 14, 12),
       child: Row(children: [
         if (left.isNotEmpty)
           Expanded(
@@ -248,12 +299,12 @@ class DesktopAskCard extends StatelessWidget {
           )
         else
           const Spacer(),
-        if (right.isNotEmpty) ...[
+        if (ordered.isNotEmpty) ...[
           const SizedBox(width: 10),
           Row(mainAxisSize: MainAxisSize.min, children: [
-            for (var i = 0; i < right.length; i++) ...[
-              if (i > 0) const SizedBox(width: 6),
-              right[i],
+            for (var i = 0; i < ordered.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              ordered[i],
             ],
           ]),
         ],
@@ -307,22 +358,18 @@ class DesktopAskCard extends StatelessWidget {
       );
     }
 
+    // An ask that waits on you: its fill and the amber mark set it apart, no
+    // outline and no bands.
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      // Drawn over the children so the header band and footer never paint
-      // across the outline at the corners.
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border2),
+        color: Desk.askFill,
+        borderRadius: BorderRadius.circular(16),
       ),
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(builder: (context, box) {
         final body = Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          padding: EdgeInsets.fromLTRB(14, needsYou ? 6 : 12, 14, 14),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -340,13 +387,8 @@ class DesktopAskCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (needsYou)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  border: Border(bottom: BorderSide(color: AppColors.border)),
-                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                 child: NeedsYouHeader(
                   label: kindLabel ?? 'Needs you',
                   meta: meta,
@@ -456,15 +498,20 @@ class AskChoiceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = !disabled && onTap != null;
-    final radius = BorderRadius.circular(7);
-    final fill = selected ? AppColors.surface2 : Colors.transparent;
+    final radius = BorderRadius.circular(kMobile ? 7 : 10);
+    // Desktop: each answer is a tappable fill of its own, no outline.
+    final fill = kMobile
+        ? (selected ? AppColors.surface2 : Colors.transparent)
+        : selected
+            ? Desk.selectedFill
+            : Desk.choiceFill;
     final borderColor = selected ? AppColors.fg2 : AppColors.border;
     final desc = description?.trim() ?? '';
-    return Semantics(
-      button: true,
-      selected: selected,
+    return MergeSemantics(
+        child: Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
       enabled: enabled,
-      label: label,
       child: MouseRegion(
         cursor:
             enabled ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
@@ -472,7 +519,7 @@ class AskChoiceRow extends StatelessWidget {
           color: fill,
           shape: RoundedRectangleBorder(
             borderRadius: radius,
-            side: BorderSide(color: borderColor),
+            side: kMobile ? BorderSide(color: borderColor) : BorderSide.none,
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -484,27 +531,34 @@ class AskChoiceRow extends StatelessWidget {
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (keyHint != null && keyHint!.isNotEmpty)
                   Container(
-                    width: 18,
-                    height: 18,
+                    width: scaledChrome(context, 18),
+                    height: scaledChrome(context, 18),
                     margin: const EdgeInsets.only(top: 1),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: selected ? AppColors.fg1 : AppColors.bg,
+                      color: selected
+                          ? AppColors.fg1
+                          : kMobile
+                              ? AppColors.bg
+                              : Colors.transparent,
                       borderRadius: BorderRadius.circular(4),
-                      border: Border.all(
-                          color: selected ? AppColors.fg1 : AppColors.border2),
+                      border: kMobile
+                          ? Border.all(
+                              color:
+                                  selected ? AppColors.fg1 : AppColors.border2)
+                          : null,
                     ),
                     child: Text(keyHint!,
-                        style: codeMono(10.5,
+                        style: codeMono(12,
                             height: 1,
                             weight: FontWeight.w500,
                             color: selected ? AppColors.bg : AppColors.fg3)),
                   )
                 else
                   Container(
-                    width: 15,
-                    height: 15,
-                    margin: const EdgeInsets.only(top: 2),
+                    width: scaledChrome(context, 15),
+                    height: scaledChrome(context, 15),
+                    margin: EdgeInsets.only(top: scaledChrome(context, 2)),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: selected ? AppColors.fg1 : AppColors.bg,
@@ -514,8 +568,8 @@ class AskChoiceRow extends StatelessWidget {
                     child: selected
                         ? Center(
                             child: Container(
-                              width: 5,
-                              height: 5,
+                              width: scaledChrome(context, 5),
+                              height: scaledChrome(context, 5),
                               decoration: BoxDecoration(
                                 color: AppColors.bg,
                                 shape: BoxShape.circle,
@@ -533,8 +587,8 @@ class AskChoiceRow extends StatelessWidget {
                       Row(children: [
                         Flexible(
                           child: Text(label,
-                              style: sans(12.5,
-                                  height: 18 / 12.5,
+                              style: sans(13.5,
+                                  height: 20 / 13.5,
                                   weight: custom && !selected
                                       ? FontWeight.w400
                                       : FontWeight.w500,
@@ -554,8 +608,8 @@ class AskChoiceRow extends StatelessWidget {
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text('Recommended',
-                                style: sans(10.5,
-                                    height: 15 / 10.5,
+                                style: sans(12,
+                                    height: 16 / 12,
                                     weight: FontWeight.w500,
                                     color: AppColors.fg2)),
                           ),
@@ -565,8 +619,8 @@ class AskChoiceRow extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
                           child: Text(desc,
-                              style: sans(12,
-                                  height: 17 / 12, color: AppColors.fg3)),
+                              style: sans(13,
+                                  height: 18 / 13, color: AppColors.fg3)),
                         ),
                     ],
                   ),
@@ -576,7 +630,7 @@ class AskChoiceRow extends StatelessWidget {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -600,7 +654,7 @@ class AskChoicePill extends StatelessWidget {
     final enabled = !disabled && onTap != null;
     final fill = disabled ? AppColors.surface2 : AppColors.surface3;
     final ink = disabled ? AppColors.fg2 : AppColors.fg1;
-    final radius = BorderRadius.circular(6);
+    final radius = BorderRadius.circular(Desk.buttonRadius(28));
     return Semantics(
       button: true,
       selected: selected,
@@ -613,7 +667,7 @@ class AskChoicePill extends StatelessWidget {
           onTap: enabled ? onTap : null,
           borderRadius: radius,
           child: Container(
-            height: 28,
+            height: scaledChrome(context, 28),
             padding: EdgeInsets.symmetric(horizontal: selected ? 10 : 14),
             alignment: Alignment.center,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -676,15 +730,13 @@ class AskOptionCard extends StatelessWidget {
       label: title,
       child: Material(
         color: selected
-            ? (kMobile ? AppColors.surface3 : AppColors.surface2)
-            : (kMobile ? AppColors.surface1 : AppColors.bg),
+            ? (kMobile ? AppColors.surface3 : Desk.selectedFill)
+            : (kMobile ? AppColors.surface1 : Desk.choiceFill),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(kMobile ? 8 : 10),
           side: selected
-              ? BorderSide(color: AppColors.fg1)
-              : (kMobile
-                  ? BorderSide.none
-                  : BorderSide(color: AppColors.border)),
+              ? (kMobile ? BorderSide(color: AppColors.fg1) : BorderSide.none)
+              : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -783,7 +835,11 @@ class AskCheckboxRow extends StatelessWidget {
     final desc = description?.trim() ?? '';
     return Padding(
       padding: const EdgeInsets.only(bottom: 5),
-      child: Material(
+      child: MergeSemantics(
+          child: Semantics(
+        checked: selected,
+        enabled: onTap != null,
+        child: Material(
         color: selected ? AppColors.surface2 : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
@@ -835,7 +891,7 @@ class AskCheckboxRow extends StatelessWidget {
             ]),
           ),
         ),
-      ),
+      ))),
     );
   }
 }

@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../error_text.dart';
 import '../../api.dart';
 import '../../mochi.dart';
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../settings_form.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../../tap_detector.dart';
+import '../../fill_decoration.dart';
 
 /// A new task goes to Lead as a request: it files the task, picks
 /// or starts the session, and offers it to the chosen agent.
@@ -90,7 +93,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = "Couldn't reach Lead: $e";
+          _error = "Couldn't reach Lead: ${thrownText(e)}";
         });
       }
       return;
@@ -122,7 +125,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
             duration: Motion.fast,
             height: PaneRow.pill,
             padding: const EdgeInsets.symmetric(horizontal: 9),
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: selected ? PaneRow.plate : Grouped.card,
               border: Border.all(
                   color: selected ? AppColors.lineStrong : Grouped.cardBorder),
@@ -155,7 +158,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
                 duration: Motion.fast,
                 width: 44,
                 height: 44,
-                decoration: BoxDecoration(
+                decoration: FillDecoration(
                   shape: BoxShape.circle,
                   color: AppColors.fg1.withValues(alpha: 0.06),
                   border: Border.all(
@@ -242,7 +245,7 @@ class _CreateTaskFormState extends State<CreateTaskForm> {
             ),
             if (_error != null) ...[
               SizedBox(height: S.s8),
-              Text(_error!,
+              ErrorText(_error!,
                   style:
                       sans(12, color: kMobile ? AppColors.run : AppColors.fg2)),
             ],

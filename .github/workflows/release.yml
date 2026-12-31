@@ -46,7 +46,7 @@ jobs:
             echo "::warning::DEBUG_KEYSTORE_B64 is not set; this APK will use a generated signing key."
           fi
       - name: Build arm64 APK
-        run: flutter build apk --release --split-per-abi
+        run: bash .github/scripts/retry-sqlite-download.sh flutter build apk --release --dart-define=SNIPPET_COMMIT=${{ github.sha }} --split-per-abi
       - name: Stage APK
         run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk snippet-android-arm64.apk
       - uses: actions/upload-artifact@v4
@@ -68,10 +68,10 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
-      - run: flutter test --no-pub
+      - run: bash .github/scripts/retry-sqlite-download.sh flutter test --no-pub
       # Leaving stack-trace tables out of the app saves about 6 MB of memory at
       # run time; the symbols are kept below for `flutter symbolize`.
-      - run: flutter build macos --release --split-debug-info=build/symbols/macos
+      - run: bash .github/scripts/retry-sqlite-download.sh flutter build macos --release --dart-define=SNIPPET_COMMIT=${{ github.sha }} --split-debug-info=build/symbols/macos
       - uses: actions/upload-artifact@v4
         with:
           name: symbols-macos
@@ -101,7 +101,7 @@ jobs:
       - run: flutter test --no-pub
       # Leaving stack-trace tables out of the app saves about 6 MB of memory at
       # run time; the symbols are kept below for `flutter symbolize`.
-      - run: flutter build windows --release --split-debug-info=build/symbols/windows
+      - run: flutter build windows --release --dart-define=SNIPPET_COMMIT=${{ github.sha }} --split-debug-info=build/symbols/windows
       - uses: actions/upload-artifact@v4
         with:
           name: symbols-windows
@@ -133,10 +133,10 @@ jobs:
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libasound2-dev
       - run: flutter pub get
       - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
-      - run: flutter test --no-pub
+      - run: bash .github/scripts/retry-sqlite-download.sh flutter test --no-pub
       # Leaving stack-trace tables out of the app saves about 6 MB of memory at
       # run time; the symbols are kept below for `flutter symbolize`.
-      - run: flutter build linux --release --split-debug-info=build/symbols/linux
+      - run: bash .github/scripts/retry-sqlite-download.sh flutter build linux --release --dart-define=SNIPPET_COMMIT=${{ github.sha }} --split-debug-info=build/symbols/linux
       - uses: actions/upload-artifact@v4
         with:
           name: symbols-linux
@@ -201,6 +201,62 @@ jobs:
           pattern: release-*
           path: release-assets
           merge-multiple: true
+      - name: Remove previous rolling release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          release_endpoint="repos/${GH_REPO}/releases/tags/latest"
+          tag_read_endpoint="repos/${GH_REPO}/git/ref/tags/latest"
+          tag_delete_endpoint="repos/${GH_REPO}/git/refs/tags/latest"
+          api_error=$(mktemp)
+
+          if gh api "$release_endpoint" >/dev/null 2>"$api_error"; then
+            release_exists=true
+          elif grep -Fq 'HTTP 404' "$api_error"; then
+            release_exists=false
+          else
+            cat "$api_error" >&2
+            echo 'Unable to determine whether the rolling latest release exists; refusing to publish.' >&2
+            exit 1
+          fi
+
+          if [[ "$release_exists" == true ]]; then
+            delete_status=0
+            gh release delete latest --cleanup-tag --yes || delete_status=$?
+            if [[ "$delete_status" -ne 0 ]]; then
+              echo "gh release delete exited with status $delete_status; verifying the resulting state before proceeding." >&2
+            fi
+          fi
+
+          if gh api "$release_endpoint" >/dev/null 2>"$api_error"; then
+            echo 'The rolling latest release still exists after cleanup; refusing to publish.' >&2
+            exit 1
+          elif ! grep -Fq 'HTTP 404' "$api_error"; then
+            cat "$api_error" >&2
+            echo 'Unable to verify removal of the rolling latest release; refusing to publish.' >&2
+            exit 1
+          fi
+
+          if gh api "$tag_read_endpoint" >/dev/null 2>"$api_error"; then
+            echo 'Removing orphaned rolling latest tag.' >&2
+            gh api "$tag_delete_endpoint" -X DELETE >/dev/null
+          elif ! grep -Fq 'HTTP 404' "$api_error"; then
+            cat "$api_error" >&2
+            echo 'Unable to determine whether the rolling latest tag exists; refusing to publish.' >&2
+            exit 1
+          fi
+
+          if gh api "$tag_read_endpoint" >/dev/null 2>"$api_error"; then
+            echo 'The rolling latest tag still exists after cleanup; refusing to publish.' >&2
+            exit 1
+          elif ! grep -Fq 'HTTP 404' "$api_error"; then
+            cat "$api_error" >&2
+            echo 'Unable to verify removal of the rolling latest tag; refusing to publish.' >&2
+            exit 1
+          fi
       - name: Publish rolling latest release
         uses: softprops/action-gh-release@v2
         with:

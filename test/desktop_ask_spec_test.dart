@@ -8,8 +8,10 @@ import 'package:snippet/call_tracking.dart';
 import 'package:snippet/components.dart' show Spinner;
 import 'package:snippet/chat/ask_kit.dart';
 import 'package:snippet/chat/canvas_ask_card.dart';
+import 'package:snippet/desk/reader/reader_header.dart' show ReaderPressable;
 import 'package:snippet/inline_flow.dart';
 import 'package:snippet/screens/limit_card.dart';
+import 'package:snippet/desk_tokens.dart';
 import 'package:snippet/theme.dart';
 
 Widget _host(Widget child, {double width = 560}) => MaterialApp(
@@ -55,15 +57,13 @@ void main() {
 
     final approve = tester.getSize(
         find.byWidgetPredicate((w) => w is AskButton && w.label == 'Approve'));
-    expect(approve.height, 28);
-    final material = tester.widget<Material>(find
-        .ancestor(of: find.text('Approve'), matching: find.byType(Material))
-        .first);
-    final shape = material.shape as RoundedRectangleBorder;
-    expect(shape.borderRadius, BorderRadius.circular(6));
+    expect(approve.height, 32);
+    final press = tester.widget<ReaderPressable>(find.ancestor(
+        of: find.text('Approve'), matching: find.byType(ReaderPressable)));
+    expect(press.radius, Desk.buttonRadius(32));
   });
 
-  testDesktopWidgets('choose-one option cards say Selected and expose a border',
+  testDesktopWidgets('choose-one option cards say Selected and show it by fill, with no border',
       (tester) async {
     var picked = 0;
     await tester.pumpWidget(_host(StatefulBuilder(
@@ -91,8 +91,10 @@ void main() {
     final selectedMaterial = tester.widget<Material>(find
         .ancestor(of: find.text('Option B'), matching: find.byType(Material))
         .first);
+    // No outline: the picked card is told apart by its fill.
     final shape = selectedMaterial.shape as RoundedRectangleBorder;
-    expect(shape.side.color, AppColors.fg1);
+    expect(shape.side, BorderSide.none);
+    expect(selectedMaterial.color, Desk.selectedFill);
   });
 
   testDesktopWidgets(
@@ -256,7 +258,7 @@ void main() {
         22);
   });
 
-  testDesktopWidgets('inline confirm is a 30-high neutral strip',
+  testDesktopWidgets('inline confirm is a 40-high neutral strip',
       (tester) async {
     await tester.pumpWidget(_host(InlineConfirmStrip(
       title: 'Remove this machine?',
@@ -268,7 +270,7 @@ void main() {
     expect(find.text('Confirm'), findsOneWidget);
     expect(find.text('Cancel'), findsOneWidget);
     final strip = tester.getSize(find.byType(InlineConfirmStrip));
-    expect(strip.height, lessThanOrEqualTo(30));
+    expect(strip.height, 40);
 
     await tester.pumpWidget(_host(InlineConfirmStrip(
       title: 'Remove this machine?',

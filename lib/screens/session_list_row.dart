@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../crew_status.dart';
+import '../desk/desk_tip.dart';
 import '../models.dart';
 import '../needs_you.dart';
 import '../notification_text.dart' show approvalOf;
@@ -16,6 +17,7 @@ import '../tap_detector.dart';
 import '../text_size.dart';
 import '../clock.dart';
 import '../diff_counts.dart';
+import '../fill_decoration.dart';
 
 export '../diff_counts.dart' show compactCount, diffLabel;
 
@@ -48,14 +50,17 @@ bool sessionNeedsYou(SessionInfo s) =>
 
 /// Status-bar attention count: waiting sessions plus agents the daemon says
 /// have open asks. An agent already represented by a waiting session is not
-/// counted a second time.
+/// counted a second time. A session an agent runs answers to that agent, so it
+/// counts only for an approval.
 int shellNeedsYouCount(
   Iterable<SessionInfo> sessions,
   Iterable<CoordinationAgent> agents,
 ) {
   final waiting = [
     for (final s in sessions)
-      if (sessionNeedsYou(s)) s,
+      if (sessionNeedsYou(s) &&
+          (!s.agentManaged || s.attention?['type'] == 'approval'))
+        s,
   ];
   final waitingOwners = <String>{};
   for (final s in waiting) {
@@ -124,9 +129,9 @@ String sessionPrLabel(SessionPr pr) {
 }
 
 Color sessionPrColor(SessionPr pr) => switch (pr.checks) {
-      'failing' => AppColors.run,
+      'failing' => AppColors.fault,
       'passing' => AppColors.ok,
-      'pending' => AppColors.run,
+      'pending' => AppColors.busy,
       _ => AppColors.fg3,
     };
 
@@ -263,7 +268,7 @@ class _SessionGroupHeaderState extends State<SessionGroupHeader> {
     final labelColor = widget.needsYou ? AppColors.run : AppColors.fg3;
     final countStyle = TS.caption(labelColor).copyWith(
         fontFamily: monoFamily,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: W.body,
         fontFeatures: const [FontFeature.tabularFigures()]);
     final still = reduceMotion(context);
@@ -598,7 +603,8 @@ class SessionListRow extends StatelessWidget {
                                 SizedBox(width: S.s4),
                               if (diff.removed > 0)
                                 Text('\u2212${compactCount(diff.removed)}',
-                                    maxLines: 1, style: TS.meta(AppColors.run)),
+                                    maxLines: 1,
+                                    style: TS.meta(AppColors.lineGone)),
                             ],
                           ],
                         ]),
@@ -668,8 +674,8 @@ class SessionListRow extends StatelessWidget {
                     ..layout())
                   .width
                   .ceilToDouble();
-      Widget action(String icon, String tip, VoidCallback? tap) => Tooltip(
-            message: tip,
+      Widget action(String icon, String tip, VoidCallback? tap) => IconName(
+            tip,
             child: TapDetector(
               behavior: HitTestBehavior.opaque,
               onTap: tap,
@@ -1070,7 +1076,7 @@ class WorkspaceChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(R.of(3)),
         ),
         child: Text(initials(folder),
-            style: sans(8, weight: FontWeight.w600, color: tint)),
+            style: sans(8, weight: FontWeight.w500, color: tint)),
       ),
       const SizedBox(width: 4),
       Flexible(
@@ -1094,7 +1100,7 @@ class _SelectBox extends StatelessWidget {
         duration: Motion.quick,
         width: 16,
         height: 16,
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           color: checked ? AppColors.accentFill : Colors.transparent,
           borderRadius: BorderRadius.circular(R.of(4)),
           border: Border.all(

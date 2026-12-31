@@ -4,11 +4,13 @@ import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
 import '../motion_routes.dart';
+import '../plain_error.dart';
 import '../platform.dart';
+import '../text_size.dart' show desktopTextScale;
 import '../theme.dart';
 import '../settings_form.dart';
+import '../settings_saves.dart';
 import '../mobile_kit.dart' show MkPill, MkPillTone, kAndroidLook;
-import '../settings_table.dart';
 import '../settings_target.dart';
 import '../widgets.dart';
 import 'inference_profile_editor.dart';
@@ -49,7 +51,7 @@ class InferenceProfilesScreen extends StatefulWidget {
 }
 
 class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, SettingsSaves {
   late Future<ServerConfig> _future;
   bool _inEditor = false;
   InferenceProfile? _editProfile;
@@ -60,13 +62,20 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
   bool get _desk => !kMobile && widget.embedded && widget.onBack == null;
 
   Future<void> _setKeepTaskProfile(bool on) async {
+    if (!kMobile) {
+      await saveRow('keep', on, () async {
+        await widget.client.setKeepTaskProfile(on);
+        if (mounted) setState(() => _keepTaskProfile = on);
+      });
+      return;
+    }
     setState(() => _keepTaskProfile = on);
     try {
       await widget.client.setKeepTaskProfile(on);
     } catch (e) {
       if (!mounted) return;
       setState(() => _keepTaskProfile = !on);
-      toast(context, "Couldn't change it: $e", danger: true);
+      toast(context, "Couldn't change it: ${thrownText(e)}", danger: true);
     }
   }
 
@@ -111,7 +120,9 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     }, onError: (Object e) {
       if (!mounted) return;
       setState(() => _saving.remove(draft.name));
-      toast(context, "Couldn't save ${draft.name}: $e", danger: true);
+      // The open form says it itself.
+      if (_desk && (_deskAdding || _deskSel == draft.name)) return;
+      toast(context, "Couldn't save ${draft.name}: ${thrownText(e)}", danger: true);
     });
   }
 
@@ -286,7 +297,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
           return EmptyState(
             icon: 'alert-triangle',
             title: "Couldn't load profiles",
-            body: '${snap.error}',
+            body: thrownText(snap.error!),
             action: Btn('Retry',
                 small: true, onTap: () => setState(() => _load(force: true))),
           );
@@ -464,15 +475,9 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
         if (snap.hasError && !snap.hasData) {
           final failed = <Widget>[
             SettingsGroup(children: [
-              SettingsRow(
-                label: "Couldn't load profiles",
-                sub: '${snap.error}',
-                danger: true,
-                trailing: Btn('Retry',
-                    small: true,
-                    variant: BtnVariant.secondary,
-                    onTap: () => setState(() => _load(force: true))),
-              ),
+              SettingsFailed("Couldn't load profiles",
+                  error: snap.error,
+                  onRetry: () => setState(() => _load(force: true))),
             ]),
           ];
           if (widget.chromeless) {
@@ -490,10 +495,13 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
         final cfg = snap.data;
         final profiles = _withSaving(cfg?.profiles ?? const []);
         final keep = _keepTaskProfile ?? cfg?.keepTaskProfile ?? true;
-        void back() => setState(() {
-              _deskSel = null;
-              _deskAdding = false;
-            });
+        void back() {
+          clearSave('delete');
+          setState(() {
+            _deskSel = null;
+            _deskAdding = false;
+          });
+        }
         final selected = _deskAdding
             ? null
             : profiles.where((p) => p.name == _deskSel).firstOrNull;
@@ -505,6 +513,9 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
             embedded: true,
             // Saving an existing profile keeps you on it; a new one returns.
             detail: selected != null,
+            notice: selected == null
+                ? null
+                : rowFailure('delete', "Couldn't delete ${selected.name}"),
             onDelete: selected == null
                 ? null
                 : () async {
@@ -519,41 +530,25 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
           );
         }
         final listBody = <Widget>[
-          SettingsTable(
-            columns: const [
-              SettingsColumnSpec('Profile', flex: 3),
-              SettingsColumnSpec('Backend', flex: 3),
-              SettingsColumnSpec('Model', flex: 4),
-            ],
-            empty: 'No inference profiles yet',
-            footnote:
-                'New chats use the active profile. Lanes and background work follow Routing.',
-            rows: [
-              for (final p in profiles)
-                SettingsTableRowData(
-                  leading: ProviderLogo(p.provider, size: 16),
-                  cells: [p.name, p.provider, p.model],
-                  tag: !p.usable
-                      ? const WarnChip()
-                      : (p.active ? const Tag('Active', tone: Tone.ok, dot: true) : null),
-                  onTap: () => _edit(p),
-                ),
-            ],
-            wrap: (i, row) => _mark(profiles[i], row),
-          ),
-          SizedBox(height: S.s8),
-          const SettingsSectionLabel('Behaviour'),
-          SettingsGroup(children: [
-            SettingsRow(
-              label: "Keep a task's model",
-              sub: 'Chats stay on the model a task used.',
-              trailing:
-                  SettingsSwitch(value: keep, onChanged: _setKeepTaskProfile),
+          if (profiles.isEmpty)
+            const SettingsRow(label: 'No inference profiles yet'),
+          for (final p in profiles) _mark(p, _deskRow(p)),
+          SettingsGroup(header: 'Behaviour', children: [
+            savedRow(
+              'keep',
+              SettingsRow(
+                label: "Keep a task's model",
+                sub: 'Chats stay on the model a task used.',
+                trailing: SettingsSwitch(
+                    value: shownValue('keep', keep),
+                    onChanged: _setKeepTaskProfile),
+              ),
             ),
           ]),
         ];
         final add = HeaderAction('Add profile', onTap: () => _edit(null));
-        const desc = 'Models and credentials for chats and background work.';
+        const desc =
+            'New chats use the active profile. Lanes and background work follow Routing.';
         if (widget.chromeless) {
           return SettingsChromelessPage(
               description: desc, action: add, children: listBody);
@@ -567,6 +562,78 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     );
   }
 
+  Widget _deskRow(InferenceProfile p) {
+    final name = Text(p.name,
+        style: sans(14.5,
+            height: 20 / 14.5, weight: W.label, color: AppColors.fg1));
+    final model =
+        Text(p.model, style: sans(14, height: 20 / 14, color: AppColors.fg3));
+    final status = [
+      if (!p.usable)
+        Text('No key',
+            style: sans(13.5, height: 20 / 13.5, color: AppColors.danger)),
+      if (p.active)
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          AppIcon('check', size: 15, color: AppColors.fg1),
+          const SizedBox(width: 5),
+          Text('Active',
+              style: sans(13.5, height: 20 / 13.5, color: AppColors.fg1)),
+        ]),
+    ];
+    final chevron = AppIcon('chevron-right', size: 14, color: AppColors.fg1);
+    return SettingsFlatTap(
+      key: ValueKey('profile-row-${p.name}'),
+      onTap: () => _edit(p),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppColors.border))),
+        // Side by side, large text breaks names and model IDs inside a word.
+        child: desktopTextScale(context) > 1.3
+            ? Row(children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      name,
+                      model,
+                      if (status.isNotEmpty)
+                        Wrap(spacing: 12, children: status),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                chevron,
+              ])
+            : Row(children: [
+                Expanded(flex: 220, child: name),
+                const SizedBox(width: 12),
+                Expanded(
+                  flex: 472,
+                  child: Row(children: [
+                    Expanded(child: model),
+                    for (final s in status) ...[const SizedBox(width: 12), s],
+                    const SizedBox(width: 12),
+                    chevron,
+                  ]),
+                ),
+              ]),
+      ),
+    );
+  }
+
+  Future<void> _delete(InferenceProfile p) async {
+    await widget.client.deleteProfile(p.name);
+    if (!mounted) return;
+    widget.client.invalidateConfig();
+    setState(() {
+      if (_deskSel == p.name) _deskSel = null;
+      _load(force: true);
+    });
+  }
+
   Future<bool> _confirmDelete(InferenceProfile p) async {
     final ok = await confirmAction(context,
         title: 'Delete ${p.name}?',
@@ -574,6 +641,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
             ? 'This is the active profile. New chats will need another one.'
             : 'Chats already using it keep their history.');
     if (!ok || !mounted) return false;
+    if (!kMobile) return saveRow('delete', null, () => _delete(p));
     setState(() => _deletingProfiles.add(p.name));
     try {
       await widget.client.deleteProfile(p.name);
@@ -587,7 +655,7 @@ class InferenceProfilesScreenState extends State<InferenceProfilesScreen>
     } catch (e) {
       if (!mounted) return false;
       setState(() => _deletingProfiles.remove(p.name));
-      toast(context, "Couldn't delete ${p.name}: $e", danger: true);
+      toast(context, "Couldn't delete ${p.name}: ${thrownText(e)}", danger: true);
       return false;
     }
   }

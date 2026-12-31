@@ -1,3 +1,4 @@
+import 'desk/reader/density.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -6,12 +7,17 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
+import 'chat/fold_card.dart';
+import 'chat/brief_disclosure.dart';
+import 'markdown_preview.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'chat/desktop_rich_cards.dart';
+import 'desk/desk_lines.dart' show DeskAct;
+import 'desk/reader/reader_header.dart' show ReaderIconButton;
 import 'gesture_physics.dart';
 import 'platform.dart';
 import 'preview_canvas.dart' show showPreviewCanvas;
@@ -150,7 +156,9 @@ class SentAttachment {
   final String? name;
   final int? size;
   final bool voiceNote;
-  const SentAttachment(this.path, this.kind, {this.name, this.size, this.voiceNote = false});
+  final Duration? duration;
+  const SentAttachment(this.path, this.kind,
+      {this.name, this.size, this.voiceNote = false, this.duration});
 
   factory SentAttachment.of(MessageAttachment a) {
     final byPath = mediaKindOf(a.path);
@@ -166,6 +174,7 @@ class SentAttachment {
       name: a.name,
       size: a.size,
       voiceNote: a.voiceNote,
+      duration: a.duration,
     );
   }
 }
@@ -231,12 +240,14 @@ class SentAttachmentMedia extends StatelessWidget {
     }
     if (files.isNotEmpty) {
       add(SizedBox(
-        width: width,
+        width: kMobile ? width : null,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: kMobile
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < files.length; i++) ...[
-              if (i > 0) SizedBox(height: S.s6),
+              if (i > 0 && kMobile) SizedBox(height: S.s6),
               FileChip(
                 client: client,
                 path: files[i].path,
@@ -256,28 +267,12 @@ class SentAttachmentMedia extends StatelessWidget {
           .where((t) => t.sourcePath == clip.path ||
               (audio.length == 1 && t.unavailable && t.sourcePath == null))
           .toList();
-      final transcript = matched.isEmpty
-          ? Text('No transcript available', style: TS.meta())
-          : AudioTranscriptCard(items: matched);
-      // One card per note: the phone draws it here around a bare player;
-      // the desktop player is its own bordered card.
-      add(Container(
-        constraints: BoxConstraints(maxWidth: kMobile ? 272 : 360),
-        padding: kMobile
-            ? EdgeInsets.fromLTRB(S.s8, S.s8, S.s12, S.s8)
-            : EdgeInsets.zero,
-        decoration: kMobile
-            ? BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(16),
-              )
-            : null,
-        child: VoiceNote(
-          client: client,
-          path: clip.path,
-          recorded: clip.voiceNote,
-          transcript: transcript,
-        ),
+      add(VoiceNote(
+        client: client,
+        path: clip.path,
+        recorded: clip.voiceNote,
+        duration: clip.duration,
+        words: matched.map((t) => t.line).join('\n\n'),
       ));
     }
     return Column(
@@ -409,10 +404,39 @@ class _ImageThumbContentState extends State<_ImageThumbContent> {
     if (mounted) setState(() => _retry++);
   }
 
-  Widget _error() => ImageFailed(onRetry: _retryLoad);
+  Widget _error() {
+    // Tight desktop chat: a picture that would not load shrinks to one
+    // quiet line on the text line, not a box the size of the picture.
+    // Only a picture shown on its own; a gallery's tiles keep their place.
+    if (kTightChat && !kMobile && !_failed && widget.width >= 240) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _failed = true);
+      });
+    }
+    return ImageFailed(onRetry: _retryLoad);
+  }
+
+  bool _failed = false;
+
+  Widget _failedLine() => Row(mainAxisSize: MainAxisSize.min, children: [
+        AppIcon('image', size: 12, color: AppColors.fg3),
+        const SizedBox(width: 8),
+        Text('Couldn\u2019t load the picture',
+            style: sans(12, height: 18 / 12, color: AppColors.fg3)),
+        const SizedBox(width: 10),
+        TapDetector(
+          onTap: () {
+            setState(() => _failed = false);
+            _retryLoad();
+          },
+          child: Text('Try again',
+              style: sans(12, height: 18 / 12, color: AppColors.fg1)),
+        ),
+      ]);
 
   @override
   Widget build(BuildContext context) {
+    if (_failed && kTightChat && !kMobile) return _failedLine();
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final provider = ResizeImage.resizeIfNeeded(
       widget.cacheWidth ?? (widget.width * dpr).round(),
@@ -528,7 +552,7 @@ class ImageGallery extends StatelessWidget {
               width: tw,
               height: th,
               child: Stack(fit: StackFit.expand, children: [
-                tile,
+                ExcludeFocus(child: tile),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(kMobile ? 16 : 8),
                   child: ColoredBox(
@@ -771,12 +795,13 @@ class FileChip extends StatelessWidget {
           if (file.existsSync()) bytes = file.lengthSync();
         } catch (_) {}
       }
-      return DesktopFileChip(
+      return _DeskFileLine(
+        client: client,
+        path: path,
         icon: _iconFor(kind),
         name: label,
         sizeLabel: bytes == null ? '' : desktopFileSizeLabel(bytes),
         onTap: tap,
-        trailing: trailing,
       );
     }
     var bytes = sizeBytes;
@@ -796,10 +821,10 @@ class FileChip extends StatelessWidget {
     // Quiet tile: borderless s2 card, name in body ink, meta in fg4.
     return Material(
       color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(kCardRadius),
       child: InkWell(
         onTap: tap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(kCardRadius),
         child: Container(
           constraints: const BoxConstraints(minHeight: 56, maxWidth: 320),
           padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
@@ -834,6 +859,89 @@ class FileChip extends StatelessWidget {
   }
 }
 
+/// A file on desktop with its own download, which keeps a failure beside it.
+class _DeskFileLine extends StatefulWidget {
+  const _DeskFileLine({
+    required this.client,
+    required this.path,
+    required this.icon,
+    required this.name,
+    required this.sizeLabel,
+    required this.onTap,
+  });
+
+  final DaemonClient? client;
+  final String path;
+  final String icon;
+  final String name;
+  final String sizeLabel;
+  final VoidCallback? onTap;
+
+  @override
+  State<_DeskFileLine> createState() => _DeskFileLineState();
+}
+
+class _DeskFileLineState extends State<_DeskFileLine> {
+  bool _busy = false;
+  bool _failed = false;
+
+  Future<void> _download() async {
+    final client = widget.client;
+    if (client == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
+    try {
+      final said = await downloadRemoteFile(context, client,
+          path: widget.path, name: widget.name);
+      if (said != null && mounted) toast(context, said);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final line = DesktopFileChip(
+      icon: widget.icon,
+      name: widget.name,
+      sizeLabel: widget.sizeLabel,
+      onTap: widget.onTap,
+      trailing: widget.client == null
+          ? null
+          : ReaderIconButton('download',
+              size: 28,
+              iconSize: 15,
+              tooltip: _busy ? 'Downloading' : 'Download ${widget.name}',
+              onTap: _busy ? null : () => unawaited(_download())),
+    );
+    if (!_failed) return line;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        line,
+        Wrap(
+          spacing: 10,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text("Couldn't download this file",
+                  style: sans(13, height: 20 / 13, color: AppColors.fg2)),
+            ),
+            DeskAct('Retry', onTap: () => unawaited(_download())),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 /// A voice note: play/pause, progress and time, with its transcript beneath.
 /// The audio is only fetched when first played, so a long chat full of voice
 /// notes costs nothing until one is opened.
@@ -842,10 +950,10 @@ class VoiceNote extends StatefulWidget {
   final String path;
   final String? url;
   final Duration? duration;
-  final Widget? transcript;
 
-  /// Text colour of the bubble it sits in; controls and wave follow it.
-  final Color? ink;
+  /// The transcript, one line until opened. Empty leaves the line out.
+  final String words;
+
   final bool recorded;
   const VoiceNote(
       {super.key,
@@ -853,9 +961,8 @@ class VoiceNote extends StatefulWidget {
       this.path = '',
       this.url,
       this.duration,
-      this.transcript,
-      this.recorded = true,
-      this.ink});
+      this.words = '',
+      this.recorded = true});
 
   @override
   State<VoiceNote> createState() => _VoiceNoteState();
@@ -969,32 +1076,31 @@ class _VoiceNoteState extends State<VoiceNote> {
   Future<void> _seekTo(double fraction) => _pb.seek(_src, fraction);
 
   Widget _mobile(double progress) {
-    // One surface: the note's own card holds the button and the wave, with
-    // no inner box and no duration.
+    final d = _duration;
     return SizedBox(
       width: double.infinity,
-      height: 44,
+      height: 48,
       child: Row(children: [
         Semantics(
           button: true,
-          label: '${_playing ? 'Pause' : 'Play'} ${widget.recorded ? 'voice note' : 'audio'}',
-          child: Material(
-            color: AppColors.surface3,
-            borderRadius: BorderRadius.circular(22),
-            child: InkWell(
-              onTap: _error == null ? _toggle : null,
-              borderRadius: BorderRadius.circular(22),
-              child: SizedBox(
-                width: 44,
-                height: 36,
-                child: Center(
+          label:
+              '${_playing ? 'Pause' : 'Play'} ${widget.recorded ? 'voice note' : 'audio'}',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _error == null ? _toggle : null,
+            child: SizedBox.square(
+              dimension: 48,
+              child: Center(
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: AppColors.accent, shape: BoxShape.circle),
                   child: _loading
-                      ? Spinner(size: 14, color: AppColors.fg1)
-                      : Padding(
-                          padding: EdgeInsets.only(left: _playing ? 0 : 1.5),
-                          child: AppIcon(_playing ? 'pause' : 'play',
-                              size: 14, color: AppColors.fg1),
-                        ),
+                      ? Spinner(size: 14, color: AppColors.accentFg)
+                      : AppIcon(_playing ? 'pause' : 'play',
+                          size: 16, color: AppColors.accentFg),
                 ),
               ),
             ),
@@ -1039,7 +1145,12 @@ class _VoiceNoteState extends State<VoiceNote> {
               );
             }),
           ),
-          const SizedBox(width: 4),
+          if (d > Duration.zero) ...[
+            const SizedBox(width: 8),
+            Text(
+                '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}',
+                style: sans(13.5, color: AppColors.fg3, tabular: true)),
+          ],
         ],
       ]),
     );
@@ -1060,27 +1171,44 @@ class _VoiceNoteState extends State<VoiceNote> {
                   : _position > Duration.zero
                       ? DesktopVoiceNoteState.paused
                       : DesktopVoiceNoteState.idle;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DesktopVoiceNoteRow(
+      return _card(Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: SizedBox(
+          height: 36,
+          child: DesktopVoiceNoteRow(
             recorded: widget.recorded,
+            fill: true,
             state: state,
+            duration: _duration,
             progress: progress,
             seed: (widget.url ?? widget.path).hashCode,
             onToggle: _toggle,
             onSeek: _seekTo,
             onRetry: _toggle,
           ),
-          if (_error != null && widget.transcript != null) ...[
-            SizedBox(height: S.s6),
-            widget.transcript!,
-          ],
-        ],
-      );
+        ),
+      ));
     }
-    return _mobile(progress);
+    return _card(Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 12, 0),
+        child: _mobile(progress)));
+  }
+
+  Widget _card(Widget player) {
+    final words = widget.words.trim();
+    return FoldCard(
+      id: Object.hash('voice', widget.url ?? widget.path),
+      top: player,
+      text: words.isEmpty
+          ? ''
+          : plainMultilineMarkdown(words).replaceAll(RegExp(r'\s+'), ' ').trim(),
+      openText: 'Transcript',
+      more: moreThanFirstWords(words),
+      body: words.isEmpty
+          ? null
+          : (_) => CardMarkdownBody(
+              body: words, blockSpacing: 8, style: FoldCard.bodyStyle),
+    );
   }
 }
 
@@ -1205,8 +1333,10 @@ class _SmoothWave extends CustomPainter {
       var level = samples[start + i].clamp(0.06, 1.0);
       if (live && i == n - 1) level = 0.06 + (level - 0.06) * eased;
       final half = (size.height * 0.48 * level).clamp(1.5, size.height * 0.48);
-      final played = progress == null || (i / n) <= progress!;
-      paint.color = played ? AppColors.accent : AppColors.fg3;
+      final played = progress != null && (i / n) < progress!;
+      paint.color = live && i == n - 1
+          ? AppColors.accent
+          : AppColors.fg3.withValues(alpha: played ? .88 : .46);
       canvas.drawLine(Offset(x, mid - half), Offset(x, mid + half), paint);
     }
   }
@@ -1475,7 +1605,7 @@ class _ImageViewerState extends State<_ImageViewer>
                   size: size,
                   child: const EmptyState(
                       title: 'Couldn\u2019t load this image',
-                      body: 'It may have moved, or your Mac is out of reach.',
+                      body: 'It may have moved, or your computer is out of reach.',
                       mood: EmptyMood.error,
                       character: '36')),
             ),
@@ -1570,7 +1700,9 @@ class _ImageViewerState extends State<_ImageViewer>
         top: 0,
         left: 0,
         right: 0,
-        child: IgnorePointer(
+        child: ExcludeFocus(
+          excluding: !showChrome,
+          child: IgnorePointer(
           ignoring: !showChrome,
           child: AnimatedOpacity(
             opacity: showChrome ? 1 : 0,
@@ -1620,14 +1752,16 @@ class _ImageViewerState extends State<_ImageViewer>
               ),
             ),
           ),
-        ),
+        )),
       ),
       if (!kMobile)
         Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          child: IgnorePointer(
+          child: ExcludeFocus(
+            excluding: !showChrome,
+            child: IgnorePointer(
             ignoring: !showChrome,
             child: AnimatedOpacity(
               opacity: showChrome ? 1 : 0,
@@ -1653,7 +1787,7 @@ class _ImageViewerState extends State<_ImageViewer>
                 ]),
               ),
             ),
-          ),
+          )),
         ),
       if (many && kMobile)
         Positioned(
@@ -1731,7 +1865,7 @@ class _ImageViewerState extends State<_ImageViewer>
   Widget _bar(String icon, String label, VoidCallback onTap) => Semantics(
         button: true,
         label: label,
-        child: GestureDetector(
+        child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _busy ? null : onTap,
           child: SizedBox(
@@ -1785,7 +1919,7 @@ class _PastedTextCardState extends State<PastedTextCard> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(kCardRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -43,7 +44,8 @@ PopupMenuItem<T> appMenuItem<T>({
         icon: icon,
         leading: leading,
         label: label,
-        trailing: detail,
+        detail: enabled ? null : detail,
+        trailing: enabled ? detail : null,
         danger: danger,
         selected: selected,
         disabled: !enabled,
@@ -119,6 +121,50 @@ PopupMenuItem<T> appMenuRow<T>({
   );
 }
 
+/// One inference profile in a picker. Desktop: one line, the name and its
+/// model to the right; the icon already says the provider. Phone: two lines.
+PopupMenuItem<T> profileMenuRow<T>({
+  required T value,
+  required String name,
+  required String provider,
+  required String model,
+  bool selected = false,
+  String? note,
+}) =>
+    kMobile
+        ? appMenuRow<T>(
+            value: value,
+            icon: 'provider:$provider',
+            label: name,
+            description: [provider, model, if (note != null) note].join(' · '),
+            selected: selected,
+          )
+        : AppMenuItem<T>(
+            value: value,
+            height: 30,
+            padding: EdgeInsets.zero,
+            searchText: '$name $provider $model',
+            child: AppPopoverRowBody(
+              label: name,
+              icon: 'provider:$provider',
+              trailing: model == name ? null : model,
+              selected: selected,
+            ),
+          );
+
+/// A quiet line of text in a menu: what the rows mean, never a row itself.
+PopupMenuItem<T> appMenuNote<T>(String text) => PopupMenuItem<T>(
+      enabled: false,
+      height: 26,
+      padding: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+        child: Text(text,
+            maxLines: 2,
+            style: sans(12, height: 16 / 12, color: AppColors.fg3)),
+      ),
+    );
+
 /// A menu title placed above a group of rows (showMenu takes these as disabled
 /// items, which is the only way to put non-selectable text in a popup menu).
 PopupMenuItem<T> appMenuHeading<T>(String label) => PopupMenuItem<T>(
@@ -180,9 +226,10 @@ class _SheetRowBody extends StatelessWidget {
                         ? AppColors.danger
                         : AppColors.fg1,
               ));
-    final reason = trailing;
     return Semantics(
-      hint: detail,
+      button: true,
+      enabled: !disabled,
+      selected: selected ? true : null,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         // One edge for the whole sheet: the title, group labels and every
@@ -196,45 +243,53 @@ class _SheetRowBody extends StatelessWidget {
               if (lead != null) ...[
                 SizedBox(
                     width: 28,
-                    child: Align(alignment: Alignment.centerLeft, child: lead)),
+                    // Icons are decoration; the row's words carry the meaning.
+                    child: ExcludeSemantics(
+                        child: Align(
+                            alignment: Alignment.centerLeft, child: lead))),
                 const SizedBox(width: 12),
               ],
               Expanded(
-                child: Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(
-                    15,
-                    weight: FontWeight.w400,
-                    color: disabled
-                        ? AppColors.fg3
-                        : danger
-                            ? AppColors.danger
-                            : AppColors.fg1,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Values tell choices apart, so they wrap and never cut.
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      children: [
+                        Text(
+                          label,
+                          style: sans(
+                            15,
+                            weight: FontWeight.w400,
+                            color: disabled
+                                ? AppColors.fg3
+                                : danger
+                                    ? AppColors.danger
+                                    : AppColors.fg1,
+                          ),
+                        ),
+                        if (trailing != null)
+                          Text(trailing!,
+                              style: sans(12, color: AppColors.fg3)),
+                      ],
+                    ),
+                    if (detail != null)
+                      Text(detail!, style: sans(13, color: AppColors.fg3)),
+                  ],
                 ),
               ),
               if (trailingWidget != null) ...[
                 const SizedBox(width: 8),
                 trailingWidget!,
               ],
-              if (reason != null) ...[
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 140),
-                  child: Text(
-                    reason,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: sans(12, color: AppColors.fg3),
-                  ),
-                ),
-              ],
               if (selected) ...[
                 const SizedBox(width: 10),
-                AppIcon('check', size: 18, color: AppColors.fg1),
+                ExcludeSemantics(
+                    child: AppIcon('check', size: 18, color: AppColors.fg1)),
               ],
             ],
           ),
@@ -244,24 +299,80 @@ class _SheetRowBody extends StatelessWidget {
   }
 }
 
+/// Scrolls the sheet's current choice into view when it opens.
+class _Reveal extends StatefulWidget {
+  const _Reveal({required this.child});
+  final Widget child;
+
+  @override
+  State<_Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<_Reveal> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, alignment: 0.5);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// The kit sheet header: 22 start-aligned on Android, 17 centred on iPhone.
 class _SheetTitle extends StatelessWidget {
   const _SheetTitle(this.text);
   final String text;
 
   @override
+  Widget build(BuildContext context) => SheetHeader(title: text);
+}
+
+/// The one header every phone sheet wears, whichever helper opened it: on
+/// Android 22 start-aligned at the sheet's 24 edge, on iPhone 17 centred,
+/// with an optional quiet line under it.
+class SheetHeader extends StatelessWidget {
+  const SheetHeader(
+      {super.key, required this.title, this.subtitle, this.edge = kSheetEdge});
+  final String title;
+  final String? subtitle;
+
+  /// Side inset; a sheet that already pads its body passes what is left.
+  final double edge;
+
+  @override
   Widget build(BuildContext context) {
     final a = kAndroidLook;
+    final align = a ? TextAlign.start : TextAlign.center;
+    final sub = subtitle;
     return Padding(
-      padding: EdgeInsets.fromLTRB(24, a ? 4 : 2, 24, a ? 12 : 10),
+      padding: EdgeInsets.fromLTRB(edge, a ? 4 : 2, edge, a ? 12 : 10),
       child: Semantics(
         header: true,
-        child: Text(
-          text,
-          textAlign: a ? TextAlign.start : TextAlign.center,
-          style: a
-              ? sans(22, weight: W.label, color: AppColors.fg1)
-              : sans(17, weight: FontWeight.w600, color: AppColors.fg1),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: align,
+              style: a
+                  ? sans(22, weight: W.label, color: AppColors.fg1)
+                  : sans(17, weight: W.label, color: AppColors.fg1),
+            ),
+            if (sub != null && sub.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: align,
+                  style: sans(13, color: AppColors.fg3)),
+            ],
+          ],
         ),
       ),
     );
@@ -436,8 +547,6 @@ Future<T?> showAppMenu<T>(
 
   /// Explicit screen point (long-press / right-click). Wins over [anchor].
   Offset? point,
-  double minWidth = 260,
-  double maxWidth = 340,
   Color? color,
 
   /// Open BELOW the anchor instead of above it. Set for controls at the TOP of
@@ -456,33 +565,59 @@ Future<T?> showAppMenu<T>(
 
   /// Phone sheet only: a header naming the choice ("Owner", "Priority").
   String? title,
+
+  /// Desktop only: takes a pick without closing the menu and returns the rows
+  /// to show next, for menus where people make several choices.
+  List<PopupMenuEntry<T>> Function(T value)? onStay,
 }) {
   if (kMobile) {
     return showModalBottomSheet<T>(
       sheetAnimationStyle: sheetMotion,
       context: context,
       backgroundColor: Colors.transparent,
-      barrierColor: AppColors.scrim,
+      barrierColor:
+          alreadyDimmed(context) ? Colors.transparent : AppColors.scrim,
       isScrollControlled: true,
       builder: (sheet) {
         final media = MediaQuery.of(sheet);
-        return AppSheetSurface(
-          color: color,
+        final keyboard = media.viewInsets.bottom;
+        final height = media.size.height;
+        // The route strips the top inset, so read the status bar off the view.
+        final top = MediaQueryData.fromView(View.of(sheet)).padding.top;
+        return Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: media.size.height * (sheetHeightFactor ?? 0.85),
+              maxHeight: math.max(
+                  0,
+                  math.min(height * (sheetHeightFactor ?? 0.85),
+                      height - keyboard - top - 8)),
             ),
-            child: SingleChildScrollView(
-              padding: EdgeInsets.only(bottom: media.padding.bottom),
-              child: Material(
-                color: Colors.transparent,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (title != null) _SheetTitle(title),
-                    ..._appMenuSheetEntries(sheet, items),
-                  ],
+            child: AppSheetSurface(
+              color: color,
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: Material(
+                  color: Colors.transparent,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (title != null) _SheetTitle(title),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding:
+                              EdgeInsets.only(bottom: media.padding.bottom),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _appMenuSheetEntries(sheet, items),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -531,28 +666,23 @@ Future<T?> showAppMenu<T>(
     control = const Rect.fromLTWH(16, 80, 0, 0);
     vertical = control;
   }
-  var effMin = (point != null && minWidth == 260)
-      ? 200.0
-      : (minWidth == 260 ? 280.0 : minWidth);
-  // A menu is never narrower than the control it drops from, unless that
-  // "control" is a whole pane passed as a fallback anchor.
-  if (point == null &&
-      anchor != null &&
-      control.width > effMin &&
-      control.width <= 480) {
-    effMin = control.width;
-  }
-  var effMax = (point != null && maxWidth == 340)
-      ? 260.0
-      : (maxWidth == 340 ? 360.0 : maxWidth);
-  if (effMax < effMin) effMax = effMin;
+  // Menus fit their rows: at least 168 and no wider than 340. A dropdown
+  // from a wide field starts at the field's width; a wider "control" is a
+  // whole pane passed as a fallback anchor.
+  final width = point == null && anchor != null && control.width <= 480
+      ? control.width.clamp(kMenuMinWidth, 340.0)
+      : kMenuMinWidth;
+  // Custom entries (the reaction card) size their own surface.
+  final custom =
+      items.any((e) => e is! PopupMenuItem<T> && e is! PopupMenuDivider);
   return trackMenuTrigger<T?>(
     control.expandToInclude(vertical),
     () => showAppPopoverMenu<T>(
       context,
       items: items,
-      minWidth: effMin,
-      maxWidth: effMax,
+      onStay: onStay,
+      minWidth: custom && point != null ? 200 : width,
+      maxWidth: custom && point != null ? 260 : 340,
       anchor: AppPopoverAnchor(
         control: control,
         vertical: vertical,
@@ -571,7 +701,18 @@ List<Widget> _appMenuSheetEntries<T>(
 ) {
   final out = <Widget>[];
   var prevRow = false;
-  var first = true;
+  bool isCurrent(PopupMenuEntry<T> e) =>
+      e is PopupMenuItem<T> &&
+      e.enabled &&
+      e.child is _SheetRowBody &&
+      (e.child as _SheetRowBody).selected;
+  bool isSafe(PopupMenuEntry<T> e) =>
+      e is PopupMenuItem<T> &&
+      e.enabled &&
+      !(e.child is _SheetRowBody && (e.child as _SheetRowBody).danger);
+  // Keyboard focus starts on the current choice, else the first safe one.
+  final current = items.where(isCurrent).firstOrNull;
+  final focused = current ?? items.where(isSafe).firstOrNull;
   // Hairlines run the full row, from the icon edge at x24 to 24 from the
   // right, so every line in the sheet shares the title's edge.
   Widget hairline([Widget? next]) => Container(
@@ -597,7 +738,7 @@ List<Widget> _appMenuSheetEntries<T>(
       final child = entry.child;
       if (child is _SheetRowBody) {
         if (prevRow) out.add(hairline(child));
-        out.add(child);
+        out.add(MergeSemantics(child: child));
         prevRow = true;
         continue;
       }
@@ -608,19 +749,19 @@ List<Widget> _appMenuSheetEntries<T>(
       continue;
     }
     if (prevRow) out.add(hairline(entry.child));
-    out.add(
-      InkWell(
-        autofocus: first,
+    final row = MergeSemantics(
+      child: InkWell(
+        autofocus: identical(entry, focused),
         onTap: () => Navigator.pop(sheet, entry.value),
         splashFactory: NoSplash.splashFactory,
         hoverColor: Colors.transparent,
         highlightColor: AppColors.surface2,
-        // Autofocus is for keyboards; a touch-opened sheet shows no preselection.
-        focusColor: Colors.transparent,
+        // Drawn for keyboard users only; touch shows no preselection.
+        focusColor: AppColors.surface2,
         child: entry.child,
       ),
     );
-    first = false;
+    out.add(identical(entry, current) ? _Reveal(child: row) : row);
     prevRow = true;
   }
   return out;
@@ -716,7 +857,18 @@ Future<T?> showAnchoredMenu<T>(
       .findRenderObject() as RenderBox?;
   final box = anchor.findRenderObject() as RenderBox?;
   final Rect control;
-  if (overlay != null && box != null && box.attached) {
+  final anchored = overlay != null && box != null && box.attached;
+  // A menu that cannot sit whole beside its control becomes a sheet.
+  if (kMobile &&
+      (!anchored ||
+          !_fitsBeside(context,
+              box.localToGlobal(Offset.zero, ancestor: overlay) & box.size,
+              sections,
+              title))) {
+    return showAppMenu<T>(context,
+        title: title, items: _sheetEntries<T>(sections));
+  }
+  if (anchored) {
     control = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
   } else {
     control = const Rect.fromLTWH(16, 80, 0, 0);
@@ -729,8 +881,8 @@ Future<T?> showAnchoredMenu<T>(
       below: below,
       alignEnd: alignEnd,
     ),
-    minWidth: minWidth,
-    maxWidth: maxWidth,
+    minWidth: kMobile ? minWidth : kMenuMinWidth,
+    maxWidth: kMobile ? maxWidth : 340,
     child: _AnchoredMenu<T>(
       sections: sections,
       title: title,
@@ -738,6 +890,45 @@ Future<T?> showAnchoredMenu<T>(
     ),
   );
 }
+
+bool _fitsBeside<T>(BuildContext context, Rect control,
+    List<AnchoredMenuSection<T>> sections, String? title) {
+  final view = MediaQueryData.fromView(View.of(context));
+  final scale = MediaQuery.textScalerOf(context).scale(1);
+  if (scale > 1.5) return false;
+  var height = 12.0 + (title == null ? 0 : 18 + 20 * scale);
+  for (final section in sections) {
+    height += 1 + (section.label == null ? 0 : 14 + 18 * scale);
+    for (final item in section.items) {
+      height += math.max(
+          48, 16 + 20 * scale + (item.detail == null ? 0 : 17 * scale));
+    }
+  }
+  final bottom = view.size.height -
+      math.max(view.padding.bottom, view.viewInsets.bottom);
+  final room = math.max(
+      control.top - view.padding.top, bottom - control.bottom);
+  return height + 14 <= room;
+}
+
+List<PopupMenuEntry<T>> _sheetEntries<T>(
+        List<AnchoredMenuSection<T>> sections) =>
+    [
+      for (var s = 0; s < sections.length; s++) ...[
+        if (s > 0) const PopupMenuDivider(),
+        if (sections[s].label != null) appMenuHeading<T>(sections[s].label!),
+        for (final item in sections[s].items)
+          appMenuItem<T>(
+            value: item.value,
+            label: item.label,
+            icon: item.icon,
+            leading: item.leading,
+            detail: item.detail,
+            danger: sections[s].danger || item.danger,
+            enabled: item.enabled,
+          ),
+      ],
+    ];
 
 class _AnchoredMenu<T> extends StatelessWidget {
   const _AnchoredMenu(
@@ -763,8 +954,6 @@ class _AnchoredMenu<T> extends StatelessWidget {
                   header: true,
                   child: Text(
                     title!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: sans(13, weight: W.label, color: AppColors.fg2),
                   ),
                 ),
@@ -809,7 +998,7 @@ class _AnchoredRow<T> extends StatelessWidget {
             ? AppColors.danger
             : AppColors.fg1;
     final lead = item.leading ??
-        (item.icon == null
+        (item.icon == null || !kMobile
             ? null
             : AppIcon(
                 item.icon!,
@@ -824,6 +1013,8 @@ class _AnchoredRow<T> extends StatelessWidget {
       button: true,
       enabled: item.enabled,
       label: item.label,
+      value: item.detail,
+      onTap: item.enabled ? () => onPick(item.value) : null,
       excludeSemantics: true,
       child: Material(
         type: MaterialType.transparency,
@@ -846,15 +1037,11 @@ class _AnchoredRow<T> extends StatelessWidget {
                       children: [
                         Text(
                           item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: sans(15, weight: W.label, color: ink),
                         ),
                         if (item.detail != null)
                           Text(
                             item.detail!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: sans(12, color: AppColors.fg3),
                           ),
                       ],

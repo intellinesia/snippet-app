@@ -30,6 +30,22 @@ class DeviceEventHub {
 
   Stream<DeviceEventFrame> get stream => _controller.stream;
 
+  /// Whether the live link to the machine is up. It starts true and turns
+  /// false only once a link has failed, so a first connect never reads as
+  /// lost; it turns true again when a link opens or a frame arrives.
+  final ValueNotifier<bool> live = ValueNotifier<bool>(true);
+
+  /// Try the link now instead of waiting out the back-off.
+  void retryNow() {
+    if (_open == null || !_controller.hasListener) return;
+    _retry?.cancel();
+    _sub?.cancel();
+    _channel?.sink.close();
+    _sub = null;
+    _channel = null;
+    _connect(announce: true);
+  }
+
   void add(DeviceEventFrame event) {
     if (event['kind'] == 'ambient_live') {
       LiveCaptionFeed.instance.apply(event);
@@ -58,19 +74,18 @@ class DeviceEventHub {
     try {
       final channel = open();
       _channel = channel;
-      if (announce) {
-        channel.ready.then((_) {
-          if (identical(_channel, channel)) {
-            _controller.add({'kind': reconnected});
-          }
-        }, onError: (_) {});
-      }
+      channel.ready.then((_) {
+        if (!identical(_channel, channel)) return;
+        live.value = true;
+        if (announce) _controller.add({'kind': reconnected});
+      }, onError: (_) {});
       _sub = channel.stream.listen(
         (raw) {
           try {
             final frame = jsonDecode(raw as String);
             if (frame is Map) {
               _attempt = 0;
+              live.value = true;
               add(frame['kind'] == 'resync'
                   ? {'kind': reconnected}
                   : frame.cast<String, dynamic>());
@@ -86,10 +101,12 @@ class DeviceEventHub {
     }
   }
 
+
   void _scheduleRetry() {
     _sub = null;
     _channel = null;
     if (!_controller.hasListener) return;
+    live.value = false;
     _retry?.cancel();
     final seconds = math.min(30, 1 << math.min(_attempt++, 5));
     _retry = Timer(Duration(seconds: seconds), () {

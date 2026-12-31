@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/approval_code.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/notification_text.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/session_quick_send.dart';
@@ -34,11 +35,13 @@ Map<String, dynamic> _request({
       if (rule != null) 'rule': rule,
     };
 
-/// Pumps a phone SessionScreen fed one snapshot; returns the attach socket.
+/// Pumps a SessionScreen, a phone's unless [platform] says otherwise, fed one snapshot; returns the attach socket.
 Future<_Socket> _pumpSession(WidgetTester tester,
     {required List<Map<String, dynamic>> events,
+    Map<String, dynamic>? question,
+    TargetPlatform platform = TargetPlatform.android,
     String sessionId = 'sess-rules'}) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.android;
+  debugDefaultTargetPlatformOverride = platform;
   addTearDown(() => debugDefaultTargetPlatformOverride = null);
   SharedPreferences.setMockInitialValues({});
   final sockets = <_Socket>[];
@@ -69,6 +72,7 @@ Future<_Socket> _pumpSession(WidgetTester tester,
     'session_id': sessionId,
     'status': 'waiting_for_input',
     'events': events,
+    if (question != null) 'pending_question': question,
   }));
   await tester.pump(const Duration(milliseconds: 200));
   await tester.pump(const Duration(milliseconds: 200));
@@ -214,6 +218,142 @@ void main() {
     await _unmount(tester);
   });
 
+  group('a covered call beside a waiting approval', () {
+    Map<String, dynamic> call(String command, {String? label}) => {
+          'kind': 'tool_call',
+          'tool_name': 'bash',
+          'arguments': {
+            'command': command,
+            if (label != null) 'label': label,
+          },
+        };
+    Map<String, dynamic> decision(String via) => {
+          'kind': 'decision',
+          'request': 'approval',
+          'request_id': '',
+          'outcome': 'approved',
+          'tool_name': 'bash',
+          'summary': 'cargo test',
+          'by': via == 'rule' ? 'rule' : 'human',
+          'via': via,
+          'at': _ts,
+        };
+    const result = {'kind': 'tool_result', 'tool_name': 'bash', 'result': {}};
+    const text = {'kind': 'assistant_text', 'text': 'Tests are running.'};
+
+    testWidgets('leaves it on show, and the answer names the request',
+        (t) async {
+      final socket = await _pumpSession(t, events: [
+        {..._request(), 'request_id': '0:2026-12-23T16:00:00.5Z'},
+        decision('rule'),
+        call('cargo test'),
+        result,
+        text,
+      ]);
+      expect(find.byType(ApprovalBar), findsOneWidget);
+      expect(find.textContaining('git push --force-with-lease'),
+          findsOneWidget);
+      await t.tap(find.text('Approve'));
+      await t.pump();
+      final sent = _sentKinds(socket).singleWhere((f) => f['kind'] == 'approve');
+      expect(sent['request_id'], '0:2026-12-23T16:00:00.5Z');
+      await _unmount(t);
+    });
+
+    testWidgets('on desktop it stays up until the answer lands, or says so',
+        (t) async {
+      final socket = await _pumpSession(t,
+          platform: TargetPlatform.linux,
+          events: [{..._request(), 'request_id': 'a'}]);
+      await t.tap(find.text('Approve'));
+      await t.pump();
+      expect(_sentKinds(socket).where((f) => f['kind'] == 'approve'),
+          hasLength(1));
+      expect(find.byType(ApprovalBar), findsOneWidget);
+      await t.tap(find.text('Approve'));
+      await t.tap(find.text('Deny'));
+      expect(_sentKinds(socket).where((f) => f['request_id'] != null),
+          hasLength(1));
+      // Nothing answers for 15 s.
+      await t.pump(const Duration(seconds: 16));
+      expect(t.widget<ApprovalBar>(find.byType(ApprovalBar)).failed, 'approve');
+      await _unmount(t);
+    });
+
+    testWidgets('a person\'s answer still closes it', (t) async {
+      await _pumpSession(t,
+          events: [_request(), decision('rule'), decision('app')]);
+      expect(find.byType(ApprovalBar), findsNothing);
+      await _unmount(t);
+    });
+
+    testWidgets('an approval with no recorded answer stays out of a question',
+        (t) async {
+      final question = {
+        'questions': [
+          {
+            'id': 'q',
+            'text': 'Ship it?',
+            'answer_kind': {'kind': 'yes_no'},
+          },
+        ],
+      };
+      await _pumpSession(t, question: question, events: [
+        _request(),
+        decision('rule'),
+        result,
+        {'kind': 'user_question', 'questions': question},
+      ]);
+      expect(find.text('Ship it?'), findsOneWidget);
+      expect(find.byType(ApprovalBar), findsNothing);
+      await _unmount(t);
+    });
+
+    test('the newest request is the one waiting', () {
+      final next = _request(title: 'Next');
+      expect(pendingApprovalRequest([_request(), decision('app'), next]), next);
+      expect(
+          pendingApprovalRequest([_request(), next, decision('rule')]), next);
+      expect(pendingApprovalRequest([decision('rule')]), isNull);
+    });
+
+    test('its command never stands in for the one being asked about', () {
+      const shared = 'cd /srv/app/releases/current/service/worker && ';
+      String? shown(String ran, String summary) {
+        final request = {
+          'kind': 'approval_request',
+          'tool_name': 'bash',
+          'summary': summary,
+        };
+        return fullApprovalCommand([call(ran), request], request, summary);
+      }
+
+      expect(shown('${shared}cargo test', '${shared}rm -rf build'), isNull);
+      expect(shown('$shared\n  rm -rf build', '${shared}rm -rf build'),
+          '$shared\n  rm -rf build');
+      expect(
+          shown('git push', '⚠ uses vault secret(s) [KEY] — git push'),
+          'git push');
+      final long = 'echo ${'a' * 200}';
+      expect(shown(long, '${long.substring(0, 120)}…'), long);
+      expect(shown('cargo test', '${long.substring(0, 120)}…'), isNull);
+    });
+
+    testWidgets('its label is not the headline', (t) async {
+      await _pumpSession(t, events: [
+        call('cargo test', label: 'Run the tests'),
+        _request(),
+      ]);
+      expect(find.byType(ApprovalBar), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(ApprovalBar),
+              matching: find.text('Run the tests')),
+          findsNothing);
+      await _unmount(t);
+    });
+  });
+
   group('mirrored DeskApprovalCard', () {
     CoordinationEvent ev({bool withRule = true}) => CoordinationEvent.fromJson({
           'event_id': 'e-rule',
@@ -256,7 +396,7 @@ void main() {
           body: DeskApprovalCard(
             event: e,
             approval: e.payload['approval'] as Map,
-            client: DaemonClient('http://127.0.0.1:9090', 'tok'),
+            client: _NoSessions('http://127.0.0.1:9090', 'tok'),
             agentId: 'snippet',
           ),
         ),
@@ -280,8 +420,9 @@ void main() {
       final sent = _sentKinds(ch).single;
       expect(sent['kind'], 'approve_rule');
       expect(sent['via'], 'desk');
+      expect(sent['request_id'], '3:2026-11-16');
       expect(find.textContaining('Approved'), findsOneWidget);
-      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
     });
 
     testWidgets('without the new fields it has no link or headline',
@@ -289,7 +430,7 @@ void main() {
       await pump(t, ev(withRule: false));
       expect(find.textContaining('Always allow'), findsNothing);
       expect(find.text('Push the rebased branch?'), findsNothing);
-      expect(find.text('Allow once'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
     });
 
     testWidgets('an approved_rule outcome reads as approved', (t) async {
@@ -297,7 +438,7 @@ void main() {
       (e.payload['approval'] as Map)['outcome'] = {'state': 'approved_rule'};
       await pump(t, e);
       expect(find.textContaining('Approved'), findsOneWidget);
-      expect(find.text('Allow once'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
     });
   });
 }
@@ -332,4 +473,10 @@ class _Sink implements WebSocketSink {
   Future close([int? closeCode, String? closeReason]) async {}
   @override
   Future get done => Future.value();
+}
+
+class _NoSessions extends DaemonClient {
+  _NoSessions(super.baseUrl, super.token);
+  @override
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [];
 }

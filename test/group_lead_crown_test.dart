@@ -238,7 +238,8 @@ Future<void> _shotAndMeasure(
     'crown_inside_member_row': rowRect.contains(crownRect.center),
     'crown_tooltip': 'Group lead',
     'crown_semantics': 'Group lead',
-    'add_member_visible': find.bySemanticsLabel('Add member').evaluate().isNotEmpty,
+    'add_member_visible':
+        find.bySemanticsLabel('Add member').evaluate().isNotEmpty,
     'separate_lead_row_visible': find.text('Lead').evaluate().isNotEmpty,
     'role_captions_visible': [
       'Owner',
@@ -257,17 +258,22 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
 
-  testWidgets('desktop members use one inline crown and no role copy',
+  testWidgets('desktop members name the lead and the owner at the right',
       (tester) async {
     addTearDown(tester.view.reset);
-    await _pumpDesktop(tester, client: _Client(), width: 292);
+    await _pumpDesktop(tester,
+        client: _Client(leadName: _longLeadName), width: 292);
 
     expect(find.text('Members'), findsOneWidget);
     expect(find.bySemanticsLabel('Add member'), findsOneWidget);
-    _expectNoRoleCopy();
-    _expectCrownSemantics();
-    _expectInlineWithName(tester, _normalLeadName);
-    _expectOwnerNotCrowned(GroupPanelMemberRow);
+    expect(find.byType(GroupLeadCrown), findsNothing);
+    Finder row(String name) => find.ancestor(
+        of: find.text(name), matching: find.byType(GroupPanelMemberRow));
+    expect(
+        find.descendant(of: row(_longLeadName), matching: find.text('Leads')),
+        findsOneWidget);
+    expect(find.descendant(of: row('You'), matching: find.text('Owner')),
+        findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -284,18 +290,13 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the human owner is crowned when actually marked as lead',
+  testWidgets('the human owner leads when actually marked as lead',
       (tester) async {
     addTearDown(tester.view.reset);
     await _pumpDesktop(tester, client: _Client(), width: 292, lead: 'human');
 
-    expect(_leadTooltip(), findsOneWidget);
-    final ownerRow = find
-        .ancestor(
-            of: find.text('You'), matching: find.byType(GroupPanelMemberRow))
-        .first;
-    expect(find.descendant(of: ownerRow, matching: find.byType(GroupLeadCrown)),
-        findsOneWidget);
+    expect(find.text('Leads'), findsOneWidget);
+    expect(find.text('Owner'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -308,26 +309,6 @@ void main() {
     expect(crownSize.width, closeTo(31, 0.2));
     expect(crownSize.height, closeTo(31, 0.2));
     _expectInlineWithName(tester, _normalLeadName);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('long desktop lead names ellipsize without losing the crown',
-      (tester) async {
-    addTearDown(tester.view.reset);
-    await _pumpDesktop(tester,
-        client: _Client(leadName: _longLeadName), width: 292);
-
-    expect(_leadTooltip(), findsOneWidget);
-    final row = find
-        .ancestor(
-            of: find.text(_longLeadName),
-            matching: find.byType(GroupPanelMemberRow))
-        .first;
-    final rowRect = tester.getRect(row);
-    final crownRect = tester.getRect(_crownBox());
-    expect(rowRect.contains(crownRect.center), isTrue);
-    expect(crownRect.right, lessThanOrEqualTo(rowRect.right));
-    _expectInlineWithName(tester, _longLeadName);
     expect(tester.takeException(), isNull);
   });
 
@@ -347,39 +328,6 @@ void main() {
     expect(crownRect.right, lessThanOrEqualTo(rowRect.right));
     _expectInlineWithName(tester, _longLeadName);
     expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('write desktop visual captures and measurements', (tester) async {
-    const dir = String.fromEnvironment('SHOT_DIR');
-    if (dir.isEmpty) return;
-    addTearDown(tester.view.reset);
-    for (final light in [false, true]) {
-      final suffix = light ? 'light' : 'dark';
-      for (final width in [292.0, 420.0]) {
-        await _pumpDesktop(tester,
-            client: _Client(), width: width, light: light);
-        expect(tester.takeException(), isNull);
-        await _shotAndMeasure(
-          tester,
-          'desktop-${width.round()}-$suffix',
-          layout: 'desktop',
-          light: light,
-          leadName: _normalLeadName,
-          rowType: GroupPanelMemberRow,
-        );
-      }
-      await _pumpDesktop(tester,
-          client: _Client(leadName: _longLeadName), width: 292, light: light);
-      expect(tester.takeException(), isNull);
-      await _shotAndMeasure(
-        tester,
-        'desktop-292-long-$suffix',
-        layout: 'desktop',
-        light: light,
-        leadName: _longLeadName,
-        rowType: GroupPanelMemberRow,
-      );
-    }
   });
 
   testWidgets('write mobile visual captures and measurements', (tester) async {

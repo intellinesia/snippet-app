@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../github_models.dart';
+import '../desk/prs/pr_checks_ring.dart' show PrChecksRing;
+import '../desk/prs/prs_model.dart'
+    show appendPrs, prFilters, prRowState, prRowWarn;
 import '../mobile_kit.dart';
 import '../panel.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -30,6 +34,7 @@ Future<void> openPullRequests(
         session: session,
         status: status,
         openNumber: number,
+        listInside: true,
         onClose: close),
   );
 }
@@ -72,25 +77,25 @@ class PullRequestsScreen extends StatefulWidget {
     required this.status,
     this.onClose,
     this.openNumber,
+    this.listInside = false,
   });
 
   final DaemonClient client;
+
+  /// Empty on desktop when opened from the rail, with no session behind it.
   final String session;
   final GithubStatus status;
   final VoidCallback? onClose;
   final int? openNumber;
+
+  /// Desktop: the list shows beside the reader, not in the rail's place.
+  final bool listInside;
 
   @override
   State<PullRequestsScreen> createState() => _PullRequestsScreenState();
 }
 
 class _PullRequestsScreenState extends State<PullRequestsScreen> {
-  static const _filters = [
-    ('open', 'Open'),
-    ('review', 'Needs review'),
-    ('mine', 'Mine'),
-    ('closed', 'Closed'),
-  ];
   String _filter = 'open';
   List<PrSummary>? _prs;
   String? _next;
@@ -122,7 +127,7 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
         });
       }
     } catch (e) {
-      if (mounted && filter == _filter) setState(() => _error = '$e');
+      if (mounted && filter == _filter) setState(() => _error = thrownText(e));
     }
   }
 
@@ -175,55 +180,28 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
         _ => ('git-pull-request-arrow', pr.draft ? AppColors.fg3 : AppColors.fg2),
       };
 
-  Widget? _checksPill(PrSummary pr) => switch (rollup(pr.checks)) {
-        ChecksState.passing => prPill('Checks passed', AppColors.ok),
-        ChecksState.failing => prPill('Checks failing', AppColors.danger),
-        ChecksState.pending => prPill('Checks running', AppColors.run),
-        ChecksState.none => null,
-      };
-
-  Widget? _reviewPill(PrSummary pr) => switch (pr.reviewDecision) {
-        'APPROVED' => prPill('Approved', AppColors.ok),
-        'CHANGES_REQUESTED' => prPill('Changes requested', AppColors.danger),
-        _ => null,
-      };
-
+  // One line under the title, as on desktop: the number, then only what
+  // needs attention, in the danger colour when something is wrong. The
+  // checks are a ring around the row's mark; the time sits at the right.
   Widget _row(PrSummary pr) {
     final (icon, ink) = _stateIcon(pr);
     final a = kAndroidLook;
-    final pills = [
-      for (final w in [_checksPill(pr), _reviewPill(pr)])
-        if (w != null) w,
-    ];
-    final who = pr.author == widget.status.viewer && pr.author.isNotEmpty
-        ? 'you'
-        : pr.author;
+    final state = prRowState(pr);
+    final bad = prRowWarn(pr);
+    final d = a ? 40.0 : 32.0;
     return MkGroupRow(
       key: ValueKey('pr-${pr.number}'),
       label: pr.title,
-      subtitle:
-          '#${pr.number} · $who · ${_ago(pr.updatedAt)}${pr.draft ? ' · draft' : ''}',
-      leading: Container(
-        width: a ? 40 : 30,
-        height: a ? 40 : 30,
-        decoration: BoxDecoration(
-          color: AppColors.surface3,
-          shape: a ? BoxShape.circle : BoxShape.rectangle,
-          borderRadius: a ? null : BorderRadius.circular(9),
-        ),
-        child: Center(child: AppIcon(icon, size: a ? 19 : 17, color: ink)),
+      labelLines: 2,
+      subtitle: state.isEmpty ? '#${pr.number}' : '#${pr.number} · $state',
+      subtitleTone: bad ? AppColors.danger : null,
+      value: _ago(pr.updatedAt),
+      leading: PrChecksRing(
+        checks: pr.state == 'OPEN' ? pr.checks : const [],
+        size: d,
+        stroke: 2.25,
+        child: AppIcon(icon, size: a ? 18 : 16, color: ink),
       ),
-      trailing: pills.isEmpty
-          ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < pills.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 4),
-                  pills[i],
-                ],
-              ]),
       chevron: false,
       onTap: () => _open(pr),
     );
@@ -268,9 +246,10 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
     if (!kMobile) {
       return DesktopPullRequests(
         client: widget.client,
-        session: widget.session,
-        status: widget.status,
+        session: widget.session.isEmpty ? null : widget.session,
+        status: widget.session.isEmpty ? null : widget.status,
         openNumber: widget.openNumber,
+        listInside: widget.listInside,
       );
     }
     final prs = _prs;
@@ -285,7 +264,7 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
                 body: _error!,
               )
             : prs == null
-                ? Center(child: DelayedSpinner(size: 22))
+                ? const DeskListSkeleton(faces: false)
                 : _empty(),
       );
     } else {
@@ -303,7 +282,7 @@ class _PullRequestsScreenState extends State<PullRequestsScreen> {
           onBack: widget.onClose ?? () => Navigator.maybePop(context),
           onRefresh: _load,
           filters: MkFilterGroup<String>(
-            options: [for (final (k, l) in _filters) MkFilter(k, l)],
+            options: [for (final (k, l) in prFilters) MkFilter(k, l)],
             selected: _filter,
             onSelect: _pick,
           ),

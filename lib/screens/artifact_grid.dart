@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../desk/desk_tip.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -463,7 +465,7 @@ class _ArtifactCollectionState extends State<ArtifactCollection> {
           path: path, name: name);
       if (msg != null && mounted) toast(context, msg);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -596,8 +598,8 @@ class _ArtifactCollectionState extends State<ArtifactCollection> {
                       label: _kindName(_fileKind(f.path)),
                       glyph: FileGlyph(f.path, size: 24)),
               onTap: () => _openFile(f.path),
-              action: Tooltip(
-                message: 'Download',
+              action: IconName(
+                'Download',
                 child: TapDetector(
                   key: ValueKey('file-download-${f.path}'),
                   behavior: HitTestBehavior.opaque,

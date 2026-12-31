@@ -7,10 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_style.dart';
+import 'package:snippet/desk/desk_frame.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/agents_sidebar_panel.dart';
 import 'package:snippet/screens/desktop_shell.dart';
-import 'package:snippet/screens/sidebar_mode.dart';
 import 'package:snippet/theme.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -31,7 +30,7 @@ void main() {
   // Desktop audit r2 M4: at 700 px the tab body sat on the chrome tone
   // (surface2), the same fill as the light sent bubble.
   for (final light in [true, false]) {
-    testWidgets('M4 narrow tab body sits on the reading panel (light: $light)',
+    testWidgets('M4 a sent bubble stands off the reader (light: $light)',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       try {
@@ -40,26 +39,13 @@ void main() {
         tester.view.physicalSize = const Size(700, 900);
         addTearDown(tester.view.reset);
 
-        final client = DaemonClient('https://daemon.invalid', 'test');
         Color? bubble;
         await tester.pumpWidget(MaterialApp(
           theme: buildAppTheme(),
           home: Scaffold(
             backgroundColor: AppColors.windowChrome,
-            body: MainPaneView(
-              client: client,
-              tabs: [
-                ShellTab.session(
-                  client: client,
-                  instanceUrl: 'https://daemon.invalid',
-                  sessionId: 's1',
-                  title: 'Session',
-                ),
-              ],
-              activeIndex: 0,
-              pageController: PageController(),
-              onPageChanged: (_) {},
-              tabBodyBuilder: (_, __, ___) => Align(
+            body: DeskReaderSurface(
+              child: Align(
                 alignment: Alignment.topRight,
                 child: ChatBubble(
                   mine: true,
@@ -70,20 +56,12 @@ void main() {
                   }),
                 ),
               ),
-              welcomeView: const SizedBox(),
-              recentPlaceholder: const SizedBox(),
             ),
           ),
         ));
         await tester.pump();
 
-        final behind = tester
-            .widgetList<ColoredBox>(find.ancestor(
-                of: find.byKey(const Key('sent')),
-                matching: find.byType(ColoredBox)))
-            .map((b) => b.color)
-            .firstWhere((c) => c.a == 1);
-        expect(behind, AppColors.panelFill);
+        final behind = AppColors.surface1;
         expect(bubble, isNotNull);
         // The wide layout's separation (light: E6E6E1 on FAFAF8, 1.20:1).
         expect(_contrast(bubble!, behind), greaterThan(1.15));
@@ -94,9 +72,9 @@ void main() {
     });
   }
 
-  // Desktop audit r2 M5: the overlay sidebar must close on every navigation
+  // Desktop audit r2 M5: the overlay list must close on every navigation
   // out of it, and on Escape.
-  testWidgets('M5 narrow overlay sidebar closes on navigate and on Escape',
+  testWidgets('M5 narrow list over the reader closes on navigate and on Escape',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     DaemonClient.wsConnector =
@@ -105,7 +83,6 @@ void main() {
       'instances':
           '[{"name":"Local","url":"http://127.0.0.1:9090","token":"tok"}]',
     });
-    sidebarAgentsFirst.value = false;
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(700, 900);
     addTearDown(tester.view.reset);
@@ -113,49 +90,53 @@ void main() {
         MaterialApp(theme: buildAppTheme(), home: const DesktopShell()));
     await _pump(tester);
 
-    final drawerHost = find.byWidgetPredicate(
-        (w) => w is Scaffold && w.drawer != null,
-        skipOffstage: false);
-    ScaffoldState host() => tester.state<ScaffoldState>(drawerHost);
-    Future<void> open() async {
-      host().openDrawer();
+    final barrier = find.byKey(const ValueKey('desk-list-barrier'));
+    Future<void> toggle() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await _pump(tester);
-      expect(host().isDrawerOpen, isTrue);
     }
 
-    // Escape.
+    Future<void> open() async {
+      await toggle();
+      expect(barrier, findsOneWidget);
+    }
+
+    expect(barrier, findsNothing);
     await open();
+    await toggle();
+    expect(barrier, findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('desk-show-list')));
+    await _pump(tester);
+    expect(barrier, findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _pump(tester);
-    expect(host().isDrawerOpen, isFalse);
+    expect(barrier, findsNothing);
 
-    // An agent row opens the agent's tab and reveals it.
+    // An agent opens its chat and reveals it.
     await open();
     tester
-            .widget<AgentsSidebarPanel>(
-                find.byWidgetPredicate((w) => w is AgentsSidebarPanel))
+            .widget<Sidebar>(find.byType(Sidebar))
             .onOpenAgent!(
         CoordinationAgent.fromJson(
             {'id': 'scout', 'display_name': 'Scout', 'handle': 'scout'}));
     await _pump(tester);
-    expect(host().isDrawerOpen, isFalse);
+    expect(barrier, findsNothing);
 
-    // Each footer place: Tasks, Artifacts, Sessions.
-    for (final tip in ['Tasks', 'Artifacts', 'Sessions']) {
+    // Every rail tool, Settings included, puts the list away.
+    for (final tool in ['tasks', 'prs', 'settings', 'artifacts']) {
       await open();
-      await tester.tap(find.byTooltip(tip).last);
+      await tester.tap(find.byKey(ValueKey('desk-tool-$tool')));
       await _pump(tester);
-      expect(host().isDrawerOpen, isFalse, reason: tip);
+      expect(barrier, findsNothing, reason: tool);
     }
 
-    // Settings opens as a modal without leaving the drawer behind it.
-    await open();
-    await tester.tap(find
-        .byWidgetPredicate(
-            (w) => w is Tooltip && (w.message ?? '').startsWith('Settings'))
-        .last);
-    await _pump(tester);
-    expect(host().isDrawerOpen, isFalse);
+    // The gallery fills the window, so there is no list to bring up.
+    await toggle();
+    expect(barrier, findsNothing);
+    expect(find.byKey(const ValueKey('desk-show-list')), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 1));

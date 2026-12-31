@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
+import '../../chat/open_cards.dart';
 import '../../models.dart';
 import '../../motion_routes.dart';
 import '../../panel.dart' show presentScreen;
+import '../../plain_error.dart';
 import '../../tap_detector.dart';
 import '../../task_reason.dart';
 import '../../theme.dart';
@@ -166,7 +168,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       if (done != null) toast(context, done);
     } catch (e) {
       if (mounted) {
-        toast(context, '$e'.replaceFirst('Exception: ', ''));
+        toast(context, thrownText(e));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -179,7 +181,14 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
         body: task?.title ?? '',
         confirmLabel: 'Cancel task',
         danger: false);
-    if (ok && mounted) await _setStatus(TaskStatus.cancelled);
+    if (!ok || !mounted) return;
+    // It can finish while the question is up.
+    final status = task?.status;
+    if (status == TaskStatus.done || status == TaskStatus.cancelled) {
+      toast(context, 'This task has already finished.');
+      return;
+    }
+    await _setStatus(TaskStatus.cancelled);
   }
 
   void _openSession() {
@@ -235,6 +244,12 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       case 'cancel':
         await _cancel();
       case 'reopen':
+        // It can be reopened elsewhere while the menu is up.
+        final now = task?.status;
+        if (now != TaskStatus.done && now != TaskStatus.cancelled) {
+          toast(context, 'This task is already open.');
+          return;
+        }
         await _setStatus(TaskStatus.todo);
     }
   }
@@ -279,7 +294,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       );
 
   Widget _stub() {
-    if (loading) return const AppLoading(label: 'Loading task');
+    if (loading) return const DeskPageSkeleton();
     return EmptyState(
       icon: 'alert-circle',
       title: "Couldn't load this task",
@@ -338,7 +353,9 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
     final hasResources = t.sessionId.isNotEmpty ||
         results.isNotEmpty ||
         links.blockedBy.isNotEmpty;
-    return ListView(
+    return OpenCards(
+      chat: t.id,
+      child: ListView(
       key: const ValueKey('task-detail-scroll'),
       padding: EdgeInsets.fromLTRB(_gutter, 2, _gutter, 24),
       children: [
@@ -348,7 +365,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
               style: display(26,
-                  weight: kAndroidLook ? FontWeight.w500 : FontWeight.w600,
+                  weight: kAndroidLook ? FontWeight.w500 : FontWeight.w500,
                   height: 1.25,
                   color: AppColors.fg1)),
         ),
@@ -393,7 +410,10 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
           const TaskWavyRule(),
           TaskSheetLabel('Updates', top: 22),
           for (final e in shown)
-            TaskUpdateLine(text: taskUpdateText(e), when: taskWhen(e.createdAt)),
+            TaskUpdateLine(
+                agentId: e.agentId,
+                text: taskUpdateText(e),
+                when: taskWhen(e.createdAt)),
           if (updates.length > fold)
             Semantics(
               button: true,
@@ -433,7 +453,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
           for (final a in results) _result(t, a, owner?.name),
         ],
       ],
-    );
+    ));
   }
 
   Widget _result(TaskItem t, ArtifactInfo a, String? owner) {

@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
+import '../inline_flow.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../settings_table.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -24,15 +29,25 @@ class WebSearchScreen extends StatefulWidget {
   State<WebSearchScreen> createState() => _WebSearchScreenState();
 }
 
-class _WebSearchScreenState extends State<WebSearchScreen> {
+class _WebSearchScreenState extends State<WebSearchScreen>
+    with SettingsDraft, SettingsSaves {
   bool? _keySet;
   Object? _error;
   bool _busy = false;
+  bool _removing = false;
   final _keyField = TextEditingController();
+  final _keyFocus = FocusNode();
+
+  @override
+  bool get draftDirty => _keyField.text.trim().isNotEmpty;
+
+  @override
+  void discardDraft() => setState(_keyField.clear);
 
   @override
   void dispose() {
     _keyField.dispose();
+    _keyFocus.dispose();
     super.dispose();
   }
 
@@ -66,16 +81,27 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
       if (set) _keyField.clear();
       toast(context, done);
     } catch (e) {
-      if (mounted) toast(context, "Couldn't save: $e", danger: true);
+      if (mounted) toast(context, "Couldn't save: ${thrownText(e)}", danger: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  Future<void> _saveRow(String row, String apiKey, String done) =>
+      saveRow(row, null, () async {
+        final set = await widget.client.setWebSearchKey(apiKey);
+        if (!mounted) return;
+        setState(() {
+          _keySet = set;
+          if (set) _keyField.clear();
+        });
+        toast(context, done);
+      });
+
   Future<void> _saveKeyInline() async {
     final key = _keyField.text.trim();
-    if (key.isEmpty) return;
-    await _save(key, 'Key saved');
+    if (key.isEmpty) return _keyFocus.requestFocus();
+    await _saveRow('key', key, 'Key saved');
   }
 
   Future<void> _editKey(bool keySet) async {
@@ -87,23 +113,58 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
     await _save(key.trim(), 'Key saved');
   }
 
+  static const _removeTitle = 'Remove the web search key?';
+  static const _removeBody =
+      'New sessions lose web search until you paste a key again.';
+
+  Future<void> _removeKey() async {
+    if (!kMobile) {
+      setState(() => _removing = true);
+      return;
+    }
+    final ok = await confirmAction(context,
+        title: _removeTitle, body: _removeBody, confirmLabel: 'Remove');
+    if (ok && mounted) await _save('', 'Key removed');
+  }
+
+  Widget _removeStrip() => InlineConfirmStrip(
+        title: _removeTitle,
+        body: _removeBody,
+        onCancel: () {
+          if (mounted) setState(() => _removing = false);
+        },
+        onConfirm: () {
+          setState(() => _removing = false);
+          _saveRow('remove', '', 'Key removed');
+        },
+      );
+
+  Future<void> _openDashboard() async {
+    try {
+      await launchUrl(Uri.parse('https://dashboard.exa.ai'),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) toast(context, "Couldn't open the browser", danger: true);
+    }
+  }
+
   Widget _desktopKey() {
-    final empty = _keyField.text.trim().isEmpty;
     return Row(mainAxisSize: MainAxisSize.min, children: [
       SettingsField(
         controller: _keyField,
+        focusNode: _keyFocus,
         hint: 'exa-…',
         width: 240,
         mono: true,
         obscure: true,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => clearSave('key'),
         onSubmitted: (_) => _saveKeyInline(),
       ),
       SizedBox(width: S.s8),
       Btn('Save',
           small: true,
-          disabled: empty || _busy,
-          onTap: empty || _busy ? null : _saveKeyInline),
+          busy: savingRow('key'),
+          onTap: _saveKeyInline),
     ]);
   }
 
@@ -131,7 +192,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
               subtitle: 'Turns web search off for new sessions',
               danger: true,
               chevron: false,
-              onTap: _busy ? null : () => _save('', 'Key removed'),
+              onTap: _busy ? null : _removeKey,
             ),
         ]),
         Padding(
@@ -159,16 +220,30 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
                 : const SettingsTag('Not set'),
           ),
           SettingsRow(
-            label: keySet ? 'Replace key' : 'API key',
-            sub: 'From dashboard.exa.ai',
-            trailing: _desktopKey(),
+            label: 'Exa dashboard',
+            sub: 'dashboard.exa.ai',
+            trailing: SettingsPill('Open', onTap: _openDashboard),
           ),
-          if (keySet)
+          savedRow(
+            'key',
             SettingsRow(
-              label: 'Remove key',
-              sub: 'Turns web search off for new sessions',
-              trailing: SettingsPill('Remove',
-                  onTap: _busy ? null : () => _save('', 'Key removed')),
+              label: keySet ? 'Replace key' : 'API key',
+              sub: 'Paste a key from the dashboard',
+              trailing: _desktopKey(),
+            ),
+          ),
+          if (keySet && _removing)
+            _removeStrip()
+          else if (keySet)
+            savedRow(
+              'remove',
+              SettingsRow(
+                label: 'Remove key',
+                sub: 'Turns web search off for new sessions',
+                trailing: SettingsPill('Remove',
+                    onTap: savingRow('remove') ? null : _removeKey),
+              ),
+              failed: "Couldn't remove the key",
             ),
         ],
       ),
@@ -183,13 +258,8 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
         return SettingsGroup(children: [
           _error == null
               ? const SettingsRow(label: 'Loading web search settings…')
-              : SettingsRow(
-                  label: "Couldn't load web search settings",
-                  sub: '$_error',
-                  danger: true,
-                  trailing: Btn('Retry',
-                      small: true, variant: BtnVariant.secondary, onTap: _load),
-                ),
+              : SettingsFailed("Couldn't load web search settings",
+                    error: _error, onRetry: _load),
         ]);
       }
       return Column(
@@ -204,7 +274,7 @@ class _WebSearchScreenState extends State<WebSearchScreen> {
           : EmptyState(
               icon: 'alert-triangle',
               title: "Couldn't load web search settings",
-              body: '$_error',
+              body: thrownText(_error!),
               action: Btn('Retry', small: true, onTap: _load),
             );
     } else {

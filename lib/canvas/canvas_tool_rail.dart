@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/desk_tip.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -60,8 +61,7 @@ class _RailButton extends StatelessWidget {
       label: tool.label,
       hint: tool.disabledHint,
       excludeSemantics: true,
-      child: Tooltip(
-        message:
+      child: IconName(
             enabled ? tool.label : '${tool.label}. ${tool.disabledHint ?? ''}',
         child: Material(
           color: tool.active ? PaneRow.plate : Colors.transparent,

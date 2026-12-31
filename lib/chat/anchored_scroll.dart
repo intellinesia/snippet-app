@@ -101,3 +101,61 @@ class RenderRowSizeWatch extends RenderProxyBox {
     }
   }
 }
+
+/// Scrolls a reversed list to a row that may not be built yet: guess its
+/// offset, then halve towards it by which rows are built around it.
+Future<bool> revealRow(
+  ScrollController scroll, {
+  required int Function() count,
+  required int Function() target,
+  required BuildContext? Function(int index) rowContext,
+  required bool Function() current,
+}) async {
+  double low = 0;
+  double? high;
+  var first = true;
+  while (current()) {
+    // Pagination just changed the sliver's children; wait for current layout.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!current() || !scroll.hasClients) return false;
+    final index = target();
+    if (index < 0) return false;
+    if (rowContext(index) case final row? when row.mounted) {
+      await Scrollable.ensureVisible(row, alignment: 0.3);
+      return true;
+    }
+    final position = scroll.position;
+    final max = position.maxScrollExtent;
+    if (!max.isFinite || max <= 0) return false;
+    var next = max * (1 - (index + 1) / (count() + 1));
+    if (!first) {
+      // Only the nearby rows are built. Their indices tell us which half
+      // contains the target, even when bubble heights differ considerably.
+      final built = [
+        for (var i = 0; i < count(); i++)
+          if (rowContext(i) != null) i,
+      ];
+      if (built.isEmpty) return false;
+      final here = position.pixels;
+      if (index < built.first) {
+        low = here;
+      } else if (index > built.last) {
+        high = here;
+      } else {
+        return false;
+      }
+      final end = (high ?? max).clamp(0.0, max);
+      next = (low + end) / 2;
+      if ((next - here).abs() < 1) {
+        // Probe an actual edge before giving up on an estimated extent.
+        next = index < built.first ? end : low;
+        if ((next - here).abs() < 1) return false;
+      }
+    }
+    first = false;
+    final offset = next.clamp(0.0, max).toDouble();
+    if (offset == position.pixels) return false;
+    scroll.jumpTo(offset);
+  }
+  return false;
+}

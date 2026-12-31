@@ -69,7 +69,7 @@ class _InlineConfirmStripState extends State<InlineConfirmStrip> {
         child: Focus(
           focusNode: _focus,
           child: Container(
-            height: 30,
+            constraints: const BoxConstraints(minHeight: 40),
             color: AppColors.surface1,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Row(children: [
@@ -90,14 +90,14 @@ class _InlineConfirmStripState extends State<InlineConfirmStrip> {
                 ),
               ),
               const SizedBox(width: 10),
+              AskButton('Cancel',
+                  variant: AskButtonVariant.ghost,
+                  onTap: widget.busy ? null : widget.onCancel),
+              const SizedBox(width: 8),
               AskButton(widget.confirmLabel,
                   variant: AskButtonVariant.secondary,
                   busy: widget.busy,
                   onTap: widget.busy ? null : widget.onConfirm),
-              const SizedBox(width: 8),
-              AskButton('Cancel',
-                  variant: AskButtonVariant.ghost,
-                  onTap: widget.busy ? null : widget.onCancel),
             ]),
           ),
         ),

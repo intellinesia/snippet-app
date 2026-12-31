@@ -3,14 +3,17 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../desktop_layout.dart';
 import '../models.dart';
 import '../platform.dart';
 import '../settings_form.dart';
 import '../swr.dart';
+import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'usage.dart';
 import '../clock.dart';
+import '../fill_decoration.dart';
 
 enum _Range { day, week, month, all }
 
@@ -123,7 +126,7 @@ String _hour(DateTime d) => wallClock(DateTime(d.year, d.month, d.day, d.hour));
 List<Color> get _palette => [
       AppColors.accent,
       AppColors.ok,
-      AppColors.run,
+      Color.lerp(AppColors.fg1, AppColors.surface3, 0.75)!,
       AppColors.danger,
       Color.lerp(AppColors.accent, AppColors.fg3, 0.55)!,
       AppColors.fg3,
@@ -186,19 +189,18 @@ class _UsageDesktopViewState extends State<UsageDesktopView> {
     ];
     if (data == null && _series.error != null) {
       children.add(SettingsGroup(children: [
-        SettingsRow(
-          label: 'Unable to load usage',
-          sub: '${_series.error}',
-          danger: true,
-          trailing: Btn('Retry',
-              small: true,
-              variant: BtnVariant.secondary,
-              onTap: () => _series.refresh()),
-        ),
+        SettingsFailed("Couldn't load usage",
+            error: _series.error, onRetry: () => _series.refresh()),
       ]));
     } else if (data == null) {
       children.add(const SettingsGroup(children: [SettingsRow(label: 'Loading usage…')]));
     } else {
+      if (_series.error != null && !kMobile) {
+        children.add(SettingsGroup(children: [
+          SettingsFailed("Couldn't refresh usage, showing earlier numbers",
+              error: _series.error, onRetry: () => _series.refresh()),
+        ]));
+      }
       children.add(_ChartCard(
         range: _range,
         split: _split,
@@ -228,7 +230,7 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MouseRegion(
         cursor: SystemMouseCursors.click,
-        child: GestureDetector(
+        child: TapDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: AnimatedContainer(
@@ -236,7 +238,7 @@ class _Chip extends StatelessWidget {
             height: 28,
             padding: EdgeInsets.symmetric(horizontal: S.of(10)),
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: selected ? AppColors.surface3 : AppColors.surface2,
               borderRadius: BorderRadius.circular(R.of(7)),
             ),
@@ -255,8 +257,14 @@ class _Card extends StatelessWidget {
   const _Card({required this.child, this.padding});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: padding ?? EdgeInsets.all(S.s16),
+  Widget build(BuildContext context) => SettingsChromeScope.flat(context)
+      // Desktop sections sit on the page, parted by their labels and space.
+      ? Padding(padding: EdgeInsets.symmetric(vertical: S.s8), child: child)
+      : Container(
+        // Desktop cards are the page's own colour, so they keep its edge.
+        padding: padding ??
+            EdgeInsets.symmetric(
+                horizontal: kMobile ? S.s16 : 0, vertical: S.s16),
         decoration: BoxDecoration(
           color: AppColors.surface1,
           borderRadius: BorderRadius.circular(R.lg),
@@ -369,7 +377,7 @@ class _ChartCardState extends State<_ChartCard> {
                   hover: _hover,
                   axis: axis,
                   grid: AppColors.line,
-                  label: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(11, color: AppColors.fg3, tabular: true)),
+                  label: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(12, color: AppColors.fg3, tabular: true)),
                   hoverFill: AppColors.tint1,
                 ),
               ),
@@ -381,14 +389,14 @@ class _ChartCardState extends State<_ChartCard> {
           padding: const EdgeInsets.only(left: 40),
           child: Row(children: [
             Text(_bucketLabel(buckets.first.start).replaceFirst('Week of ', ''),
-                style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(11, color: AppColors.fg3, tabular: true))),
+                style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(12, color: AppColors.fg3, tabular: true))),
             const Spacer(),
             if (buckets.length > 2)
               Text(_bucketLabel(buckets[buckets.length ~/ 2].start).replaceFirst('Week of ', ''),
-                  style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(11, color: AppColors.fg3, tabular: true))),
+                  style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(12, color: AppColors.fg3, tabular: true))),
             const Spacer(),
             Text(_bucketLabel(buckets.last.start).replaceFirst('Week of ', ''),
-                style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(11, color: AppColors.fg3, tabular: true))),
+                style: (kMobile ? mono(10.5, color: AppColors.fg3) : sans(12, color: AppColors.fg3, tabular: true))),
           ]),
         ),
         if (colours.isNotEmpty) ...[
@@ -511,7 +519,7 @@ class _Segmented extends StatelessWidget {
           for (final s in _Split.values)
             MouseRegion(
               cursor: SystemMouseCursors.click,
-              child: GestureDetector(
+              child: TapDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onChanged(s),
                 child: AnimatedContainer(
@@ -519,7 +527,7 @@ class _Segmented extends StatelessWidget {
                   height: 24,
                   padding: EdgeInsets.symmetric(horizontal: S.of(10)),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
+                  decoration: FillDecoration(
                     color: s == value ? AppColors.tint3 : Colors.transparent,
                     borderRadius: BorderRadius.circular(R.of(6)),
                   ),
@@ -599,13 +607,9 @@ class _Breakdown extends StatelessWidget {
             : BoxConstraints(minHeight: header ? 34 : 44),
         padding: kMobile
             ? EdgeInsets.only(left: group || header ? S.s12 : S.s24, right: S.s12, top: 6, bottom: 6)
-            : EdgeInsets.only(left: group || header ? 16 : 30, right: 16, top: 6, bottom: 6),
+            : EdgeInsets.only(left: group || header ? 0 : 14, top: 6, bottom: 6),
         decoration: BoxDecoration(
-          color: kMobile
-              ? (group ? AppColors.tint1 : null)
-              : header
-                  ? Color.lerp(AppColors.surface1, AppColors.panelBg, 0.5)
-                  : null,
+          color: kMobile && group ? AppColors.tint1 : null,
           border: header ? null : Border(top: BorderSide(color: AppColors.line)),
         ),
         child: Row(children: [
@@ -621,7 +625,7 @@ class _Breakdown extends StatelessWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
-        padding: EdgeInsets.only(left: S.s4, bottom: S.s8),
+        padding: EdgeInsets.only(left: kMobile ? S.s4 : 0, bottom: S.s8),
         child: Text('Breakdown', style: kMobile ? sans(13, weight: FontWeight.w500, color: AppColors.fg1) : sans(13.5, weight: W.label, color: AppColors.fg1)),
       ),
       _Card(
@@ -635,7 +639,7 @@ class _Breakdown extends StatelessWidget {
               Container(
                 height: 44,
                 alignment: Alignment.centerLeft,
-                padding: EdgeInsets.symmetric(horizontal: S.s12),
+                padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s12 : 0),
                 decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
                 child: Text('No model calls in this period.', style: sans(13, color: AppColors.fg3)),
               ),
@@ -649,7 +653,8 @@ class _Breakdown extends StatelessWidget {
         ),
       ),
       Padding(
-        padding: EdgeInsets.fromLTRB(S.s4, S.s8, S.s4, 0),
+        padding: EdgeInsets.fromLTRB(
+            kMobile ? S.s4 : 0, S.s8, kMobile ? S.s4 : 0, 0),
         child: Text(
           'Every model call is recorded against the provider and model that served it. Input includes cached tokens; rate limits come from each provider\'s own reports.',
           style: sans(12, height: 1.5, color: AppColors.fg3),

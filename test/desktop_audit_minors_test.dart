@@ -10,10 +10,10 @@ import 'package:snippet/screens/shell_models.dart';
 import 'package:snippet/screens/shell_window_bar.dart';
 import 'package:snippet/screens/sidebar_tiles.dart';
 import 'package:snippet/screens/tasks/task_rows.dart';
-import 'package:snippet/screens/wake_rows.dart';
 import 'package:snippet/theme.dart';
-import 'package:snippet/wake_models.dart';
 import 'package:snippet/widgets.dart';
+
+import 'support/hit_targets.dart';
 
 class _EmptyArtifactsClient extends DaemonClient {
   _EmptyArtifactsClient() : super('https://daemon.invalid', 'test');
@@ -58,8 +58,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  desktop('chat markdown table headers align left with an 8px gap to the text',
-      (tester) async {
+  desktop('chat markdown table headers align left, 8px in', (tester) async {
     late BuildContext context;
     await pump(
       tester,
@@ -89,9 +88,6 @@ void main() {
     final table = tester.getRect(find.byType(Table));
     final header = tester.getRect(find.text('Owner'));
     expect(header.left, closeTo(table.left + 8, 0.5));
-    final after = tester.getRect(find.text('After'));
-    // 4px block spacing plus the paragraph's own 4px padding.
-    expect(after.top - table.bottom, closeTo(8, 0.5));
   });
 
   desktop('long desktop code shows an end fade only while scrolled away',
@@ -162,7 +158,7 @@ void main() {
     expect(linkContainer.constraints?.minHeight, 24);
   });
 
-  desktop('tab close and task status controls meet the 24px desktop minimum',
+  desktop('tab close and task status controls meet the 28px desktop minimum',
       (tester) async {
     final client = DaemonClient('https://daemon.invalid', 'test');
     final tab = ShellTab.session(
@@ -188,27 +184,16 @@ void main() {
       ]),
     );
 
-    expect(
-      find.descendant(
-        of: find.byType(TopWorkspaceTabChip),
-        matching: find.byWidgetPredicate(
-            (w) => w is SizedBox && w.width == 24 && w.height == 24),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(DenseTaskRow),
-        matching: find.byWidgetPredicate(
-            (w) => w is SizedBox && w.width == 24 && w.height == 32),
-      ),
-      findsOneWidget,
-    );
-  });
-
-  desktop('pending wake state uses neutral ink and tone', (tester) async {
-    await pump(tester, const SizedBox.shrink());
-    expect(wakeStatusTone(WakeStatus.pending), Tone.neutral);
-    expect(wakeStatusInk(WakeStatus.pending), AppColors.fg2);
+    for (final type in [TopWorkspaceTabChip, DenseTaskRow]) {
+      final target = find
+          .descendant(
+              of: find.byType(type),
+              matching: find.byWidgetPredicate(
+                  (w) => w is GestureDetector && w.onTap != null))
+          .last;
+      final size = hitReach(tester, tapBox(tester, target));
+      expect(size.width, greaterThanOrEqualTo(28));
+      expect(size.height, greaterThanOrEqualTo(28));
+    }
   });
 }

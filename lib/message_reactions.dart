@@ -1,14 +1,25 @@
+import 'dart:async';
+import 'desk/desk_press.dart';
+import 'app_popover.dart' show DeskGlass;
+import 'desk/desk_rail.dart' show deskFocusRing;
+import 'desk/desk_tip.dart';
+import 'desk/reader/reader_bubble.dart' show ReaderQuote;
+import 'desk/reader/reader_header.dart' show ReaderIconButton;
+import 'keyboard_moves.dart';
 import 'motion_routes.dart' show BackSwipeYield;
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'solar_icons.dart';
+import 'snippet_icons.dart';
 
 import 'chat/attachment_model.dart';
-import 'chat/chat_style.dart' show ChatBubbleFill;
+import 'chat/desk_reply_box.dart' show DeskReplyAnchor;
+import 'chat/chat_style.dart' show ChatBubbleFill, fullMoment;
 import 'chat/message_focus_overlay.dart';
+import 'chat/message_moves.dart';
+import 'desk_tokens.dart';
 import 'emoji_text.dart';
 import 'media_views.dart';
 import 'mochi.dart';
@@ -99,6 +110,18 @@ String reactionActorLabel(String actor) {
   return actor.substring(i + 1);
 }
 
+/// How many messages from others [now] has past the end of [before].
+int newFrom(List<CoordinationEvent> before, List<CoordinationEvent> now) {
+  final newest = before.fold(0, (a, e) => math.max(a, e.sequence));
+  return now
+      .where((e) =>
+          e.sequence > newest &&
+          e.actorKind != 'human' &&
+          !isReactionEvent(e) &&
+          e.body.trim().isNotEmpty)
+      .length;
+}
+
 bool isReactionEvent(CoordinationEvent e) =>
     e.reaction != null || e.payload['kind'] == 'reaction';
 
@@ -187,7 +210,7 @@ class QuotedReplyLine extends StatelessWidget {
           Container(width: 2, color: AppColors.fg3),
           const SizedBox(width: 10),
           if (deleted) ...[
-            Icon(SolarIcons.x, size: 12, color: AppColors.fg3),
+            Icon(SnippetIcons.x, size: 12, color: AppColors.fg3),
             const SizedBox(width: 6),
             Flexible(
               child: Text('Original message deleted',
@@ -255,7 +278,7 @@ class QuotedReplyLine extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: sans(12.5,
                                       height: 16 / 12.5,
-                                      weight: FontWeight.w600,
+                                      weight: FontWeight.w500,
                                       color: AppColors.fg2),
                                 ),
                               ),
@@ -277,7 +300,7 @@ class QuotedReplyLine extends StatelessWidget {
     if (onTap == null || (deleted && !kMobile)) return row;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: HitArea(child: row),
@@ -299,44 +322,21 @@ class PendingReplyBanner extends StatelessWidget {
   final String text;
   final VoidCallback onClear;
 
-  // MSG-07: one s2 strip, 32 high at rest, "Replying to X: ..." 12/400 fg2
-  // and a 12 x in a 28 target at the right.
+  // Outside the input, with its text on the input's own 12 inset.
   Widget _desk() => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 32, maxHeight: 40),
-          padding: const EdgeInsets.only(left: 12, right: 2),
-          decoration: BoxDecoration(
-            color: AppColors.surface2,
-            borderRadius: BorderRadius.circular(8),
+        padding: const EdgeInsets.only(left: 12, bottom: 6),
+        child: Row(children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ReaderQuote(
+                  author: author == 'yourself' ? 'You' : author, text: text),
+            ),
           ),
-          child: Row(children: [
-            Expanded(
-              child: Text('Replying to $author: $text',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12, height: 17 / 12, color: AppColors.fg2)),
-            ),
-            Tooltip(
-              message: 'Clear reply',
-              child: Semantics(
-                button: true,
-                label: 'Clear reply',
-                child: HoverSurface(
-                  radius: 6,
-                  hoverColor: AppColors.surface3,
-                  onTap: onClear,
-                  child: SizedBox.square(
-                    dimension: 28,
-                    child: Center(
-                        child:
-                            Icon(SolarIcons.x, size: 12, color: AppColors.fg3)),
-                  ),
-                ),
-              ),
-            ),
-          ]),
-        ),
+          const SizedBox(width: 8),
+          ReaderIconButton('x',
+              size: 28, iconSize: 14, tooltip: 'Clear reply', onTap: onClear),
+        ]),
       );
 
   @override
@@ -386,8 +386,8 @@ class PendingReplyBanner extends StatelessWidget {
                 button: true,
                 label: 'Clear reply',
                 excludeSemantics: true,
-                child: Tooltip(
-                  message: 'Clear reply',
+                child: IconName(
+                  'Clear reply',
                   child: TapDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: onClear,
@@ -586,7 +586,7 @@ class MessageSelectionArea extends StatelessWidget {
 
 bool _messageMenuOpen = false;
 
-/// Right-click menu on a desktop message: quick reactions, Reply, Copy.
+/// Desktop message menu: quick reactions, when it was written, then actions.
 Future<void> showMessageContextMenu(
   BuildContext context, {
   required Offset point,
@@ -597,6 +597,8 @@ Future<void> showMessageContextMenu(
   VoidCallback? onInfo,
   VoidCallback? onUnsend,
   VoidCallback? onTrack,
+  DateTime? at,
+  ValueChanged<String>? onQuote,
 }) async {
   // One menu at a time: a second right-click while open must not stack another.
   if (_messageMenuOpen) return;
@@ -606,10 +608,13 @@ Future<void> showMessageContextMenu(
     picked = await _showSplitMenu(context,
         point: point,
         react: onReact != null,
+        time: at == null ? '' : fullMoment(at),
         actions: [
           if (onReply != null) ('reply', 'reply', 'Reply'),
-          if (onInfo != null) ('info', 'info', 'Message info'),
+          if (onQuote != null && selection.trim().isNotEmpty)
+            ('quote', 'message', 'Reply to selection'),
           if (text.trim().isNotEmpty) ('copy', 'copy', 'Copy'),
+          if (onInfo != null) ('info', 'info', 'Message info'),
           if (onTrack != null) ('track', 'list-checks', 'Track'),
           if (onUnsend != null) ('unsend', 'trash', 'Unsend'),
         ]);
@@ -619,6 +624,8 @@ Future<void> showMessageContextMenu(
   if (picked == null) return;
   if (picked == 'reply') {
     onReply?.call();
+  } else if (picked == 'quote') {
+    onQuote?.call(selection.trim());
   } else if (picked == 'info') {
     onInfo?.call();
   } else if (picked == 'unsend') {
@@ -646,23 +653,29 @@ Future<String?> _showSplitMenu(
   BuildContext? anchor,
   bool react = true,
   bool grid = false,
+  String time = '',
   List<(String, String, String)> actions = const [],
 }) =>
     showAppMenu<String>(context,
         point: point,
         anchor: anchor,
         below: anchor != null,
-        minWidth: grid ? 236 : 208,
-        maxWidth: grid ? 236 : 208,
         color: Colors.transparent,
         shape: const RoundedRectangleBorder(),
-        items: [_SplitMenuEntry(react: react, grid: grid, actions: actions)]);
+        items: [
+          _SplitMenuEntry(
+              react: react, grid: grid, time: time, actions: actions)
+        ]);
 
 class _SplitMenuEntry extends PopupMenuEntry<String> {
   const _SplitMenuEntry(
-      {required this.react, required this.grid, required this.actions});
+      {required this.react,
+      required this.grid,
+      required this.time,
+      required this.actions});
   final bool react;
   final bool grid;
+  final String time;
   final List<(String, String, String)> actions;
 
   @override
@@ -670,7 +683,9 @@ class _SplitMenuEntry extends PopupMenuEntry<String> {
     if (grid) return 148;
     final reaction = react ? 36.0 : 0.0;
     final gap = react && actions.isNotEmpty ? 6.0 : 0.0;
-    final card = actions.isEmpty ? 0.0 : 8.0 + actions.length * 28.0;
+    final card = actions.isEmpty
+        ? 0.0
+        : 8.0 + (actions.length + (time.isEmpty ? 0 : 1)) * 28.0;
     return reaction + gap + card;
   }
 
@@ -682,40 +697,60 @@ class _SplitMenuEntry extends PopupMenuEntry<String> {
 }
 
 class _SplitMenuEntryState extends State<_SplitMenuEntry> {
+  final _first = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // Arrow keys work at once when the menu key opened this.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !widget.grid) _first.requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    _first.dispose();
+    super.dispose();
+  }
+
   void _pick(String v) => Navigator.of(context).pop(v);
 
-  // DL-02 desktop menu: flat s2 with the single overlay shadow.
-  BoxDecoration _surface(double radius) => BoxDecoration(
-        color: AppColors.surface2,
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: overlayShadow,
+
+  Widget _tile(String label, String value, Widget child) => DeskPress(
+        label: label,
+        onTap: () => _pick(value),
+        builder: (_, state) => Container(
+          width: 28,
+          height: 28,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+              color: state.lit ? AppColors.surface3 : null,
+              borderRadius: BorderRadius.circular(6)),
+          foregroundDecoration: deskFocusRing(state.focus, 6),
+          child: child,
+        ),
       );
 
   Widget _emoji(String emoji, {String? tip}) {
-    final b = HoverSurface(
-      radius: 6,
-      hoverColor: AppColors.surface3,
-      onTap: () => _pick('react:$emoji'),
-      child: SizedBox(
-          width: 28,
-          height: 28,
-          child: Center(child: Text(emoji, style: emojiTextStyle(15)))),
-    );
-    return Semantics(
-        label: 'React ${tip ?? emoji}',
-        button: true,
-        child: tip == null ? b : Tooltip(message: tip, child: b));
+    final b = _tile('React ${tip ?? emoji}', 'react:$emoji',
+        Text(emoji, style: emojiTextStyle(15)));
+    return tip == null
+        ? b
+        : Tooltip(message: tip, excludeFromSemantics: true, child: b);
   }
 
   @override
   Widget build(BuildContext context) {
     if (widget.grid) {
-      return Container(
-        padding: const EdgeInsets.all(4),
-        decoration: _surface(8),
-        child: Wrap(children: [
-          for (final (e, label) in kMoreReactions) _emoji(e, tip: label),
-        ]),
+      return DeskGlass(
+        radius: 10,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Wrap(children: [
+            for (final (e, label) in kMoreReactions) _emoji(e, tip: label),
+          ]),
+        ),
       );
     }
     return Column(
@@ -723,43 +758,48 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.react)
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: _surface(8),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              for (final e in kMessageReactions) _emoji(e),
-              Semantics(
-                label: 'More reactions',
-                button: true,
-                child: HoverSurface(
-                  radius: 6,
-                  hoverColor: AppColors.surface3,
-                  onTap: () => _pick('more'),
-                  child: SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: Center(
-                          child:
-                              AppIcon('plus', size: 14, color: AppColors.fg3))),
-                ),
-              ),
-            ]),
+          DeskGlass(
+            radius: 10,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final e in kMessageReactions) _emoji(e),
+                _tile('More reactions', 'more',
+                    AppIcon('plus', size: 14, color: AppColors.fg3)),
+              ]),
+            ),
           ),
         if (widget.react && widget.actions.isNotEmpty)
           const SizedBox(height: 6),
         if (widget.actions.isNotEmpty)
-          Container(
-            width: 208,
+          // As wide as its rows need, like every desktop menu.
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 168, maxWidth: 280),
+            child: IntrinsicWidth(child: DeskGlass(
+            radius: 10,
+            child: Padding(
             padding: const EdgeInsets.all(4),
-            decoration: _surface(8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              for (final (value, icon, label) in widget.actions)
-                HoverSurface(
-                  radius: 6,
-                  hoverColor: AppColors.surface3,
+              if (widget.time.isNotEmpty)
+                Container(
+                  height: 28,
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(widget.time,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(12, color: Desk.time)),
+                ),
+              for (final (i, (value, icon, label)) in widget.actions.indexed)
+                DeskPress(
+                  focusNode: i == 0 ? _first : null,
                   onTap: () => _pick(value),
-                  child: SizedBox(
+                  builder: (_, state) => Container(
                     height: 28,
+                    decoration: BoxDecoration(
+                        color: state.lit ? AppColors.surface3 : null,
+                        borderRadius: BorderRadius.circular(6)),
+                    foregroundDecoration: deskFocusRing(state.focus, 6),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Row(children: [
@@ -779,7 +819,7 @@ class _SplitMenuEntryState extends State<_SplitMenuEntry> {
                   ),
                 ),
             ]),
-          ),
+          )))),
       ],
     );
   }
@@ -973,6 +1013,8 @@ class MessageBubbleInteractive extends StatefulWidget {
     this.onInfo,
     this.onUnsend,
     this.onTrack,
+    this.at,
+    this.onQuote,
     this.focusBuilder,
     required this.builder,
   });
@@ -988,6 +1030,12 @@ class MessageBubbleInteractive extends StatefulWidget {
 
   /// Offered on the user's own messages that an agent may owe a reply to.
   final VoidCallback? onTrack;
+
+  /// When it was written, first in the desktop menu.
+  final DateTime? at;
+
+  /// Desktop: answers just the selected words.
+  final ValueChanged<String>? onQuote;
   final WidgetBuilder? focusBuilder;
   final Widget Function(
           BuildContext context, VoidCallback openActions, GlobalKey bubbleKey)
@@ -1016,6 +1064,10 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
   @override
   void initState() {
     super.initState();
+    _selection.addListener(() {
+      if (_chip == null || _selection.value.trim().isNotEmpty) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _hideChip());
+    });
     _spring = AnimationController(
       vsync: this,
       duration: Motion.base,
@@ -1029,6 +1081,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
 
   @override
   void dispose() {
+    _hideChip();
     _selection.dispose();
     _spring.dispose();
     super.dispose();
@@ -1066,8 +1119,72 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
     _spring.forward(from: 0);
   }
 
-  void _openMenuAt(Offset point) {
-    showMessageContextMenu(
+  /// Tells a reply box where this message sits, so it opens under it.
+  void _markAnchor() {
+    final box = (_bubbleKey.currentContext ?? _contentKey.currentContext)
+        ?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || !box.attached) return;
+    DeskReplyAnchor.rect = box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  OverlayEntry? _chip;
+  int _downButtons = 0;
+
+  void _hideChip() {
+    _chip?.remove();
+    _chip = null;
+  }
+
+  /// Desktop: words picked in a message offer a small Reply beside them.
+  void _offerReply(Offset at) {
+    _hideChip();
+    final words = _selection.value.trim();
+    if (words.isEmpty || widget.onQuote == null || !mounted) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _chip = OverlayEntry(
+      builder: (_) => Positioned(
+        left: at.dx - 32,
+        top: at.dy + 10,
+        child: DeskGlass(
+          radius: 10,
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: DeskPress(
+              label: 'Reply',
+              onTap: () {
+                final picked = _selection.value.trim();
+                _hideChip();
+                _markAnchor();
+                widget.onQuote?.call(picked.isEmpty ? words : picked);
+                DeskReplyAnchor.rect = null;
+              },
+              builder: (_, state) => Container(
+                key: const ValueKey('selection-reply'),
+                height: 26,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                    color: state.lit ? AppColors.surface3 : null,
+                    borderRadius: BorderRadius.circular(7)),
+                foregroundDecoration: deskFocusRing(state.focus, 7),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  AppIcon('reply', size: 13, color: AppColors.fg2),
+                  const SizedBox(width: 6),
+                  Text('Reply', style: sans(12.5, color: AppColors.fg1)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(_chip!);
+  }
+
+  Future<void> _openMenuAt(Offset point) async {
+    _hideChip();
+    _markAnchor();
+    await showMessageContextMenu(
       context,
       point: point,
       text: widget.text,
@@ -1077,17 +1194,27 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       onInfo: widget.onInfo,
       onUnsend: widget.onUnsend,
       onTrack: widget.onTrack,
+      at: widget.at,
+      onQuote: widget.onQuote,
     );
+    // Only a reply picked from this menu opens beside the message.
+    DeskReplyAnchor.rect = null;
   }
 
   void _open([Offset? point]) {
-    if (!kMobile && point != null) return _openMenuAt(point);
+    if (!kMobile && point != null) {
+      unawaited(_openMenuAt(point));
+      return;
+    }
     final targetCtx = _bubbleKey.currentContext ?? _contentKey.currentContext;
     final box = targetCtx?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final rect = box.localToGlobal(Offset.zero) & box.size;
     // Child controls can also request the menu without a pointer position.
-    if (!kMobile) return _openMenuAt(rect.center);
+    if (!kMobile) {
+      unawaited(_openMenuAt(rect.center));
+      return;
+    }
     final react = widget.onReact;
     showMessageFocusOverlay(
       context,
@@ -1164,7 +1291,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
                           dimension: 44,
                           child: Center(
                             child: Icon(
-                              SolarIcons.arrowElbowUpLeft,
+                              SnippetIcons.arrowElbowUpLeft,
                               size: 20,
                               color: armed ? AppColors.fg1 : AppColors.fg3,
                             ),
@@ -1180,7 +1307,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
                           ),
                           alignment: Alignment.center,
                           child: Icon(
-                            SolarIcons.arrowElbowUpLeft,
+                            SnippetIcons.arrowElbowUpLeft,
                             size: 16,
                             color: armed ? AppColors.accent : AppColors.fg3,
                           ),
@@ -1200,14 +1327,24 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
     return _MessageMenuScope(
       selection: _selection,
       child: Listener(
+        onPointerUp: (e) {
+          if (widget.onQuote == null || _downButtons != kPrimaryMouseButton) {
+            return;
+          }
+          final at = e.position;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _offerReply(at);
+          });
+        },
         onPointerDown: (e) {
+          _downButtons = e.buttons;
           if (e.buttons != kSecondaryMouseButton) return;
           // Let a right-click's own word selection land first.
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _openMenuAt(e.position);
           });
         },
-        child: detector,
+        child: MessageStop(onMenu: _openMenuAt, child: detector),
       ),
     );
   }
@@ -1307,7 +1444,9 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
                       onReact(r.name);
                     }
                   : null,
-              child: Padding(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                alignment: Alignment.centerLeft,
                 padding:
                     EdgeInsets.symmetric(horizontal: kMobile ? 0 : S.s16, vertical: S.s8),
                 child: Row(
@@ -1333,8 +1472,7 @@ void showReactionPeople(BuildContext context, List<ReactionGroup> reactions,
 /// Reactions on a bubble: one small pill with up to three emoji and a count
 /// only past one, tucked half onto the bubble's top-right corner and ringed
 /// in the page colour so it reads as a tab. Tap it to see who reacted. On
-/// desktop a quiet add button shows beside it only while the message is
-/// hovered.
+/// desktop it ends the author line, with an add button on hover.
 class ReactionTuck extends StatefulWidget {
   const ReactionTuck({
     super.key,
@@ -1353,7 +1491,7 @@ class ReactionTuck extends StatefulWidget {
   /// From the bubble's right edge; negative hangs the pill past it.
   final double inset;
 
-  static double get pillHeight => kMobile ? 24 : 19;
+  static double get pillHeight => kMobile ? 24 : 22;
 
   /// How much of the pill sits on the bubble.
   static const double onBubble = 8;
@@ -1376,10 +1514,11 @@ class _ReactionTuckState extends State<ReactionTuck> {
     );
     final add = kMobile
         ? null
-        : IgnorePointer(
+        : KeyFocusWithin(
+            builder: (_, focused) => IgnorePointer(
             ignoring: !_hover,
             child: AnimatedOpacity(
-              opacity: _hover ? 1 : 0,
+              opacity: _hover || focused ? 1 : 0,
               duration: const Duration(milliseconds: 120),
               child: Builder(
                 builder: (anchor) => _TuckAdd(
@@ -1389,32 +1528,50 @@ class _ReactionTuckState extends State<ReactionTuck> {
                 ),
               ),
             ),
-          );
-    // The pill rides the bubble's top-right corner, half on it, on every
-    // bubble and both form factors. On desktop the add button waits to its
-    // left until the message is hovered.
+          ));
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (add != null) ...[add, const SizedBox(width: 4)],
+        if (add != null && widget.mine) ...[add, const SizedBox(width: 4)],
         pill,
+        if (add != null && !widget.mine) ...[const SizedBox(width: 4), add],
       ],
     );
-    final body = Stack(clipBehavior: Clip.none, children: [
-      Padding(
-        padding: EdgeInsets.only(top: h - ReactionTuck.onBubble),
-        child: widget.child,
-      ),
-      Positioned(top: 0, right: widget.inset, child: row),
-    ]);
-    if (kMobile) return body;
+    if (kMobile) {
+      return Stack(clipBehavior: Clip.none, children: [
+        Padding(
+          padding: EdgeInsets.only(top: h - ReactionTuck.onBubble),
+          child: widget.child,
+        ),
+        Positioned(top: 0, right: widget.inset, child: row),
+      ]);
+    }
+    // Desktop: under the bubble, on its writer's side.
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: body,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment:
+            widget.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [widget.child, const SizedBox(height: 4), row],
+      ),
     );
   }
 }
+
+// Give each detector its own space without moving the author-line artwork.
+Widget _reactionTarget(Widget ink) => kMobile
+    ? ink
+    : ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        child: Align(
+          alignment: Alignment.topRight,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: ink,
+        ),
+      );
 
 /// The pill itself: page-coloured ring, s3 fill, emoji 13 and an 11/400
 /// count. Your own reaction gives the pill no colour, only the people
@@ -1440,29 +1597,40 @@ class ReactionPill extends StatelessWidget {
       label: '${shown.map((g) => messageReactionEmoji(g.name)).join(' ')}'
           '${total > 1 ? ' $total' : ''}',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          height: h,
-          padding: EdgeInsets.symmetric(
-              horizontal: total > 1 ? (kMobile ? 8 : 6) : (kMobile ? 5 : 4)),
-          decoration: BoxDecoration(
-            color: AppColors.surface3,
-            borderRadius: BorderRadius.circular(h / 2),
-            border: Border.all(color: AppColors.pageBg, width: 2),
+        child: _reactionTarget(
+          Container(
+            height: h,
+            padding: EdgeInsets.symmetric(
+                horizontal: total > 1 ? (kMobile ? 8 : 6) : (kMobile ? 5 : 4)),
+            // Desktop: it sits under the bubble, not on it, so a plain fill
+            // and no ring; yours is tinted the colour of your bubbles.
+            decoration: kMobile
+                ? BoxDecoration(
+                    color: AppColors.surface3,
+                    borderRadius: BorderRadius.circular(h / 2),
+                    border: Border.all(color: AppColors.pageBg, width: 2),
+                  )
+                : BoxDecoration(
+                    color: reactions.any((g) => g.mine)
+                        ? Desk.yourBubble
+                        : Desk.choiceFill,
+                    borderRadius: BorderRadius.circular(h / 2),
+                  ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final g in shown)
+                Text(messageReactionEmoji(g.name),
+                    style: emojiTextStyle(14)),
+              if (total > 1) ...[
+                const SizedBox(width: 3),
+                Text('$total',
+                    style: sans(kMobile ? 10 : 11.5,
+                        height: 1, color: AppColors.fg2, tabular: true)),
+              ],
+            ]),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final g in shown)
-              Text(messageReactionEmoji(g.name),
-                  style: emojiTextStyle(kMobile ? 14 : 12)),
-            if (total > 1) ...[
-              const SizedBox(width: 3),
-              Text('$total',
-                  style:
-                      sans(10, height: 1, color: AppColors.fg2, tabular: true)),
-            ],
-          ]),
         ),
       ),
     );
@@ -1496,19 +1664,21 @@ class _TuckAdd extends StatelessWidget {
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
-          child: GestureDetector(
+          child: TapDetector(
             onTap: onTap,
-            child: Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.pageBg, width: 2),
-              ),
-              child: Center(
-                child: Icon(Icons.add_reaction_outlined,
-                    size: 11, color: AppColors.fg2),
+            behavior: HitTestBehavior.opaque,
+            child: _reactionTarget(
+              Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: Desk.choiceFill,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Icon(snippetGlyphs['smile-plus']!,
+                      size: 13, color: AppColors.fg2),
+                ),
               ),
             ),
           ),
@@ -1546,12 +1716,12 @@ class DeskReactionChip extends StatelessWidget {
         width: 18,
         height: 16,
         child: Stack(clipBehavior: Clip.none, children: [
-          Icon(Icons.sentiment_satisfied_outlined,
+          Icon(snippetGlyphs['smile']!,
               size: 14, color: AppColors.fg2),
           Positioned(
               right: 0,
               top: 0,
-              child: Icon(SolarIcons.plus, size: 9, color: AppColors.fg2)),
+              child: Icon(SnippetIcons.plus, size: 9, color: AppColors.fg2)),
         ]),
       );
     }

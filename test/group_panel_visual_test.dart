@@ -186,7 +186,7 @@ void main() {
       for (final width in [292.0, 420.0]) {
         await _pumpPanel(tester, light: light, width: width, group: _group());
         expect(find.text('Members'), findsOneWidget);
-        expect(find.text('Delete group'), findsOneWidget);
+        expect(find.byTooltip('More'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await _shot(tester, 'group-panel-${width.round()}-$suffix');
       }

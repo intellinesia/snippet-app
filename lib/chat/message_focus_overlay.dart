@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
+import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
 import '../platform.dart';
 import 'package:flutter/services.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 
 import '../dialog_widgets.dart';
 import '../emoji_text.dart';
@@ -845,10 +846,11 @@ class _ReactionBar extends StatelessWidget {
   final List<String> reactions;
   final ValueChanged<String> onReact;
 
-  Widget _desk() => Container(
+  Widget _desk() => DeskGlass(
+      radius: 10,
+      child: Container(
         height: 36,
         padding: const EdgeInsets.all(4),
-        decoration: _deskSurface(),
         child: Material(
           type: MaterialType.transparency,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -871,7 +873,7 @@ class _ReactionBar extends StatelessWidget {
               ),
           ]),
         ),
-      );
+      ));
 
   @override
   Widget build(BuildContext context) {
@@ -879,12 +881,6 @@ class _ReactionBar extends StatelessWidget {
   }
 }
 
-/// Desktop floating layer: flat s2, radius 8, the single overlay shadow.
-BoxDecoration _deskSurface() => BoxDecoration(
-      color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(8),
-      boxShadow: overlayShadow,
-    );
 
 class _ActionsCard extends StatelessWidget {
   const _ActionsCard({
@@ -915,9 +911,10 @@ class _ActionsCard extends StatelessWidget {
   final bool showMore;
   final VoidCallback? onMore;
 
-  Widget _desk() => Container(
+  Widget _desk() => DeskGlass(
+      radius: 10,
+      child: Container(
         padding: const EdgeInsets.all(4),
-        decoration: _deskSurface(),
         child: Material(
           type: MaterialType.transparency,
           child: Column(
@@ -927,33 +924,33 @@ class _ActionsCard extends StatelessWidget {
               if (showReply)
                 _ActionRow(
                     label: 'Reply',
-                    icon: SolarIcons.arrowElbowUpLeft,
+                    icon: SnippetIcons.arrowElbowUpLeft,
                     onTap: onReply),
               if (showCopy)
-                _ActionRow(label: 'Copy', icon: SolarIcons.copy, onTap: onCopy),
+                _ActionRow(label: 'Copy', icon: SnippetIcons.copy, onTap: onCopy),
               if (showInfo)
                 _ActionRow(
                     label: 'Message info',
-                    icon: SolarIcons.info,
+                    icon: SnippetIcons.info,
                     onTap: onInfo),
               if (showTrack && onTrack != null)
                 _ActionRow(
                     label: 'Track',
-                    icon: SolarIcons.listChecks,
+                    icon: SnippetIcons.listChecks,
                     onTap: onTrack!),
               if (showMore && onMore != null)
                 _ActionRow(
-                    label: 'More', icon: SolarIcons.dotsThree, onTap: onMore!),
+                    label: 'More', icon: SnippetIcons.dotsThree, onTap: onMore!),
               if (showUnsend && onUnsend != null)
                 _ActionRow(
                     label: 'Unsend',
-                    icon: SolarIcons.trash,
+                    icon: SnippetIcons.trash,
                     danger: true,
                     onTap: onUnsend!),
             ],
           ),
         ),
-      );
+      ));
 
   @override
   Widget build(BuildContext context) {

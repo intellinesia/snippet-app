@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import '../models.dart';
 import '../mochi.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../motion_routes.dart';
 import '../theme.dart';
@@ -24,9 +25,14 @@ import '../screens/agent_profile_panel.dart' show showAgentProfileSettings;
 import '../desktop_layout.dart' show SettingsHeader;
 import '../screens/memory_screen.dart' show MemoryScreen;
 import '../screens/open_threads_screen.dart';
-import '../screens/pane_add_menu.dart' show PanePill;
+import '../desk/desk_confirm.dart' show confirmDesk;
+import '../desk/desk_faces.dart' show DeskFaces;
+import '../desk/desk_lines.dart' show DeskAct, deskLineText;
+import '../desk/panels/panel_parts.dart';
+import '../desk_tokens.dart';
+import '../screens/pane_add_menu.dart' show PaneAddEntry, showPaneAddMenu;
 import '../screens/agent_panel.dart'
-    show PanelBar, PanelBarButton, PanelCard, PanelGroup, PanelRadio, PanelRow;
+    show PanelBar, PanelBarButton, PanelCard, PanelGroup, PanelRadio;
 import '../crew_widgets.dart' show showCrewAgentMenu;
 import '../shell_panel.dart' show ShellRequestScope;
 import '../screens/tasks/tasks_panel.dart' show TasksPanel, openTaskCountFor;
@@ -34,8 +40,8 @@ import '../screens/tasks/task_common.dart' show openTaskDetail;
 import 'agent_cluster.dart' show AgentCluster;
 import 'agent_panel_body.dart';
 import '../settings_form.dart'
-    show Grouped, SettingsGroup, SettingsHero, SettingsRow, SettingsSwitch;
-import '../solar_icons.dart';
+    show Grouped, SettingsGroup, SettingsHero, SettingsRow;
+import '../snippet_icons.dart';
 
 /// Lets rows inside a docked [AgentInfoPanel] push a nested page instead of
 /// opening a popover or sheet. Absent everywhere else, so the same rows keep
@@ -103,6 +109,7 @@ Future<T?> dockedPick<T>(BuildContext context,
     {required String title,
     required List<(T value, String label, String? icon)> options,
     T? selected,
+    String? Function(T value)? subtitle,
     required Future<T?> Function() fallback}) async {
   final nav = DockedInfoNav.maybeOf(context);
   if (nav == null) return fallback();
@@ -116,6 +123,8 @@ Future<T?> dockedPick<T>(BuildContext context,
                     for (final (value, label, icon) in options)
                       AgentPageRow(
                         label: label,
+                        subtitle: subtitle?.call(value),
+                        subtitleMaxLines: 2,
                         icon: icon,
                         checked: value == selected,
                         chevron: false,
@@ -127,7 +136,7 @@ Future<T?> dockedPick<T>(BuildContext context,
                   ])
                 : PanelGroup(children: [
                     for (final (value, label, icon) in options)
-                      PanelRow(
+                      DeskPanelRow(
                         label: label,
                         icon: icon,
                         trailing: PanelRadio(on: value == selected),
@@ -309,10 +318,21 @@ class AgentInfoPanel extends StatefulWidget {
     this.onAutonomy,
     this.sessionId,
     this.onModel,
+    this.onOpenSession,
+    this.onPage,
+    this.menu,
+    this.stack,
   });
 
+  /// The pages opened inside, when the panel around this one names them.
+  final PanelStack? stack;
+
+  /// Opens one of the agent's pages in this panel, by its action name.
+  final void Function(String action)? onPage;
+  final AgentPanelMenu? menu;
   final String? sessionId;
   final VoidCallback? onModel;
+  final void Function(SessionInfo s)? onOpenSession;
   final DaemonClient client;
   final String agentId;
   final String name;
@@ -340,6 +360,7 @@ class AgentInfoPanel extends StatefulWidget {
 
 class _AgentInfoPanelState extends State<AgentInfoPanel> {
   final _navKey = GlobalKey<NavigatorState>();
+  PanelStack? get _stack => widget.stack;
   InferenceProfile? _profileInfo;
 
   /// Loaded here when the opener had no agent record, so name, models and
@@ -347,20 +368,50 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
   CoordinationAgent? _fetched;
   CoordinationAgent? get _agentNow => widget.agent ?? _fetched;
 
+  /// The service answered without this agent.
+  bool _gone = false;
+  bool _agentFailed = false;
+
   @override
   void initState() {
     super.initState();
+    _stack?.pop = _popNested;
     if (widget.agent == null) _loadAgent();
     if (!kMobile) _loadProfile();
   }
 
+  @override
+  void dispose() {
+    _stack?.forget();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(AgentInfoPanel old) {
+    super.didUpdateWidget(old);
+    if (kMobile || old.agentId != widget.agentId) return;
+    if (widget.agent != null) {
+      _gone = _agentFailed = false;
+    } else if (old.agent != null) {
+      _fetched = old.agent;
+      _loadAgent();
+    }
+  }
+
   Future<void> _loadAgent() async {
+    if (_agentFailed) setState(() => _agentFailed = false);
     try {
       final all = await widget.client.coordinationAgents();
       final a = all.where((x) => x.id == widget.agentId).firstOrNull;
-      if (mounted && a != null) setState(() => _fetched = a);
+      if (!mounted) return;
+      setState(() {
+        _fetched = a ?? _fetched;
+        _gone = a == null && widget.agentId != 'lead';
+      });
       if (a != null && !kMobile) _loadProfile();
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _agentFailed = true);
+    }
   }
 
   /// The name after a rename here, so the page shows it at once.
@@ -397,8 +448,14 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
 
   void _pushNested(String title, WidgetBuilder body,
       {List<Widget> actions = const [], bool scroll = true}) {
-    _navKey.currentState?.push(_NestedPageRoute(
-        title: title, builder: body, actions: actions, scroll: scroll));
+    final stack = _stack;
+    final closed = _navKey.currentState?.push(_NestedPageRoute(
+        title: title,
+        builder: body,
+        actions: actions,
+        scroll: scroll,
+        headed: stack != null));
+    if (closed != null) stack?.open(title, actions, closed);
   }
 
   void _popNested() => _navKey.currentState?.maybePop();
@@ -440,7 +497,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       }
       widget.onChanged?.call();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -448,12 +505,18 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
     final agent = _agentNow;
     if (agent == null) return;
     final name = agent.humanName;
-    final ok = await confirmAction(ctx,
-        title: 'Delete $name?',
-        body:
-            'This removes the agent, its identity and its notes. Its past task history loses it too. This can\'t be undone.',
-        confirmLabel: 'Delete agent',
-        typedName: name);
+    final ok = kMobile
+        ? await confirmAction(ctx,
+            title: 'Delete $name?',
+            body:
+                'This removes the agent, its identity and its notes. Its past task history loses it too. This can\'t be undone.',
+            confirmLabel: 'Delete agent',
+            typedName: name)
+        : await confirmDesk(context,
+            title: 'Delete $name?',
+            body: 'Its identity and notes are deleted for good.',
+            keep: 'Keep agent',
+            act: 'Delete agent');
     if (!ok || !mounted) return;
     try {
       await widget.client.deleteAgent(agent.id);
@@ -462,7 +525,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       widget.onChanged?.call();
       _close();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -528,7 +591,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
               AgentPageRow(
                   label: 'Picture',
                   subtitle: 'Avatar and colour across the app',
-                  iconData: SolarIcons.star,
+                  iconData: SnippetIcons.star,
                   onTap: () => _openAppearance(ctx)),
               if (agent != null && !mc)
                 AgentPageRow(
@@ -585,18 +648,18 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
             AgentPageRow(
                 label: 'Board',
                 subtitle: 'What it dispatched, reported and noted',
-                iconData: SolarIcons.columns,
+                iconData: SnippetIcons.columns,
                 onTap: () => _go(widget.onOpenBoard!)),
           if (widget.onOpenDesk != null && !mc)
             AgentPageRow(
                 label: 'Desk session',
                 subtitle: 'The conversation where its mail arrives',
-                iconData: SolarIcons.chatCircle,
+                iconData: SnippetIcons.chatCircle,
                 onTap: () => _go(widget.onOpenDesk!)),
           AgentPageRow(
               label: 'Memory',
               subtitle: 'What this agent remembers',
-              iconData: SolarIcons.bookOpen,
+              iconData: SnippetIcons.bookOpen,
               onTap: () => _openMemory(ctx)),
         ]),
         // Destructive last, in its own group, away from everyday rows.
@@ -629,20 +692,20 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
           ]),
         PanelGroup(children: [
           if (widget.onOpenInbox != null)
-            PanelRow(
+            DeskPanelRow(
                 label: 'Inbox',
                 sub: 'Everything sent to this agent',
                 icon: 'inbox',
                 chevron: true,
                 onTap: () => _go(widget.onOpenInbox!)),
           if (widget.onOpenBoard != null)
-            PanelRow(
+            DeskPanelRow(
                 label: 'Board',
                 sub: 'What it dispatched, reported and noted',
                 icon: 'kanban',
                 chevron: true,
                 onTap: () => _go(widget.onOpenBoard!)),
-          PanelRow(
+          DeskPanelRow(
               label: 'Memory',
               sub: 'What this agent remembers',
               icon: 'book',
@@ -651,7 +714,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
         ]),
         PanelGroup(children: [
           if (agent != null && !mc)
-            PanelRow(
+            DeskPanelRow(
                 label: 'Models and context',
                 sub: _modelsLine(agent),
                 icon: 'cpu',
@@ -662,14 +725,14 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                     name: widget.name,
                     onChanged: widget.onChanged)),
           if (mc && widget.onAutonomy != null)
-            PanelRow(
+            DeskPanelRow(
                 label: 'Automated wakes',
                 sub: 'What wakes it without you',
                 icon: 'activity',
                 chevron: true,
                 onTap: widget.onAutonomy),
           if (!mc)
-            PanelRow(
+            DeskPanelRow(
                 label: 'Wakes and reporting',
                 sub: 'When it wakes and who it tells',
                 icon: 'repeat',
@@ -679,7 +742,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                     owner: widget.agentId,
                     name: widget.name,
                     onChanged: widget.onChanged)),
-          PanelRow(
+          DeskPanelRow(
               label: 'How it reaches you',
               sub: 'Notifications and where each kind goes',
               icon: 'bell',
@@ -688,14 +751,14 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                   client: widget.client,
                   agentId: widget.agentId,
                   name: widget.name)),
-          PanelRow(
+          DeskPanelRow(
               label: 'Appearance',
               sub: 'Avatar and colour across the app',
               icon: 'sparkles',
               chevron: true,
               onTap: () => _openAppearance(ctx)),
           if (agent != null && !mc)
-            PanelRow(
+            DeskPanelRow(
                 label: 'Nickname',
                 sub: 'What it is called here',
                 icon: 'edit',
@@ -704,7 +767,7 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
         ]),
         if (agent != null && !mc)
           PanelGroup(children: [
-            PanelRow(
+            DeskPanelRow(
                 label: 'Delete agent',
                 icon: 'trash',
                 danger: true,
@@ -730,71 +793,89 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
         scroll: false);
   }
 
-  /// The docked desktop page: identity, quick links and accordions.
+  /// The docked desktop page.
   Widget _dockedBody(BuildContext ctx) {
+    if (_gone && widget.agent == null) {
+      return AgentUnavailable(name: _nameShown, onBack: _close);
+    }
     final agent = _agentNow;
     final mc = _mc;
+    final own = agent != null && !mc;
     final profile = (agent?.profile ?? '').trim();
-    final role = _mc
+    final role = mc
         ? 'Coordinator'
-        : (agent?.capabilities.isNotEmpty ?? false)
-            ? agent!.capabilities.first
-            : '';
-    final sub = [
-      if (role.isNotEmpty) role,
-      profile.isNotEmpty ? profile : 'Routing default',
-    ].join(' \u00b7 ');
-    final rows = <AgentSettingRow>[
-      if (agent != null && !mc)
-        AgentSettingRow(
-            'cpu',
-            'Model and context',
-            _modelsLine(agent),
-            () => showAgentProfileSettings(ctx,
-                client: widget.client,
-                agent: agent,
-                name: widget.name,
-                onChanged: widget.onChanged)),
-      if (mc && widget.onAutonomy != null)
-        AgentSettingRow('activity', 'Automated wakes',
-            'What wakes it without you', widget.onAutonomy!),
-      if (!mc)
-        AgentSettingRow(
-            'repeat',
-            'Wakes and reporting',
-            'When it wakes and who it tells',
-            () => showAgentWakeSettings(ctx,
-                client: widget.client,
-                owner: widget.agentId,
-                name: widget.name,
-                onChanged: widget.onChanged)),
-      AgentSettingRow(
-          'bell',
-          'How it reaches you',
-          'Notifications and where each kind goes',
-          widget.onOpenReach ??
-              () => showAgentReachSettings(ctx,
-                  client: widget.client,
-                  agentId: widget.agentId,
-                  name: widget.name)),
-      if (agent != null && !mc)
-        AgentSettingRow(_paused ? 'play' : 'pause',
-            _paused ? 'Resume agent' : 'Pause agent', '', _togglePause),
-    ];
+        : agent?.capabilities.firstOrNull ??
+            (profile.isNotEmpty ? profile : 'Routing default');
+    final used = widget.contextUsed, window = widget.contextWindow;
+    final known = window > 0 && used > 0;
+    final page = widget.onPage;
     return AgentPanelBody(
+      menu: widget.menu,
+      onThreads: page == null ? null : () => page('threads'),
       sessionId: widget.sessionId,
       onModel: widget.onModel,
+      onOpenSession: widget.onOpenSession,
       client: widget.client,
       agentId: widget.agentId,
-      name: widget.name,
-      sub: sub,
+      name: _nameShown,
+      sub: role,
       agent: agent,
-      settings: rows,
+      onRetryAgent: _agentFailed && widget.agent == null ? _loadAgent : null,
+      settings: [
+        if (own)
+          AgentSettingRow(
+              'cpu',
+              'Model',
+              () => page != null
+                  ? page('model')
+                  : showAgentProfileSettings(ctx,
+                      client: widget.client,
+                      agent: agent,
+                      name: widget.name,
+                      onChanged: widget.onChanged),
+              value: profile.isEmpty ? 'Default' : profile),
+        if (mc && widget.onAutonomy != null)
+          AgentSettingRow('activity', 'Automated wakes', widget.onAutonomy!),
+        if (!mc)
+          AgentSettingRow(
+              'wakes',
+              'Wakes and reporting',
+              () => page != null
+                  ? page('wakes')
+                  : showAgentWakeSettings(ctx,
+                      client: widget.client,
+                      owner: widget.agentId,
+                      name: widget.name,
+                      onChanged: widget.onChanged)),
+        AgentSettingRow(
+            'bell',
+            'How it reaches you',
+            widget.onOpenReach ??
+                () => showAgentReachSettings(ctx,
+                    client: widget.client,
+                    agentId: widget.agentId,
+                    name: widget.name)),
+      ],
       header: mc && widget.onCompact != null
-          ? _ContextMeter(
-              used: widget.contextUsed,
-              window: widget.contextWindow,
-              onCompact: widget.onCompact!)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      kPanelBleed, 12, kPanelBleed, 6),
+                  child: DeskPanelMeter(
+                      label: 'Context used',
+                      value: known
+                          ? '${(used / window * 100).clamp(0, 100).round()}%'
+                          : 'Not measured yet',
+                      fraction: known ? used / window : 0),
+                ),
+                DeskPanelRow(
+                    icon: 'minimize',
+                    label: 'Compact now',
+                    onTap: widget.onCompact),
+              ],
+            )
           : null,
       onInbox:
           widget.onOpenInbox == null ? null : () => _go(widget.onOpenInbox!),
@@ -803,10 +884,14 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
       onMemory: () => _openMemory(ctx),
       onTasks: () => _openTasks(ctx),
       onDesk: widget.onOpenDesk,
-      onNickname: agent != null && !mc ? () => _editNickname(ctx) : null,
-      onPicture: () => _openAppearance(ctx),
-      onDelete: agent != null && !mc ? () => _deleteAgent(ctx) : null,
-      onHeroLongPress: () {
+      onNickname: !own
+          ? null
+          : () => page != null ? page('nickname') : _editNickname(ctx),
+      onPicture: () => page != null ? page('appearance') : _openAppearance(ctx),
+      paused: own && _paused,
+      onPause: own ? _togglePause : null,
+      onDelete: own ? () => _deleteAgent(ctx) : null,
+      onCopyId: () {
         Clipboard.setData(ClipboardData(text: widget.agentId));
         toast(context, 'Agent ID copied');
       },
@@ -938,7 +1023,6 @@ class _AgentPageFrame extends StatelessWidget {
     this.closeIcon = 'x',
     this.closeTooltip = 'Close',
     this.bare = false,
-    this.reservedHeight,
   });
 
   /// Desktop only: no bar, the shell owns the panel toggle.
@@ -951,9 +1035,6 @@ class _AgentPageFrame extends StatelessWidget {
   final String closeTooltip;
   final List<Widget> actions;
   final bool scroll;
-
-  /// Desktop-only vertical space already used by chrome outside this frame.
-  final double? reservedHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -989,47 +1070,38 @@ class _AgentPageFrame extends StatelessWidget {
     );
   }
 
-  /// The docked card page: a 44px bar, then content that sizes to itself up to
-  /// the panel's height.
-  Widget _desktop(BuildContext context) {
-    final reserved = reservedHeight ?? (bare ? 0.0 : 44.0);
-    final room = (_PanelMax.of(context) - reserved).clamp(120.0, 4000.0);
-    final bar = bare
-        ? const SizedBox.shrink()
-        : PanelBar(
-            title: title,
-            onBack: onBack,
-            actions: [
-              ...actions,
-              if (onClose != null)
-                PanelBarButton(closeIcon, closeTooltip, onClose),
-            ],
-          );
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        bar,
-        if (scroll)
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: room),
-            child: ListView(
-              shrinkWrap: true,
-              physics: const ClampingScrollPhysics(),
-              padding: EdgeInsets.only(top: S.s2, bottom: S.s4),
-              children: children,
-            ),
-          )
-        else
-          SizedBox(
-            height: room,
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final c in children) Expanded(child: c)]),
-          ),
-      ],
-    );
-  }
+  /// The docked card page: a bar, then content that sizes to itself up to the
+  /// panel's height.
+  Widget _desktop(BuildContext context) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: _PanelMax.of(context)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!bare)
+              PanelBar(
+                title: title,
+                onBack: onBack,
+                actions: [
+                  ...actions,
+                  if (onClose != null)
+                    PanelBarButton(closeIcon, closeTooltip, onClose),
+                ],
+              ),
+            if (scroll)
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  physics: const ClampingScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  children: children,
+                ),
+              )
+            else
+              for (final c in children) Expanded(child: c),
+          ],
+        ),
+      );
 }
 
 /// How tall the card may grow; pages size to their content up to this.
@@ -1056,7 +1128,7 @@ class _DesktopPanelShell extends StatelessWidget {
         builder: (context, c) {
           final h = c.maxHeight.isFinite ? c.maxHeight : 700.0;
           return _PanelMax(
-            height: h - S.s12 * 2,
+            height: flat ? h : h - S.s12 * 2,
             child: PanelCard(
               flat: flat,
               child: UnconstrainedBox(
@@ -1087,7 +1159,7 @@ class AgentPageCaption extends StatelessWidget {
           child: Text(text,
               style: kMobile
                   ? Grouped.labelStyle()
-                  : sans(12, color: AppColors.fg3)),
+                  : sans(12, color: AppColors.fg2)),
         ),
       );
 }
@@ -1290,13 +1362,28 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
   List<CoordinationAgent> _agents = const [];
   Map<String, CoordinationAgent> _byId = const {};
   bool _busy = false;
+
+  /// Null until the agent list first loads or fails.
+  bool? _agentsLoaded;
+
+  /// What did not save, and how to try it again.
+  ({String text, bool member, VoidCallback retry})? _unsaved;
   int? _openTasks;
   final _navKey = GlobalKey<NavigatorState>();
+  final _keys = FocusNode(debugLabel: 'group panel');
+  late final PanelStack? _stack =
+      !kMobile && widget.docked ? PanelStack() : null;
 
   void _pushNested(String title, WidgetBuilder body,
       {List<Widget> actions = const [], bool scroll = true}) {
-    _navKey.currentState?.push(_NestedPageRoute(
-        title: title, builder: body, actions: actions, scroll: scroll));
+    final stack = _stack;
+    final closed = _navKey.currentState?.push(_NestedPageRoute(
+        title: title,
+        builder: body,
+        actions: actions,
+        scroll: scroll,
+        headed: stack != null));
+    if (closed != null) stack?.open(title, actions, closed);
   }
 
   void _popNested() => _navKey.currentState?.maybePop();
@@ -1306,6 +1393,13 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     super.initState();
     _loadAgents();
     loadMutedGroups();
+  }
+
+  @override
+  void dispose() {
+    _keys.dispose();
+    _stack?.dispose();
+    super.dispose();
   }
 
   /// Desktop: a nested page in the panel. Phone: a sheet.
@@ -1322,7 +1416,7 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
               title: title,
               builder: (_) => PanelGroup(children: [
                     for (final it in items)
-                      PanelRow(
+                      DeskPanelRow(
                         label: it.title,
                         sub: it.sub,
                         leading: AgentMochi(it.id, size: 24),
@@ -1367,8 +1461,12 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
         _agents = all.where((a) => !a.isLead && a.status != 'archived').toList()
           ..sort((a, b) => a.displayName.compareTo(b.displayName));
         _byId = {for (final a in _agents) a.id: a};
+        _agentsLoaded = true;
       });
-    } catch (_) {}
+    } catch (_) {
+      // Names already known stay.
+      if (mounted) setState(() => _agentsLoaded ??= false);
+    }
     if (kMobile) return;
     try {
       final n = await openTaskCountFor(widget.client, _group.agentIds);
@@ -1385,16 +1483,30 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     }
   }
 
-  Future<void> _update(Future<GroupSummary> Function() call) async {
+  Future<void> _update(Future<GroupSummary> Function() call,
+      {String failed = "Couldn't save this change", bool member = false}) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _unsaved = null;
+    });
     try {
       final g = await call();
       if (!mounted) return;
       setState(() => _group = g);
       widget.onChanged?.call();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (!mounted) return;
+      if (kMobile) {
+        toast(context, thrownText(e), danger: true);
+      } else {
+        setState(() => _unsaved = (
+              text: failed,
+              member: member,
+              retry: () =>
+                  unawaited(_update(call, failed: failed, member: member)),
+            ));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1413,7 +1525,8 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     if (text == null || !mounted) return;
     final title = text.trim();
     if (title.isEmpty || title == _group.title) return;
-    await _update(() => widget.client.updateGroup(_group.id, title: title));
+    await _update(() => widget.client.updateGroup(_group.id, title: title),
+        failed: "Couldn't rename the group to $title");
   }
 
   List<CoordinationAgent> get _addable => [
@@ -1421,7 +1534,34 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
           if (!_group.agentIds.contains(a.id)) a,
       ];
 
+  Future<void> _reloadAgents() async {
+    setState(() => _agentsLoaded = null);
+    await _loadAgents();
+  }
+
+  Widget _failure(String text, VoidCallback? retry) => Padding(
+        padding: const EdgeInsets.symmetric(
+            horizontal: kPanelBleed, vertical: 4),
+        child: Row(children: [
+          Expanded(
+            child: Semantics(
+                liveRegion: true,
+                child: Text(text, style: deskLineText(color: AppColors.fg2))),
+          ),
+          const SizedBox(width: 10),
+          DeskAct('Retry', onTap: retry),
+        ]),
+      );
+
+  Widget _unsavedLine(({String text, bool member, VoidCallback retry}) u) =>
+      _failure(u.text, _busy ? null : u.retry);
+
   Future<void> _pickAdd() async {
+    // An unknown list must not read as an empty one.
+    if (!kMobile && _agentsLoaded != true) {
+      if (_agentsLoaded == false) await _reloadAgents();
+      return;
+    }
     final addable = _addable;
     if (addable.isEmpty) {
       toast(context, 'Every agent is already in this group');
@@ -1436,7 +1576,9 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     );
     if (picked == null || !mounted) return;
     await _update(
-        () => widget.client.updateGroup(_group.id, addMembers: [picked]));
+        () => widget.client.updateGroup(_group.id, addMembers: [picked]),
+        failed: "Couldn't add ${_name(picked, 'agent')}",
+        member: true);
   }
 
   Future<void> _deleteGroup() async {
@@ -1457,108 +1599,163 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
               onBack: () => Navigator.pop(ctx))));
       return;
     }
-    DockedInfoNav.maybeOf(context)?.push(
+    _pushNested(
         'Open threads',
         (c) => OpenThreadsScreen(
             client: widget.client, threadId: _threadId, tab: true),
         scroll: false);
   }
 
-  /// Desktop: tasks, then members with Add member, then Delete.
-  Widget _desktopInfo() {
+  /// Desktop: who it is, what opens, the members, then notifications.
+  Widget _desktopInfo(String title) {
     final tasks = widget.onOpenTasks;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (tasks != null)
-          GroupPanelSection(children: [
-            GroupPanelRow(
-              label: 'Tasks',
-              icon: 'task',
-              value: _openTasks == null ? null : '$_openTasks open',
-              chevron: true,
-              onTap: () {
-                if (!widget.docked) _close();
-                tasks();
-              },
-            ),
-            GroupPanelRow(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(kPanelRowSide, 0, kPanelRowSide, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DeskPanelHero(
+            face: DeskFaces(
+                ids: _group.faceIds,
+                group: true,
+                size: 34,
+                groupFace: 20,
+                groupSize: const Size(34, 34)),
+            gap: 12,
+            name: title,
+            sub: Text(_memberLine(), style: panelNote(size: 13.5)),
+            onMore: _busy || widget.docked ? null : _more,
+          ),
+          if (_unsaved case final u? when !u.member) _unsavedLine(u),
+          const DeskPanelLabel('Open'),
+          if (tasks != null)
+            DeskPanelRow(
+                label: 'Tasks',
+                icon: 'tasks',
+                value: (_openTasks ?? 0) == 0 ? null : '$_openTasks open',
+                chevron: true,
+                onTap: _openGroupTasks),
+          DeskPanelRow(
               label: 'Open threads',
-              icon: 'list-checks',
+              icon: 'message-text',
               chevron: true,
-              onTap: _openThreads,
-            ),
-          ]),
-        GroupPanelSection(
-          header: 'Members',
-          footer: 'Remove a member with the cross on its row.',
-          children: [
-            for (final m in _group.members) _memberRow(m),
-            GroupPanelRow(
-              label: 'Add member',
-              icon: 'user-plus',
-              chevron: true,
-              onTap: _busy ? null : _pickAdd,
-            ),
-          ],
-        ),
-        GroupPanelSection(
-          header: 'This group',
-          bottom: 24,
-          children: [
-            ValueListenableBuilder<Set<String>>(
-              valueListenable: mutedGroups,
-              builder: (_, muted, __) {
-                final on = muted.contains(_group.id);
-                return GroupPanelRow(
+              onTap: _openThreads),
+          const DeskPanelLabel('Members'),
+          for (final m in _group.members)
+            if (!m.isHuman) _memberRow(m),
+          for (final m in _group.members)
+            if (m.isHuman) _memberRow(m),
+          if (_unsaved case final u? when u.member) _unsavedLine(u),
+          if (_agentsLoaded == false)
+            _failure("Couldn't load agents", _reloadAgents)
+          else
+            DeskPanelRow(
+                label: 'Add member',
+                icon: 'plus',
+                onTap: _busy || _agentsLoaded == null ? null : _pickAdd),
+          const DeskPanelLabel('Notifications'),
+          ValueListenableBuilder<Set<String>>(
+            valueListenable: mutedGroups,
+            builder: (_, muted, __) {
+              final on = muted.contains(_group.id);
+              return DeskPanelRow(
                   label: 'Mute',
                   icon: on ? 'bell-off' : 'bell',
-                  sub:
-                      'No notifications for mentions; still shows in the sidebar',
-                  trailing: SettingsSwitch(
-                      value: on, onChanged: (v) => setGroupMuted(_group.id, v)),
-                );
-              },
-            ),
-          ],
-        ),
-        GroupPanelSection(
-          bottom: 0,
-          children: [
-            GroupPanelRow(
-                label: 'Delete group',
-                icon: 'trash',
-                danger: true,
-                onTap: _deleteGroup),
-          ],
-        ),
-      ],
+                  sub: 'Still shows in the list',
+                  spoken: 'Mute, still shows in the list',
+                  toggled: on,
+                  trailing: DeskPanelSwitch(value: on),
+                  onTap: () => setGroupMuted(_group.id, !on));
+            },
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _memberRow(GroupMember m) {
-    final lead = m.id == _group.lead;
-    return GroupPanelMemberRow(
-      avatar: m.isAgent
-          ? AgentMochi(m.id, size: 24)
-          : Container(
-              width: 24,
-              height: 24,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.fg1.withValues(alpha: 0.06),
-                shape: BoxShape.circle,
-              ),
-              child: AppIcon('user', size: 13, color: AppColors.fg2),
-            ),
-      name: _name(m.id, m.kind),
-      isLead: lead,
-      onRemove: _busy || m.isHuman
-          ? null
-          : () => _update(() =>
-              widget.client.updateGroup(_group.id, removeMembers: [m.id])),
-    );
+  void _openGroupTasks() {
+    if (!widget.docked) _close();
+    widget.onOpenTasks!();
   }
+
+  String _memberLine() {
+    final n = _group.members.length;
+    final since = _created().replaceFirst(' - created ', ', since ');
+    return '$n ${n == 1 ? 'member' : 'members'}$since';
+  }
+
+  Future<void> _more(BuildContext anchor) async {
+    final pick = await showAppMenu<VoidCallback>(anchor,
+        anchor: anchor,
+        items: [
+          appMenuItem(value: _rename, icon: 'edit', label: 'Rename'),
+          appMenuItem(
+              value: _deleteGroup,
+              icon: 'trash',
+              label: 'Delete group',
+              danger: true),
+        ]);
+    pick?.call();
+  }
+
+  void _panelMenu(BuildContext anchor) =>
+      showPaneAddMenu(anchor, title: _group.title, views: [
+        PaneAddEntry(label: 'Add member', onTap: _pickAdd),
+        PaneAddEntry(label: 'Rename', onTap: _rename),
+        PaneAddEntry(label: 'Delete group', onTap: _deleteGroup),
+      ], pages: [
+        if (widget.onOpenTasks != null)
+          PaneAddEntry(label: 'Tasks', onTap: _openGroupTasks),
+        PaneAddEntry(
+            label: 'Open threads', onTap: _openThreads),
+      ]);
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent ||
+        e.logicalKey != LogicalKeyboardKey.escape ||
+        (_stack?.isEmpty ?? true)) {
+      return KeyEventResult.ignored;
+    }
+    _back();
+    return KeyEventResult.handled;
+  }
+
+  void _back() {
+    _popNested();
+    _keys.requestFocus();
+  }
+
+  Widget _memberRow(GroupMember m) => GroupPanelMemberRow(
+        key: ValueKey('member-${m.id}'),
+        avatar: m.isAgent
+            ? AgentMochi(m.id, size: 24, tile: false)
+            : Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: Desk.secondaryFill, shape: BoxShape.circle),
+                child: Text('Y',
+                    textScaler: TextScaler.noScaling,
+                    style: panelNote(
+                        size: 12,
+                        weight: FontWeight.w500,
+                        color: AppColors.fg1)),
+              ),
+        name: _name(m.id, m.kind),
+        role: m.id == _group.lead
+            ? 'Leads'
+            : m.isHuman
+                ? 'Owner'
+                : null,
+        onRemove: _busy || m.isHuman
+            ? null
+            : () => _update(
+                () => widget.client
+                    .updateGroup(_group.id, removeMembers: [m.id]),
+                failed: "Couldn't remove ${_name(m.id, m.kind)}",
+                member: true),
+      );
 
   Future<void> _confirmRemove(GroupMember m) async {
     final ok = await confirmAction(context,
@@ -1738,103 +1935,53 @@ class _GroupInfoPanelState extends State<GroupInfoPanel> {
     if (tabRoot) {
       return Material(type: MaterialType.transparency, child: nav);
     }
-    return _DesktopPanelShell(flat: widget.docked, child: nav);
-  }
-
-  Widget _groupPanelBar(VoidCallback? onHide) => Container(
-        height: PaneRow.height,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+    final shell = _DesktopPanelShell(flat: widget.docked, child: nav);
+    if (!widget.docked) return shell;
+    final stack = _stack!;
+    return Focus(
+      focusNode: _keys,
+      skipTraversal: true,
+      onKeyEvent: _onKey,
+      child: Container(
+        // Its own edge, the same line the reader has against the list.
         decoration: BoxDecoration(
-            border: Border(
-                bottom: BorderSide(
-                    color: AppColors.paneLine, width: AppColors.hairline))),
-        child: Row(children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: PanePill(icon: 'list', label: 'Overview', active: true),
+            color: AppColors.surface1,
+            border: Border(left: BorderSide(color: Desk.panelEdge))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListenableBuilder(
+              listenable: stack,
+              builder: (context, _) => PanelTitleBar(
+                title: stack.title ?? 'About',
+                actions: stack.actions,
+                onBack: stack.isEmpty ? null : _back,
+                onMore: _busy ? null : _panelMenu,
+                onClose: ShellRequestScope.maybeOf(context)?.toggleSide,
+              ),
             ),
-          ),
-          if (onHide != null)
-            IconBtn('sidebar',
-                size: 28, iconSize: 14, tooltip: 'Hide panel', onTap: onHide),
-        ]),
-      );
+            Expanded(child: shell),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _frame([bool tabRoot = false]) {
     final title = _group.title.trim().isEmpty ? 'Group' : _group.title.trim();
     if (kMobile && !widget.docked) return _phoneGroupPage(title);
     if (!kMobile && !widget.docked && tabRoot) {
-      // The hero is this page's head: the group's avatar, name and Rename.
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            GroupPanelHero(
-              group: _group,
-              title: title,
-              trailing: _RenameButton(onTap: _busy ? null : _rename),
-            ),
-            _desktopInfo(),
-          ],
-        ),
-      );
+      return SingleChildScrollView(child: _desktopInfo(title));
     }
-    final hide =
-        widget.docked ? ShellRequestScope.maybeOf(context)?.toggleSide : _close;
-    final body = _AgentPageFrame(
+    return _AgentPageFrame(
       title: 'Group',
-      onClose: hide,
+      onClose: _close,
       closeIcon: 'panel-right',
       closeTooltip: 'Hide panel',
       bare: widget.docked,
-      reservedHeight: widget.docked ? PaneRow.height : null,
-      children: [
-        GroupPanelHero(
-          group: _group,
-          title: title,
-          trailing: _RenameButton(onTap: _busy ? null : _rename),
-        ),
-        _desktopInfo(),
-      ],
+      children: [_desktopInfo(title)],
     );
-    if (!kMobile && widget.docked) {
-      // The page frame below owns the same height cap. Measuring it again here
-      // uses the State context above _DesktopPanelShell's _PanelMax and makes
-      // the cap 56px too small.
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _groupPanelBar(hide),
-          body,
-        ],
-      );
-    }
-    return body;
   }
-}
-
-// ---------------------------------------------------------------------------
-// Shared chrome
-// ---------------------------------------------------------------------------
-
-class _RenameButton extends StatelessWidget {
-  const _RenameButton({required this.onTap});
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(R.of(7)),
-        child: Container(
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          alignment: Alignment.center,
-          child: Text('Rename', style: sans(12, color: AppColors.fg3)),
-        ),
-      );
 }
 
 // ---------------------------------------------------------------------------
@@ -1912,12 +2059,14 @@ class _NestedPage extends StatelessWidget {
     required this.builder,
     this.actions = const [],
     this.scroll = true,
+    this.headed = false,
   });
 
   final String title;
   final WidgetBuilder builder;
   final List<Widget> actions;
   final bool scroll;
+  final bool headed;
 
   @override
   Widget build(BuildContext context) {
@@ -1931,6 +2080,7 @@ class _NestedPage extends StatelessWidget {
         onBack: nav?.pop ?? () => Navigator.of(context).maybePop(),
         actions: actions,
         scroll: scroll,
+        bare: headed,
         children: [Builder(builder: builder)],
       ),
     );
@@ -1979,12 +2129,16 @@ class _NestedPageRoute extends PageRoute<void> {
       {this.title,
       required this.builder,
       this.actions = const [],
-      this.scroll = true});
+      this.scroll = true,
+      this.headed = false});
 
   final String? title;
   final WidgetBuilder builder;
   final List<Widget> actions;
   final bool scroll;
+
+  /// The panel's own header names this page.
+  final bool headed;
 
   // The desktop card sizes to its page, which the overlay only allows from an
   // opaque route.
@@ -2012,7 +2166,11 @@ class _NestedPageRoute extends PageRoute<void> {
     final page = title == null
         ? builder(context)
         : _NestedPage(
-            title: title!, builder: builder, actions: actions, scroll: scroll);
+            title: title!,
+            builder: builder,
+            actions: actions,
+            scroll: scroll,
+            headed: headed);
     if (!kMobile && (DockedInfoNav.maybeOf(context)?.shellTab ?? false)) {
       return page;
     }
@@ -2093,7 +2251,7 @@ class _NicknameEditorState extends State<_NicknameEditor> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -2172,7 +2330,8 @@ class AgentPageButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = kMobile;
-    final fg = primary ? AppColors.accentFg : AppColors.fg1;
+    final inactive = !phone && onTap == null;
+    final fg = inactive ? AppColors.fg2 : primary ? AppColors.accentFg : AppColors.fg1;
     final radius = BorderRadius.circular(R.of(phone ? 12 : 7));
     final glyph = phone ? 16.0 : 13.0;
     final body = Container(
@@ -2203,10 +2362,12 @@ class AgentPageButton extends StatelessWidget {
       label: label,
       excludeSemantics: true,
       child: Opacity(
-        opacity: onTap == null ? 0.5 : 1,
+        opacity: phone && onTap == null ? 0.5 : 1,
         child: Material(
-          color: primary ? AppColors.accentFill : AppColors.surface2,
-          borderRadius: radius,
+          color: inactive ? AppColors.surface3 : primary ? AppColors.accentFill : AppColors.surface2,
+          shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: inactive || primary ? BorderSide.none : Desk.buttonEdge),
           child: InkWell(borderRadius: radius, onTap: onTap, child: body),
         ),
       ),

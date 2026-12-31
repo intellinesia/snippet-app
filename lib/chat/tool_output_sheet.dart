@@ -5,8 +5,10 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../tap_detector.dart';
 
-/// TC-24: compact phone tool-output sheet. The active tab owns the scrolling
-/// body; Copy grabs that tab's contents.
+/// Phone: a command's full output in a sheet, in the step page's plain form:
+/// the command as one quiet line, what it printed in a frame, and what it
+/// printed as errors in a second frame in the danger colour. Each part has
+/// its own Copy; there are no tabs or headings.
 Future<void> showToolOutputSheet(
   BuildContext context, {
   required String input,
@@ -17,11 +19,12 @@ Future<void> showToolOutputSheet(
     sheetAnimationStyle: sheetMotion,
     context: context,
     backgroundColor: Colors.transparent,
+    isScrollControlled: true,
     builder: (_) => ToolOutputSheet(input: input, output: output, error: error),
   );
 }
 
-class ToolOutputSheet extends StatefulWidget {
+class ToolOutputSheet extends StatelessWidget {
   const ToolOutputSheet({
     super.key,
     required this.input,
@@ -34,98 +37,147 @@ class ToolOutputSheet extends StatefulWidget {
   final String error;
 
   @override
-  State<ToolOutputSheet> createState() => _ToolOutputSheetState();
-}
-
-class _ToolOutputSheetState extends State<ToolOutputSheet> {
-  var _tab = 1;
-
-  String get _text => switch (_tab) {
-        0 => widget.input,
-        2 => widget.error,
-        _ => widget.output,
-      };
-
-  @override
   Widget build(BuildContext context) {
-    // The platform sheet; tabs and body sit on its fill.
+    void copy(String text) {
+      HapticFeedback.selectionClick();
+      Clipboard.setData(ClipboardData(text: text));
+      toast(context, 'Copied');
+    }
+
+    final out = output.trimRight();
+    final err = error.trimRight();
+    final mono = codeMono(13, height: 1.5, color: AppColors.fg1);
     return AppSheetSurface(
       // Read under the surface: the iPhone card already clears the indicator.
       child: Builder(
         builder: (context) => Padding(
+          key: const ValueKey('tool-output-body'),
           padding:
               EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-          child: _body(context),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.7),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (input.trim().isNotEmpty)
+                      StepInputLine(
+                          icon: 'terminal',
+                          text: input.trim(),
+                          onCopy: () => copy(input.trim())),
+                    const SizedBox(height: 8),
+                    StepOutBlock(
+                      onCopy: out.isEmpty ? null : () => copy(out),
+                      child: SelectableText(out.isEmpty ? 'No output' : out,
+                          style: out.isEmpty
+                              ? mono.copyWith(color: AppColors.fg3)
+                              : mono),
+                    ),
+                    if (err.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      StepOutBlock(
+                        onCopy: () => copy(err),
+                        child: SelectableText(err,
+                            style: mono.copyWith(color: AppColors.danger)),
+                      ),
+                    ],
+                  ]),
+            ),
+          ),
         ),
       ),
     );
   }
+}
 
-  Widget _body(BuildContext context) => Container(
-        constraints: const BoxConstraints(maxHeight: 260),
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          SizedBox(
-            height: 40,
-            child: Row(children: [
-              for (final (i, label) in const [
-                (0, 'Input'),
-                (1, 'Output'),
-                (2, 'Error'),
-              ]) ...[
-                if (i > 0) const SizedBox(width: 6),
-                TapDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _tab = i),
-                  child: Container(
-                    height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: _tab == i ? AppColors.surface3 : Colors.transparent,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Text(label,
-                        style: sans(12,
-                            weight: W.label,
-                            color: _tab == i ? AppColors.fg1 : AppColors.fg3)),
-                  ),
-                ),
-              ],
-            ]),
+/// What a step was given, as one quiet line with its icon, and Copy at the
+/// right, in line with the Copy of the frame under it.
+class StepInputLine extends StatelessWidget {
+  const StepInputLine(
+      {super.key,
+      required this.icon,
+      required this.text,
+      required this.onCopy});
+  final String icon;
+  final String text;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: AppIcon(icon, size: 16, color: AppColors.fg3),
           ),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: Text(_text.trim().isEmpty ? 'No output' : _text,
-                    style: mono(12.5,
-                        height: 1.45,
-                        color: _text.trim().isEmpty
-                            ? AppColors.fg3
-                            : AppColors.fg1)),
-              ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: SelectableText(text,
+                  style: codeMono(13.5, height: 1.5, color: AppColors.fg2)),
             ),
           ),
-          const SizedBox(height: 8),
-          TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              Clipboard.setData(ClipboardData(text: _text));
-              toast(context, 'Copied');
-            },
-            child: Container(
-              height: 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: AppColors.surface2,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text('Copy',
-                  style: sans(12.5, weight: W.label, color: AppColors.fg1)),
-            ),
+          // The frame below draws a 1px edge, and its Copy sits inside it.
+          Padding(
+            padding: const EdgeInsets.only(right: StepOutBlock.edge),
+            child: StepCopyButton(onTap: onCopy, label: 'Copy'),
           ),
+        ],
+      );
+}
+
+/// What came back, in a plain frame with its own Copy in the corner.
+class StepOutBlock extends StatelessWidget {
+  const StepOutBlock({super.key, required this.child, this.onCopy});
+  final Widget child;
+  final VoidCallback? onCopy;
+
+  static const edge = 1.0;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.border, width: edge),
+        ),
+        child: Stack(children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(14, 12, onCopy == null ? 14 : 44, 12),
+            child: child,
+          ),
+          if (onCopy != null)
+            Positioned(
+                top: 0,
+                right: 0,
+                child: StepCopyButton(onTap: onCopy!, label: 'Copy output')),
         ]),
+      );
+}
+
+class StepCopyButton extends StatelessWidget {
+  const StepCopyButton({super.key, required this.onTap, required this.label});
+  final VoidCallback onTap;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: TapDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child:
+                Center(child: AppIcon('copy', size: 16, color: AppColors.fg3)),
+          ),
+        ),
       );
 }

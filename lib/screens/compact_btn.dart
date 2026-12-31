@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../platform.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 
 /// A small text button: 30px of ink on a phone with a 44px hit area around it,
@@ -16,12 +17,13 @@ class CompactBtn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = primary ? AppColors.accentFill : AppColors.surface3;
-    final fg = primary ? AppColors.accentFg : AppColors.fg2;
+    final inactive = !kMobile && (disabled || onTap == null);
+    final bg = !inactive && primary ? AppColors.accentFill : AppColors.surface3;
+    final fg = inactive ? AppColors.fg3 : primary ? AppColors.accentFg : AppColors.fg2;
     final ink = kMobile ? 30.0 : 28.0;
     final enabled = !disabled && onTap != null;
     return Opacity(
-      opacity: disabled ? 0.45 : 1,
+      opacity: kMobile && disabled ? 0.45 : 1,
       child: InkResponse(
         onTap: enabled ? onTap : null,
         radius: 24,
@@ -40,6 +42,8 @@ class CompactBtn extends StatelessWidget {
                 color: bg,
                 borderRadius: BorderRadius.circular(R.sm),
               ),
+              foregroundDecoration:
+                  Desk.buttonOutline(R.sm, !inactive && !primary),
               child: Text(label,
                   style: sans(kMobile ? 13 : 12,
                       weight: W.label, color: fg)),

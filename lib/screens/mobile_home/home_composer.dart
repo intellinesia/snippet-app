@@ -10,6 +10,7 @@ import '../../composer/voice_note.dart';
 import '../../drafts.dart';
 import '../../mobile_kit.dart' show kAndroidLook;
 import '../../mochi.dart';
+import '../../plain_error.dart';
 import '../../tap_detector.dart';
 import '../../widgets.dart';
 
@@ -107,17 +108,14 @@ class _HomeComposerState extends State<HomeComposer> {
   }
 
   Future<void> _send() async {
-    if (_sending) return;
+    if (_sending || !_attachments.checkSendable()) return;
     if (_voice.isRecording) await _voice.stop();
     if (_voice.hasTake) {
       if (!await _voice.confirmTake((bytes, name) => _attachments.attachRecordedTake(bytes, name, _voice.uploadTake))) {
         return;
       }
     }
-    if (_attachments.isUploading) {
-      if (mounted) toast(context, 'Please wait for attachments to upload');
-      return;
-    }
+    if (!mounted || !_attachments.checkSendable()) return;
     final body = _attachments.bodyWith(_input.text);
     final files = _attachments.outgoing();
     if (body.isEmpty && files.isEmpty) return;
@@ -134,7 +132,7 @@ class _HomeComposerState extends State<HomeComposer> {
       unawaited(_voice.discard());
       widget.onSent?.call();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -185,7 +183,6 @@ class _HomeComposerState extends State<HomeComposer> {
       quietCapsule: true,
       voice: _voice,
       listen: _attachments,
-      recipient: widget.agentName,
       attachments: () => _attachments.isNotEmpty
           ? _attachments.buildBar(context,
               onInsertText: (t) => appendToInput(_input, t))
@@ -200,7 +197,7 @@ class _HomeComposerState extends State<HomeComposer> {
           (_input.text.trim().isNotEmpty ||
               _attachments.isNotEmpty ||
               _voice.isActive) &&
-          !_sending,
+          !_sending && !_attachments.isUploading,
       onSend: () => unawaited(_send()),
     );
   }

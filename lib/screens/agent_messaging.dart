@@ -1,22 +1,29 @@
+import '../chat/chat_faces.dart';
+import '../desk/reader/picture_stack.dart' show StackItem;
+import '../desk/reader/artifact_stack.dart';
+import '../media_views.dart' show openMedia;
+import '../error_text.dart';
+import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
+import '../connection_strip.dart';
+import '../plain_error.dart';
 import 'agent_profile_popover.dart';
 import 'dart:async';
 import 'dart:convert';
 import '../chat/signal_row.dart'
     show prettyModel, prettyProfile, prettyProvider, profileMeta;
-import '../quiet.dart' show QuietHand;
 import 'session_list_row.dart' show sessionNeedsYou;
 import 'shell_nav.dart' show sessionBusy;
 
 import '../motion_routes.dart';
 import 'package:flutter/material.dart';
+import '../chat/open_cards.dart';
 import '../mobile_kit.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../chat/chat_info.dart' show showAgentInfo;
 import '../chat/choices.dart';
-import '../solar_icons.dart';
 import '../glass.dart';
 import '../api.dart';
 import '../agent_directory.dart' show watchCoordinationAgents;
@@ -35,8 +42,13 @@ import '../chat/model/classify_thread.dart';
 import '../envelope.dart' show stripHarnessEnvelopes;
 import '../composer/chat_composer.dart';
 import '../composer/composer_attachments.dart';
-import '../composer/composer_card.dart';
 import '../composer/thread_composer_kit.dart';
+import '../desk/desk_list_model.dart' show deskListed, deskSessionAgents;
+import '../desk/reader/reader_focus.dart';
+import '../desk/reader/reader_header.dart';
+import '../desk/reader/reader_bubble.dart';
+import '../desk/reader/reader_post.dart';
+import '../desk/reader/reader_search.dart';
 import '../drafts.dart';
 import '../session_quick_send.dart';
 import '../composer/voice_note.dart';
@@ -64,10 +76,8 @@ import '../chat/unread_divider.dart';
 import '../chat/unsend.dart';
 import '../chat/unsend_action.dart';
 import '../chat/chat_empty_intro.dart';
-import 'agent_transcript_head.dart';
 import 'agent_view_switcher.dart';
 import 'live_desk_ask_card.dart';
-import '../tap_detector.dart';
 
 /// Pick one agent from the directory, as an anchored DROPDOWN.
 ///
@@ -91,7 +101,7 @@ Future<CoordinationAgent?> pickAgentId(
   try {
     agents = await client.coordinationAgents();
   } catch (e) {
-    if (context.mounted) toast(context, '$e', danger: true);
+    if (context.mounted) toast(context, thrownText(e), danger: true);
     return null;
   }
   final candidates = agents
@@ -116,10 +126,9 @@ Future<CoordinationAgent?> pickAgentId(
     context,
     anchor: anchor ?? context,
     verticalAnchor: verticalAnchor,
-    minWidth: 260,
-    maxWidth: 360,
+    title: title,
     items: [
-      appMenuHeading<String>(title),
+      if (!kMobile) appMenuHeading<String>(title),
       for (final a in candidates)
         appMenuRow<String>(
           value: a.id,
@@ -206,7 +215,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
       });
     }
@@ -253,7 +262,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
       // they just typed.
       setState(() {
         _sending = false;
-        _error = '$e';
+        _error = thrownText(e);
       });
     }
   }
@@ -319,7 +328,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
         ),
         if (_error != null) ...[
           SizedBox(height: S.s12),
-          Text(_error!, style: sans(12, color: AppColors.fg1)),
+          ErrorText(_error!, style: sans(12, color: AppColors.fg1)),
         ],
         SizedBox(height: S.of(18)),
         Row(children: [
@@ -334,8 +343,7 @@ class _AgentWorkSheetState extends State<AgentWorkSheet> {
             SizedBox(width: S.of(10)),
           ],
           Expanded(
-            child: Btn('Send', busy: _sending,
-                full: true, onTap: _submit),
+            child: Btn('Send', busy: _sending, full: true, onTap: _submit),
           ),
         ]),
       ],
@@ -403,7 +411,24 @@ class AgentThreadScreen extends StatefulWidget {
   State<AgentThreadScreen> createState() => _AgentThreadScreenState();
 }
 
-class _AgentThreadScreenState extends State<AgentThreadScreen> {
+class _AgentThreadScreenState extends State<AgentThreadScreen>
+    with ReaderComposerFocus {
+  @override
+  String get deskKey => 'agent:${widget.agentId}';
+  @override
+  FocusNode get deskFocus => _inputFocus;
+
+  late final ReaderSearch _search = ReaderSearch(
+    rows: () => [
+      for (final item in _derivedFor().view.items)
+        if (item is! ThreadSystemLine && item.event.eventId.isNotEmpty)
+          (item.event.eventId, searchText(item.event.body)),
+    ],
+    onShow: _scrollToMessage,
+  )..addListener(() {
+      if (mounted) setState(() {});
+    });
+
   void _closePage() {
     if (widget.onClose != null) {
       widget.onClose!();
@@ -416,13 +441,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   CoordinationAgent? _agent;
   final GlobalKey _headerKey = GlobalKey();
 
-  /// Desktop thread view: the agent header scrolls with the transcript
-  /// instead of the floating stage bar.
-  // Desktop tabs too: the head scrolls with the thread, so it is not a stage.
-  bool get _deskHead => !kMobile && _view == AgentView.thread;
-  // Desktop tabs drop the intro card; the side panel carries the agent.
-  bool get _showHead => kMobile || !widget.embedded;
-  double get _chromeTop => _noChrome || _deskHead ? 0 : StageBar.height;
+  double get _chromeTop => _noChrome || !kMobile ? 0 : StageBar.height;
 
   late final Swr<List<CoordinationAgent>> _agentFeed;
 
@@ -506,7 +525,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       anchor: anchor,
       below: true,
       alignEnd: true,
-      minWidth: 180,
+      title: 'View',
       items: [
         for (final (v, icon, label) in const [
           (AgentView.thread, 'message', 'Thread'),
@@ -526,7 +545,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   }
 
   Widget _viewBody() {
-    final recordsTop = _noChrome ? 0.0 : StageBar.height;
+    final recordsTop = _chromeTop;
     final child = switch (_view) {
       AgentView.thread =>
         KeyedSubtree(key: const ValueKey(AgentView.thread), child: _body()),
@@ -589,7 +608,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       context,
       anchor: anchor,
       below: anchor != null,
-      minWidth: 240,
       items: [
         for (final (v, icon, label) in const [
           (AgentView.thread, 'message', 'Chat'),
@@ -663,6 +681,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   final Map<String, GlobalKey> _messageKeys = {};
   CoordinationEvent? _replyTo;
+
+  /// Why the message now back in the box did not go out.
+  String _notSent = '';
+
+  /// Messages that did not go. Each keeps its bubble, dimmed, with Retry and
+  /// Edit under it, so nothing typed disappears.
+  final Map<String, _FailedSend> _failed = {};
+  final Set<String> _retrying = {};
+
+  /// Set when the answer is to these words of [_replyTo] rather than all of it.
+  String _replyWords = '';
   List<CoordinationEvent> _events = const [];
   List<CoordinationEvent> _older = const [];
   Future<bool>? _olderFetch;
@@ -748,14 +777,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         final all = await widget.client.sessions();
         return [
           for (final s in all)
-            if (s.displayAgentId == widget.agentId) s
+            if (deskSessionAgents(s).contains(widget.agentId)) s
         ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
       },
       revalidateOn: (e) =>
           Swr.sessionStatus(e) || e['kind'] == 'session_decision',
       onChange: _syncSessions,
     );
-    _agentSessions = _sessionsFeed.data ?? const [];
+    _takeSessions(_sessionsFeed.data ?? const []);
     _thread = Swr<DirectThreadPage>(
       client: widget.client,
       key: 'agent-thread:${widget.agentId}',
@@ -862,7 +891,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       deliveries.addAll(next.deliveries);
       if (next.events.length < _page) break;
     }
-    return DirectThreadPage(events: events, deliveries: deliveries,
+    return DirectThreadPage(
+        events: events,
+        deliveries: deliveries,
         readThroughSupported: first.readThroughSupported);
   }
 
@@ -875,6 +906,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   @override
   void dispose() {
+    if (!kMobile) _search.dispose();
     if (visibleNotificationThread.value == directThreadIdFor(widget.agentId)) {
       visibleNotificationThread.value = null;
     }
@@ -925,7 +957,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final pending = _fetchOlder(oldest).whenComplete(() {
       if (mounted) setState(() => _olderFetch = null);
     });
-    setState(() { _olderFetch = pending; });
+    setState(() {
+      _olderFetch = pending;
+    });
     return pending;
   }
 
@@ -953,7 +987,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       });
       return true;
     } catch (e) {
-      if (mounted && !_focusing) toast(context, '$e', danger: true);
+      if (mounted && !_focusing) toast(context, thrownText(e), danger: true);
       return false;
     }
   }
@@ -994,17 +1028,24 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         (_newestSequence(merged) > _newestSequence(_events) ||
             (_newestSequence(merged) == 0 && merged.length > _events.length));
     final first = _events.isEmpty;
+    final arrived = merged == null || first ? 0 : newFrom(_events, merged);
     setState(() {
       if (merged != null) _events = merged;
       _markUnreadBoundary();
       if (next != null) _deliveries = {..._deliveries, ...next.deliveries};
       _loading = _thread.loading;
-      _error =
-          next == null && _thread.error != null ? '${_thread.error}' : null;
+      _error = next == null && _thread.error != null
+          ? thrownText(_thread.error!)
+          : null;
     });
     if (hadNew) {
       if (!first && _bottom.stickToBottom) _jumpToBottom();
-      if (!_bottom.stickToBottom) setState(() => _unreadBelow = true);
+      if (!_bottom.stickToBottom) {
+        setState(() {
+          _unreadBelow = true;
+          _newBelow += arrived;
+        });
+      }
     }
     _applyFocus();
     // Don't react to incoming data while the reader is up in history. Scrolling
@@ -1045,10 +1086,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         toast(context, "Couldn't load that part of the chat");
         return;
       }
-      while (current() &&
-          !hasTarget() &&
-          !_unsentIds.contains(id) &&
-          _hasOlder) {
+      while (
+          current() && !hasTarget() && !_unsentIds.contains(id) && _hasOlder) {
         if (!await _loadOlder()) {
           if (mounted && current()) {
             toast(context, "Couldn't load that part of the chat");
@@ -1064,6 +1103,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         toast(context, "Can't find the original message in this chat");
         return;
       }
+      setState(() => _jumped = (id, ticket));
       final revealed = await _revealFocusedMessage(id, current);
       if (!mounted || !current()) return;
       if (revealed) {
@@ -1082,60 +1122,27 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
   }
 
-  Future<bool> _revealFocusedMessage(String id, bool Function() current) async {
-    final binding = WidgetsBinding.instance;
-    double low = 0;
-    double? high;
-    var first = true;
-    while (current()) {
-      // Pagination just changed the sliver's children; wait for current layout.
-      await binding.endOfFrame;
-      if (!current() || _view != AgentView.thread || !_scroll.hasClients) {
-        return false;
-      }
-      if (_messageKeys[id]?.currentContext case final target? when target.mounted) {
-        await Scrollable.ensureVisible(target, alignment: 0.3);
-        return true;
-      }
-      final view = _derivedFor().view;
-      final index = view.indexOf(id);
-      if (index < 0) return false;
-      final position = _scroll.position;
-      final max = position.maxScrollExtent;
-      if (!max.isFinite || max <= 0) return false;
-      var next = max * (1 - (index + 1) / (view.items.length + 1));
-      if (!first) {
-        // Only the nearby rows are built. Their indices tell us which half
-        // contains the target, even when bubble heights differ considerably.
-        final items = view.items;
-        final built = [
-          for (var i = 0; i < items.length; i++)
-            if (_messageKeys[items[i].event.eventId]?.currentContext != null) i,
-        ];
-        if (built.isEmpty) return false;
-        final here = position.pixels;
-        if (index < built.first) {
-          low = here;
-        } else if (index > built.last) {
-          high = here;
-        } else {
-          return false;
-        }
-        final end = (high ?? max).clamp(0.0, max);
-        next = (low + end) / 2;
-        if ((next - here).abs() < 1) {
-          // Probe an actual edge before giving up on an estimated extent.
-          next = index < built.first ? end : low;
-          if ((next - here).abs() < 1) return false;
-        }
-      }
-      first = false;
-      final offset = next.clamp(0.0, max).toDouble();
-      if (offset == position.pixels) return false;
-      _scroll.jumpTo(offset);
-    }
-    return false;
-  }
+  /// The message a link, reply or search last went to.
+  (String, int)? _jumped;
+
+  Object? _jumpTo(String id) => id.isEmpty
+      ? null
+      : _jumped?.$1 == id
+          ? _jumped
+          : _search.open && _search.current == id
+              ? 'search'
+              : null;
+
+  Future<bool> _revealFocusedMessage(String id, bool Function() current) =>
+      revealRow(
+        _scroll,
+        count: () => _derivedFor().view.items.length,
+        target: () => _derivedFor().view.indexOf(id),
+        rowContext: (i) =>
+            _messageKeys[_derivedFor().view.items[i].event.eventId]
+                ?.currentContext,
+        current: () => current() && _view == AgentView.thread,
+      );
 
   String _rowIdFor(CoordinationEvent e) =>
       _flightAlias[e.eventId] ??
@@ -1146,7 +1153,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   bool _onScroll(ScrollNotification n) {
     // The floating jump button shows only while scrolled up.
     if (_bottom.handleScroll(n, _scroll) && mounted) {
-      if (_bottom.stickToBottom) _unreadBelow = false;
+      if (_bottom.stickToBottom) {
+        _unreadBelow = false;
+        _newBelow = 0;
+      }
       setState(() {});
     }
     if (n.depth == 0 && !_bottom.userScrolling && !_focusing) {
@@ -1159,6 +1169,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   /// Unread messages wait below the reader: the jump button carries a dot.
   late bool _unreadBelow = _startsUnread;
   bool get _startsUnread => (_initialUnread ?? 0) > 0;
+  late int _newBelow = _initialUnread ?? 0;
 
   void _rowResized(double delta, double? bottomInViewport) =>
       _bottom.rowResized(_scroll, delta, bottomInViewport);
@@ -1169,7 +1180,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   bool _focusReadReady = false;
 
   void _queueVisibleRead() {
-    if (_readQueued || _readInFlight || _focusing ||
+    if (_readQueued ||
+        _readInFlight ||
+        _focusing ||
         _thread.data?.readThroughSupported != true ||
         ((widget.focusEventId?.isNotEmpty ?? false) && !_focusReadReady)) {
       return;
@@ -1177,9 +1190,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     _readQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _readQueued = false;
-      if (!mounted || _view != AgentView.thread || _focusing ||
+      if (!mounted ||
+          _view != AgentView.thread ||
+          _focusing ||
           _thread.data?.readThroughSupported != true ||
-          !_scroll.hasClients || !TickerMode.valuesOf(context).enabled ||
+          !_scroll.hasClients ||
+          !TickerMode.valuesOf(context).enabled ||
           ModalRoute.of(context)?.isCurrent == false) {
         return;
       }
@@ -1195,11 +1211,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   CoordinationEvent? _lastVisibleUnread() {
     CoordinationEvent? latest;
     for (final event in _events.reversed) {
-      if (event.sequence <= _readThrough || event.eventId.isEmpty ||
+      if (event.sequence <= _readThrough ||
+          event.eventId.isEmpty ||
           (latest != null && event.sequence <= latest.sequence)) {
         continue;
       }
-      final box = _messageKeys[event.eventId]?.currentContext?.findRenderObject();
+      final box =
+          _messageKeys[event.eventId]?.currentContext?.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
       if (RenderAbstractViewport.maybeOf(box) case final RenderBox viewport
           when viewport.attached && viewport.hasSize && !_offstage(viewport)) {
@@ -1231,8 +1249,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       // A later event may already have arrived. Refresh the server count rather
       // than zeroing the whole chat after a partial acknowledgment.
       unawaited(syncDirectMessages(
-          Instance(name: '', url: client.baseUrl, token: client.token),
-          client: client).catchError((Object _) {}));
+              Instance(name: '', url: client.baseUrl, token: client.token),
+              client: client)
+          .catchError((Object _) {}));
     } catch (_) {
       // The next layout or scroll may retry. Never fall back to "mark all".
     } finally {
@@ -1248,6 +1267,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   void _jumpToLatest() {
     _bottom.stickToBottom = true;
     _unreadBelow = false;
+    _newBelow = 0;
     setState(() {});
     _jumpToBottom();
   }
@@ -1259,11 +1279,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     });
   }
 
-  Future<void> _attachVoiceBytes(Uint8List bytes, String name) => _attachments.attachRecordedTake(bytes, name, _voice.uploadTake);
+  Future<void> _attachVoiceBytes(Uint8List bytes, String name) =>
+      _attachments.attachRecordedTake(bytes, name, _voice.uploadTake);
 
   Future<void> _send() async {
     if (_sending) return;
-    setState(() => _sending = true);
+    setState(() {
+      _sending = true;
+      _notSent = '';
+    });
     try {
       await _sendUnlocked();
     } finally {
@@ -1276,6 +1300,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   }
 
   Future<void> _sendUnlocked() async {
+    if (!_attachments.checkSendable()) return;
     if (_voice.isRecording) {
       await _voice.stop();
     }
@@ -1283,15 +1308,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       final ok = await _voice.confirmTake(_attachVoiceBytes);
       if (!ok) return;
     }
-    if (_attachments.isUploading) {
-      if (!mounted) return;
-      toast(context, 'Please wait for attachments to upload');
-      return;
-    }
+    if (!_attachments.checkSendable()) return;
     if (!_attachments.checkSendLimit()) return;
-    final body = _attachments.bodyWith(_input.text);
+    var body = _attachments.bodyWith(_input.text);
     final files = _attachments.outgoing();
     if (body.isEmpty && files.isEmpty) return;
+    final replyWords = _replyTo == null ? '' : _replyWords;
+    if (replyWords.isNotEmpty) body = '${quoteWords(replyWords)}\n\n$body';
     final sentDrafts = _attachments.readyDrafts();
     final typed = _input.text;
     final replyTarget = _replyTo;
@@ -1332,40 +1355,96 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       _events = [..._events, pending];
     });
     _jumpToBottom(animated: true);
+    final failed = _FailedSend(
+      body: body,
+      files: files,
+      replyToId: replyToId,
+      draft: Draft(text: typed, attachments: sentDrafts),
+      replyTarget: replyTarget,
+      replyWords: replyWords,
+    );
+    await _post(key, failed);
+  }
+
+  /// Sends one message under its key. A failure keeps the bubble in place and
+  /// marks it not sent instead of taking it back off the screen.
+  Future<bool> _post(String key, _FailedSend m) async {
+    const scope = 'composer';
     try {
       final sent = await widget.client.sendAgentMessage(
         toAgentId: widget.agentId,
-        body: body,
+        body: m.body,
         idempotencyKey: key,
-        replyTo: replyToId,
-        attachments: files,
+        replyTo: m.replyToId,
+        attachments: m.files,
       );
       _sendKeys.settle(scope);
       if (sent.eventId.isNotEmpty) _flightAlias[sent.eventId] = key;
-      if (!mounted) return;
+      if (!mounted) return true;
       await _load(silent: true);
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) {
+        if (!kMobile) Drafts.instance.putBack(_kit.draftKey, m.draft);
+        return false;
+      }
       // A matching live echo is already proof of delivery if the POST response
       // happened to time out. A repeated body is not proof.
       if (_events.any((p) => p.eventId != key && p.idempotencyKey == key)) {
         _sendKeys.settle(scope);
-        return;
+        return true;
       }
       if (!isTransientFailure(e)) _sendKeys.settle(scope);
-      _unechoed.removeWhere((p) => p.eventId == key);
-      setState(() {
-        _replyTo ??= replyTarget;
-        _events = [
-          for (final ev in _events)
-            if (ev.eventId != key) ev
-        ];
-      });
-      if (_input.text.isEmpty) _input.text = typed;
-      if (_attachments.isEmpty) _attachments.restore(sentDrafts);
-      toast(context, '$e', danger: true);
+      setState(() => _failed[key] = m);
+      return false;
     }
   }
+
+  Future<void> _retryFailed(String key) async {
+    final m = _failed[key];
+    if (m == null || _retrying.contains(key)) return;
+    setState(() => _retrying.add(key));
+    final ok = await _post(key, m);
+    if (!mounted) return;
+    setState(() {
+      _retrying.remove(key);
+      if (ok) _failed.remove(key);
+    });
+  }
+
+  /// Takes the message back into the composer to change it.
+  void _editFailed(String key) {
+    final m = _failed.remove(key);
+    if (m == null) return;
+    _unechoed.removeWhere((p) => p.eventId == key);
+    setState(() {
+      if (_replyTo == null && m.replyTarget != null) {
+        _replyTo = m.replyTarget;
+        _replyWords = m.replyWords;
+      }
+      _events = [
+        for (final ev in _events)
+          if (ev.eventId != key) ev
+      ];
+    });
+    if (kMobile) {
+      if (_input.text.isEmpty) _input.text = m.draft.text;
+      if (_attachments.isEmpty) _attachments.restore(m.draft.attachments);
+    } else {
+      _kit.putBack(m.draft);
+    }
+    _inputFocus.requestFocus();
+  }
+
+  /// A message that did not go sits a step back from the ones that did.
+  Widget _dimIf(bool dim, Widget child) =>
+      dim ? Opacity(opacity: 0.65, child: child) : child;
+
+  Widget _notSentLine(CoordinationEvent e) => NotSentLine(
+        busy: _retrying.contains(e.eventId),
+        onRetry: () => unawaited(_retryFailed(e.eventId)),
+        onEdit: () => _editFailed(e.eventId),
+      );
 
   Future<void> _sendReaction(CoordinationEvent target, String reaction) async {
     if (target.eventId.isEmpty) return;
@@ -1409,7 +1488,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -1448,11 +1527,58 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             for (final ev in _events)
               if (ev.eventId != key) ev
           ]);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
-  void _startReply(CoordinationEvent target, {WidgetBuilder? bubble}) {
+  void _startReply(CoordinationEvent target,
+      {WidgetBuilder? bubble, String words = ''}) {
+    _replyWords = words;
+    if (!kMobile) {
+      final anchor = DeskReplyAnchor.take();
+      if (anchor != null) {
+        final quote = words.isNotEmpty ? words : _quoteText(target);
+        void inBox(String text) {
+          setState(() {
+            _replyTo = target;
+            _replyWords = words;
+          });
+          if (_input.text.trim().isEmpty) _input.text = text;
+        }
+
+        openDeskReplyBox(
+          context,
+          anchor: anchor,
+          quote: quote,
+          onSend: (text) {
+            if (!mounted) return;
+            final draft = _input.text;
+            setState(() {
+              _replyTo = target;
+              _replyWords = words;
+            });
+            _input.text = text;
+            unawaited(_send().whenComplete(() {
+              if (mounted && draft.trim().isNotEmpty && _input.text.isEmpty) {
+                _input.text = draft;
+              }
+            }));
+          },
+          onClose: (text) {
+            if (!mounted || text.trim().isEmpty) return;
+            inBox(text);
+          },
+          onVoice: !kCanRecord
+              ? null
+              : (text) {
+                  if (!mounted) return;
+                  inBox(text);
+                  unawaited(_voice.toggleRecording());
+                },
+        );
+        return;
+      }
+    }
     if (!kMobile || bubble == null) {
       setState(() => _replyTo = target);
       _inputFocus.requestFocus();
@@ -1502,6 +1628,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     if (!_scroll.hasClients || view.items.isEmpty) return;
     final idx = view.indexOf(eventId);
     if (idx < 0) return;
+    if (!kMobile) {
+      unawaited(_revealFocusedMessage(eventId, () => mounted));
+      return;
+    }
     final fraction = (idx / view.items.length).clamp(0.0, 1.0);
     _scroll.jumpTo(_scroll.position.maxScrollExtent * (1 - fraction));
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1529,60 +1659,74 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     // Containers — no Material ancestor — while a TextField and the icon buttons
     // here require one.
     final hideChrome = _noChrome;
-    return ValueListenableBuilder<Map<String, String>>(
-      valueListenable: agentCharacters,
-      builder: (_, __, child) => ChatAgentScope(
-        agentColor: agentTintFor(widget.agentId) ?? AppColors.accent,
-        child: child!,
-      ),
-      child: _kit.dropTarget(Material(
-        color: kMobile ? AppColors.pageCanvas : AppColors.panelBg,
-        child: _chrome(
-            SafeArea(
-              top: !hideChrome,
-              bottom: false,
-              child: Column(
-                children: [
-                  Expanded(
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned.fill(
-                            child: kMobile
-                                ? _viewBody()
-                                : hideChrome || _deskHead
-                                    ? _viewBody()
-                                    : TopFadeMask(
-                                        clear: StageBar.height - 24,
-                                        child: _viewBody())),
-                        if (!hideChrome && !_deskHead)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            top: 0,
-                            child: _header(),
-                          ),
-                        if (_view == AgentView.thread)
-                          Positioned(
-                            right: kMobile ? 12 : 16,
-                            bottom: kMobile ? 8 : 12,
-                            child: JumpToLatest(
-                              visible: !_bottom.stickToBottom,
-                              unread: _unreadBelow,
-                              onTap: _jumpToLatest,
+    // A chat with one agent: its transcript shows no faces.
+    return ChatFaces(
+        show: false,
+        child: ValueListenableBuilder<Map<String, String>>(
+          valueListenable: agentCharacters,
+          builder: (_, __, child) => ChatAgentScope(
+            agentColor: agentTintFor(widget.agentId) ?? AppColors.accent,
+            child: child!,
+          ),
+          child: _kit.dropTarget(Material(
+            color: kMobile ? AppColors.pageCanvas : AppColors.surface1,
+            child: !kMobile
+                ? ReaderBox.wrap(Column(children: [
+                    _deskHeader(),
+                    Expanded(
+                      child: Stack(children: [
+                        Positioned.fill(child: _viewBody()),
+                        if (_view == AgentView.thread) _jump(16, 12),
+                      ]),
+                    ),
+                    if (_view == AgentView.thread) _composer(),
+                  ]))
+                : _chrome(
+                    SafeArea(
+                      top: !hideChrome,
+                      bottom: false,
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned.fill(child: _viewBody()),
+                                if (!hideChrome)
+                                  Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    top: 0,
+                                    child: _header(),
+                                  ),
+                                if (_view == AgentView.thread) _jump(12, 8),
+                              ],
                             ),
                           ),
-                      ],
+                          if (_view == AgentView.thread) _composer(),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (_view == AgentView.thread) _composer(),
-                ],
-              ),
-            ),
-            hideChrome),
-      )),
-    );
+                    hideChrome),
+          )),
+        ));
   }
+
+  Widget _jump(double right, double bottom) => Positioned(
+        left: kMobile ? null : 0,
+        right: kMobile ? right : 0,
+        bottom: bottom,
+        child: Center(
+          widthFactor: kMobile ? 1 : null,
+          heightFactor: 1,
+          child: JumpToLatest(
+            visible: !_bottom.stickToBottom,
+            unread: _unreadBelow,
+            count: _newBelow,
+            onTap: _jumpToLatest,
+          ),
+        ),
+      );
 
   /// The chip's second line: the profile (or Paused), then what the agent
   /// is doing right now.
@@ -1618,43 +1762,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     final subtitle = (widget.subtitle ?? _fetchedLine ?? '').trim();
     final canPop = !widget.embedded &&
         widget.showBack &&
-        (kMobile
-            ? (widget.onClose != null || Navigator.of(context).canPop())
-            : Navigator.of(context).canPop());
-    final Widget? trailing;
-    if (widget.tabHeader) {
-      trailing = widget.deskTrailing;
-    } else if (kMobile) {
-      // Tasks lives in the info sheet behind the title.
-      trailing = null;
-    } else {
-      final switcher = Builder(
-        builder: (btnCtx) => ChatGlassButton(
-          icon: 'layers',
-          tooltip: 'Switch view',
-          badge: _unread > 0 ? _unread : null,
-          onTap: () => _openSwitcherMenu(btnCtx),
-        ),
-      );
-      trailing = !widget.embedded && widget.onClose != null
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                switcher,
-                SizedBox(width: S.s6),
-                ChatGlassButton(
-                  icon: 'x',
-                  tooltip: 'Close',
-                  onTap: widget.onClose!,
-                ),
-              ],
-            )
-          : switcher;
-    }
+        (widget.onClose != null || Navigator.of(context).canPop());
     final onTap = _view == AgentView.thread
         ? (widget.onDeskInfo ?? _openInfo)
-        : () =>
-            _openViewMenu(anchor: kMobile ? null : _headerKey.currentContext);
+        : () => _openViewMenu();
     return ListenableBuilder(
       listenable: widget.client.presence,
       builder: (_, __) {
@@ -1673,7 +1784,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                 : _viewLine,
             onTap: onTap,
             onBack: canPop ? _closePage : null,
-            trailing: trailing,
+            trailing: widget.tabHeader ? widget.deskTrailing : null,
           ),
         );
       },
@@ -1709,13 +1820,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
   static String _clockLabel(DateTime t) => wallClock(t);
 
-  /// The day marker, or on desktop a quiet "4:16 pm" after a pause: the
-  /// first stamp of a day reads "Today, 18 December · 4:16 pm".
-  static Widget _stampLine(DateTime at, {bool day = true}) => kMobile
-      ? ChatSystemLine(_clockLabel(at), bold: _dayLabel(at))
-      : ChatDayDivider(day
-          ? '${chatDayLabel(at)} \u00b7 ${_clockLabel(at)}'
-          : _clockLabel(at));
+  /// The day marker.
+  static Widget _stampLine(DateTime at) => kMobile
+      ? ChatSystemLine(_dayLabel(at))
+      : ChatDayDivider(chatDayLabel(at));
 
   static String _dayLabel(DateTime t) {
     final now = DateTime.now();
@@ -1739,40 +1847,17 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         origin != widget.agentId;
   }
 
-  /// Desktop agent tab: the head stays above the transcript instead of
-  /// scrolling away, with the Profile button in reach.
-  bool get _pinHead =>
-      _deskHead && widget.embedded && widget.onAgentAction != null;
-
   Widget _body() {
-    // Rows scrolled under the strip dissolve inside the top gutter, not slice at the hairline.
-    final inner = _deskHead
-        ? TopFadeMask(clear: 0, fade: 8, child: _bodyList())
-        : _bodyList();
-    if (!_pinHead) return inner;
-    return Column(children: [
-      _wideCap(Padding(
-          padding: EdgeInsets.fromLTRB(S.s16, 8, S.s16, 0),
-          child: _agentHead())),
-      Expanded(child: inner),
-    ]);
-  }
-
-  Widget _bodyList() {
-    final topPad = _noChrome ? 12.0 : (_deskHead ? 20.0 : StageBar.height);
+    final topPad = !kMobile
+        ? kReaderGap
+        : _noChrome
+            ? 12.0
+            : StageBar.height;
     if (_loading) {
-      return Column(children: [
-        if (_deskHead && _showHead)
-          _wideCap(Padding(
-              padding: EdgeInsets.fromLTRB(S.s16, 8, S.s16, 0),
-              child: _agentHead())),
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.only(top: _chromeTop),
-            child: const Center(child: Spinner(size: 24)),
-          ),
-        ),
-      ]);
+      return Padding(
+        padding: EdgeInsets.only(top: _chromeTop),
+        child: const ChatSkeleton(),
+      );
     }
     if (_error != null) {
       return Padding(
@@ -1785,7 +1870,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
               children: [
                 AppIcon('alert-circle', size: 24, color: AppColors.fg2),
                 SizedBox(height: S.of(10)),
-                Text(_error!,
+                ErrorText(kMobile ? _error! : "Couldn't load messages",
                     textAlign: TextAlign.center,
                     style: sans(13, color: AppColors.fg2)),
                 SizedBox(height: S.of(14)),
@@ -1798,7 +1883,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
     final d = _derivedFor();
     final items = d.view.items;
-    if (items.isEmpty && (kMobile || !_showHead)) {
+    if (items.isEmpty) {
       final caps = _agent?.capabilities ?? const <String>[];
       return LayoutBuilder(
         builder: (_, c) => SingleChildScrollView(
@@ -1811,6 +1896,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
               purpose: _role(),
               skills: [for (final x in caps) _cap(x.replaceAll('-', ' '))],
               note: 'No messages yet',
+              onRefresh: () => unawaited(_load(silent: true)),
+              stale: _thread.error != null,
               suggestions: kMobile
                   ? const [
                       'What are you working on right now?',
@@ -1824,32 +1911,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
               },
             ),
           ),
-        ),
-      );
-    }
-    if (items.isEmpty) {
-      return PullToRefresh(
-        onRefresh: () => _load(silent: true),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.only(top: _chromeTop),
-          children: [
-            if (_deskHead && _showHead)
-              _wideCap(Padding(
-                  padding: EdgeInsets.fromLTRB(S.s16, 8, S.s16, 0),
-                  child: _agentHead())),
-            SizedBox(
-              height: MediaQuery.sizeOf(context).height * 0.45,
-              child: Center(
-                child: EmptyState(
-                  icon: 'message',
-                  title: 'Chat with ${widget.agentName}',
-                  body:
-                      'Send a message to discuss tasks or coordinate work directly.',
-                ),
-              ),
-            ),
-          ],
         ),
       );
     }
@@ -1883,53 +1944,59 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       child: NotificationListener<ScrollNotification>(
         onNotification: _onScroll,
         child: _messageList(
-          padding: EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16),
-          itemCount: n + 1 + (_hasOlder || _deskHead ? 1 : 0),
+          padding: kMobile
+              ? EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16)
+              // With the composer's own 8, the last line ends 22 above it.
+              : EdgeInsets.fromLTRB(24, topPad, 24, 14),
+          itemCount: n + 1 + (_hasOlder ? 1 : 0),
           findChildIndexCallback: (key) => rowIndex[key],
           itemBuilder: (_, i) {
             if (i == 0) {
-              return _deskHead
-                  ? _wideCap(_waitingLine())
-                  : const SizedBox.shrink();
+              return const SizedBox.shrink();
             }
             if (i == n + 1) {
-              if (_hasOlder) return _wideCap(_earlierAction());
-              return _showHead
-                  ? _wideCap(_agentHead())
-                  : const SizedBox.shrink();
+              return _wideCap(_earlierAction());
             }
             debugAgentMessageRowBuilds++;
             final at = n - i;
             final item = items[at];
             final ev = item.event;
+            if (cards[ev]?.key == const ValueKey('settled')) {
+              return const SizedBox.shrink();
+            }
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final isStamp = item.dayBreak || item.gapBefore;
-            // Desktop also marks a pause of 15 minutes or more with a
-            // quiet time, so a conversation reads in its real rhythm.
-            final showStamp = isStamp;
-            final origin = _hasTaskOrigin(ev);
+            // A task update names its task itself, so it needs no origin
+            // note and stays in the agent's run.
+            final origin =
+                _hasTaskOrigin(ev) && !(item is ThreadCard && item.namesTask);
             final first = item.first || isStamp || origin;
             final last = item.last ||
                 (at + 1 < n &&
                     (items[at + 1].dayBreak ||
                         items[at + 1].gapBefore ||
-                        _hasTaskOrigin(items[at + 1].event)));
+                        (_hasTaskOrigin(items[at + 1].event) &&
+                            !(items[at + 1] is ThreadCard &&
+                                (items[at + 1] as ThreadCard).namesTask))));
             final topGap = at == 0
                 ? 0.0
-                : (first ? ChatColors.groupGap : ChatColors.runGap);
+                : !kMobile
+                    ? (first ? kBubbleTurnGap : kBubbleRunGap)
+                    : (first ? ChatColors.groupGap : ChatColors.runGap);
             final message = _messageRow(
               item,
               card: cards[ev],
               byId: byId,
               reactions: reactionsByTarget[ev.eventId] ?? const [],
               tail: last,
-              showStamp: showStamp,
+              showStamp: item.dayBreak,
               showOrigin: origin,
               head: first,
               prevId: at > 0 ? items[at - 1].event.eventId : null,
             );
-            final row = _wideCap(message);
+            final row =
+                _wideCap(CardJump(jump: _jumpTo(ev.eventId), child: message));
             final unreadHere = kMobile &&
                 _unreadDividerSequence != null &&
                 _unreadDividerSequence! > 0 &&
@@ -1975,15 +2042,19 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     required int? Function(Key) findChildIndexCallback,
     required IndexedWidgetBuilder itemBuilder,
   }) =>
-      ListView.builder(
-        controller: _scroll,
-        reverse: true,
-        scrollCacheExtent: ScrollCacheExtent.pixels(400),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: padding,
-        itemCount: itemCount,
-        findChildIndexCallback: findChildIndexCallback,
-        itemBuilder: itemBuilder,
+      OpenCards(
+        chat: widget.agentId,
+        onMoving: (now) => _bottom.cardMoving(now, _scroll),
+        child: ListView.builder(
+          controller: _scroll,
+          reverse: true,
+          scrollCacheExtent: ScrollCacheExtent.pixels(400),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: padding,
+          itemCount: itemCount,
+          findChildIndexCallback: findChildIndexCallback,
+          itemBuilder: itemBuilder,
+        ),
       );
 
   ({
@@ -2016,7 +2087,51 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         agentId: widget.agentId,
         events: _events,
       );
+      // An approval that went through leaves no row on desktop.
+      if (card is DecidedCard && card.settledAway) {
+        cards[item.event] = const SizedBox.shrink(key: ValueKey('settled'));
+        continue;
+      }
       if (card != null) cards[item.event] = card;
+    }
+    // Desktop: artifacts sent one after another show as one stack on the
+    // first one's row, with a real preview where they have one; the rest
+    // leave no row. A lone one is the same framed card without arrows.
+    for (final stack in view.stacks.values) {
+      final parts = [
+        for (final e in stack)
+          if (artifactStackPart(e, widget.agentId) case final p?) p
+      ];
+      if (parts.isEmpty) continue;
+      final items = [for (final p in parts) p.item];
+      final artifacts = {
+        for (final p in parts)
+          if (p.artifact != null) p.item.path: p.artifact!
+      };
+      void openFile(StackItem f) =>
+          openMedia(context, widget.client, f.path, gallery: [
+            for (final p in parts)
+              if (p.artifact == null) p.item.path
+          ]);
+      // The phone: one row of rounded tiles to swipe, or one that fills the
+      // message width.
+      cards[stack.first] = kMobile
+          ? PhoneArtifactRow(
+              key: ValueKey('stack-${stack.first.eventId}'),
+              client: widget.client,
+              items: items,
+              artifacts: artifacts,
+              onOpenFile: openFile)
+          : ArtifactStack(
+              key: ValueKey('stack-${stack.first.eventId}'),
+              client: widget.client,
+              items: items,
+              artifacts: artifacts,
+              onOpenFile: openFile,
+            );
+      for (final e in stack.skip(1)) {
+        cards[e] = const SizedBox.shrink(key: ValueKey('settled'));
+      }
     }
     return _derived = (source: _events, view: view, cards: cards);
   }
@@ -2056,6 +2171,25 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     if (e.eventId != _seenEventId || _deliveries[e.eventId]?.readAt == null) {
       return const SizedBox.shrink();
     }
+    // Desktop: a plain "Seen" under the bubble's corner.
+    if (!kMobile) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 6, right: 4),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Semantics(
+            label: 'Seen by ${widget.agentName}',
+            excludeSemantics: true,
+            child: SeenFaces(
+              key: const ValueKey('seen-faces'),
+              agentIds: [widget.agentId],
+              names: [widget.agentName],
+              size: 14,
+            ),
+          ),
+        ),
+      );
+    }
     // The agent's small face tucked under the bubble's corner.
     return Transform.translate(
       offset: Offset(-6, lift ? -7 : 2),
@@ -2079,7 +2213,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
+          if (showStamp && at != null) _stampLine(at),
           GroupNotice(
             text: item.text,
             handoffBrief: groupHandoffBrief(e),
@@ -2096,6 +2230,126 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// What the quoted message was about, or how it starts.
+  static String _quoteText(CoordinationEvent e) {
+    final title = e.payload['title'];
+    final text = title is String && title.trim().isNotEmpty
+        ? title.trim()
+        : quotePreviewText(e.body, field: e.payload['attachments']);
+    return text.characters.length > 80
+        ? '${text.characters.take(80)}\u2026'
+        : text;
+  }
+
+  ReaderQuote _deskQuote(String id, CoordinationEvent? target) => ReaderQuote(
+        text: _unsentIds.contains(id)
+            ? 'Original message deleted'
+            : target == null
+                ? 'Original message unavailable'
+                : _quoteText(target),
+        author: target == null || _unsentIds.contains(id)
+            ? null
+            : target.actorKind == 'human'
+                ? 'You'
+                : widget.agentName,
+        onTap: target == null ? null : () => _scrollToMessage(id),
+      );
+
+  Widget _deskRow(
+    ThreadItem item, {
+    required Widget? card,
+    required bool mine,
+    required DateTime? at,
+    required bool showStamp,
+    required bool showOrigin,
+    required List<ReactionGroup> reactions,
+    required Widget? quote,
+    bool head = true,
+  }) {
+    final e = item.event;
+    final choices = eventChoices(e);
+    final task = e.payload['about_task'];
+    final content = card == null
+        ? _dimIf(mine && _failed.containsKey(e.eventId),
+            _messageContent(item, mine: mine))
+        : card is DeskApprovalCard ||
+                card is DecidedCard ||
+                card is AgentQuestionsCard ||
+                (item is ThreadCard && item.taskUpdate)
+            ? card
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440), child: card);
+    final flightId = _flightAlias[e.eventId] ??
+        (_sendInIds.contains(e.idempotencyKey) ? e.idempotencyKey : e.eventId);
+    if (flightId != e.eventId && e.eventId.isNotEmpty) {
+      _messageKeys[e.eventId] = _keyForEvent(flightId);
+    }
+    return Column(
+      key: flightId.isEmpty ? null : _keyForEvent(flightId),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showStamp && at != null) _stampLine(at),
+        MessageBubbleInteractive(
+          text: e.body,
+          mine: mine,
+          at: at,
+          onReply: () => _startReply(e),
+          onQuote: (words) => _startReply(e, words: words),
+          onReact: (name) => unawaited(_sendReaction(e, name)),
+          onUnsend: canUnsend(e) ? () => _unsend(e) : null,
+          onTrack: mine && e.eventId.isNotEmpty
+              ? () => unawaited(trackMessage(context,
+                  client: widget.client,
+                  event: e,
+                  nameOf: (id) => widget.agentName))
+              : null,
+          onInfo: !mine
+              ? null
+              : () => showDirectMessageInfo(
+                    context,
+                    recipientName: widget.agentName,
+                    delivery: _deliveries[e.eventId],
+                    acceptedAt: at,
+                  ),
+          builder: (_, __, bubbleKey) => ReaderBubble(
+              key: bubbleKey,
+              mine: mine,
+              boxed: card == null,
+              name: mine ? 'You' : widget.agentName,
+              faceId: mine ? null : widget.agentId,
+              firstOfRun: head,
+              time: at == null ? null : wallClock(at),
+              decorate: (bubble) => ReactionTuck(
+                    reactions: reactions,
+                    mine: mine,
+                    onReact: (name) => unawaited(_sendReaction(e, name)),
+                    child: bubble,
+                  ),
+              sending: mine &&
+                  !_failed.containsKey(e.eventId) &&
+                  _unechoed.any((p) => p.eventId == e.eventId),
+              note: !showOrigin
+                  ? null
+                  : task is String && task.isNotEmpty
+                      ? 'from a task'
+                      : 'from a work session',
+              quote: quote,
+              found: _search.open && _search.current == e.eventId,
+              footer: choices.isEmpty
+                  ? null
+                  : ChatChoices(
+                      choices: choices,
+                      chosen: chosenReplyFor(e, _events),
+                      onPick: (c) => unawaited(_sendChoice(e, c)),
+                    ),
+              child: content),
+        ),
+        if (mine && _failed.containsKey(e.eventId))
+          Align(alignment: Alignment.centerRight, child: _notSentLine(e)),
+      ],
     );
   }
 
@@ -2129,7 +2383,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
+            if (showStamp && at != null) _stampLine(at),
             ChatSystemLine(systemLine),
           ],
         ),
@@ -2137,9 +2391,24 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     }
     final replyToId = e.replyTo;
     final quotedTarget = replyToId == null ? null : byId[replyToId];
-    // Desktop: a reply right under the message it answers needs no quote.
-    final adjacent = !kMobile && replyToId != null && replyToId == prevId;
-    final quotedLine = replyToId == null || adjacent
+    if (!kMobile) {
+      return _deskRow(item,
+          card: card,
+          mine: mine,
+          at: at,
+          showStamp: showStamp,
+          showOrigin: showOrigin,
+          reactions: reactions,
+          head: head,
+          quote: replyToId == null ||
+                  replyToId == prevId ||
+                  e.body.startsWith('> ')
+              // A reply right under the message it answers, or one that
+              // quotes its own words, needs no quote.
+              ? null
+              : _deskQuote(replyToId, quotedTarget));
+    }
+    final quotedLine = replyToId == null
         ? null
         : ReplyContextLine(
             text: quotedTarget != null
@@ -2163,9 +2432,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
             );
     final aboutTask = e.payload['about_task'];
     final receiptDelivery = _deliveries[e.eventId];
-    final receiptSending = mine && _unechoed.any((p) => p.eventId == e.eventId);
-    final receiptDelivered =
-        receiptDelivery?.deliveredAt != null || receiptDelivery?.readAt != null;
+    final notSent = mine && _failed.containsKey(e.eventId);
+    final receiptSending =
+        mine && !notSent && _unechoed.any((p) => p.eventId == e.eventId);
     // The server's copy of a message sent here takes over the local bubble's
     // row (same idempotency key), so the send animation is not restarted.
     final flightId = _flightAlias[e.eventId] ??
@@ -2179,7 +2448,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
 
     // A forward's quote needs the run width, not the reply's.
     final forwards = item is ThreadMessage && item.forwarded != null;
-    final hugBody = !mine && kMobile && !forwards
+    final hugBody = !mine && !forwards
         ? chatHugText(item is ThreadMessage
             ? item.text
             : stripHarnessEnvelopes(
@@ -2187,23 +2456,15 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         : null;
     Widget focusBubble(BuildContext _) {
       if (card != null) return card;
-      if (kMobile) {
-        return _messageContent(
-          item,
-          mine: mine,
-          wrapText: (child) => ChatBubble(
-              mine: mine,
-              tail: tail,
-              first: head,
-              hug: child is ChatPieceText ? chatHugText(child.text) : hugBody,
-              child: child),
-        );
-      }
       return _messageContent(
         item,
         mine: mine,
-        wrapText: (child) =>
-            SoftBubble(mine: mine, first: head, last: tail, child: child),
+        wrapText: (child) => ChatBubble(
+            mine: mine,
+            tail: tail,
+            first: head,
+            hug: child is ChatPieceText ? chatHugText(child.text) : hugBody,
+            child: child),
       );
     }
 
@@ -2231,112 +2492,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       builder: (_, __, bubbleKey) {
         if (card != null) {
           final keyedCard = KeyedSubtree(key: bubbleKey, child: card);
-          final cappedCard = kMobile
-              ? (card is DeskApprovalCard ||
-                      card is DecidedCard ||
-                      card is AgentQuestionsCard
-                  ? keyedCard
-                  : ChatBubbleRow(mine: false, fill: true, child: keyedCard))
-              : card is DeskApprovalCard ||
-                      card is DecidedCard ||
-                      card is AgentQuestionsCard
-                  ? keyedCard
-                  : Align(
-                      alignment: Alignment.centerLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
-                        child: keyedCard,
-                      ),
-                    );
+          final cappedCard = card is DeskApprovalCard ||
+                  card is DecidedCard ||
+                  card is AgentQuestionsCard
+              ? keyedCard
+              : ChatBubbleRow(mine: false, fill: true, child: keyedCard);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (quotedLine != null)
                 Padding(
-                  padding:
-                      EdgeInsets.only(left: kMobile ? S.s4 : 0, bottom: S.s2),
+                  padding: EdgeInsets.only(left: S.s4, bottom: S.s2),
                   child: quotedLine,
                 ),
-              _withTapback(
-                  kMobile
-                      ? cappedCard
-                      : SoftLane(
-                          bare: true,
-                          agentId: widget.agentId,
-                          name: widget.agentName,
-                          time: at == null ? null : _clockLabel(at),
-                          first: head,
-                          last: tail,
-                          share: 1,
-                          child: cappedCard),
-                  chips,
-                  mine: false),
+              _withTapback(cappedCard, chips, mine: false),
             ],
           );
-        }
-        if (!kMobile) {
-          // Desktop soft bubbles: grey for the agent beside its character,
-          // accent-tinted for the user with the time under the run.
-          return Align(
-              alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment:
-                    mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                children: [
-                  if (quotedLine != null)
-                    Padding(
-                        padding: EdgeInsets.only(bottom: S.s2),
-                        child: quotedLine),
-                  _withTapback(
-                    mine
-                        ? ConstrainedBox(
-                            constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.sizeOf(context).width * 0.5),
-                            child: KeyedSubtree(
-                              key: bubbleKey,
-                              child: _messageContent(
-                                item,
-                                mine: true,
-                                wrapText: (child) => SoftBubble(
-                                    mine: true,
-                                    first: head,
-                                    last: tail,
-                                    child: child),
-                              ),
-                            ),
-                          )
-                        : SoftLane(
-                            bare: true,
-                            agentId: widget.agentId,
-                            name: widget.agentName,
-                            time: at == null ? null : _clockLabel(at),
-                            first: head,
-                            last: tail,
-                            child: KeyedSubtree(
-                              key: bubbleKey,
-                              child: _messageContent(
-                                item,
-                                mine: false,
-                                wrapText: (child) => SoftBubble(
-                                    first: head, last: tail, child: child),
-                              ),
-                            ),
-                          ),
-                    chips,
-                    mine: mine,
-                  ),
-                  // No time under the bubbles: hover shows it, and day
-                  // dividers carry the date. Only a send in flight says so.
-                  if (mine && tail && at != null && receiptSending)
-                    SentMeta(
-                      time: _clockLabel(at),
-                      delivered: receiptDelivered,
-                      state: receiptSending ? SendState.sending : null,
-                    ),
-                ],
-              ));
         }
         final reading = false;
         if (!mine) {
@@ -2377,26 +2548,29 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _withTapback(
-                KeyedSubtree(
-                  key: bubbleKey,
-                  child: _messageContent(
-                    item,
+              _dimIf(
+                  notSent,
+                  _withTapback(
+                    KeyedSubtree(
+                      key: bubbleKey,
+                      child: _messageContent(
+                        item,
+                        mine: mine,
+                        quote: quotedLine,
+                        wrapText: (child) => ChatBubble(
+                            mine: mine, tail: tail, first: head, child: child),
+                      ),
+                    ),
+                    chips,
                     mine: mine,
-                    quote: quotedLine,
-                    wrapText: (child) => ChatBubble(
-                        mine: mine, tail: tail, first: head, child: child),
-                  ),
-                ),
-                chips,
-                mine: mine,
-              ),
+                  )),
               // Variant C drops read ticks; only an in-flight send shows.
               if (receiptSending)
                 const Padding(
                   padding: EdgeInsets.only(top: 4),
                   child: ReceiptTicks(delivered: false, sending: true),
                 ),
+              if (notSent) _notSentLine(e),
               // Variant C: "Seen" under your newest message, once read.
               if (mine) _seenLine(e, lift: chips == null),
             ],
@@ -2410,7 +2584,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showStamp && at != null) _stampLine(at, day: item.dayBreak),
+          if (showStamp && at != null) _stampLine(at),
           if (showOrigin)
             ChatSystemLine(
               aboutTask is String && aboutTask.isNotEmpty
@@ -2418,7 +2592,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                   : 'from a work session',
               align: Alignment.centerLeft,
             ),
-          kMobile && _sendInIds.contains(flightId)
+          _sendInIds.contains(flightId)
               // Faint while pending; solid once the server has it.
               ? Opacity(
                   opacity:
@@ -2437,11 +2611,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
                     child: Padding(
                       padding: EdgeInsets.only(
                         top: S.s6,
-                        left: mine
-                            ? 0
-                            : !kMobile
-                                ? 0
-                                : (card != null ? 0 : S.of(5)),
+                        left: mine || card != null ? 0 : S.of(5),
                         right: mine ? (card != null ? 0 : S.of(5)) : 0,
                       ),
                       child: ChatChoices(
@@ -2459,36 +2629,24 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
-  Widget _waitingLine() {
-    final p = widget.client.presence.presenceForAgentId(widget.agentId);
-    if (p == null || p.state != 'waiting') return const SizedBox.shrink();
-    final ask =
-        p.detail.isEmpty || p.detail == 'user' ? 'your reply' : p.detail;
-    return Padding(
-      key: const Key('agentWaitingLine'),
-      padding: EdgeInsets.symmetric(vertical: S.s12),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Icon(SolarIcons.hand, size: 14, color: AppColors.accent),
-        SizedBox(width: S.s8),
-        Text('Waiting on', style: sans(12.5, color: AppColors.fg2)),
-        SizedBox(width: S.s4),
-        Flexible(
-          child: Text(ask,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: sans(12.5, color: AppColors.accent)),
-        ),
-      ]),
-    );
-  }
-
   Map<String, InferenceProfile> _profiles = const {};
   List<SessionInfo> _agentSessions = const [];
 
   void _syncSessions() {
     final next = _sessionsFeed.data;
     if (!mounted || next == null) return;
-    setState(() => _agentSessions = next);
+    setState(() => _takeSessions(next));
+  }
+
+  /// Rows the list shows for this agent, some of them led by another.
+  int _listed = 0;
+
+  void _takeSessions(List<SessionInfo> all) {
+    _listed = all.where(deskListed).length;
+    _agentSessions = [
+      for (final s in all)
+        if (s.displayAgentId == widget.agentId) s
+    ];
   }
 
   Future<void> _loadProviders() async {
@@ -2514,57 +2672,60 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         ),
       );
 
-  /// Desktop: the agent's identity at the top of its transcript (V2/V3).
-  Widget _agentHead() {
+  /// Desktop: the agent, what it is doing and on what, in the reader's band.
+  Widget _deskHeader() {
+    if (_search.open && _view == AgentView.thread) {
+      return ReaderHeader(
+          child: ReaderSearchBar(search: _search, partial: _hasOlder));
+    }
+    return ListenableBuilder(
+        listenable: widget.client.presence,
+        builder: (_, __) => _deskHeaderBar());
+  }
+
+  Widget _deskHeaderBar() {
     final a = _agent;
     final pending = a?.externalAttention;
     bool askingForInput(SessionInfo s) =>
         pending?.any((item) => item.sessionId == s.id) ?? sessionNeedsYou(s);
-    final live = [
-      for (final s in _agentSessions)
-        if (!s.settled && (askingForInput(s) || sessionBusy(s))) s
-    ];
     final asking = [
       for (final s in _agentSessions)
         if (askingForInput(s)) s
     ];
-    final needs = (a?.needsYouCount ?? 0) > 0 || asking.isNotEmpty;
-    final working = !needs && live.isNotEmpty;
-    final asleep = a != null && !a.available && !needs && !working;
-    final Widget? stateIcon = needs
-        ? const QuietHand(size: 14)
-        : working
-            ? Spinner(size: 12, color: AppColors.fg2)
-            : asleep
-                ? AppIcon('moon', size: 12, color: AppColors.fg2)
-                : null;
-    String stateText;
-    if (needs) {
-      final ts = asking.isNotEmpty ? asking.first.lastActive : 0;
-      final rel = ts > 0 ? relativeTime(ts) : '';
-      stateText = rel.isEmpty || rel == 'now'
-          ? 'Needs you'
-          : 'Needs you \u00b7 asked $rel ago';
-    } else if (working) {
-      final n = live.length;
-      stateText = n > 0
-          ? 'Working \u00b7 $n ${n == 1 ? 'session' : 'sessions'}'
-          : 'Working';
-    } else if (asleep) {
-      stateText = 'Asleep';
-    } else {
-      final n = _agentSessions.length;
-      stateText = n > 0
-          ? 'Available \u00b7 $n ${n == 1 ? 'session' : 'sessions'}'
-          : 'Available';
-    }
+    final live = [
+      for (final s in _agentSessions)
+        if (!s.settled && !askingForInput(s) && sessionBusy(s)) s
+    ];
+    final p = widget.client.presence.presenceForAgentId(widget.agentId);
+    final waiting = p?.state == 'waiting' ? p!.detail : null;
+    final onYou = waiting == '' || waiting == 'user';
+    final Widget? needs = (a?.needsYouCount ?? 0) > 0 || asking.isNotEmpty
+        ? ReaderNeedsYou(
+            since: sinceOf(asking.isNotEmpty
+                ? asking.first.lastActive
+                : onYou
+                    ? p!.since
+                    : 0))
+        : onYou
+            ? ReaderNeedsYou(label: 'Waiting on you', since: sinceOf(p!.since))
+            : null;
+    final sessions = _listed > 0
+        ? ', $_listed ${_listed == 1 ? 'session' : 'sessions'}'
+        : '';
+    final state = needs != null
+        ? ''
+        : waiting != null
+            ? 'Waiting on $waiting'
+            : live.isNotEmpty
+                ? 'Working$sessions'
+                : a != null && !a.available
+                    ? 'Paused'
+                    : 'Available$sessions';
     final profileKey = (a?.deskProfile ?? a?.profile ?? '').trim();
     final prof = _profiles[profileKey];
     final modelLabel = prof != null && prof.model.trim().isNotEmpty
         ? prettyModel(prof.model)
         : (profileKey.isNotEmpty ? prettyProfile(profileKey) : '');
-    final providerKey =
-        prof?.provider ?? (profileKey.isEmpty ? null : profileKey);
     final rawFolder = _agentSessions
             .map((s) => s.projectFolder.trim())
             .where((f) => f.isNotEmpty)
@@ -2572,54 +2733,50 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         '';
     final wsName =
         rawFolder.isEmpty ? '' : lastPathSegment(rawFolder, ifEmpty: rawFolder);
-    Widget quiet(String icon, String tip, VoidCallback? onTap) =>
-        DeskIconButton(icon, tooltip: tip, onTap: onTap, iconSize: 15);
-    return AgentTranscriptHead(
-      key: const Key('agentHead'),
-      agentId: widget.agentId,
-      name: widget.agentName,
-      stateIcon: stateIcon,
-      stateText: stateText,
-      model: modelLabel,
-      provider: providerKey,
-      workspace: wsName.isEmpty ? '' : 'in $wsName',
+    final docked =
+        widget.embedded || ShellRequestScope.maybeOf(context) != null;
+    return ReaderHeader(
+      title: widget.agentName,
+      detail: _view == AgentView.thread
+          ? [
+              if (state.isNotEmpty) state,
+              if (modelLabel.isNotEmpty) modelLabel,
+              if (wsName.isNotEmpty) 'in $wsName',
+            ].join(' \u00b7 ')
+          : _viewLine,
+      status: needs,
       actions: [
-        // A tab has the window bar's panel toggle instead.
-        if (!widget.embedded)
-          _HeadButton(
-              label: 'View agent', onTap: widget.onDeskInfo ?? _openInfo)
-        else if (widget.onAgentAction != null && a != null)
+        if (_view == AgentView.thread)
+          ReaderIconButton('search',
+              key: const ValueKey('reader-search'),
+              tooltip: 'Search this chat',
+              onTap: _search.show),
+        if (widget.onAgentAction != null && a != null)
           Builder(
-            builder: (c) => _HeadButton(
-                label: 'Profile',
+            builder: (c) => ReaderIconButton('agent',
+                tooltip: 'Profile',
                 onTap: () => showAgentProfilePopover(c,
                     client: widget.client,
                     agent: a,
                     workspace: wsName.isEmpty ? null : wsName,
                     onAction: widget.onAgentAction!)),
-          ),
-        // In a tab the window bar already switches Chat and Work.
-        if (!_noChrome)
+          )
+        else if (!widget.embedded)
+          ReaderIconButton('info',
+              tooltip: 'View agent', onTap: widget.onDeskInfo ?? _openInfo),
+        // A docked agent's Work view is in the window's own tabs.
+        if (!widget.embedded)
           Builder(
-            builder: (c) => Stack(clipBehavior: Clip.none, children: [
-              quiet('layers', 'Switch view', () => _openSwitcherMenu(c)),
-              if (_unread > 0)
-                Positioned(
-                    right: 4,
-                    top: 4,
-                    child: Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                            color: AppColors.accent, shape: BoxShape.circle))),
-            ]),
+            builder: (c) => ReaderIconButton('layers',
+                tooltip: _unread > 0
+                    ? 'Switch view, $_unread unread'
+                    : 'Switch view',
+                onTap: () => _openSwitcherMenu(c)),
           ),
-        if (widget.tabHeader && widget.deskTrailing != null) ...[
-          widget.deskTrailing!,
-        ],
-        if (!widget.embedded && widget.onClose != null) ...[
-          quiet('x', 'Close', widget.onClose),
-        ],
+        if (docked)
+          const ReaderPanelButton()
+        else if (widget.onClose != null)
+          ReaderIconButton('x', tooltip: 'Close', onTap: widget.onClose),
       ],
     );
   }
@@ -2627,7 +2784,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
   Widget _wideCap(Widget child) => kMobile ? child : ChatMeasure(child: child);
 
   List<AgentAttentionItem> get _chatQuestions =>
-      _agent?.questionsIn(_openThreadId ?? directThreadIdFor(widget.agentId))
+      _agent
+          ?.questionsIn(_openThreadId ?? directThreadIdFor(widget.agentId))
           .toList() ??
       const [];
 
@@ -2688,15 +2846,18 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         : PendingReplyBanner(
             author:
                 _replyTo!.actorKind == 'human' ? 'yourself' : widget.agentName,
-            text: quotePreviewText(_replyTo!.body,
-                field: _replyTo!.payload['attachments']),
+            text: _replyWords.isNotEmpty
+                ? _replyWords
+                : quotePreviewText(_replyTo!.body,
+                    field: _replyTo!.payload['attachments']),
             onClear: () => setState(() => _replyTo = null),
           );
     bool canSend() =>
         (_input.text.trim().isNotEmpty ||
             _attachments.isNotEmpty ||
             _voice.isActive) &&
-        !_sending;
+        !_sending &&
+        !_attachments.isUploading;
     final presence = widget.client.presence;
     return ListenableBuilder(
       listenable: Listenable.merge([presence, _kit.dragging]),
@@ -2707,19 +2868,34 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         hint: 'Message ${widget.agentName}',
         highlight: _kit.dragging.value,
         quietCapsule: true,
-        shortcuts:
-            _kit.shortcuts(canSend: canSend, onSend: () => unawaited(_send())),
+        shortcuts: _kit.shortcuts(
+            canSend: canSend,
+            onSend: () => unawaited(_send()),
+            extra: {
+              if (!kMobile && _replyTo != null)
+                const SingleActivator(LogicalKeyboardKey.escape): () =>
+                    setState(() => _replyTo = null),
+            }),
         contentInsertion: _kit.keyboardContent,
         // The desk answers this thread; its work sessions have their own stop.
         running: (presence.forSession('inbox-${widget.agentId}')?.state ??
                 'waiting') !=
             'waiting',
         onStop: _stopAgent,
+        stopping: _stopping,
+        fileProblem: () => _attachments.problem,
+        notSent: _notSent,
+        lastSent: () => _events.reversed
+            .where((e) => e.actorKind == 'human' && !isReactionEvent(e))
+            .map((e) => hideAttachmentMarkers(e.body).trim())
+            .firstWhere((text) => text.isNotEmpty, orElse: () => ''),
         voice: _voice,
         listen: _attachments,
-        recipient: widget.agentName,
         attentionExclude: liveAsk?.id ?? 'inbox-${widget.agentId}',
         above: [
+          LiveLinkStrip(
+              live: widget.client.deviceEvents.live,
+              onRetry: widget.client.deviceEvents.retryNow),
           if (_chatQuestions.isNotEmpty)
             Align(
               alignment: Alignment.centerRight,
@@ -2757,13 +2933,16 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
         ],
         banner: reply,
         attachments: () => _attachments.isNotEmpty
-            ? _attachments.buildBar(context,
-                onInsertText: (t) => appendToInput(_input, t))
+            ? _attachments.buildBar(context, onInsertText: _kit.putBackText)
             : null,
         onAttach: () => unawaited(_attachments.pickFromSheet(context)),
+        onAttachPhotos: () =>
+            unawaited(_attachments.pickFiles(imagesOnly: true)),
         onAttachFrom: (a) =>
             unawaited(_attachments.pickFromSheet(context, anchor: a)),
         sending: _sending,
+        fileCount: _attachments.fileCount,
+        uploading: _attachments.isUploading,
         hasDraft: () =>
             _input.text.trim().isNotEmpty || _attachments.isNotEmpty,
         canSend: canSend,
@@ -2772,12 +2951,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen> {
     );
   }
 
+  bool _stopping = false;
+
   Future<void> _stopAgent() async {
+    if (!kMobile) {
+      if (_stopping) return;
+      setState(() => _stopping = true);
+    }
     final ok = await quickSend(
         client: widget.client,
         session: 'inbox-${widget.agentId}',
         action: const QuickInterrupt());
-    if (!ok && mounted) toast(context, "Couldn't stop ${widget.agentName}");
+    // The state the desk reports follows a moment later.
+    if (ok && !kMobile) await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    if (_stopping) setState(() => _stopping = false);
+    if (!ok) toast(context, "Couldn't stop ${widget.agentName}");
   }
 }
 
@@ -2849,38 +3038,20 @@ void openAgentThread(
 @visibleForTesting
 int debugAgentMessageRowBuilds = 0;
 
-/// The 28 px quiet "View agent" button in the desktop agent header.
-class _HeadButton extends StatefulWidget {
-  const _HeadButton({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  State<_HeadButton> createState() => _HeadButtonState();
-}
-
-class _HeadButtonState extends State<_HeadButton> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: TapDetector(
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: Motion.quick,
-            curve: Motion.enter,
-            constraints: const BoxConstraints(minHeight: 28),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.fg1.withValues(alpha: _hover ? 0.11 : 0.07),
-              borderRadius: BorderRadius.circular(R.of(6)),
-            ),
-            child: Text(widget.label, style: sans(12.5, color: AppColors.fg1)),
-          ),
-        ),
-      );
+/// What a message that did not go needs to be sent again or edited.
+class _FailedSend {
+  _FailedSend({
+    required this.body,
+    required this.files,
+    required this.replyToId,
+    required this.draft,
+    required this.replyTarget,
+    required this.replyWords,
+  });
+  final String body;
+  final List<MessageAttachment> files;
+  final String? replyToId;
+  final Draft draft;
+  final CoordinationEvent? replyTarget;
+  final String replyWords;
 }

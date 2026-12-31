@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../api.dart';
 import '../../chat/brief_disclosure.dart' show QuietPillButton;
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../swr.dart';
 import '../../theme.dart';
@@ -35,7 +36,7 @@ class TaskDetailUpdates {
         final payload = event['payload'];
         return payload is Map && payload['task_id'] == taskId;
       },
-      onRevalidate: ({required bool force}) => unawaited(_refresh()),
+      onRevalidate: ({required bool force}) => unawaited(refresh()),
     );
   }
 
@@ -66,7 +67,7 @@ class TaskDetailUpdates {
     final TaskStatus confirmed;
     if (to == TaskStatus.done) {
       final hold = before.checklistCompletionHold;
-      if (hold != null) throw StateError(hold);
+      if (hold != null) throw SaidError(hold);
       confirmed = await _verdict(before, 'approve', const []);
     } else if (finding != null) {
       confirmed = await _verdict(before, 'changes', [finding]);
@@ -88,12 +89,12 @@ class TaskDetailUpdates {
       return await client.submitTaskVerdict(
           taskId, verdict, findings, seen.checklist.revision);
     } on TaskVerdictConflict {
-      await _refresh(); // Show the changed contract; never automatically re-submit.
+      await refresh(); // Show the changed contract; never automatically re-submit.
       rethrow;
     }
   }
 
-  Future<void> _refresh() async {
+  Future<void> refresh() async {
     try {
       final t = await read();
       if (!_disposed) onChanged(t);

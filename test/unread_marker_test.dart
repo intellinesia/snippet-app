@@ -34,19 +34,30 @@ void main() {
           home: Scaffold(
               body: Center(
                   child: JumpToLatest(
-                      visible: visible, unread: true, onTap: () => taps++)))));
+                      visible: visible,
+                      unread: true,
+                      count: 3,
+                      onTap: () => taps++)))));
       await pump(false);
       await t.pumpAndSettle();
-      expect(
-          t.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 0);
-      await t.tap(find.byKey(const ValueKey('jump-to-latest')),
-          warnIfMissed: false);
+      final button = find.byKey(const ValueKey('jump-to-latest'));
+      if (plat == TargetPlatform.macOS) {
+        expect(button, findsNothing);
+      } else {
+        expect(
+            t.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 0);
+        await t.tap(button, warnIfMissed: false);
+      }
       expect(taps, 0);
       await pump(true);
       await t.pumpAndSettle();
-      expect(
-          t.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 1);
-      await t.tap(find.byKey(const ValueKey('jump-to-latest')));
+      if (plat == TargetPlatform.macOS) {
+        expect(find.text('3 new'), findsOneWidget);
+      } else {
+        expect(
+            t.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 1);
+      }
+      await t.tap(button);
       expect(taps, 1);
       if (plat != TargetPlatform.macOS) {
         expect(t.getSize(find.byKey(const ValueKey('jump-to-latest'))).height,

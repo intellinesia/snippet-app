@@ -259,7 +259,7 @@ void main() {
         [('devin', 'd1', 'valid-code-123', null)],
       );
       expect(find.text('Finish sign-in'), findsNothing);
-      expect(find.text('d1'), findsOneWidget);
+      expect(find.text('Account ending d1'), findsOneWidget);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );

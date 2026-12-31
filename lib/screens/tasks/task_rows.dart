@@ -7,6 +7,7 @@ import '../../menu_widgets.dart' show appMenuItem, showAppMenu;
 import '../../mochi.dart';
 import '../../models.dart';
 import '../../platform.dart';
+import '../../tap_detector.dart';
 import '../../theme.dart';
 import 'task_common.dart';
 
@@ -168,7 +169,6 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
   Future<void> _menu(Offset point, String id) async {
     final pick = await showAppMenu<String>(context,
         point: point,
-        minWidth: 200,
         items: [
           appMenuItem(value: 'open', icon: 'right', label: 'Open'),
           if (widget.onStatus != null)
@@ -205,7 +205,7 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         onSecondaryTapUp: (d) => _menu(d.globalPosition, id),
@@ -219,18 +219,18 @@ class _DenseTaskRowState extends State<DenseTaskRow> {
                   BorderRadius.circular(kMobile ? R.md : PaneRow.radius)),
           child: Row(children: [
             Builder(
-              builder: (anchor) => GestureDetector(
+              builder: (anchor) => TapDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.onStatus == null
-                    ? widget.onTap
+                    ? null
                     : () => widget.onStatus!(anchor),
                 child: SizedBox(
-                    width: 24,
+                    width: kMobile ? 24 : 28,
                     height: 32,
                     child: Center(child: TaskStatusIcon(t.status))),
               ),
             ),
-            const SizedBox(width: 4),
+            SizedBox(width: kMobile ? 4 : 0),
             Expanded(
               child: Text(t.title,
                   maxLines: 1,

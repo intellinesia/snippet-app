@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../chat/chat_info.dart'
     show
@@ -11,10 +12,14 @@ import '../chat/chat_info.dart'
         dockedPick,
         dockedPromptText;
 import '../models.dart';
+import '../plain_error.dart';
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/panels/panel_parts.dart' show DeskPanelRow;
 import '../platform.dart';
 import '../inline_flow.dart';
 import '../mobile_kit.dart' show MkFilter, MkFilterGroup, kAndroidLook;
 import '../settings_form.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../wake_models.dart';
 import '../widgets.dart';
@@ -115,6 +120,33 @@ Color wakeStatusColor(String? status) => switch (status) {
         AppColors.ok,
       'error' || 'failed' => AppColors.danger,
       _ => AppColors.fg3,
+    };
+
+String _statusWord(String status) => switch (status) {
+      'ok' || 'done' || 'completed' || 'success' => 'Finished',
+      'failed' || 'error' => 'Failed',
+      'running' || 'started' || 'fired' => 'Running',
+      'skipped' => 'Skipped',
+      '' => 'Ran',
+      _ => _sentence(status),
+    };
+
+String _sentence(String raw) {
+  final words = raw.replaceAll('_', ' ').trim();
+  return words.isEmpty ? raw : words[0].toUpperCase() + words.substring(1);
+}
+
+/// A watch waits between checks, so "idle" and "running" both mean it is on.
+String _watchWord(String status) => switch (status) {
+      'idle' || 'running' => 'Watching',
+      'error' || 'failed' => 'Failed',
+      _ => _sentence(status),
+    };
+
+String _watchEventWord(String kind) => switch (kind) {
+      'fired' => 'Woke the agent',
+      'error' || 'failed' => 'Failed',
+      _ => _sentence(kind),
     };
 
 Widget _statusDot(String? status) => Container(
@@ -221,7 +253,13 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   List<TaskItem> _tasks = const [];
   List<AgentWatch> _watches = const [];
   bool _loading = true;
+
+  /// Whether the wakes were ever read, so an empty list means none.
+  bool _loaded = false;
   String? _error;
+
+  /// Parts of the page the last load could not get.
+  Set<String> _failed = const {};
 
   bool _editing = false;
   bool _saving = false;
@@ -265,6 +303,12 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
 
   Future<void> _load() async {
     final c = widget.client;
+    final failed = <String>{};
+    List<T> missing<T>(String what, List<T> last) {
+      failed.add(what);
+      return last;
+    }
+
     try {
       final book = await c.wakeBook(owner: widget.owner);
       final now = wakeClock().millisecondsSinceEpoch ~/ 1000;
@@ -275,18 +319,23 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           .toList();
       final runs = await c
           .wakeRuns(owner: widget.owner, limit: 20)
-          .catchError((_) => <WakeRun>[]);
+          .catchError((_) => missing('recent runs', _runs));
       final groups = await c
           .groups()
           .then((all) => [
                 for (final g in all)
                   if (g.members.any((m) => m.id == widget.owner)) g
               ])
-          .catchError((_) => <GroupSummary>[]);
+          .catchError((_) => missing('groups', _groups));
       final lists = await Future.wait<Object?>([
         Future<Object?>.value(list.limits),
-        c.tasks().then<Object?>((t) => t).catchError((_) => const <TaskItem>[]),
-        c.agentWatches(widget.owner).catchError((_) => const <AgentWatch>[]),
+        c
+            .tasks()
+            .then<Object?>((t) => t)
+            .catchError((_) => missing('tasks', _tasks)),
+        c
+            .agentWatches(widget.owner)
+            .catchError((_) => missing('watches', _watches)),
       ]);
       if (!mounted) return;
       setState(() {
@@ -294,19 +343,21 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         _entries = entries;
         _wake = _pick(mine, _name);
         _name = _wake?.name;
+        _failed = failed;
         _groups = groups;
         _runs = runs;
         _wakeLimits = lists[0] as WakeLimits? ?? _wakeLimits;
         _tasks = lists[1] as List<TaskItem>? ?? const [];
         _watches = lists[2] as List<AgentWatch>? ?? const [];
         _loading = false;
+        _loaded = true;
         _error = null;
       });
     } catch (e) {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -362,7 +413,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   void _fail(Object e) {
-    if (mounted) toast(context, '$e', danger: true);
+    if (mounted) toast(context, thrownText(e), danger: true);
   }
 
   void _startEdit() {
@@ -421,6 +472,14 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       toast(context, 'Enter a schedule, for example daily 09:00', danger: true);
       return;
     }
+    if (kMobile && _reportTo == 'task_room' && _taskId.text.trim().isEmpty) {
+      toast(context, 'Pick a task for the report', danger: true);
+      return;
+    }
+    if (kMobile && _reportTo == 'group' && _group == null) {
+      toast(context, 'Pick a group for the report', danger: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final wake = await widget.client.setWake(widget.owner, {
@@ -463,13 +522,22 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   Future<void> _remove() async {
+    final name = _name;
+    final wake = _wake;
+    if (kMobile && wake != null) {
+      final ok = await confirmAction(context,
+          title: 'Remove ${_tabName(wake)}?',
+          body: '${widget.name} stops waking on this schedule.',
+          confirmLabel: 'Remove');
+      if (!ok || !mounted || _name != name) return;
+    }
     try {
-      await widget.client.clearWake(widget.owner, name: _name);
+      await widget.client.clearWake(widget.owner, name: name);
       if (!mounted) return;
       setState(() {
         _wakes = [
           for (final w in _wakes)
-            if (w.name != _name) w
+            if (w.name != name) w
         ];
         _wake = _pick(_wakes, null);
         _name = _wake?.name;
@@ -509,11 +577,11 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         for (final (v, label, _) in reports) (v, label, 'check-circle')
       ],
       selected: _reportTo,
+      subtitle: _reportDetail,
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
-        minWidth: 240,
-        maxWidth: 320,
+        title: 'Report to',
         items: [
           for (final (v, label, sub) in reports)
             appMenuRow<String>(
@@ -549,6 +617,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   String _selectedGroupLabel() {
+    if (kMobile && _groups.isEmpty && _failed.contains('groups')) {
+      return "Couldn't load groups";
+    }
     final id = _group;
     if (id == null) {
       return _groups.isEmpty ? 'Not in any group' : 'Select group…';
@@ -560,7 +631,10 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   }
 
   Future<void> _pickGroup(BuildContext anchor) async {
-    if (_groups.isEmpty) return;
+    if (_groups.isEmpty) {
+      if (kMobile && _failed.contains('groups')) await _load();
+      return;
+    }
     final picked = await dockedPick<String>(
       context,
       title: 'Group',
@@ -572,8 +646,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
-        minWidth: 240,
-        maxWidth: 320,
+        title: 'Group',
         items: [
           for (final g in _groups)
             appMenuRow<String>(
@@ -628,8 +701,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
-        minWidth: 260,
-        maxWidth: 340,
+        title: 'Task',
         items: [
           if (open.isNotEmpty) appMenuHeading<String>('Open tasks'),
           for (final t in open)
@@ -680,7 +752,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
 
   @override
   Widget build(BuildContext context) {
-    widget.edit?._set(!_loading && !_editing, _wake != null, _startEdit);
+    widget.edit?._set(!_loading && !_editing && (_loaded || !kMobile),
+        _wake != null, _startEdit);
     if (_loading) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: S.s24),
@@ -693,23 +766,52 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_error != null)
-          Padding(
-            padding: EdgeInsets.only(bottom: S.s8),
-            child: Text(_error!, style: sans(12, color: AppColors.danger)),
-          ),
-        _wakeSection(),
-        if (_wakeAttentionEntries.isNotEmpty) ...[
+        if (_error != null && !kMobile)
+          DeskPanelRow(
+              label: _loaded
+                  ? "Couldn't refresh. These wakes may have changed."
+                  : "Couldn't load wakes",
+              sub: _error,
+              maxLines: null,
+              trailing: DeskRetry(onTap: _load))
+        else if (_error != null)
+          _retryRow(
+              _loaded
+                  ? "Couldn't refresh. These wakes may have changed."
+                  : "Couldn't load wakes",
+              _error),
+        if (kMobile)
+          for (final what in _failed) _retryRow("Couldn't load $what", null),
+        if (!kMobile)
+          for (final what in _failed)
+            DeskPanelRow(
+                label: "Couldn't load $what",
+                maxLines: null,
+                trailing: DeskRetry(onTap: _load)),
+        if (_loaded || _editing) _wakeSection(),
+        if (!_editing && _wakeAttentionEntries.isNotEmpty) ...[
           _panelDivider(),
           _wakeAttentionSection(),
         ],
-        if (_watches.isNotEmpty) ...[
+        if (!_editing && _watches.isNotEmpty) ...[
           _panelDivider(),
           _watchesSection(),
         ],
       ],
     ));
   }
+
+  Widget _retryRow(String label, String? why) => SettingsGroup(children: [
+        SettingsRow(
+          label: label,
+          sub: why,
+          subMaxLines: 3,
+          trailing:
+              Text('Retry', style: sans(14, color: AppColors.fg1)),
+          chevron: false,
+          onTap: _load,
+        ),
+      ]);
 
   // Watches have their own section with status and error; listing failed
   // ones here too rendered every failing watch twice.
@@ -751,7 +853,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
           Expanded(
               child: Text(text,
                   style: kMobile
-                      ? sans(13, weight: FontWeight.w600, color: AppColors.fg1)
+                      ? sans(13, weight: FontWeight.w500, color: AppColors.fg1)
                       : sans(13.5, weight: W.label, color: AppColors.fg1))),
           if (trailing != null) trailing,
         ]),
@@ -851,6 +953,8 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
             if (w.lastStatus != null && !failed) ...[
               SizedBox(width: S.s6),
               _statusDot(w.lastStatus),
+              SizedBox(width: S.s4),
+              Text(_statusWord(w.lastStatus!), style: value),
             ],
           ]),
         ]),
@@ -883,7 +987,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         ],
         if (w.setBy.isNotEmpty) ...[
           SizedBox(height: S.s8),
-          Text('Set by ${w.setBy}', style: small),
+          Text('Set by ${w.setBy == 'user' ? 'you' : w.setBy}', style: small),
         ],
       ]),
     );
@@ -900,12 +1004,11 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         for (final (v, label, _) in _reports) (v, label, 'check-circle')
       ],
       selected: w.report.to,
+      subtitle: _reportDetail,
       fallback: () => showAppMenu<String>(
         context,
         anchor: anchor,
         alignEnd: true,
-        minWidth: 240,
-        maxWidth: 300,
         title: 'Report to',
         items: [
           for (final (v, label, sub) in _reports)
@@ -927,6 +1030,12 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
     ('group', 'Group', 'Posted in a group'),
     ('none', 'Nobody', 'Runs silently'),
   ];
+
+  static String? _reportDetail(String to) =>
+      _reports.where((r) => r.$1 == to).firstOrNull?.$3;
+
+  static String _tabName(WakeSchedule w) =>
+      w.givenName.isEmpty ? 'Default wake' : w.givenName;
 
   Widget _wakeSection() {
     final w = _wake;
@@ -952,7 +1061,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
                   padding: EdgeInsets.symmetric(vertical: S.s4),
                   options: [
                     for (final x in _wakes)
-                      MkFilter(x.name ?? '', x.name ?? 'Default'),
+                      MkFilter(x.name ?? '', _tabName(x)),
                   ],
                   selected: _name ?? '',
                   onSelect: (v) => _select(v.isEmpty ? null : v),
@@ -960,7 +1069,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
               : Pills<String>(
                   key: const ValueKey('wake-switcher'),
                   items: [
-                    for (final x in _wakes) (x.name ?? '', x.name ?? 'Default'),
+                    for (final x in _wakes) (x.name ?? '', _tabName(x)),
                   ],
                   selected: _name ?? '',
                   onSelect: (v) => _select(v.isEmpty ? null : v),
@@ -1043,15 +1152,7 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   /// alone only when there is nothing else to say.
   static String _runText(WakeRun r) {
     final summary = (r.summary ?? '').trim();
-    final word = switch (r.status) {
-      'ok' || 'done' || 'completed' || 'success' => 'Finished',
-      'failed' || 'error' => 'Failed',
-      'running' || 'started' || 'fired' => 'Running',
-      'skipped' => 'Skipped',
-      final other => other.isEmpty
-          ? 'Ran'
-          : '${other[0].toUpperCase()}${other.substring(1)}',
-    };
+    final word = _statusWord(r.status);
     if (summary.isEmpty) return word;
     return _runFailed(r) || word == 'Skipped' ? '$word: $summary' : summary;
   }
@@ -1076,6 +1177,9 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         decoration: BoxDecoration(
           color: on ? AppColors.fg1 : AppColors.surface2,
           borderRadius: BorderRadius.circular(99),
+          border: kMobile
+              ? null
+              : Border.all(color: on ? AppColors.fg1 : Desk.switchOutline),
         ),
         child: Text(label,
             style: sans(kMobile ? 14 : 12.5,
@@ -1112,6 +1216,48 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         ),
       );
 
+  Widget _quietPickers() => ListenableBuilder(
+        listenable: Listenable.merge([_quietStart, _quietEnd]),
+        builder: (context, _) => SettingsGroup(children: [
+          _timeRow('Quiet from', _quietStart, const TimeOfDay(hour: 22, minute: 0)),
+          _timeRow('Quiet until', _quietEnd, const TimeOfDay(hour: 7, minute: 0)),
+          if (_quietStart.text.isNotEmpty || _quietEnd.text.isNotEmpty)
+            SettingsRow(
+              label: 'Clear quiet hours',
+              chevron: false,
+              onTap: () {
+                _quietStart.clear();
+                _quietEnd.clear();
+              },
+            ),
+        ]),
+      );
+
+  Widget _timeRow(
+          String label, TextEditingController field, TimeOfDay fallback) =>
+      SettingsRow(
+        label: label,
+        trailing: Text(field.text.isEmpty ? 'Not set' : field.text,
+            style: sans(14, color: AppColors.fg2)),
+        chevron: false,
+        onTap: () => _pickTime(field, fallback),
+      );
+
+  Future<void> _pickTime(
+      TextEditingController field, TimeOfDay fallback) async {
+    final parts = field.text.split(':');
+    final hour = int.tryParse(parts.first);
+    final minute = parts.length == 2 ? int.tryParse(parts.last) : null;
+    final picked = await showTimePicker(
+        context: context,
+        initialTime: hour == null || minute == null
+            ? fallback
+            : TimeOfDay(hour: hour, minute: minute));
+    if (picked == null || !mounted) return;
+    String two(int n) => n.toString().padLeft(2, '0');
+    field.text = '${two(picked.hour)}:${two(picked.minute)}';
+  }
+
   /// The editor, in the order people think about a wake: when it runs,
   /// what it does, who hears about it, and how often it may run. Fields
   /// carry their own labels; captions name only the grouped rows.
@@ -1133,21 +1279,24 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
         ]),
       ),
       SizedBox(height: S.s12),
-      Row(children: [
-        Expanded(
-            child: AppField(
-                label: 'Quiet from',
-                controller: _quietStart,
-                mono: true,
-                hint: '22:00')),
-        SizedBox(width: S.s8),
-        Expanded(
-            child: AppField(
-                label: 'Quiet until',
-                controller: _quietEnd,
-                mono: true,
-                hint: '07:00')),
-      ]),
+      if (kMobile)
+        _quietPickers()
+      else
+        Row(children: [
+          Expanded(
+              child: AppField(
+                  label: 'Quiet from',
+                  controller: _quietStart,
+                  mono: true,
+                  hint: '22:00')),
+          SizedBox(width: S.s8),
+          Expanded(
+              child: AppField(
+                  label: 'Quiet until',
+                  controller: _quietEnd,
+                  mono: true,
+                  hint: '07:00')),
+        ]),
       SizedBox(height: kMobile ? 20 : 16),
       AppField(
           label: 'Brief',
@@ -1216,24 +1365,24 @@ class _AgentWakePanelState extends State<AgentWakePanel> {
   Widget _watchesSection() =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _head('Watches', icon: 'eye'),
-        for (final w in _watches) _watchRow(w),
+        SettingsGroup(children: [for (final w in _watches) _watchRow(w)]),
       ]);
 
   Widget _watchRow(AgentWatch w) {
     final statusLabel = w.effectiveStatus;
     final sub = [
+      _watchWord(statusLabel),
       w.modeLabel,
-      statusLabel,
-      if (w.lastFiredAt != null) 'fired ${wakeWhen(w.lastFiredAt!)}',
+      if (w.lastFiredAt != null) 'Last woke ${wakeWhen(w.lastFiredAt!)}',
     ].join(' · ');
     return Builder(
-      builder: (ctx) => ListRow(
+      builder: (ctx) => SettingsRow(
         key: ValueKey('watch-${w.id}'),
-        title: w.name,
-        subtitle: sub,
-        leading: _statusDot(statusLabel),
-        trailing: AppSwitch(
-          on: w.enabled,
+        label: w.name,
+        sub: sub,
+        chevron: false,
+        trailing: SettingsSwitch(
+          value: w.enabled,
           onChanged: (on) => _toggleWatch(w, on),
         ),
         onTap: () => _openWatch(ctx, w),
@@ -1336,13 +1485,13 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
         .agentWatchEvents(widget.owner, widget.watch.id)
         .then<(List<AgentWatchEvent>, String?)>(
           (v) => (v, null),
-          onError: (Object e) => (const <AgentWatchEvent>[], '$e'),
+          onError: (Object e) => (const <AgentWatchEvent>[], thrownText(e)),
         );
     final scriptFuture = c
         .agentWatchScript(widget.owner, widget.watch.id)
         .then<(String, String?)>(
           (v) => (v, null),
-          onError: (Object e) => ('', '$e'),
+          onError: (Object e) => ('', thrownText(e)),
         );
     final results = await Future.wait<Object>([eventsFuture, scriptFuture]);
     if (!mounted) return;
@@ -1382,7 +1531,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
     } catch (e) {
       if (mounted) {
         setState(() => _deleting = false);
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     }
   }
@@ -1400,15 +1549,15 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _panelLine('Status', statusLabel, color: statusColor),
+        _panelLine('Status', _watchWord(statusLabel), color: statusColor),
         _panelLine('Mode', w.modeLabel),
         if (w.filter != null) _panelLine('Filter', w.filter!),
         if (w.quietStart != null && w.quietEnd != null)
           _panelLine('Quiet hours', '${w.quietStart} to ${w.quietEnd}'),
         _panelLine('Today', '${w.firesLastDay} of ${w.maxWakesPerDay} wakes'),
-        if (w.lastRunAt != null) _panelLine('Last run', wakeWhen(w.lastRunAt!)),
+        if (w.lastRunAt != null) _panelLine('Last check', wakeWhen(w.lastRunAt!)),
         if (w.lastFiredAt != null)
-          _panelLine('Last fired', wakeWhen(w.lastFiredAt!)),
+          _panelLine('Last woke', wakeWhen(w.lastFiredAt!)),
         if (w.lastError != null)
           _panelLine('Error', w.lastError!,
               color: AppColors.danger, maxLines: 6),
@@ -1416,7 +1565,9 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s6),
           child: Text('Recent events',
-              style: sans(12, weight: FontWeight.w600, color: AppColors.fg3)),
+              style: sans(12,
+                  weight: FontWeight.w500,
+                  color: kMobile ? AppColors.fg3 : AppColors.fg2)),
         ),
         if (_loading)
           Padding(
@@ -1430,7 +1581,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: S.s4),
               child:
-                  Text(_eventsError!, style: sans(12, color: AppColors.danger)),
+                  ErrorText(_eventsError!, style: sans(12, color: AppColors.danger)),
             )
           else if (_events.isEmpty)
             Padding(
@@ -1444,7 +1595,9 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
           Padding(
             padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s6),
             child: Text('Script',
-                style: sans(12, weight: FontWeight.w600, color: AppColors.fg3)),
+                style: sans(12,
+                  weight: FontWeight.w500,
+                  color: kMobile ? AppColors.fg3 : AppColors.fg2)),
           ),
           if (w.scriptPath.isNotEmpty)
             Padding(
@@ -1456,7 +1609,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
             Padding(
               padding: EdgeInsets.symmetric(horizontal: S.s4),
               child:
-                  Text(_scriptError!, style: sans(12, color: AppColors.danger)),
+                  ErrorText(_scriptError!, style: sans(12, color: AppColors.danger)),
             )
           else
             Container(
@@ -1510,7 +1663,7 @@ class _AgentWatchDetailState extends State<_AgentWatchDetail> {
               _statusDot(e.kind),
               SizedBox(width: S.s8),
               Expanded(
-                child: Text(e.kind,
+                child: Text(_watchEventWord(e.kind),
                     style: sans(13, weight: W.label, color: AppColors.fg2)),
               ),
               if (e.at != null)

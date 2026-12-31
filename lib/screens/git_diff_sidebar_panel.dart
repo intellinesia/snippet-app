@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
+import '../desk/desk_tip.dart';
+import '../plain_error.dart';
 import '../swr.dart';
 import '../models.dart';
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../file_icons.dart';
@@ -15,6 +19,7 @@ import 'pull_request_detail.dart' show PrSidebarList;
 import 'shell_nav.dart';
 import '../pull_refresh.dart';
 import '../settings_form.dart';
+import '../mobile_kit/controls.dart' show MkSegments;
 
 /// Git Diff sidebar panel.
 ///
@@ -124,7 +129,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         _status = data;
       }
       _loading = git.loading;
-      _error = data == null && git.error != null ? '${git.error}' : null;
+      _error = data == null && git.error != null ? thrownText(git.error!) : null;
     });
   }
 
@@ -142,7 +147,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
     try {
       data = await widget.client.gitBranches(_repo);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, thrownText(e));
       return;
     }
     if (!mounted) return;
@@ -178,7 +183,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         toast(context, create ? 'Created $name' : 'Switched to $name');
       }
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, thrownText(e));
     } finally {
       if (mounted) {
         setState(() => _branchBusy = false);
@@ -262,8 +267,19 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
             : BoxDecoration(
                 border: Border(bottom: BorderSide(color: AppColors.paneLine, width: AppColors.hairline))),
         child: Row(children: [
-          _tabChip('changes', files.isEmpty ? 'Changes' : 'Changes  ${files.length}'),
-          _tabChip('prs', 'Pull requests'),
+          if (kMobile)
+            MkSegments<String>(
+                items: [
+                  ('changes', 'Changes',
+                      files.isEmpty ? null : '${files.length}'),
+                  ('prs', 'Pull requests', null),
+                ],
+                selected: widget.tab == 'prs' ? 'prs' : 'changes',
+                onSelect: (k) => widget.onTab?.call(k))
+          else ...[
+            _tabChip('changes', files.isEmpty ? 'Changes' : 'Changes  ${files.length}'),
+            _tabChip('prs', 'Pull requests'),
+          ],
         ]),
       ),
       Expanded(
@@ -296,7 +312,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       _commitCtl.clear();
       await refresh(background: true);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _committing = false);
     }
@@ -312,7 +328,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       if (mounted) toast(context, 'Pushed');
       await refresh(background: true);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _pushing = false);
     }
@@ -332,7 +348,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       if (stashed['ok'] != true) throw _gitFail(stashed, 'Stash');
       await refresh(background: true);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -350,7 +366,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       if (discarded['ok'] != true) throw _gitFail(discarded, 'Discard');
       await refresh(background: true);
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -364,7 +380,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       final url = await widget.client.createPr(sid);
       if (mounted) toast(context, url.isEmpty ? 'Pull request opened' : 'Opened $url');
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _opening = false);
     }
@@ -376,6 +392,8 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
         child: Row(children: [
           Expanded(
             child: Text('CHANGED',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: sans(11, spacing: 0.9, color: AppColors.fg3)),
           ),
           if ((widget.sessionId ?? '').isNotEmpty) ...[
@@ -405,8 +423,8 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
 
   Widget _roundBtn(String icon, String tip, VoidCallback? onTap,
           {bool busy = false}) =>
-      Tooltip(
-        message: tip,
+      IconName(
+        tip,
         child: Opacity(
           opacity: onTap == null && !busy ? 0.45 : 1,
           child: Material(
@@ -435,30 +453,35 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
           bool busy = false,
           VoidCallback? onTap}) =>
       Opacity(
-        opacity: disabled && !busy ? 0.45 : 1,
+        opacity: kMobile && disabled && !busy ? 0.45 : 1,
         child: Material(
-          color: light ? AppColors.fg1 : AppColors.tint2,
+          color: !kMobile && disabled ? AppColors.surface3 : light ? AppColors.fg1 : AppColors.tint2,
           borderRadius: BorderRadius.circular(PaneRow.radius),
           child: InkWell(
             borderRadius: BorderRadius.circular(PaneRow.radius),
             onTap: disabled || busy ? null : onTap,
             child: Container(
-              height: 28,
+              constraints: const BoxConstraints(minHeight: 28),
               padding: EdgeInsets.symmetric(horizontal: S.of(10)),
-              alignment: Alignment.center,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
+              child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
                 if (busy) ...[
                   Spinner(
-                      size: 11, color: light ? AppColors.bg : AppColors.fg2),
+                      size: 11, color: !kMobile && disabled ? AppColors.fg2 : light ? AppColors.bg : AppColors.fg2),
                   SizedBox(width: S.s6),
                 ] else if (icon != null) ...[
                   AppIcon(icon, size: 13, color: AppColors.fg2),
                   SizedBox(width: S.s6),
                 ],
-                Text(label,
-                    style: sans(12.5,
-                        weight: light ? FontWeight.w500 : W.body,
-                        color: light ? AppColors.bg : AppColors.fg2)),
+                Flexible(
+                  child: Text(label,
+                      textAlign: TextAlign.center,
+                      style: sans(12.5,
+                          weight: light ? FontWeight.w500 : W.body,
+                          color: !kMobile && disabled ? AppColors.fg2 : light ? AppColors.bg : AppColors.fg2)),
+                ),
               ]),
             ),
           ),
@@ -521,7 +544,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
               _roundBtn('upload', 'Push', _pushing ? null : _push,
                   busy: _pushing),
               SizedBox(width: S.s6),
-              box.maxWidth < 300
+              box.maxWidth < 300 * desktopTextScale(context)
                   ? _roundBtn('git-pull-request-arrow', 'Open PR',
                       _opening ? null : _openPr)
                   : _deskPill('Open PR', busy: _opening,
@@ -609,7 +632,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
           borderRadius: BorderRadius.circular(R.of(7)),
           onTap: _branchBusy ? null : () => _branchSheet(anchor),
           child: Container(
-            height: 28,
+            constraints: const BoxConstraints(minHeight: 28),
             // Lines the branch text up with the file rows below.
             padding: EdgeInsets.symmetric(horizontal: S.of(10)),
             child: Row(children: [
@@ -738,7 +761,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
                   ? null
                   : () => widget.onOpenDiff!(f),
               child: Container(
-                height: 26,
+                constraints: const BoxConstraints(minHeight: 26),
                 padding: EdgeInsets.symmetric(horizontal: S.of(10)),
                 child: Row(children: [
                   if (kMobile) ...[
@@ -826,7 +849,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
       }
       await refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     } finally {
       if (mounted) setState(() => _initing = false);
     }
@@ -860,7 +883,7 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
             ),
             SizedBox(width: S.s8),
             Expanded(
-              child: Text(_error!,
+              child: ErrorText(_error!,
                   maxLines: 4,
                   overflow: TextOverflow.ellipsis,
                   style: sans(13, height: 1.4, color: AppColors.fg2)),
@@ -873,6 +896,8 @@ class _GitDiffSidebarPanelState extends State<GitDiffSidebarPanel> {
               style: TextButton.styleFrom(
                 foregroundColor: AppColors.accent,
                 minimumSize: const Size(0, 30),
+                visualDensity: kMobile ? null : VisualDensity.standard,
+                tapTargetSize: kMobile ? null : MaterialTapTargetSize.shrinkWrap,
                 padding: EdgeInsets.symmetric(horizontal: S.s8),
               ),
               child:

@@ -3,14 +3,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:snippet/chat/run_head.dart';
 import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
-List<String> _badSolarSideBearings(String path) {
+List<String> _badSideBearings(String path) {
   final b = ByteData.sublistView(File(path).readAsBytesSync());
   final tables = <String, int>{};
   for (var i = 0; i < b.getUint16(4); i++) {
@@ -39,6 +38,36 @@ List<String> _badSolarSideBearings(String path) {
   return bad;
 }
 
+/// Glyph ink centres, in font units from the em's centre, for every glyph.
+List<(int, int)> _inkCentres(String path) {
+  final b = ByteData.sublistView(File(path).readAsBytesSync());
+  final tables = <String, int>{};
+  for (var i = 0; i < b.getUint16(4); i++) {
+    final at = 12 + i * 16;
+    tables[String.fromCharCodes(
+        [for (var j = 0; j < 4; j++) b.getUint8(at + j)])] = b.getUint32(at + 8);
+  }
+  final glyf = tables['glyf']!, loca = tables['loca']!, head = tables['head']!;
+  final upm = b.getUint16(head + 18);
+  final ascent = b.getInt16(tables['hhea']! + 4);
+  final descent = b.getInt16(tables['hhea']! + 6);
+  final longLoca = b.getInt16(head + 50) == 1;
+  final glyphCount = b.getUint16(tables['maxp']! + 4);
+  int locaAt(int i) => longLoca
+      ? b.getUint32(loca + i * 4)
+      : b.getUint16(loca + i * 2) * 2;
+  final out = <(int, int)>[];
+  for (var i = 0; i < glyphCount; i++) {
+    final start = locaAt(i), end = locaAt(i + 1);
+    if (start == end) continue;
+    final x0 = b.getInt16(glyf + start + 2), y0 = b.getInt16(glyf + start + 4);
+    final x1 = b.getInt16(glyf + start + 6), y1 = b.getInt16(glyf + start + 8);
+    out.add((((x0 + x1) / 2 - upm / 2).round(),
+        ((y0 + y1) / 2 - (ascent + descent) / 2).round()));
+  }
+  return out;
+}
+
 Future<void> _phone(WidgetTester tester, Widget child) async {
   debugDefaultTargetPlatformOverride = TargetPlatform.android;
   tester.view.devicePixelRatio = 1;
@@ -57,10 +86,20 @@ Future<void> _phone(WidgetTester tester, Widget child) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('Solar font side bearings preserve centred glyph ink', () {
-    for (final font in ['assets/fonts/Solar.ttf', 'assets/fonts/Solar-Fill.ttf']) {
-      expect(_badSolarSideBearings(font), isEmpty, reason: font);
+  test('icon font side bearings preserve centred glyph ink', () {
+    for (final font in ['assets/fonts/SnippetIcons.ttf']) {
+      expect(_badSideBearings(font), isEmpty, reason: font);
     }
+  });
+
+  test('every icon glyph has its ink centred on the em', () {
+    final centres = _inkCentres('assets/fonts/SnippetIcons.ttf');
+    expect(centres, isNotEmpty);
+    // 10 units is 0.2 px at 20 pt. Only the two right-pointing triangles
+    // (play, send) carry an optical shift, and only sideways.
+    expect(centres.where((c) => c.$2.abs() > 10), isEmpty);
+    expect(centres.where((c) => c.$1.abs() > 10).length, lessThanOrEqualTo(2));
+    expect(centres.where((c) => c.$1.abs() > 30), isEmpty);
   });
 
   testWidgets('AppIcon stays centred when a wider leading slot constrains it',
@@ -77,8 +116,8 @@ void main() {
       ),
     );
     final slot = tester.getRect(find.byKey(const ValueKey('wide-slot')));
-    // 'check' is a Quiet v4 glyph now: an SvgPicture, still centred.
-    final glyph = tester.getRect(find.byType(SvgPicture));
+    // 'check' draws from the SnippetIcons font, still centred.
+    final glyph = tester.getRect(find.byType(Icon));
     expect(glyph.center.dx, closeTo(slot.center.dx, 0.01));
   });
 
@@ -133,7 +172,7 @@ void main() {
       ),
     );
     Rect iconRect(String row) => tester.getRect(find.descendant(
-        of: find.byKey(ValueKey(row)), matching: find.byType(SvgPicture)));
+        of: find.byKey(ValueKey(row)), matching: find.byType(Icon)));
     Rect labelRect(String row, String label) => tester.getRect(find.descendant(
         of: find.byKey(ValueKey(row)), matching: find.text(label)));
 

@@ -16,6 +16,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     // Keep any reconnect status until a frame arrives; clearing it per attempt
     // made the indicator flicker through every backoff step.
     _freshConn = true;
+    _termAttached = false;
     // A history request belonging to the dead socket must not block retries forever.
     _loadingOlderTranscript = false;
     _serverSupportsHeartbeat = false;
@@ -27,6 +28,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     final ch = widget.client.attach(
       widget.sessionId,
       packed: true,
+      inventory: !kMobile,
       resumeFrom: resume?.$1,
       resumeAt: resume?.$2,
     );
@@ -107,6 +109,13 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       // fromJson wiped the transcript to empty until the next real state
       // frame (often only after a TUI-side persist).
       final wire = j['wire'] as String? ?? 'snapshot';
+      // Which shells still run is known before typing or sizes go out again.
+      if (wire == 'term' && j['op'] == 'list') {
+        if (!kMobile) _applyTermList(j['shells']);
+        if (!_termAttached) _termsBack();
+        return;
+      }
+      if (!_termAttached) _termsBack();
       if (wire == 'hb') {
         _serverSupportsHeartbeat = true;
         return;
@@ -260,6 +269,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       // the same nonce so the server deduplicates if it DID land.
       if (_freshConn && (wire != 'delta' || j['resumed'] == true)) {
         _freshConn = false;
+        _onLeadUnread();
         for (var i = 0; i < _pending.length; i++) {
           final m = _pending[i];
           final nonce = i < _pendingNonce.length ? _pendingNonce[i] : null;
@@ -318,9 +328,8 @@ extension _SessionScreenSocketExt on _SessionScreenState {
               (cur.status == 'waiting_for_input' &&
                   cur.pendingQuestion != null);
       // The transcript also draws the run spinner and live lane cards.
-      final chromeChanged = cur == null ||
-          next.status != cur.status ||
-          j.containsKey('lanes');
+      final chromeChanged =
+          cur == null || next.status != cur.status || j.containsKey('lanes');
       if (eventsChanged || questionFlipped || chromeChanged) {
         _transcriptDirty = true;
       }
@@ -351,8 +360,10 @@ extension _SessionScreenSocketExt on _SessionScreenState {
           if (mounted && !_live) _park();
         });
       }
+      if (next.status != 'running') _stopSettled();
       _setState(() {
         _state = next;
+        if (next.status == 'running') _transcriptOpen = true;
         if (!_isLead) {
           final nextTitle = next.title ?? widget.title;
           if (nextTitle != _title && nextTitle.isNotEmpty) {
@@ -376,6 +387,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
           }
         }
       });
+      _settleShared();
       widget.onMacStatus?.call(next, next.status == 'running');
       // The turn just landed: if this screen is showing and the app is in
       // front, the finished result counts as seen for "Came back".
@@ -398,7 +410,14 @@ extension _SessionScreenSocketExt on _SessionScreenState {
           session: widget.sessionId,
           workspace: next.workspace,
         );
-        if (kMacOS && cur != null && next.events.length > cur.events.length) {
+        // An agent's session stays quiet here; the service alerts when it
+        // needs the user.
+        if (kMacOS &&
+            (_isLead ||
+                (knownSessions[widget.sessionId] ?? _me)?.agentManaged ==
+                    false) &&
+            cur != null &&
+            next.events.length > cur.events.length) {
           final added = next.events.sublist(cur.events.length);
           for (final e in added.reversed) {
             final kind = e['kind'] as String? ?? '';
@@ -434,7 +453,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
         }
       }
       widget.onMacControls
-          ?.call(() => _send({'kind': 'interrupt'}), _performMacAction);
+          ?.call(_interrupt, _performMacAction);
       // Re-arm (or cancel) the ack watchdog against the new _pending state.
       _armAckWatchdog();
       if (follow) _scheduleBottom();
@@ -447,9 +466,8 @@ extension _SessionScreenSocketExt on _SessionScreenState {
 
   void _armLivenessWatchdog(WebSocketChannel ch, {bool initial = false}) {
     _connectionWatchdog?.cancel();
-    final wait = initial
-        ? const Duration(seconds: 10)
-        : const Duration(seconds: 8);
+    final wait =
+        initial ? const Duration(seconds: 10) : const Duration(seconds: 8);
     _connectionWatchdog = Timer(wait, () {
       if (_closed || _parked || !identical(ch, _channel)) return;
       if (initial) {
@@ -519,6 +537,13 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     _connectionWatchdog?.cancel();
     _connectionWatchdog = null;
     _channel = null;
+    if (!kMobile && _termAttached) {
+      _termAttached = false;
+      if (_terms.isNotEmpty && mounted) {
+        _setState(() {});
+        _publishTerminals();
+      }
+    }
     const stepsMs = [200, 800, 2000, 4000, 8000, 12000];
     final delayMs = stepsMs[_reconnectAttempt.clamp(0, stepsMs.length - 1)];
     _reconnectAttempt++;
@@ -528,13 +553,29 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       if (mounted && !_closed && _channel == null && _connError == null) {
         _setState(() => _connError = _SessionScreenState._reconnecting);
       }
+      if (mounted && !_closed && _channel == null) _firstLoadFailed();
     });
-    if (_reconnectAttempt >= 6 && _connError == _SessionScreenState._reconnecting && mounted) {
+    if (_reconnectAttempt >= 6 &&
+        _connError == _SessionScreenState._reconnecting &&
+        mounted) {
       _setState(() => _connError = _SessionScreenState._unreachable);
     }
     _reconnectTimer = Timer(Duration(milliseconds: delayMs), () {
       if (!_closed) _connect();
     });
+  }
+
+  void _termsBack() {
+    _termAttached = true;
+    if (kMobile || _terms.isEmpty || !mounted) return;
+    _setState(() {});
+    if (_termResized) {
+      _termResized = false;
+      for (final t in _terms) {
+        if (t.alive) _termResizeFor(t.id, t.cols, t.rows);
+      }
+    }
+    _publishTerminals();
   }
 
   // Stream frames may be a full buffer or a tailed snippet (`…\\n\\n` + last

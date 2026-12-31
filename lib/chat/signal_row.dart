@@ -2,15 +2,22 @@
 // errors, coordination envelopes. A dot (a glyph only for trouble), one sentence, an optional
 // time, one optional action and a sub line.
 
+import '../desk/reader/density.dart' show kQuietPhoneRow;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart' show DaemonClient;
-import '../models.dart' show InferenceProfile, agentIdTitle;
+import '../desk/desk_lines.dart' show DeskAct;
+import '../desk_tokens.dart';
+import 'event_line.dart';
+import '../mochi.dart' show agentCharacters;
+import '../models.dart' show InferenceProfile, agentIdTitle, senderAgentId;
 import '../envelope.dart';
 import '../platform.dart';
 import '../theme.dart';
+import 'brief_disclosure.dart' show CardMarkdownBody;
+import 'fold_card.dart' show CardRowPress;
 import '../widgets.dart';
 import '../tap_detector.dart';
 import '../clock.dart';
@@ -91,12 +98,32 @@ class SignalRow extends StatelessWidget {
     );
   }
 
+  Widget _event() {
+    final trouble = tone == SignalTone.danger;
+    final under = sub?.trim() ?? '';
+    final act = action;
+    return EventLine(
+      lead: leading ??
+          AppIcon(icon ?? (trouble ? 'alert-triangle' : 'info'),
+              size: 14, color: trouble ? AppColors.danger : Desk.time),
+      words: signalSpans(text,
+          eventInk(trouble ? AppColors.fg1 : AppColors.fg2)),
+      time: time ?? '',
+      trailing: [if (act != null) DeskAct(act, onTap: onAction)],
+      onTap: onTap,
+      body: under.isEmpty
+          ? null
+          : Text(under, style: eventInk(Desk.time)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    if (!kMobile && !center) return _event();
     final trouble = tone == SignalTone.danger;
     final base = sans(kMobile ? 14 : 13,
-        height: 1.35,
+        height: kMobile ? 20 / 14 : 1.35,
         weight: trouble ? FontWeight.w500 : null,
         color: trouble ? AppColors.fg1 : AppColors.fg2);
     final sentence = Text.rich(
@@ -136,7 +163,7 @@ class SignalRow extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onAction,
             child: SizedBox(
-              height: kMobile ? 44 : 28,
+              height: kMobile ? kQuietPhoneRow : 28,
               child: Center(
                 child: Text(action!,
                     style: sans(12, weight: FontWeight.w500, color: AppColors.fg1)),
@@ -149,35 +176,17 @@ class SignalRow extends StatelessWidget {
     final padded = ConstrainedBox(
       // Only a row you can tap needs the 48 target; a plain notice keeps
       // the transcript's rhythm so one-line and two-line rows space evenly.
-      constraints: BoxConstraints(
-          minHeight: !kMobile
-              ? 28
-              : onTap != null || action != null
-                  ? 48
-                  : 32),
+      // On the phone every quiet line is one height, its tap area running
+      // into the gaps above and below its words.
+      constraints:
+          BoxConstraints(minHeight: !kMobile ? 28 : kQuietPhoneRow),
       child: Align(
           alignment: center ? Alignment.center : Alignment.centerLeft,
           child: row),
     );
     if (onTap == null) return padded;
-    return _LineTarget(onTap: onTap!, child: padded);
+    return CardRowPress(onTap: onTap!, child: padded);
   }
-}
-
-class _LineTarget extends StatelessWidget {
-  const _LineTarget({required this.onTap, required this.child});
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: child,
-        ),
-      );
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +210,24 @@ String agentDisplayName(String raw, [Map<String, String>? known]) {
     return 'Lead';
   }
   return agentIdTitle(id);
+}
+
+/// The id the agents list keys an agent by, for a sender as a message names
+/// it: its id, `agent:id`, its desk session, or its display name. Null when
+/// no agent we know of matches, so the caller shows a neutral mark and not a
+/// face made up from the string.
+String? knownAgentId(String raw, [Map<String, String>? known]) {
+  final id = senderAgentId(raw);
+  if (id == null) return null;
+  final names = known ?? agentNames.value;
+  if (id == 'lead' || id == 'snippet' || names.containsKey(id)) return id;
+  if (agentCharacters.value.containsKey(id)) return id;
+  final want = id.toLowerCase();
+  for (final e in names.entries) {
+    if (e.value.trim().toLowerCase() == want) return e.key;
+  }
+  // Names not loaded yet: keep the id, the best we have.
+  return names.isEmpty ? id : null;
 }
 
 final _namesLoadedFor = <DaemonClient, DateTime>{};
@@ -440,7 +467,9 @@ Future<void> showSignalDetails(BuildContext context,
             Flexible(
               child: SingleChildScrollView(
                 padding: EdgeInsets.all(S.s12),
-                child: SelectableText(body, style: textStyle),
+                child: isCode
+                    ? SelectableText(body, style: textStyle)
+                    : CardMarkdownBody(body: body, style: textStyle),
               ),
             ),
           ],
@@ -458,7 +487,9 @@ Future<void> showSignalDetails(BuildContext context,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        SelectableText(body, style: textStyle),
+        isCode
+                    ? SelectableText(body, style: textStyle)
+                    : CardMarkdownBody(body: body, style: textStyle),
         if (body.trim().isNotEmpty) ...[
           SizedBox(height: S.s16),
           Align(

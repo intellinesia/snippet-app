@@ -49,6 +49,7 @@ class QuietSessionsScreen extends StatefulWidget {
     required this.agents,
     required this.onOpenSession,
     this.onSessionActions,
+    this.swipeActions,
     this.onNew,
     this.selecting = false,
     this.selected = const {},
@@ -77,6 +78,9 @@ class QuietSessionsScreen extends StatefulWidget {
   final List<CoordinationAgent> agents;
   final void Function(SessionInfo s) onOpenSession;
   final void Function(SessionInfo s)? onSessionActions;
+
+  /// The actions a row shows when swiped left (pin, rename, delete).
+  final List<SwipeAction> Function(SessionInfo s)? swipeActions;
 
   @override
   State<QuietSessionsScreen> createState() => _QuietSessionsScreenState();
@@ -135,15 +139,30 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
                     ),
                   );
               return Column(mainAxisSize: MainAxisSize.min, children: [
-                MkGroup(flush: true, header: 'Sort', children: [
-                  opt('Recent activity', !_byName, () => _byName = false),
-                  opt('Name', _byName, () => _byName = true),
-                ]),
-                MkGroup(flush: true, header: 'Show', children: [
-                  for (final f in SessionsFilter.values)
-                    opt(_filterLabel(f), _filter == f,
-                        () => _filter = f),
-                ]),
+                // Scrolls so large text and landscape keep Done in reach.
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      MkGroup(flush: true, header: 'Sort', children: [
+                        opt('Recent activity', !_byName,
+                            () => _byName = false),
+                        opt('Name', _byName, () => _byName = true),
+                      ]),
+                      MkGroup(flush: true, header: 'Show', children: [
+                        for (final f in SessionsFilter.values)
+                          opt(_filterLabel(f), _filter == f,
+                              () => _filter = f),
+                      ]),
+                    ]),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48)),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text('Done',
+                      style: sans(15, weight: W.label, color: AppColors.fg1)),
+                ),
               ]);
             }));
   }
@@ -254,7 +273,7 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
 
     Widget? empty;
     if (widget.loading && all.isEmpty) {
-      children.add(const ListSkeleton());
+      children.add(const PhoneListSkeleton(lead: BoneLead.ring));
     } else if (shown.isEmpty) {
       empty = q.isNotEmpty
           ? MkSearchEmpty(
@@ -267,6 +286,7 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
               none: all.isEmpty,
               filter: _filter,
               onNew: widget.onNew,
+              onShowAll: () => setState(() => _filter = SessionsFilter.all),
             );
     } else if (_filter == SessionsFilter.all) {
       // All: needs-you first, then working, then the day buckets.
@@ -357,6 +377,14 @@ class _QuietSessionsScreenState extends State<QuietSessionsScreen> {
 
   Widget _row(SessionInfo s, Map<String, String> names) {
     final sel = widget.selecting && widget.selected.contains(s.id);
+    final row = _indexRow(s, names, sel);
+    final actions = widget.selecting ? null : widget.swipeActions?.call(s);
+    if (actions == null || actions.isEmpty) return row;
+    return SwipeRow(
+        key: ValueKey('swipe-${s.id}'), actions: actions, child: row);
+  }
+
+  Widget _indexRow(SessionInfo s, Map<String, String> names, bool sel) {
     return SessionIndexRow(
       session: s,
       owner: _agentName(s, names),
@@ -674,15 +702,20 @@ class SpinnerGlyph extends StatelessWidget {
 }
 
 class _Empty extends StatelessWidget {
-  const _Empty({required this.none, required this.filter, this.onNew});
+  const _Empty(
+      {required this.none,
+      required this.filter,
+      this.onNew,
+      required this.onShowAll});
   final bool none;
   final SessionsFilter filter;
   final VoidCallback? onNew;
+  final VoidCallback onShowAll;
 
   @override
   Widget build(BuildContext context) {
     final (head, sub) = none
-        ? ('No sessions', 'Start one from a folder on your Mac.')
+        ? ('No sessions', 'Start one from a folder on your computer.')
         : switch (filter) {
             SessionsFilter.working => (
                 'Nothing working',
@@ -703,8 +736,14 @@ class _Empty extends StatelessWidget {
       mood: none ? EmptyMood.fresh : EmptyMood.resting,
       character: none ? '01' : '14',
       body: sub,
-      actionLabel: none && onNew != null ? 'Start a session' : null,
-      onAction: onNew,
+      actionLabel: none
+          ? (onNew != null ? 'Start a session' : null)
+          : filter == SessionsFilter.all
+              ? null
+              : 'Show all',
+      actionKey: none ? null : const ValueKey('empty-show-all'),
+      quiet: !none,
+      onAction: none ? onNew : onShowAll,
     );
   }
 }

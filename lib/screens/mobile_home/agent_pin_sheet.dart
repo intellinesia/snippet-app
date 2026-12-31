@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../../components.dart';
 import '../../dialog_widgets.dart';
@@ -24,16 +25,37 @@ Future<void> showAgentPinSheet(BuildContext context, CoordinationAgent a,
                   : 'Show it under Pinned'),
         ]),
       ));
-  if (pick != true) return;
+  if (pick != true || !context.mounted) return;
+  await _setPin(context, a, host: host, pin: !pinned);
+}
+
+/// Names Pin or Unpin to screen readers on a row that also has press and hold.
+Widget agentPinSemantics(BuildContext context, CoordinationAgent a,
+    {Key? key, required String host, required Widget child}) {
+  final pinned = Pins.instance.isPinned(Pins.agent, a.id, host: host);
+  return Semantics(
+    key: key,
+    customSemanticsActions: {
+      CustomSemanticsAction(label: pinned ? 'Unpin' : 'Pin'): () =>
+          _setPin(context, a, host: host, pin: !pinned),
+    },
+    child: child,
+  );
+}
+
+Future<void> _setPin(BuildContext context, CoordinationAgent a,
+    {required String host, required bool pin}) async {
+  // Already as asked, perhaps changed meanwhile: a toggle would undo it.
+  if (Pins.instance.isPinned(Pins.agent, a.id, host: host) == pin) return;
   try {
     await Pins.instance.toggle(Pins.agent, a.id, host: host, strict: true);
   } on PinSaveError {
     if (context.mounted) {
       toast(
           context,
-          pinned
-              ? "Couldn't unpin ${a.shortName}"
-              : "Couldn't pin ${a.shortName}",
+          pin
+              ? "Couldn't pin ${a.shortName}"
+              : "Couldn't unpin ${a.shortName}",
           danger: true);
     }
   }

@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'chat/event_line.dart';
+import 'desk_tokens.dart';
 import 'package:flutter/material.dart';
 
-import 'mobile_kit/cards.dart' show MkNotice;
+import 'connection_strip.dart';
+
+import 'chat/fold_card.dart' show kCardRadius;
 import 'tap_detector.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'toast_avoid.dart';
 import 'widgets.dart';
+import 'fill_decoration.dart';
 
 // Quiet design language: shared pieces. Surfaces separate by tone, hairlines
 // only where structure needs them, amber only for "needs you" (with the hand
@@ -147,7 +152,7 @@ class _QuietRowState extends State<QuietRow> {
     final body = AnimatedContainer(
       duration: Motion.press,
       margin: EdgeInsets.symmetric(horizontal: S.s4),
-      decoration: BoxDecoration(
+      decoration: FillDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(14),
       ),
@@ -216,6 +221,16 @@ class _QuietRecoveredLineState extends State<QuietRecoveredLine> {
   Widget build(BuildContext context) {
     final detail = widget.detail?.trim() ?? '';
     final expandable = detail.isNotEmpty;
+    if (!kMobile) {
+      return EventLine(
+        lead: AppIcon('check', size: 14, color: Desk.time),
+        words: [TextSpan(text: widget.summary)],
+        body: expandable
+            ? SelectableText(detail,
+                style: codeMono(12.5, height: 20 / 12.5, color: Desk.time))
+            : null,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -283,7 +298,7 @@ class QuietNeedsYou extends StatelessWidget {
     padding: EdgeInsets.all(S.s12),
     decoration: BoxDecoration(
       color: AppColors.surface1,
-      borderRadius: BorderRadius.circular(R.of(14)),
+      borderRadius: BorderRadius.circular(kCardRadius),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -366,45 +381,18 @@ String _shortName(String n) =>
     n.length <= 24 ? n : '${n.substring(0, 23)}\u2026';
 
 class _QuietOfflineBannerState extends State<QuietOfflineBanner> {
-  bool _retrying = false;
-
-  Future<void> _retry() async {
-    if (_retrying) return;
-    setState(() => _retrying = true);
-    try {
-      await widget.onRetry?.call();
-    } finally {
-      if (mounted) setState(() => _retrying = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) => ToastAvoid(child: _body(context));
 
-  Widget _body(BuildContext context) {
-    final retry = widget.onRetry != null;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: MkNotice(
-          key: const ValueKey('offline-banner'),
-          margin: EdgeInsets.zero,
-          icon: 'wifi-off',
-          // Only the name is shortened, never the words.
-          title: '${_shortName(widget.machine)} offline, showing cached',
-          subtitle: widget.since == null
-              ? null
-              : 'Last updated ${widget.since}. Replies send when it is back.',
-          action: retry ? 'Retry' : null,
-          actionBusy: _retrying,
-          actionKey: const ValueKey('offline-retry'),
-          onAction: _retrying ? null : _retry,
-        ),
-      ),
-    );
-  }
+  // One slim line over the last copy: what is wrong and Try again. The words
+  // that the list is the last copy were a second line nobody needed.
+  Widget _body(BuildContext context) => ConnectionStrip(
+        key: const ValueKey('offline-banner'),
+        message: "Couldn't reach ${_shortName(widget.machine)}",
+        action: 'Try again',
+        onAction: widget.onRetry,
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      );
 }
 
 /// The places, in order. Phone shows Agents, Sessions, Artifacts, Tasks.

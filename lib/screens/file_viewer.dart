@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
+import '../plain_error.dart';
 import '../preview_canvas.dart'
     show PreviewBar, PreviewBarSlot, PreviewCanvasScope, PreviewTool, showPreviewCanvas;
 import 'file_preview_parts.dart';
@@ -30,6 +31,8 @@ import '../media_views.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'editor.dart';
+import '../mobile_kit/controls.dart' show MkSegments;
+import '../fill_decoration.dart';
 
 /// The surface a phone can show. `onOpenFile` opens the file as a shell TAB,
 /// which is a desktop concept: the phone shell renders `_activeTab`, and a file
@@ -252,7 +255,7 @@ class _FileViewerState extends State<FileViewer> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        toast(context, '$e', danger: true);
+        toast(context, thrownText(e), danger: true);
       }
     }
   }
@@ -279,6 +282,22 @@ class _FileViewerState extends State<FileViewer> {
   bool get _isMarkdown => const {'md', 'markdown', 'mdx'}.contains(_ext);
   bool _source = false;
 
+  /// Preview and Source: the shared compact switch on phones, the pane
+  /// pills on desktop.
+  List<Widget> _modeTabs() => kMobile
+      ? [
+          MkSegments<bool>(
+              items: const [(false, 'Preview', null), (true, 'Source', null)],
+              selected: _source,
+              hit: false,
+              onSelect: (v) => setState(() => _source = v)),
+        ]
+      : [
+          _modeTab('Preview', !_source, () => setState(() => _source = false)),
+          SizedBox(width: S.s4),
+          _modeTab('Source', _source, () => setState(() => _source = true)),
+        ];
+
   Widget _modeTab(String label, bool on, VoidCallback onTap) => InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(kMobile ? R.md : PaneRow.radius),
@@ -288,7 +307,7 @@ class _FileViewerState extends State<FileViewer> {
           alignment: kMobile ? null : Alignment.center,
           padding: EdgeInsets.symmetric(
               horizontal: S.of(10), vertical: kMobile ? S.s4 : 0),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: on
                 ? (kMobile ? AppColors.surface2 : PaneRow.plate)
                 : Colors.transparent,
@@ -347,7 +366,7 @@ class _FileViewerState extends State<FileViewer> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _downloading = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -394,9 +413,7 @@ class _FileViewerState extends State<FileViewer> {
       modified: _dirty || (marks != null && !marks.isEmpty),
       leading: [
         if (text && _isMarkdown) ...[
-          _modeTab('Preview', !_source, () => setState(() => _source = false)),
-          SizedBox(width: S.s4),
-          _modeTab('Source', _source, () => setState(() => _source = true)),
+          ..._modeTabs(),
           SizedBox(width: S.s8),
         ],
       ],
@@ -433,7 +450,7 @@ class _FileViewerState extends State<FileViewer> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _loading = false;
         });
       }
@@ -525,11 +542,7 @@ class _FileViewerState extends State<FileViewer> {
               leading: [
                 if (f != null && !f.binary && !_isMedia && _isMarkdown) ...[
                   SizedBox(width: S.s8),
-                  _modeTab('Preview', !_source,
-                      () => setState(() => _source = false)),
-                  SizedBox(width: S.s4),
-                  _modeTab('Source', _source,
-                      () => setState(() => _source = true)),
+                  ..._modeTabs(),
                 ],
               ],
               tools: [
@@ -594,7 +607,7 @@ class _FileViewerState extends State<FileViewer> {
                         errorBuilder: (ctx, e, st) => const EmptyState(
                             title: 'Couldn\u2019t load this image',
                             body:
-                                'It may have moved, or your Mac is out of reach.',
+                                'It may have moved, or your computer is out of reach.',
                             mood: EmptyMood.error,
                             character: '36'),
                       ),
@@ -604,7 +617,10 @@ class _FileViewerState extends State<FileViewer> {
               ),
             )
           else if (_isVideo && !kWindows)
-            Expanded(child: VideoPreview(url: widget.client.fileUrl(widget.path)))
+            Expanded(
+                child: VideoPreview(
+                    url: widget.client.fileUrl(widget.path),
+                    onDownload: _download))
           else if (_isVideo)
             Expanded(
               child: EmptyState(
@@ -621,6 +637,7 @@ class _FileViewerState extends State<FileViewer> {
               child: AudioPreview(
                 url: widget.client.fileUrl(widget.path),
                 name: widget.name,
+                onDownload: _download,
               ),
             )
           else if (_loading && kMobile)
@@ -639,8 +656,9 @@ class _FileViewerState extends State<FileViewer> {
             Expanded(
                 child: EmptyState(
                     icon: 'alert-triangle',
-                    title: 'Failed to load',
-                    body: _error!))
+                    title: "Couldn't load this file",
+                    body: 'Check the connection and try again.',
+                    action: Btn('Try again', onTap: _load)))
           else if (f!.binary && kMobile)
             Expanded(
                 child: PreviewNotice(
@@ -684,11 +702,7 @@ class _FileViewerState extends State<FileViewer> {
               _FileToolbar(
                 leading: [
                   if (_isMarkdown) ...[
-                    _modeTab('Preview', !_source,
-                        () => setState(() => _source = false)),
-                    SizedBox(width: S.s4),
-                    _modeTab('Source', _source,
-                        () => setState(() => _source = true)),
+                    ..._modeTabs(),
                   ],
                 ],
                 meta: widget.embedded ? meta : null,
@@ -764,9 +778,19 @@ class _FileViewerState extends State<FileViewer> {
 /// /fs/download URL, which serves a video content-type and Range requests — so
 /// playback streams and seeks instead of downloading the whole file first.
 /// A video at [url] with player controls; shared with the artifact viewer.
+Widget _cannotPlay(String title, VoidCallback? onDownload) => PreviewNotice(
+      icon: 'alert-triangle',
+      title: title,
+      line: 'Download it to play it in another app.',
+      actions: [if (onDownload != null) ('Download', onDownload, true)],
+    );
+
 class VideoPreview extends StatefulWidget {
   final String url;
-  const VideoPreview({super.key, required this.url});
+
+  /// Desktop: offered when the video cannot play here.
+  final VoidCallback? onDownload;
+  const VideoPreview({super.key, required this.url, this.onDownload});
   @override
   State<VideoPreview> createState() => VideoPreviewState();
 }
@@ -834,7 +858,7 @@ class VideoPreviewState extends State<VideoPreview> {
         failed.removeListener(_onValue);
         failed.dispose();
       }
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -857,6 +881,10 @@ class VideoPreviewState extends State<VideoPreview> {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     if (_error != null) {
+      if (!kMobile) {
+        return _cannotPlay(
+            "This video can't play here", widget.onDownload);
+      }
       return EmptyState(
           icon: 'alert-triangle', title: "Can't play video", body: _error!);
     }
@@ -879,7 +907,11 @@ class VideoPreviewState extends State<VideoPreview> {
 class AudioPreview extends StatefulWidget {
   final String url;
   final String name;
-  const AudioPreview({super.key, required this.url, required this.name});
+
+  /// Desktop: offered when the recording cannot play here.
+  final VoidCallback? onDownload;
+  const AudioPreview(
+      {super.key, required this.url, required this.name, this.onDownload});
   @override
   State<AudioPreview> createState() => AudioPreviewState();
 }
@@ -919,7 +951,7 @@ class AudioPreviewState extends State<AudioPreview> {
       if (!mounted) return;
       setState(() => _ready = true);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -933,7 +965,7 @@ class AudioPreviewState extends State<AudioPreview> {
         await _player.play(UrlSource(widget.url));
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = thrownText(e));
     }
   }
 
@@ -957,6 +989,10 @@ class AudioPreviewState extends State<AudioPreview> {
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     if (_error != null) {
+      if (!kMobile) {
+        return _cannotPlay(
+            "This recording can't play here", widget.onDownload);
+      }
       return EmptyState(
           icon: 'alert-triangle', title: "Can't play audio", body: _error!);
     }
@@ -1269,14 +1305,14 @@ class _GutterMarks extends LeafRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _MarksRender(notifier, marks, AppColors.ok, AppColors.run);
+      _MarksRender(notifier, marks, AppColors.ok, AppColors.busy);
 
   @override
   void updateRenderObject(BuildContext context, _MarksRender r) => r
     ..notifier = notifier
     ..marks = marks
     ..ok = AppColors.ok
-    ..run = AppColors.run;
+    ..run = AppColors.busy;
 }
 
 class _MarksRender extends RenderBox {

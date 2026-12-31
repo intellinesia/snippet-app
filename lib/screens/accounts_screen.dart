@@ -3,13 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../api.dart';
+import '../desk/desk_button.dart';
 import '../desktop_layout.dart';
 import '../mobile_kit.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
+import '../text_size.dart';
 import '../theme.dart';
 import '../inline_flow.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../widgets.dart';
 import 'classifier_settings.dart';
 import 'shell_nav.dart';
@@ -129,24 +134,30 @@ class _UsageMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = percent.clamp(0, 100).toDouble();
     final fill = _meterFill(p);
+    final style = sans(kMobile ? 13 : 12, color: AppColors.fg3);
+    final name = Text(label, style: style);
+    final used = Text('${p.round()}%',
+        textAlign: TextAlign.right,
+        style: style
+            .copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
+    final bar = ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: LinearProgressIndicator(
+            value: p / 100,
+            minHeight: kMobile ? 6 : 4,
+            backgroundColor: AppColors.surface3,
+            color: fill));
+    if (largeDesktopText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [Expanded(child: name), const SizedBox(width: 8), used]),
+        const SizedBox(height: 4),
+        bar,
+      ]);
+    }
     return Row(children: [
-      SizedBox(
-          width: 56,
-          child: Text(label, style: sans(kMobile ? 13 : 12, color: AppColors.fg3))),
-      Expanded(
-          child: ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                  value: p / 100,
-                  minHeight: kMobile ? 6 : 4,
-                  backgroundColor: AppColors.surface3,
-                  color: fill))),
-      SizedBox(
-          width: 48,
-          child: Text('${p.round()}%',
-              textAlign: TextAlign.right,
-              style: sans(kMobile ? 13 : 12, color: AppColors.fg3).copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()]))),
+      SizedBox(width: 56, child: name),
+      Expanded(child: bar),
+      SizedBox(width: 48, child: used),
     ]);
   }
 }
@@ -174,6 +185,9 @@ Widget _accountTop(String name, Account account) {
               style: sans(kMobile ? 14 : 12,
                   color:
                       limited != null ? AppColors.danger : AppColors.accent)),
+      ] else if (!kMobile && _usageLine(account.usage) != null) ...[
+        const SizedBox(width: 12),
+        _usageLine(account.usage)!,
       ],
     ]),
   );
@@ -183,6 +197,22 @@ Widget _accountTop(String name, Account account) {
 // (amber means the user is needed).
 Color _meterFill(double percent) =>
     percent >= 85 ? AppColors.danger : AppColors.accent;
+
+/// "5 hours 8%, week 20%": an account waiting its turn, without the bars.
+Widget? _usageLine(AccountUsage? usage) {
+  final ws = _usageWindows(usage);
+  if (ws.isEmpty) return null;
+  final line = [
+    for (final w in ws)
+      '${w.label} ${w.window.usedPercent.clamp(0, 100).round()}%'
+  ].join(', ');
+  return Text(line[0] + line.substring(1).toLowerCase(),
+      style: sans(12,
+          tabular: true,
+          color: ws.any((w) => w.window.usedPercent >= 85)
+              ? AppColors.danger
+              : AppColors.fg3));
+}
 
 Widget? _accountMeters(AccountUsage? usage) {
   final ws = _usageWindows(usage);
@@ -214,7 +244,8 @@ class AccountsScreen extends StatefulWidget {
   State<AccountsScreen> createState() => AccountsScreenState();
 }
 
-class AccountsScreenState extends State<AccountsScreen> {
+class AccountsScreenState extends State<AccountsScreen>
+    with SettingsDraft, SettingsSaves {
   Map<String, List<Account>> _accounts = {};
   Object? _error;
   bool _loading = true;
@@ -233,6 +264,27 @@ class AccountsScreenState extends State<AccountsScreen> {
   })? _pendingSignIn;
   String? _removingAccount;
   final _nameField = TextEditingController();
+  final _tokenFocus = FocusNode();
+  final _codeFocus = FocusNode();
+  String _nameWas = '';
+
+  @override
+  bool get draftDirty {
+    if (kMobile) return false;
+    if (_addProvider != null) {
+      return _token.text.isNotEmpty || _label.text.isNotEmpty;
+    }
+    if (_pendingSignIn != null) return _code.text.isNotEmpty;
+    return _renaming && _nameField.text.trim() != _nameWas;
+  }
+
+  @override
+  void discardDraft() {
+    _token.clear();
+    _label.clear();
+    _code.clear();
+    setState(() => _renaming = false);
+  }
   final _token = TextEditingController();
   final _label = TextEditingController();
   final _code = TextEditingController();
@@ -256,6 +308,8 @@ class AccountsScreenState extends State<AccountsScreen> {
   void dispose() {
     _poll?.cancel();
     _nameField.dispose();
+    _tokenFocus.dispose();
+    _codeFocus.dispose();
     _token.dispose();
     _label.dispose();
     _code.dispose();
@@ -297,23 +351,33 @@ class AccountsScreenState extends State<AccountsScreen> {
     }
   }
 
-  Future<void> _mutate(
+  Future<void> _apply(
       Future<Map<String, dynamic>> Function() action, String provider) async {
+    final result = await action();
+    final listing = result[provider];
+    if (listing is List) {
+      final updated = Map<String, List<Account>>.from(_accounts);
+      updated[provider] = listing
+          .map((a) => Account.fromJson((a as Map).cast<String, dynamic>()))
+          .toList();
+      if (mounted) setState(() => _accounts = updated);
+    } else {
+      await _load();
+    }
+  }
+
+  Future<void> _mutate(
+      Future<Map<String, dynamic>> Function() action, String provider,
+      {required String row, Object? value}) async {
+    if (!kMobile) {
+      await saveRow(row, value, () => _apply(action, provider));
+      return;
+    }
     setState(() => _busy = true);
     try {
-      final result = await action();
-      final listing = result[provider];
-      if (listing is List) {
-        final updated = Map<String, List<Account>>.from(_accounts);
-        updated[provider] = listing
-            .map((a) => Account.fromJson((a as Map).cast<String, dynamic>()))
-            .toList();
-        if (mounted) setState(() => _accounts = updated);
-      } else {
-        await _load();
-      }
+      await _apply(action, provider);
     } catch (e) {
-      if (mounted) _message('$e');
+      if (mounted) _message(thrownText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -364,7 +428,7 @@ class AccountsScreenState extends State<AccountsScreen> {
       }
       await _signIn(provider, id, result);
     } catch (e) {
-      if (mounted) _message('$e');
+      if (mounted) _message(thrownText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -437,7 +501,9 @@ class AccountsScreenState extends State<AccountsScreen> {
       await _mutate(
           () => widget.client
               .updateAccount(provider, id: account.id, label: label),
-          provider);
+          provider,
+          row: _saveKey('name', provider, account),
+          value: label);
     }
   }
 
@@ -449,7 +515,8 @@ class AccountsScreenState extends State<AccountsScreen> {
         confirmLabel: 'Remove');
     if (yes) {
       await _mutate(
-          () => widget.client.removeAccount(provider, account.id), provider);
+          () => widget.client.removeAccount(provider, account.id), provider,
+          row: _saveKey('remove', provider, account));
     }
   }
 
@@ -461,7 +528,8 @@ class AccountsScreenState extends State<AccountsScreen> {
     await _mutate(
         () => widget.client.updateAccount(provider,
             order: reordered.map((a) => a.id).toList()),
-        provider);
+        provider,
+        row: _saveKey('order', provider, item));
   }
 
   // Order alone keeps skipping a limited account, so the daemon also clears its limit.
@@ -475,13 +543,19 @@ class AccountsScreenState extends State<AccountsScreen> {
             order: reordered.map((a) => a.id).toList(),
             id: item.id,
             primary: true),
-        provider);
+        provider,
+        row: _saveKey('primary', provider, item));
   }
 
   static bool _canMakePrimary(Account a, int index) =>
       !a.active || index > 0 || a.limitedUntil != null;
 
   String _title(String provider) => accountProviderTitle(provider);
+
+  // Desktop never shows a whole account id as a name.
+  static String _maskedId(Account a) => a.id == 'main'
+      ? 'Main account'
+      : 'Account ending ${a.id.substring(a.id.length > 4 ? a.id.length - 4 : 0)}';
 
   bool _canRemove(String provider, Account account) =>
       (_kinds[provider]?.mainRemovable ?? true) || account.id != 'main';
@@ -499,8 +573,6 @@ class AccountsScreenState extends State<AccountsScreen> {
       anchor: anchor,
       below: true,
       alignEnd: true,
-      minWidth: 240,
-      maxWidth: 320,
       title: kMobile ? 'Add account' : null,
       items: [
         for (final e in _kinds.entries)
@@ -525,12 +597,8 @@ class AccountsScreenState extends State<AccountsScreen> {
           MkAction('plus', 'Add account', () => addAccount()),
         ])
       : Builder(
-          builder: (anchor) => Btn('Add account',
-              icon: 'plus',
-              small: true,
-              variant: BtnVariant.secondary,
-              disabled: _busy,
-              onTap: () => addAccount(anchor)),
+          builder: (anchor) => DeskButton('Add account',
+              primary: true, onTap: _busy ? null : () => addAccount(anchor)),
         );
 
   Iterable<String> get _signedIn => [
@@ -577,7 +645,7 @@ class AccountsScreenState extends State<AccountsScreen> {
             ],
           ),
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: S.s4),
+          padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s4 : 0),
           child: Text(
               'When an account reaches its 5-hour or weekly limit, Snippet moves to the next one in this order.',
               style: TS.meta()),
@@ -625,6 +693,7 @@ class AccountsScreenState extends State<AccountsScreen> {
     final token = _token.text.trim();
     if (pasted && token.isEmpty) {
       setState(() => _addError = kind.pasteEmptyError ?? 'Paste a token.');
+      _tokenFocus.requestFocus();
       return;
     }
     final label = _label.text.trim();
@@ -669,7 +738,7 @@ class AccountsScreenState extends State<AccountsScreen> {
         }
       }
     } catch (e) {
-      if (mounted) setState(() => _addError = '$e');
+      if (mounted) setState(() => _addError = thrownText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -686,6 +755,7 @@ class AccountsScreenState extends State<AccountsScreen> {
     final code = _code.text.trim();
     if (code.isEmpty) {
       setState(() => _addError = 'Paste the code from the sign-in page.');
+      _codeFocus.requestFocus();
       return;
     }
     setState(() {
@@ -706,7 +776,7 @@ class AccountsScreenState extends State<AccountsScreen> {
       });
       await _load();
     } catch (e) {
-      if (mounted) setState(() => _addError = '$e');
+      if (mounted) setState(() => _addError = thrownText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -719,8 +789,13 @@ class AccountsScreenState extends State<AccountsScreen> {
     await _mutate(
         () =>
             widget.client.updateAccount(provider, id: account.id, label: label),
-        provider);
+        provider,
+        row: _saveKey('name', provider, account),
+        value: label);
   }
+
+  static String _saveKey(String what, String provider, Account a) =>
+      '$what:$provider/${a.id}';
 
   Widget _desktop() {
     if (_addProvider != null) return _addPage(_addProvider!);
@@ -743,6 +818,11 @@ class AccountsScreenState extends State<AccountsScreen> {
       ),
       SizedBox(height: S.s8),
       _apiKeysGroup(),
+      if (_signedIn.isEmpty)
+        SettingsGroup(children: [
+          SettingsRow(
+              label: 'No signed-in accounts', trailing: _addAccountButton()),
+        ]),
       for (final provider in _signedIn)
         SettingsGroup(
           header: _title(provider),
@@ -751,8 +831,9 @@ class AccountsScreenState extends State<AccountsScreen> {
               _listRow(provider, account),
           ],
         ),
+      if (_signedIn.isNotEmpty)
       Padding(
-        padding: EdgeInsets.symmetric(horizontal: S.s4),
+        padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s4 : 0),
         child: Text(
             'When an account reaches its 5-hour or weekly limit, Snippet moves to the next one in this order.',
             style: TS.meta()),
@@ -761,11 +842,13 @@ class AccountsScreenState extends State<AccountsScreen> {
   }
 
   Widget _listRow(String provider, Account account) {
-    final name = account.label.isEmpty ? account.id : account.label;
+    final name = account.label.isEmpty ? _maskedId(account) : account.label;
     return SettingsRow(
       label: name,
       labelWidget: _accountTop(name, account),
-      subWidget: _accountMeters(account.usage),
+      subWidget: kMobile || account.active
+          ? _accountMeters(account.usage)
+          : null,
       onTap: () => _selectKey('$provider/${account.id}'),
     );
   }
@@ -779,7 +862,7 @@ class AccountsScreenState extends State<AccountsScreen> {
     final pasted = _usesPaste(kind);
     final fields = <Widget>[
       SettingsGroup(
-        footer: _addError ?? kind.footer,
+        footer: _addError == null ? kind.footer : shownError(_addError!),
         children: [
           if (pasted)
             SettingsRow(
@@ -787,6 +870,7 @@ class AccountsScreenState extends State<AccountsScreen> {
               sub: kind.pasteEmptyError,
               trailing: SettingsField(
                   controller: _token,
+                  focusNode: _tokenFocus,
                   hint: kind.pasteFieldHint,
                   mono: true,
                   obscure: true,
@@ -863,7 +947,7 @@ class AccountsScreenState extends State<AccountsScreen> {
 
     final group = SettingsGroup(
       footer: needsCode
-          ? _addError
+          ? (_addError == null ? null : shownError(_addError!))
           : 'Snippet picks the account up once you finish.',
       children: [
         if (needsCode && uri != null)
@@ -881,6 +965,7 @@ class AccountsScreenState extends State<AccountsScreen> {
             sub: 'Paste the code from the sign-in page.',
             trailing: SettingsField(
                 controller: _code,
+                focusNode: _codeFocus,
                 hint: 'Code from the sign-in page',
                 mono: true,
                 width: 240,
@@ -943,7 +1028,7 @@ class AccountsScreenState extends State<AccountsScreen> {
 
   Widget _accountPage(String provider, List<Account> accounts, int index) {
     final account = accounts[index];
-    final name = account.label.isEmpty ? account.id : account.label;
+    final name = account.label.isEmpty ? _maskedId(account) : account.label;
     final canRemove = _canRemove(provider, account);
     final limited = account.limitedUntil;
     final limitedLabel = limited == null ? null : rateResetLabel(limited);
@@ -962,9 +1047,13 @@ class AccountsScreenState extends State<AccountsScreen> {
             tooltip: 'Move down',
             onTap: _busy ? null : () => _move(provider, accounts, index, 1)),
     ]);
+    String on(String what) => _saveKey(what, provider, account);
+    final shownName = shownValue(on('name'), account.label);
     final detailBody = <Widget>[
+      savedRow(on('order'), const SizedBox.shrink(),
+          failed: "Couldn't move this account"),
       SettingsGroup(children: [
-        SettingsRow(
+        savedRow(on('name'), SettingsRow(
           label: 'Name',
           trailing: _renaming
               ? Row(mainAxisSize: MainAxisSize.min, children: [
@@ -981,15 +1070,16 @@ class AccountsScreenState extends State<AccountsScreen> {
                       onTap: () => setState(() => _renaming = false)),
                 ])
               : Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(name, style: sans(13, color: AppColors.fg2)),
+                  Text(shownName.isEmpty ? _maskedId(account) : shownName,
+                      style: sans(13, color: AppColors.fg2)),
                   SizedBox(width: S.s12),
                   Btn('Rename', variant: BtnVariant.surface, small: true,
                       onTap: () {
-                    _nameField.text = account.label;
+                    _nameWas = _nameField.text = account.label;
                     setState(() => _renaming = true);
                   }),
                 ]),
-        ),
+        )),
         // In the dialog the identity strip already carries status and id.
         if (!SettingsChromeScope.of(context) || limitedLabel != null)
           SettingsRow(
@@ -1000,7 +1090,7 @@ class AccountsScreenState extends State<AccountsScreen> {
                 dot: account.active),
           ),
         if (_canMakePrimary(account, index))
-          SettingsRow(
+          savedRow(on('primary'), SettingsRow(
             label: 'Make primary',
             sub: limited != null
                 ? 'Use this account now, even though its limit was reached.'
@@ -1010,7 +1100,7 @@ class AccountsScreenState extends State<AccountsScreen> {
                 small: true,
                 disabled: _busy,
                 onTap: () => _makePrimary(provider, accounts, index)),
-          ),
+          )),
         if (usage?.primary != null || usage?.secondary != null)
           SettingsRow(
             label: 'Usage',
@@ -1032,11 +1122,12 @@ class AccountsScreenState extends State<AccountsScreen> {
             trailing: Text(account.id, style: mono(13, color: AppColors.fg2)),
           ),
       ]),
+      savedRow(on('remove'), const SizedBox.shrink(),
+          failed: "Couldn't remove $name"),
       if (canRemove && _removingAccount == '$provider/${account.id}')
         SettingsGroup(children: [
           InlineConfirmStrip(
-            title:
-                'Remove ${account.label.isEmpty ? account.id : account.label}?',
+            title: 'Remove $name?',
             body:
                 'Snippet will stop switching to it from ${_title(provider)}.',
             onCancel: () {
@@ -1046,7 +1137,8 @@ class AccountsScreenState extends State<AccountsScreen> {
               setState(() => _removingAccount = null);
               await _mutate(
                   () => widget.client.removeAccount(provider, account.id),
-                  provider);
+                  provider,
+                  row: _saveKey('remove', provider, account));
             },
           ),
         ])
@@ -1073,7 +1165,9 @@ class AccountsScreenState extends State<AccountsScreen> {
           badge: Tag(account.active ? 'In use' : 'Standby',
               tone: account.active ? Tone.ok : Tone.neutral,
               dot: account.active),
-          subtitle: '${_title(provider)} · ${account.id}',
+          subtitle: account.label.isEmpty
+              ? _title(provider)
+              : '${_title(provider)} · ${_maskedId(account)}',
           trailing: (index > 0 || index < accounts.length - 1) ? reorder : null,
         ),
         footerLeft: canRemove && _removingAccount != '$provider/${account.id}'
@@ -1087,7 +1181,7 @@ class AccountsScreenState extends State<AccountsScreen> {
         footerRight: Btn('Done',
             small: true,
             variant: BtnVariant.secondary,
-            onTap: () => _selectKey(null)),
+            onTap: () => leaveDraft(() => _selectKey(null))),
         children: detailBody,
       );
     }
@@ -1111,50 +1205,70 @@ class AccountsScreenState extends State<AccountsScreen> {
         builder: (anchor) => SettingsRow(
               label: name,
               labelWidget: _accountTop(name, account),
-              subWidget: _accountMeters(account.usage),
+              subWidget: kMobile || account.active
+                  ? _accountMeters(account.usage)
+                  : null,
               // The row is the menu: order, rename and remove.
               onTap: _busy
                   ? null
                   : () async {
-                      final choice = await showAppMenu<String>(context,
+                      final choice = await showAnchoredMenu<String>(context,
                           anchor: anchor,
-                          minWidth: 180,
-                          items: [
-                            if (_canMakePrimary(account, index))
-                              appMenuItem(
-                                  value: 'primary',
-                                  label: 'Make primary',
-                                  icon: 'star'),
-                            if (index > 0)
-                              appMenuItem(
+                          title:
+                              '$name, ${index == 0 ? 'primary' : 'fallback $index'}',
+                          sections: [
+                            AnchoredMenuSection(items: [
+                              if (_canMakePrimary(account, index))
+                                const AnchoredMenuItem(
+                                    value: 'primary',
+                                    label: 'Make primary',
+                                    icon: 'star'),
+                              AnchoredMenuItem(
                                   value: 'up',
                                   label: 'Move up',
-                                  icon: 'chevron-up'),
-                            if (index < accounts.length - 1)
-                              appMenuItem(
+                                  icon: 'chevron-up',
+                                  enabled: index > 0,
+                                  detail: index > 0 ? null : 'Already first'),
+                              AnchoredMenuItem(
                                   value: 'down',
                                   label: 'Move down',
-                                  icon: 'chevron-down'),
-                            appMenuItem(
-                                value: 'rename', label: 'Rename', icon: 'edit'),
+                                  icon: 'chevron-down',
+                                  enabled: index < accounts.length - 1,
+                                  detail: index < accounts.length - 1
+                                      ? null
+                                      : 'Already last'),
+                              const AnchoredMenuItem(
+                                  value: 'rename',
+                                  label: 'Rename',
+                                  icon: 'edit'),
+                            ]),
                             if (canRemove)
-                              appMenuItem(
-                                  value: 'remove',
-                                  label: 'Remove',
-                                  icon: 'trash',
-                                  danger: true),
+                              const AnchoredMenuSection(danger: true, items: [
+                                AnchoredMenuItem(
+                                    value: 'remove',
+                                    label: 'Remove',
+                                    icon: 'trash'),
+                              ]),
                           ]);
+                      if (choice == null || !mounted) return;
+                      // The list can reload while the menu is open.
+                      final now = _accounts[provider] ?? const <Account>[];
+                      final at = now.indexWhere((a) => a.id == account.id);
+                      if (at < 0) {
+                        _message('That account is no longer here');
+                        return;
+                      }
                       switch (choice) {
                         case 'primary':
-                          await _makePrimary(provider, accounts, index);
-                        case 'up':
-                          await _move(provider, accounts, index, -1);
-                        case 'down':
-                          await _move(provider, accounts, index, 1);
+                          await _makePrimary(provider, now, at);
+                        case 'up' when at > 0:
+                          await _move(provider, now, at, -1);
+                        case 'down' when at < now.length - 1:
+                          await _move(provider, now, at, 1);
                         case 'rename':
-                          await _rename(provider, account);
+                          await _rename(provider, now[at]);
                         case 'remove':
-                          await _remove(provider, account);
+                          await _remove(provider, now[at]);
                       }
                     },
             ));
@@ -1224,13 +1338,8 @@ class AccountsScreenState extends State<AccountsScreen> {
           SizedBox(height: S.s8),
           _apiKeysGroup(),
           SettingsGroup(children: [
-            SettingsRow(
-              label: "Couldn't load accounts",
-              sub: '$_error',
-              danger: true,
-              trailing: Btn('Retry',
-                  small: true, variant: BtnVariant.secondary, onTap: _load),
-            ),
+            SettingsFailed("Couldn't load accounts",
+                error: _error, onRetry: _load),
           ]),
         ]);
       } else {
@@ -1242,7 +1351,7 @@ class AccountsScreenState extends State<AccountsScreen> {
       body = _mobileAccountStatus(EmptyState(
         icon: 'alert-triangle',
         title: "Couldn't load accounts",
-        body: '$_error',
+        body: thrownText(_error!),
         action: Btn('Retry', small: true, onTap: _load),
       ));
     } else {

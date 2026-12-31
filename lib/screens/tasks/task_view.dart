@@ -98,9 +98,10 @@ class TaskFilter {
         workspace: clearWorkspace ? null : (workspace ?? this.workspace),
       );
 
-  bool matches(TaskItem t, String Function(TaskItem) workspaceOf) =>
+  bool matches(TaskItem t, String Function(TaskItem) ownerOf,
+          String Function(TaskItem) workspaceOf) =>
       (statuses.isEmpty || statuses.contains(t.status)) &&
-      (agent == null || t.createdById == agent) &&
+      (agent == null || ownerOf(t) == agent) &&
       (workspace == null || workspaceOf(t) == workspace);
 }
 

@@ -5,11 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ambient_loop.dart';
+import 'desk/desk_tip.dart';
+import 'desk_tokens.dart' show Desk;
+import 'desktop_layout.dart' show SettingsChromeScope, SettingsReadingColumn;
 import 'platform.dart';
 import 'theme.dart';
 import 'screens/action_list.dart' show ActionGroup, ActionRow;
 import 'settings_form.dart' show GroupedTiles;
 import 'mobile_kit/index.dart' show MkIndexSheet, MkSubPageSheet;
+import 'fill_decoration.dart';
 import 'widgets.dart'
     show AppIcon, Btn, BtnVariant, PressKind, Pressable, StatusDot;
 
@@ -19,7 +23,7 @@ enum Tone { neutral, accent, ok, run, danger }
       Tone.neutral => (AppColors.fg2, AppColors.hover),
       Tone.accent => (AppColors.accent, AppColors.accentBg),
       Tone.ok => (AppColors.ok, AppColors.okBg),
-      Tone.run => (AppColors.run, AppColors.runBg),
+      Tone.run => (AppColors.busy, AppColors.busyBg),
       Tone.danger => (AppColors.danger, AppColors.dangerBg),
     };
 
@@ -45,7 +49,8 @@ class Tag extends StatelessWidget {
   Widget build(BuildContext context) {
     final (fg, bg) = toneColors(tone);
     final style = mono
-        ? TS.meta(fg).copyWith(fontSize: 11, height: 16 / 11)
+        ? TS.meta(fg).copyWith(
+            fontSize: kMobile ? 11 : 12, height: 16 / (kMobile ? 11 : 12))
         : TS.meta(fg).copyWith(fontWeight: weightFor(W.label));
     return Container(
       padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.s2),
@@ -277,6 +282,7 @@ class SheetActions extends StatelessWidget {
                   label: a.label,
                   detail: a.detail,
                   danger: a.danger,
+                  sheet: true,
                   trailing: const SizedBox.shrink(),
                   onTap: a.onTap),
           ],
@@ -633,8 +639,8 @@ class IconTile extends StatelessWidget {
   }
 }
 
-/// The one working indicator: three dots breathing in turn, never a turning
-/// ring. Keeps the square box the old ring took so layouts do not shift.
+/// The one working indicator: three dots breathing in turn on the phone, one
+/// still dot on desktop. Its square box never changes, so layouts do not shift.
 class Spinner extends StatefulWidget {
   const Spinner({super.key, this.size = 16, this.color});
 
@@ -651,6 +657,7 @@ class _SpinnerState extends State<Spinner> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!kMobile) return;
     _c.bind(context);
     if (reduceMotion(context)) {
       _c.stop(at: 0.2);
@@ -670,10 +677,21 @@ class _SpinnerState extends State<Spinner> {
         label: 'Working',
         child: SizedBox.square(
           dimension: widget.size,
-          child: RepaintBoundary(
-            child: CustomPaint(
-                painter: SpinnerDotsPainter(_c, widget.color ?? AppColors.fg3)),
-          ),
+          child: kMobile
+              ? RepaintBoundary(
+                  child: CustomPaint(
+                      painter: SpinnerDotsPainter(
+                          _c, widget.color ?? AppColors.fg3)),
+                )
+              : Center(
+                  child: SizedBox.square(
+                    dimension: 6,
+                    child: DecoratedBox(
+                        decoration: BoxDecoration(
+                            color: widget.color ?? AppColors.fg3,
+                            shape: BoxShape.circle)),
+                  ),
+                ),
         ),
       );
 }
@@ -705,11 +723,21 @@ class SpinnerDotsPainter extends CustomPainter {
   bool shouldRepaint(SpinnerDotsPainter old) => old.color != color;
 }
 
+/// A [Spinner] that waits [delay]. For a page or list, desktop says "Loading".
 class DelayedSpinner extends StatefulWidget {
-  const DelayedSpinner({super.key, this.size = 20, this.color});
+  const DelayedSpinner(
+      {super.key,
+      this.size = 20,
+      this.color,
+      this.inline = false,
+      this.delay = const Duration(milliseconds: 300)});
 
   final double size;
   final Color? color;
+  final Duration delay;
+
+  /// Inside a row, field or thumbnail, where there is no room for the word.
+  final bool inline;
 
   @override
   State<DelayedSpinner> createState() => _DelayedSpinnerState();
@@ -722,7 +750,7 @@ class _DelayedSpinnerState extends State<DelayedSpinner> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 300), () {
+    _timer = Timer(widget.delay, () {
       if (mounted) setState(() => _visible = true);
     });
   }
@@ -737,7 +765,13 @@ class _DelayedSpinnerState extends State<DelayedSpinner> {
   Widget build(BuildContext context) => AnimatedOpacity(
         opacity: _visible ? 1 : 0,
         duration: Motion.quick,
-        child: Spinner(size: widget.size, color: widget.color),
+        child: kMobile || widget.inline
+            ? Spinner(size: widget.size, color: widget.color)
+            : Text('Loading',
+                maxLines: 1,
+                softWrap: false,
+                style: sans(13,
+                    height: 18 / 13, color: widget.color ?? Desk.secondText)),
       );
 }
 
@@ -860,7 +894,8 @@ class LoadingBlock extends StatelessWidget {
               alignment: Alignment.center,
               children: [
                 block,
-                DelayedSpinner(size: 16, color: AppColors.fg3),
+                DelayedSpinner(
+                    size: 16, color: AppColors.fg3, inline: true),
               ],
             );
           },
@@ -983,13 +1018,16 @@ class _ListSkeletonState extends State<ListSkeleton> {
   static const _sub = [117.5, 104.4, 91.3, 78.3];
 
   @override
-  Widget build(BuildContext context) => !_shown
+  Widget build(BuildContext context) => kMobile
+      ? PhoneListSkeleton(
+          lead: subtitle ? BoneLead.face : BoneLead.none, heading: false)
+      : !_shown
       ? const SizedBox.expand()
       : Semantics(
           label: 'Loading',
           container: true,
           child: ExcludeSemantics(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: BoneSweep(child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (var i = 0; i < rows; i++)
                 SizedBox(
                   height: 56,
@@ -1022,7 +1060,7 @@ class _ListSkeletonState extends State<ListSkeleton> {
                     ),
                   ]),
                 ),
-            ]),
+            ])),
           ),
         );
 }
@@ -1041,7 +1079,15 @@ class PageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final side = kMobile ? S.s16 : S.s24;
+    final flat = SettingsChromeScope.flat(context);
+    final side = kMobile
+        ? S.s16
+        : flat
+            ? SettingsReadingColumn.side
+            : S.s24;
+    final maxWidth = flat && this.maxWidth.isFinite
+        ? SettingsReadingColumn.maxWidth
+        : this.maxWidth;
     return LayoutBuilder(
       builder: (context, constraints) {
         final extra = (constraints.maxWidth - (maxWidth + side * 2)) / 2;
@@ -1083,7 +1129,7 @@ class SelectCheck extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           shape: BoxShape.circle,
           color: selected ? AppColors.accentFill : Colors.transparent,
           border: Border.all(
@@ -1122,8 +1168,8 @@ class InlineEditField extends StatelessWidget {
   Widget build(BuildContext context) {
     final actions = showActions ?? !kMobile;
     Widget action(String icon, String tip, VoidCallback onTap, Color color) =>
-        Tooltip(
-          message: tip,
+        IconName(
+          tip,
           child: InkWell(
             borderRadius: BorderRadius.circular(R.xs),
             onTap: onTap,
@@ -1176,4 +1222,434 @@ class InlineEditField extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One soft light passing over every placeholder shape at once, left to
+/// right, the way content seems to be arriving. It only brightens the shapes
+/// themselves, never the space around them. Still when motion is reduced.
+class BoneSweep extends StatefulWidget {
+  const BoneSweep({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<BoneSweep> createState() => _BoneSweepState();
+}
+
+class _BoneSweepState extends State<BoneSweep> {
+  final _c = AmbientLoop(const Duration(milliseconds: 1600));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _c.bind(context);
+    if (reduceMotion(context)) {
+      _c.stop();
+    } else {
+      _c.start();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (reduceMotion(context)) return widget.child;
+    final glow = AppColors.fg1.withValues(alpha: 0.10);
+    final clear = AppColors.fg1.withValues(alpha: 0);
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _c,
+        child: widget.child,
+        builder: (_, child) {
+          // The band travels from fully off the left edge to off the right.
+          final x = -2.0 + 4.0 * _c.value;
+          return ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (rect) => LinearGradient(
+              begin: Alignment(x - 0.9, -0.3),
+              end: Alignment(x + 0.9, 0.3),
+              colors: [clear, glow, clear],
+              stops: const [0.2, 0.5, 0.8],
+            ).createShader(rect),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Shows [child] only once loading has taken a moment, so a fast load never
+/// flashes a placeholder.
+class _Late extends StatefulWidget {
+  const _Late({required this.child});
+  final Widget child;
+
+  @override
+  State<_Late> createState() => _LateState();
+}
+
+class _LateState extends State<_Late> {
+  bool _shown = false;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _shown = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+        opacity: _shown ? 1 : 0,
+        duration: Motion.quick,
+        child: Semantics(
+            label: 'Loading',
+            container: true,
+            child: ExcludeSemantics(child: BoneSweep(child: widget.child))),
+      );
+}
+
+Color get _boneStrong => AppColors.fg1.withValues(alpha: 0.07);
+Color get _boneQuiet => AppColors.fg1.withValues(alpha: 0.045);
+
+Widget _bone(double w, double h, {bool quiet = false}) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: quiet ? _boneQuiet : _boneStrong,
+        borderRadius: BorderRadius.circular(h / 2),
+      ),
+    );
+
+/// A bone [f] of the width it is given, from the left.
+Widget _part(double f, double h, {bool quiet = false}) => FractionallySizedBox(
+      widthFactor: f,
+      alignment: Alignment.centerLeft,
+      child: _bone(double.infinity, h, quiet: quiet),
+    );
+
+/// What a phone placeholder row starts with, to match the list that loads.
+enum BoneLead { none, face, tile, ring }
+
+/// The phone list while it loads, at the size of the real list: a group
+/// heading, then full rows (title and meta at their real heights, the face,
+/// tile or ring the real rows start with), as many as fill the screen, under
+/// one soft sweep. Nothing moves when the content arrives in its place.
+class PhoneListSkeleton extends StatelessWidget {
+  const PhoneListSkeleton(
+      {super.key, this.lead = BoneLead.face, this.heading = true, this.rows});
+
+  final BoneLead lead;
+  final bool heading;
+
+  /// A fixed count; by default the rows fill the height they are given.
+  final int? rows;
+
+  static const _title = [0.64, 0.48, 0.72, 0.42, 0.58, 0.68, 0.46, 0.54];
+  static const _sub = [0.80, 0.56, 0.66, 0.50, 0.74, 0.60, 0.70, 0.52];
+
+  @override
+  Widget build(BuildContext context) => _Late(
+        // WHY: no LayoutBuilder; lists ask placeholders for their intrinsic
+        // height, so the count comes from the screen and any extra is clipped.
+        child: UnconstrainedBox(
+          constrainedAxis: Axis.horizontal,
+          alignment: Alignment.topCenter,
+          clipBehavior: Clip.hardEdge,
+          child: Builder(builder: (context) {
+          const rowH = 64.0;
+          final room = MediaQuery.sizeOf(context).height * 0.8;
+          final n = rows ??
+              ((room - (heading ? 48 : 8)) / rowH).floor().clamp(3, 14);
+          Widget leading() => switch (lead) {
+                BoneLead.none => const SizedBox.shrink(),
+                BoneLead.face => Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                        color: _boneStrong, shape: BoxShape.circle)),
+                BoneLead.tile => Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                        color: _boneStrong,
+                        borderRadius: BorderRadius.circular(12))),
+                BoneLead.ring => Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: _boneStrong, width: 2))),
+              };
+          final slot = switch (lead) {
+            BoneLead.none => 0.0,
+            BoneLead.face => 36.0,
+            BoneLead.tile => 46.0,
+            BoneLead.ring => 20.0,
+          };
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (heading)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 22, 20, 14),
+                  child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _bone(88, 10)),
+                )
+              else
+                const SizedBox(height: 8),
+              for (var i = 0; i < n; i++)
+                SizedBox(
+                  height: rowH,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Row(children: [
+                      if (slot > 0) ...[
+                        SizedBox(width: slot, child: Center(child: leading())),
+                        const SizedBox(width: 14),
+                      ],
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // A 16 line and a 13.5 line, at their real heights.
+                            _part(_title[i % _title.length], 13),
+                            const SizedBox(height: 9),
+                            _part(_sub[i % _sub.length], 10, quiet: true),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      _bone(26, 10, quiet: true),
+                    ]),
+                  ),
+                ),
+            ],
+          );
+        })),
+      );
+}
+
+/// Rows the shape of the list that is loading, in place of a word or a lone
+/// spinner. Phone rows are taller, to match the phone's lists.
+class DeskListSkeleton extends StatelessWidget {
+  const DeskListSkeleton({super.key, this.rows = 7, this.faces = true});
+  final int rows;
+
+  /// Whether each row starts with a round face, as session rows do.
+  final bool faces;
+
+  static const _title = [0.62, 0.48, 0.70, 0.40, 0.56, 0.66, 0.44];
+  static const _sub = [0.42, 0.55, 0.36, 0.50, 0.30, 0.46, 0.38];
+
+  @override
+  Widget build(BuildContext context) => kMobile
+      ? PhoneListSkeleton(lead: faces ? BoneLead.face : BoneLead.none)
+      : _Late(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: kMobile
+                ? const EdgeInsets.fromLTRB(24, 8, 24, 0)
+                : const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (var i = 0; i < rows; i++)
+                SizedBox(
+                  height: kMobile ? 60 : 47,
+                  child: Row(children: [
+                    if (faces) ...[
+                      Container(
+                        width: kMobile ? 32 : 26,
+                        height: kMobile ? 32 : 26,
+                        decoration: BoxDecoration(
+                            color: _boneStrong, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _part(_title[i % _title.length], 9),
+                          const SizedBox(height: 7),
+                          _part(_sub[i % _sub.length], 7, quiet: true),
+                        ],
+                      ),
+                    ),
+                  ]),
+                ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// A title, a line of facts and a paragraph, the shape of the page that is
+/// loading, in place of a word or a lone spinner.
+class DeskPageSkeleton extends StatelessWidget {
+  const DeskPageSkeleton({super.key});
+
+  static const _lines = [1.0, 0.94, 0.97, 0.88, 0.58];
+
+  @override
+  Widget build(BuildContext context) => _Late(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(24, kMobile ? 24 : 40, 24, 0),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 704),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _part(0.46, 20),
+                  const SizedBox(height: 24),
+                  Row(children: [
+                    _bone(72, 8, quiet: true),
+                    const SizedBox(width: 48),
+                    _bone(96, 8, quiet: true),
+                  ]),
+                  const SizedBox(height: 9),
+                  Row(children: [
+                    _bone(110, 10),
+                    const SizedBox(width: 10),
+                    _bone(58, 10),
+                  ]),
+                  const SizedBox(height: 32),
+                  for (final f in _lines) ...[
+                    _part(f, 10, quiet: true),
+                    const SizedBox(height: 14),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+
+/// A conversation that is loading: messages from both sides and a few work
+/// rows at their real size, stacked up from the composer until they fill the
+/// screen, in place of a spinner. Nothing jumps when the chat arrives.
+class ChatSkeleton extends StatelessWidget {
+  const ChatSkeleton({super.key, this.bottom = 96});
+
+  /// Room left for the composer under the last message.
+  final double bottom;
+
+  // Newest at the bottom: (mine, lines, width), or work rows as lines 0.
+  static const _script = [
+    (false, 2, 0.70),
+    (true, 1, 0.46),
+    (false, 0, 0.0),
+    (false, 4, 0.86),
+    (true, 2, 0.62),
+    (false, 3, 0.80),
+    (true, 1, 0.38),
+    (false, 0, 0.0),
+    (false, 2, 0.74),
+    (true, 3, 0.66),
+  ];
+
+  static double _height(int lines) =>
+      lines == 0 ? 3 * 30 + 12 : 24 + lines * 13 + (lines - 1) * 9 + 14;
+
+  Widget _bubble(double f, int lines, {required bool mine}) => FractionallySizedBox(
+        widthFactor: f,
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            color: _boneQuiet,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < lines; i++) ...[
+                if (i > 0) const SizedBox(height: 9),
+                _part(i == lines - 1 && lines > 1 ? 0.62 : 1, 13),
+              ],
+            ],
+          ),
+        ),
+      );
+
+  Widget _work() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(children: [
+          for (final f in const [0.46, 0.58, 0.38])
+            SizedBox(
+              height: 30,
+              child: Row(children: [
+                const SizedBox(width: 4),
+                _bone(14, 14),
+                const SizedBox(width: 12),
+                Expanded(child: _part(f, 10, quiet: true)),
+              ]),
+            ),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => _Late(
+        child: Builder(builder: (context) {
+          final room = MediaQuery.sizeOf(context).height - bottom;
+          // Walk up from the newest message until the screen is full.
+          final items = <Widget>[];
+          var used = 0.0;
+          for (var i = 0; used < room; i++) {
+            final (mine, lines, f) = _script[i % _script.length];
+            used += _height(lines);
+            items.insert(
+                0,
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: lines == 0 ? _work() : _bubble(f, lines, mine: mine),
+                ));
+            if (i > 40) break;
+          }
+          return ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.bottomCenter,
+              maxHeight: double.infinity,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(kMobile ? 16 : 24, 0,
+                      kMobile ? 16 : 24, bottom),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 704),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: items,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      );
 }

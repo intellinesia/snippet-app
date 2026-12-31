@@ -53,8 +53,9 @@ void main() {
             expect(title, findsOneWidget);
             expect(tester.widget<Text>(title).style!.fontSize,
                 mkCompactTitle().fontSize);
+            // Nothing anywhere is heavier than 500.
             expect(
-                tester.widget<Text>(title).style!.fontWeight, FontWeight.w600);
+                tester.widget<Text>(title).style!.fontWeight, FontWeight.w500);
             final t = tester.getRect(title);
             final act = tester.getRect(find.byKey(const ValueKey('action')));
             final header = tester.getRect(find.byType(MkCompactHeader));

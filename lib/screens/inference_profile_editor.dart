@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/services.dart';
 
+import '../error_text.dart';
 import '../api.dart';
 import '../desktop_layout.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
 
 import '../widgets.dart';
 import '../tap_detector.dart';
@@ -67,6 +71,9 @@ class InferenceProfileEditor extends StatefulWidget {
   final VoidCallback? onDelete;
   final bool detail;
 
+  /// Said above the form, such as a delete that did not go through.
+  final Widget? notice;
+
   /// Shown beside the profile list, so the breadcrumb back is redundant.
   final bool inSplit;
   const InferenceProfileEditor(
@@ -74,6 +81,7 @@ class InferenceProfileEditor extends StatefulWidget {
       this.inSplit = false,
       this.onDelete,
       this.detail = false,
+      this.notice,
       required this.client,
       this.existing,
       this.embedded = false,
@@ -84,7 +92,8 @@ class InferenceProfileEditor extends StatefulWidget {
   State<InferenceProfileEditor> createState() => InferenceProfileEditorState();
 }
 
-class InferenceProfileEditorState extends State<InferenceProfileEditor> {
+class InferenceProfileEditorState extends State<InferenceProfileEditor>
+    with SettingsDraft {
   String _baseline = '';
 
   String _snapshot() => [
@@ -104,6 +113,17 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
 
   bool get dirty => _snapshot() != _baseline;
 
+  @override
+  bool get draftDirty => dirty;
+
+  @override
+  void discardDraft() {
+    _baseline = _snapshot();
+    if (mounted) widget.onClose?.call();
+  }
+
+  final _modelFocus = FocusNode();
+
   late String _provider;
   late final TextEditingController _name;
   late final TextEditingController _baseUrl;
@@ -118,6 +138,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
   bool _xSearch = false;
   String _effort = ''; // '' = provider default
   Map<String, dynamic>? _reasoning;
+  Object? _effortError;
   Timer? _reasoningDebounce;
   int _reasoningSeq = 0;
   bool _busy = false;
@@ -160,6 +181,9 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
     // The Save button's enabled state depends on this field; without a listener
     // typing never rebuilt, leaving Save stuck disabled on desktop.
     _model.addListener(() => setState(() {}));
+    for (final c in [_name, _baseUrl, _ctx, _compact, _key]) {
+      c.addListener(() => setState(() {}));
+    }
     _model.addListener(_scheduleReasoning);
     _modelSearch.addListener(() => setState(() {}));
     _loadReasoning();
@@ -170,6 +194,13 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
 
   void _scheduleReasoning() {
     if ('$_provider|${_model.text.trim()}' == _reasoningKey) return;
+    // Another model's options must not be offered while this one is checked.
+    if (kMobile) {
+      _reasoning = null;
+      _effortError = null;
+      _reasoningKey = '';
+      _reasoningSeq++;
+    }
     _reasoningDebounce?.cancel();
     _reasoningDebounce =
         Timer(const Duration(milliseconds: 350), _loadReasoning);
@@ -183,9 +214,17 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       final spec =
           await widget.client.reasoningSpec(_provider, _model.text.trim());
       if (!mounted || seq != _reasoningSeq) return;
-      setState(() => _reasoning = spec);
-    } catch (_) {
-      if (mounted && seq == _reasoningSeq) setState(() => _reasoning = null);
+      setState(() {
+        _reasoning = spec;
+        _effortError = null;
+      });
+    } catch (e) {
+      if (mounted && seq == _reasoningSeq) {
+        setState(() {
+          _reasoning = null;
+          _effortError = e;
+        });
+      }
     }
   }
 
@@ -200,7 +239,12 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
     };
     final spec = _reasoning;
     if (spec == null) {
-      return [('', 'Default'), ...labels.entries.map((e) => (e.key, e.value))];
+      // Unchecked levels are not offered; a saved one is never lost.
+      return [
+        ('', 'Default'),
+        for (final v in {widget.existing?.reasoningEffort ?? '', _effort})
+          if (v.isNotEmpty) (v, labels[v] ?? v),
+      ];
     }
     final options = (spec['options'] as List? ?? const []).cast<String>();
     return [
@@ -220,6 +264,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
 
   @override
   void dispose() {
+    _modelFocus.dispose();
     _name.dispose();
     _baseUrl.dispose();
     _model.dispose();
@@ -268,6 +313,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       _loadingModels = true;
       _error = null;
     });
+    final asked = '$_provider|${_baseUrl.text.trim()}';
     final List<CatalogModel> models;
     try {
       models = await widget.client.providerModels(
@@ -280,13 +326,15 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (mounted) {
         setState(() {
           _loadingModels = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
       return;
     }
     if (!mounted) return;
     setState(() => _loadingModels = false);
+    // The provider moved on while this list was loading.
+    if (asked != '$_provider|${_baseUrl.text.trim()}') return;
     if (models.isEmpty) {
       setState(() => _error =
           'The provider returned no models (this provider may not have a catalog).');
@@ -305,8 +353,9 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       backgroundColor: Colors.transparent,
       barrierColor: AppColors.scrim,
       isScrollControlled: true,
-      builder: (ctx) =>
-          AppSheetSurface(child: _ModelPickerSheet(models: models)),
+      builder: (ctx) => AppSheetSurface(
+          child: _ModelPickerSheet(
+              models: models, current: _model.text.trim())),
     );
     if (picked != null) _applyPick(picked);
   }
@@ -459,6 +508,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         _error = 'Model is required.';
         _busy = false;
       });
+      if (!kMobile) _modelFocus.requestFocus();
       return;
     }
     final submit = widget.onSubmit;
@@ -483,6 +533,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         'supports_images': _images,
         'x_search': _isXai && _xSearch,
       });
+      if (!kMobile) return _submitAndWait(submit, draft);
       submit(draft, _persist());
       if (widget.detail) {
         setState(() {
@@ -500,10 +551,34 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = '$e';
+          _error = thrownText(e);
           _busy = false;
         });
       }
+    }
+  }
+
+  /// Desktop: the form stays, and stays unsaved, until the service agrees.
+  Future<void> _submitAndWait(
+      void Function(InferenceProfile, Future<void>) submit,
+      InferenceProfile draft) async {
+    final sent = _snapshot();
+    final saving = _persist();
+    submit(draft, saving);
+    try {
+      await saving;
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _baseline = sent;
+      });
+      if (!widget.detail) _dismiss();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = "Couldn't save: ${thrownText(e)}";
+      });
     }
   }
 
@@ -660,7 +735,6 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         '${(_reasoning?['label'] as String?) ?? 'Reasoning'} effort';
     final compact = (int.tryParse(_compact.text.trim()) ?? 90).clamp(10, 100);
     final signIn = _subscriptionSignIn();
-    final canSave = !_busy && modelName.isNotEmpty;
     Widget providerPicker() => SettingsPopup<String>(
           label: _providerLabel(_provider),
           leading: ProviderLogo(_provider, size: 12),
@@ -744,10 +818,11 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
             label: 'Model',
             trailing: SettingsField(
               controller: _model,
+              focusNode: _modelFocus,
               width: 240,
               mono: true,
               onChanged: (_) {
-                setState(() {});
+                setState(() => _error = null);
                 _scheduleReasoning();
               },
               hint: _isChatgpt
@@ -802,6 +877,9 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                         : 'Not adjustable',
                     style: sans(13, color: AppColors.fg3)),
           ),
+          if (_effortError != null && _reasoning == null)
+            SettingsFailed("Couldn't check effort levels",
+                error: _effortError, onRetry: _loadReasoning),
         ],
       ),
       SettingsGroup(header: 'Context', children: [
@@ -887,7 +965,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
               value: _active, onChanged: (v) => setState(() => _active = v)),
         ),
       ]),
-      if (!hosted && _isEdit && widget.onDelete != null)
+      if (_isEdit && widget.onDelete != null)
         SettingsGroup(children: [
           SettingsRow(
               label: 'Delete profile', danger: true, onTap: widget.onDelete),
@@ -895,7 +973,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (_error != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
-          child: Text(_error!, style: sans(12, color: AppColors.run)),
+          child: ErrorText(_error!, style: sans(12, color: AppColors.fault)),
         ),
     ];
     if (hosted) {
@@ -933,19 +1011,21 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                     : null,
               )
             : null,
-        footerLeft: _isEdit && widget.onDelete != null
-            ? Btn('Delete profile',
-                small: true, variant: BtnVariant.danger, onTap: widget.onDelete)
+        footerLeft: _isEdit
+            ? null
             : Text('Used for new sessions if set active',
                 style: sans(11.5, color: AppColors.fg3)),
-        footerRight: Row(mainAxisSize: MainAxisSize.min, children: [
-          Btn('Cancel',
-              small: true, variant: BtnVariant.ghost, onTap: _dismiss),
-          const SizedBox(width: 8),
-          Btn((_isEdit ? 'Save changes' : 'Add profile'), busy: _busy,
-              small: true, disabled: !canSave, onTap: _save),
-        ]),
-        children: sections,
+        // An untouched profile has nothing to save or cancel.
+        footerRight: _isEdit && !dirty && !_busy
+            ? null
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                Btn('Cancel',
+                    small: true, variant: BtnVariant.ghost, onTap: _dismiss),
+                const SizedBox(width: 8),
+                Btn((_isEdit ? 'Save changes' : 'Add profile'),
+                    busy: _busy, small: true, disabled: _busy, onTap: _save),
+              ]),
+        children: [if (widget.notice case final note?) note, ...sections],
       );
     }
     return SettingsColumn(children: [
@@ -959,7 +1039,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
         ].join(' · '),
         actions: [
           Btn((_isEdit ? 'Save' : 'Add profile'), busy: _busy,
-              small: true, disabled: !canSave, onTap: _save),
+              small: true, disabled: _busy, onTap: _save),
         ],
       ),
       SizedBox(height: S.s8),
@@ -1172,6 +1252,9 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
                       : 'Not adjustable',
                   style: sans(kMobile ? 15 : 13, color: AppColors.fg3)),
         ),
+        if (_effortError != null && _reasoning == null)
+          SettingsFailed("Couldn't check effort levels",
+              error: _effortError, onRetry: _loadReasoning),
       ]),
       if (_modelHint != null)
         Padding(
@@ -1267,7 +1350,7 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
       if (_error != null)
         Padding(
           padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s12),
-          child: Text(_error!, style: sans(12, color: AppColors.run)),
+          child: ErrorText(_error!, style: sans(12, color: AppColors.fault)),
         ),
     ];
   }
@@ -1277,17 +1360,21 @@ class InferenceProfileEditorState extends State<InferenceProfileEditor> {
 /// model ID (that's what gets sent) with capability metadata as the subtitle.
 class _ModelPickerSheet extends StatefulWidget {
   final List<CatalogModel> models;
-  const _ModelPickerSheet({required this.models});
+  final String current;
+  const _ModelPickerSheet({required this.models, required this.current});
   @override
   State<_ModelPickerSheet> createState() => _ModelPickerSheetState();
 }
 
 class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   final _query = TextEditingController();
+  final _current = GlobalKey();
+  final _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
     // AppField has no onChanged — rebuild the filtered list as the user types.
     _query.addListener(() => setState(() {}));
   }
@@ -1295,7 +1382,22 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
   @override
   void dispose() {
     _query.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// The list is lazy, so page down until the current row is built.
+  void _reveal() {
+    if (!mounted || !widget.models.any((m) => m.id == widget.current)) return;
+    final row = _current.currentContext;
+    if (row != null) {
+      Scrollable.ensureVisible(row, alignment: 0.5);
+    } else if (_scroll.hasClients &&
+        _scroll.offset < _scroll.position.maxScrollExtent) {
+      _scroll.jumpTo(math.min(_scroll.position.maxScrollExtent,
+          _scroll.offset + _scroll.position.viewportDimension));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
   }
 
   @override
@@ -1327,7 +1429,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
               child: Row(children: [
                 AppIcon('cpu', size: 16, color: AppColors.fg2),
                 SizedBox(width: S.of(9)),
-                Text('Inference profiles', style: TS.sectionTitle()),
+                Text('Model', style: TS.sectionTitle()),
                 SizedBox(width: S.s8),
                 Container(
                   padding:
@@ -1346,7 +1448,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
               child: AppField(
                 controller: _query,
                 mono: true,
-                hint: 'Search profiles…',
+                hint: 'Search models…',
               ),
             ),
             Flexible(
@@ -1359,11 +1461,14 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                       child: Column(children: [
                         AppIcon('search', size: 18, color: AppColors.fg3),
                         SizedBox(height: S.of(9)),
-                        Text('No profile matches “${_query.text.trim()}”',
+                        Text('No model matches “${_query.text.trim()}”',
                             textAlign: TextAlign.center, style: TS.meta()),
+                        SizedBox(height: S.s8),
+                        Btn('Clear', small: true, onTap: _query.clear),
                       ]),
                     )
                   : ListView.builder(
+                      controller: _scroll,
                       shrinkWrap: true,
                       padding: EdgeInsets.fromLTRB(S.s8, 0, S.s8, S.s8),
                       itemCount: filtered.length,
@@ -1394,7 +1499,11 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
       ...meta,
     ].join(' · ');
 
-    return Padding(
+    final selected = m.id == widget.current;
+    return Semantics(
+      key: selected ? _current : null,
+      selected: selected ? true : null,
+      child: Padding(
       padding: EdgeInsets.only(bottom: S.s2),
       child: Material(
         color: Colors.transparent,
@@ -1412,10 +1521,7 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(m.id,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: mono(13, color: AppColors.fg1)),
+                      Text(m.id, style: mono(13, color: AppColors.fg1)),
                       if (subtitle.isNotEmpty) ...[
                         SizedBox(height: S.of(3)),
                         Text(subtitle,
@@ -1426,10 +1532,15 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                     ]),
               ),
               SizedBox(width: S.s8),
-              AppIcon('chevron-right', size: 14, color: AppColors.fg3),
+              SizedBox(
+                  width: 18,
+                  child: selected
+                      ? AppIcon('check', size: 18, color: AppColors.fg1)
+                      : null),
             ]),
           ),
         ),
+      ),
       ),
     );
   }
@@ -1486,7 +1597,7 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _err = '$e';
+          _err = thrownText(e);
           _loading = false;
         });
       }
@@ -1508,9 +1619,9 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
     if (s == null) {
       state = Row(children: [
         Expanded(
-            child: Text(_err ?? 'Checking this machine…',
+            child: Text(_err == null ? 'Checking this machine…' : shownError(_err!),
                 style: sans(12,
-                    color: _err == null ? AppColors.fg3 : AppColors.run))),
+                    color: _err == null ? AppColors.fg3 : AppColors.fault))),
         recheck,
       ]);
     } else {
@@ -1526,7 +1637,7 @@ class _CliAgentStatusState extends State<_CliAgentStatus> {
           : !signedIn
               ? (
                   'alert-triangle',
-                  AppColors.run,
+                  AppColors.busy,
                   '$_label isn\'t signed in',
                   _devin
                       ? 'Add a Devin account under Accounts, or run devin auth login on the machine running Snippet (over SSH add --force-manual-token-flow).'
@@ -1622,7 +1733,7 @@ class _SubSignInState extends State<_SubSignIn> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _err = '$e';
+          _err = thrownText(e);
           _loading = false;
         });
       }
@@ -1660,7 +1771,7 @@ class _SubSignInState extends State<_SubSignIn> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _err = '$e';
+          _err = thrownText(e);
           _loading = false;
         });
       }
@@ -1670,9 +1781,19 @@ class _SubSignInState extends State<_SubSignIn> {
   Future<void> _signOut() async {
     try {
       await widget.signOut(widget.client);
-      if (mounted) setState(() => _signedIn = false);
+      if (mounted) {
+        setState(() {
+          _signedIn = false;
+          _err = null;
+        });
+      }
     } catch (e) {
-      if (mounted) toast(context, "Couldn't sign out: $e", danger: true);
+      if (!mounted) return;
+      if (kMobile) {
+        toast(context, "Couldn't sign out: ${thrownText(e)}", danger: true);
+      } else {
+        setState(() => _err = "Couldn't sign out. ${thrownText(e)}");
+      }
     }
   }
 
@@ -1683,12 +1804,22 @@ class _SubSignInState extends State<_SubSignIn> {
       return SizedBox(height: S.s20);
     }
     if (_signedIn) {
-      return Row(children: [
+      final row = Row(children: [
         AppIcon('check', size: 16, color: AppColors.ok),
         SizedBox(width: S.s8),
         Text(widget.signedInLabel, style: sans(13, color: AppColors.fg2)),
         const Spacer(),
-        TapDetector(onTap: _signOut, child: Text('Sign out', style: TS.meta())),
+        TapDetector(
+            onTap: _signOut,
+            child: Text(_err == null ? 'Sign out' : 'Retry sign out',
+                style: TS.meta())),
+      ]);
+      final err = _err;
+      if (err == null) return row;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        row,
+        SizedBox(height: S.s8),
+        ErrorText(err, style: sans(13, color: AppColors.fault)),
       ]);
     }
     if (_code != null) {
@@ -1716,7 +1847,7 @@ class _SubSignInState extends State<_SubSignIn> {
       Btn(widget.buttonLabel, icon: 'key', small: true, onTap: _begin),
       if (_err != null) ...[
         SizedBox(height: S.s8),
-        Text(_err!, style: sans(12, color: AppColors.run))
+        ErrorText(_err!, style: sans(12, color: AppColors.fault))
       ],
     ]);
   }

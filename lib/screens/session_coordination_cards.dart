@@ -1,4 +1,7 @@
 import 'dart:async';
+import '../chat/event_line.dart';
+import '../desk/reader/reader_bubble.dart' show ReaderBubble;
+import '../desk/reader/reader_markdown.dart' show readerBody;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,19 +10,22 @@ import '../chat/ask_kit.dart';
 import '../chat/brief_disclosure.dart';
 import '../envelope.dart' show envelopeChild;
 import '../api.dart' show DaemonClient;
-import '../media_views.dart' show SentAttachmentMedia;
+import '../media_views.dart' show SentAttachmentMedia, parseSentAttachments;
 import '../platform.dart';
 import '../transcript_card.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../chat/chat_card.dart';
 import '../chat/chat_style.dart'
-    show ChatColors, chatMarkdownStyle, chatMarkdownExtensions, runRadius;
+    show chatMarkdownStyle, chatMarkdownExtensions, runRadius;
 import '../chat/draft_sink.dart';
+import '../chat/fold_card.dart';
+import '../chat/lane_lines.dart';
 import '../chat/signal_row.dart';
 import '../chat/system_notice.dart';
+import '../chat/woke_row.dart';
 import '../mochi.dart';
-import '../tap_detector.dart';
 import '../clock.dart';
 import 'lead/lead_state.dart'
     show
@@ -38,156 +44,102 @@ import '../app_activity.dart';
 
 export '../chat/brief_disclosure.dart' show CardMarkdownBody;
 
-class _ThreadCard extends StatelessWidget {
-  final String icon;
-  final Tone tone;
-  final String kind;
-  final String? title;
-  final String? status;
-  final String body;
-  final bool discloseBrief;
-  final String? reference;
-  final String? footer;
-
-  /// A relayed message's attachment, shown above the body.
-  final Widget? media;
-
-  /// When the sender is an agent, its character leads the card.
-  final String? agentId;
-  const _ThreadCard({
-    required this.icon,
-    required this.tone,
-    required this.kind,
-    this.title,
-    this.status,
-    required this.body,
-    this.discloseBrief = false,
-    this.reference,
-    this.footer,
+/// A relayed message, brief or report as one line that opens here.
+class _RelayCard extends StatelessWidget {
+  const _RelayCard({
+    this.icon,
     this.agentId,
-    this.media,
+    this.name = '',
+    this.kind = '',
+    this.status = '',
+    this.alarm = false,
+    this.showReason = false,
+    this.replyExpected = false,
+    this.title = '',
+    required this.body,
+    this.brief = false,
+    this.footer = '',
+    this.pinned = false,
+    this.client,
   });
+
+  final String? icon;
+
+  /// When the sender is an agent, its face leads the line.
+  final String? agentId;
+  final String name;
+  final String kind;
+  final String status;
+  final bool alarm;
+
+  /// The first words follow the title, so a blocked report says why.
+  final bool showReason;
+  final bool replyExpected;
+  final String title;
+  final String body;
+  final bool brief;
+  final String footer;
+  final bool pinned;
+  final DaemonClient? client;
 
   @override
   Widget build(BuildContext context) {
-    final foot = footer?.trim() ?? '';
-    final head = title?.trim() ?? '';
-    final stat = status?.trim() ?? '';
-    final agent = agentId?.trim() ?? '';
-    final hasBody = body.trim().isNotEmpty;
-    final fs = kMobile ? 12.5 : 12.0;
-    final small = sans(fs, height: 16 / 12, color: AppColors.fg3);
-    final dot = switch (tone) {
-      Tone.run => AppColors.run,
-      Tone.ok => AppColors.diffAddFg,
-      Tone.danger => AppColors.danger,
-      Tone.accent => AppColors.accent,
-      _ => AppColors.fg3,
-    };
-    // One compact row, like an artifact card: a tile with who or what sent
-    // it, the title, and one quiet line with the status and the kind.
-    final tile = Container(
-      width: 36,
-      height: 36,
-      decoration: BoxDecoration(
-          color: AppColors.surface2, borderRadius: BorderRadius.circular(10)),
-      child: Center(
-        child: agent.isNotEmpty
-            ? AgentMochi(agent, size: 22)
-            : AppIcon(icon, size: 18, color: AppColors.fg2),
-      ),
-    );
-    final sub = <Widget>[
-      if (stat.isNotEmpty) ...[
-        Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
-        const SizedBox(width: 5),
-        Flexible(
-          flex: 0,
-          child: Text(stat,
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
-        ),
-      ],
-      if (stat.isNotEmpty && head.isNotEmpty)
-        Text('  \u00b7  ', style: small),
-      if (head.isNotEmpty)
-        Flexible(
-          child: Text(kind,
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
-        ),
-    ];
-    final row = Row(children: [
-      tile,
-      const SizedBox(width: 11),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(head.isNotEmpty ? head : kind,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: sans(kMobile ? 14.5 : 13.5,
-                    height: kMobile ? 20 / 14.5 : 18 / 13.5,
-                    weight: W.title,
-                    color: AppColors.fg1)),
-            if (sub.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Row(children: sub),
-            ],
-          ],
-        ),
-      ),
-    ]);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: ConstrainedBox(
-        constraints:
-            BoxConstraints(maxWidth: kMobile ? double.infinity : 560),
-        child: Container(
-          width: double.infinity,
-          padding: EdgeInsets.fromLTRB(
-              10, 10, 12, hasBody || media != null || foot.isNotEmpty ? 12 : 10),
-          decoration: BoxDecoration(
-            color: AppColors.surface1,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.border, width: 0.8),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              row,
-              if (media != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 10, 0, 0),
-                  child: media,
-                ),
-              if (hasBody)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 10, 0, 0),
-                  child: _body(),
-                ),
-              if (foot.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 8, 0, 0),
-                  child: Text(foot,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(fs, height: 1.35, color: AppColors.fg3)),
-                ),
-            ],
-          ),
-        ),
-      ),
+    final media = _relayedMedia(client, body, mine: false);
+    final text = _relayedText(body, media).trim();
+    final head = title.trim();
+    final foot = footer.trim();
+    final extra = media != null || foot.isNotEmpty;
+    return FoldCard(
+      icon: icon,
+      agentId: agentId,
+      name: name,
+      kind: kind,
+      status: status,
+      alarm: alarm,
+      replyExpected: replyExpected,
+      title: head,
+      text: head.isEmpty || showReason ? firstWords(text) : '',
+      files: media == null ? 0 : parseSentAttachments(body).length,
+      pinned: pinned,
+      more: extra ||
+          (head.isEmpty ? moreThanFirstWords(text) : text.isNotEmpty),
+      onCopy: text.isEmpty ? null : () => _copyCard(context, text),
+      body: !extra && text.isEmpty
+          ? null
+          : (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (media != null) media,
+                  if (media != null && text.isNotEmpty)
+                    const SizedBox(height: 8),
+                  if (text.isNotEmpty)
+                    brief
+                        ? BriefBody(body: text, style: FoldCard.bodyStyle)
+                        : CardMarkdownBody(
+                            body: text,
+                            blockSpacing: 8,
+                            style: FoldCard.bodyStyle),
+                  if (foot.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(foot,
+                        style: FoldCard.bodyStyle
+                            .copyWith(color: AppColors.fg3)),
+                  ],
+                ],
+              ),
     );
   }
+}
 
-  Widget _body() => discloseBrief
-      ? BriefDisclosure(body: body)
-      : CardMarkdownBody(body: body);
+Future<void> _copyCard(BuildContext context, String text) async {
+  HapticFeedback.mediumImpact();
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) toast(context, 'Copied');
+  } catch (_) {
+    if (context.mounted) toast(context, 'Could not copy', danger: true);
+  }
 }
 
 /// A relayed message's attachments, read from its body markers, in the chat
@@ -206,48 +158,54 @@ Widget? _relayedMedia(DaemonClient? client, String body, {required bool mine}) {
 String _relayedText(String body, Widget? media) =>
     media == null ? body : hideAttachmentMarkers(body);
 
-/// A message relayed into a session, drawn as a conversational bubble: a
-/// quiet "Message from Acra" line with its face, then the words in the same
-/// received bubble the chats use. Your own sit on the right with no label.
+/// Something the user wrote, relayed into a session: their usual bubble.
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({
-    required this.mine,
-    required this.from,
-    required this.body,
-    this.agentId,
-    this.note = '',
-    this.client,
-  });
+  const _MessageBubble({required this.body, this.client});
 
-  final bool mine;
-  final String from;
   final String body;
-  final String? agentId;
-  final String note;
   final DaemonClient? client;
 
   @override
   Widget build(BuildContext context) {
-    final agent = agentId?.trim() ?? '';
-    final round = kMobile ? 16.0 : 18.0;
-    final label = [
-      'Message from $from',
-      if (note.isNotEmpty) note,
-    ].join('  \u00b7  ');
-    final media = _relayedMedia(client, body, mine: mine);
+    final media = _relayedMedia(client, body, mine: true);
     final text = _relayedText(body, media).trim();
+    if (!kMobile) {
+      return ReaderBubble(
+        mine: true,
+        name: 'You',
+        child: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (media != null) media,
+              if (media != null && text.isNotEmpty) const SizedBox(height: 4),
+              if (media == null || text.isNotEmpty)
+                MarkdownBody(
+                  data: unwrapCodedLinks(text),
+                  selectable: true,
+                  styleSheet: chatMarkdownStyle(context, mine: true),
+                  extensionSet: chatMarkdownExtensions,
+                  onTapLink: (txt, href, _) =>
+                      openMarkdownLink(href, context, txt),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     final bubble = Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
       decoration: BoxDecoration(
-        color: mine ? AppColors.surface3 : ChatColors.received,
-        borderRadius:
-            runRadius(mine: mine, first: true, last: true, round: round),
+        color: AppColors.surface3,
+        borderRadius: runRadius(
+            mine: true, first: true, last: true, round: kMobile ? 16 : 18),
       ),
       // Plain chat markdown, sized to the words like every other bubble.
       child: MarkdownBody(
         data: unwrapCodedLinks(text),
         selectable: true,
-        styleSheet: chatMarkdownStyle(context, mine: mine),
+        styleSheet: chatMarkdownStyle(context, mine: true),
         extensionSet: chatMarkdownExtensions,
         onTapLink: (txt, href, _) => openMarkdownLink(href, context, txt),
       ),
@@ -255,59 +213,31 @@ class _MessageBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: LayoutBuilder(
-        builder: (context, box) {
-          final max = kMobile ? box.maxWidth * 0.86 : 560.0;
-          return Align(
-            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: max),
-              child: Column(
-                crossAxisAlignment:
-                    mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!mine)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4, bottom: 6),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (agent.isNotEmpty) ...[
-                          AgentMochi(agent, size: 18),
-                          const SizedBox(width: 6),
-                        ],
-                        Flexible(
-                          child: Text(label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(kMobile ? 12.5 : 12,
-                                  color: note == 'Urgent'
-                                      ? AppColors.danger
-                                      : AppColors.fg3)),
-                        ),
-                      ]),
-                    ),
-                  // Attachments sit above the words, outside the bubble.
-                  if (media != null) media,
-                  if (media != null && text.isNotEmpty)
-                    const SizedBox(height: 6),
-                  if (media == null || text.isNotEmpty) bubble,
-                ],
-              ),
+        builder: (context, box) => Align(
+          alignment: Alignment.centerRight,
+          child: ConstrainedBox(
+            constraints:
+                BoxConstraints(maxWidth: kMobile ? box.maxWidth * 0.86 : 560),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Attachments sit above the words, outside the bubble.
+                if (media != null) media,
+                if (media != null && text.isNotEmpty)
+                  const SizedBox(height: 6),
+                if (media == null || text.isNotEmpty) bubble,
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 }
 
 /// The agent id behind a sender label, or null for sessions, you and unknowns.
-String? _agentOf(String raw) {
-  var t = raw.trim();
-  if (t.startsWith('agent:')) t = t.substring(6);
-  if (t.isEmpty || t == 'you' || t == 'local' || t == 'human') return null;
-  if (t.contains(':') || t.contains('/')) return null;
-  return t;
-}
+String? _agentOf(String raw) => knownAgentId(raw);
 
 /// Names a sender without raw ids: `session:snippet-mobile-8f8d29/conversations/x`
 /// reads "the snippet-mobile session"; `agent:x` reads the agent's name.
@@ -332,60 +262,55 @@ String _names(List<String> ids) {
   return '${n.sublist(0, n.length - 1).join(', ')} and ${n.last}';
 }
 
-String _short(String id) => id.length > 8 ? id.substring(0, 8) : id;
-
-/// A board thread id as a short reference: `task:<uuid>` reads `task eaa98084`.
-String _threadRef(String id) {
-  final i = id.indexOf(':');
-  if (i <= 0) return _short(id);
-  return '${id.substring(0, i)} ${_short(id.substring(i + 1))}';
-}
-
 class MissionEnvelopeCard extends StatelessWidget {
   const MissionEnvelopeCard({super.key, required this.envelope});
   final MissionEnvelope envelope;
 
   @override
   Widget build(BuildContext context) {
-    final (tone, icon, tag) = switch (envelope.eventKind) {
-      'working' => (Tone.run, 'activity', 'Working'),
-      'done' => (Tone.ok, 'check', 'Done'),
-      'blocked' => (Tone.danger, 'alert-triangle', 'Blocked'),
-      'failed' => (Tone.danger, 'x-circle', 'Failed'),
-      'stalled' => (Tone.run, 'alert-triangle', 'Stalled'),
-      'cancelled' => (Tone.neutral, 'x-circle', 'Cancelled'),
-      'message' => (Tone.neutral, 'message', 'Message'),
-      'update' => (Tone.neutral, 'info', 'Update'),
-      _ => (Tone.accent, 'inbox', 'New task'),
+    final (icon, tag) = switch (envelope.eventKind) {
+      'working' => ('activity', 'Working'),
+      'done' => ('check', 'Done'),
+      'blocked' => ('alert-triangle', 'Blocked'),
+      'failed' => ('x-circle', 'Failed'),
+      'stalled' => ('alert-triangle', 'Stalled'),
+      'cancelled' => ('x-circle', 'Cancelled'),
+      'message' => ('message', 'Message'),
+      'update' => ('info', 'Update'),
+      _ => ('inbox', 'New task'),
     };
+    final title = envelope.title.trim();
     if (envelope.review.isNotEmpty) {
       final findings = envelope.review == 'findings';
-      final round = envelope.round.isEmpty ? '' : ' · round ${envelope.round}';
-      return _ThreadCard(
+      return _RelayCard(
         icon: findings ? 'alert-triangle' : 'eye',
-        tone: findings ? Tone.run : Tone.accent,
-        kind: findings ? 'Findings$round' : 'Review$round',
-        reference: envelope.taskId.isEmpty ? null : _short(envelope.taskId),
-        title: envelope.title.isEmpty ? 'Task' : envelope.title,
+        kind: envelope.round.isEmpty
+            ? 'Review'
+            : 'Review, round ${envelope.round}',
         status: findings ? 'Changes asked' : 'To review',
+        alarm: findings,
+        title: title.isEmpty ? 'Task' : title,
         body: envelope.summary,
       );
     }
-    return _ThreadCard(
-      icon: icon,
-      tone: tone,
+    final alarm =
+        envelope.eventKind == 'blocked' || envelope.eventKind == 'failed';
+    final isNew = tag == 'New task';
+    return _RelayCard(
+      icon: alarm ? 'alert-triangle' : icon,
       kind: envelope.isRecurring
           ? 'Wake run'
           : envelope.isReport
               ? 'Task report'
-              : 'Lead',
-      reference: envelope.taskId.isEmpty ? null : _short(envelope.taskId),
-      title: envelope.title.isEmpty
-          ? (envelope.isRecurring ? 'Wake run' : 'Task')
-          : envelope.title,
-      status: tag,
+              : isNew
+                  ? tag
+                  : 'Lead',
+      status: isNew && !envelope.isRecurring && !envelope.isReport ? '' : tag,
+      alarm: alarm,
+      showReason: alarm,
+      title: title.isEmpty ? (envelope.isRecurring ? 'Wake run' : 'Task') : title,
       body: envelope.summary,
-      discloseBrief: !envelope.isReport,
+      brief: !envelope.isReport,
     );
   }
 }
@@ -505,14 +430,13 @@ class BoardMessageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final from =
         message.fromId.trim().isEmpty ? 'Someone' : _who(message.fromId);
-    return _ThreadCard(
+    return _RelayCard(
       icon: 'coordination',
-      tone: Tone.neutral,
       agentId: _agentOf(message.fromId),
-      kind: 'Board \u00b7 $from',
-      reference: message.threadId.isEmpty ? null : _threadRef(message.threadId),
-      status: 'Posted',
+      name: from,
+      kind: 'Board',
       body: message.body,
+      pinned: from == 'you',
     );
   }
 }
@@ -527,55 +451,41 @@ class DirectMessageCard extends StatelessWidget {
     final who = _who(message.fromLabel);
     final offer = message.isReply ? null : parseTaskOffer(message.body);
     if (offer != null) {
-      return _ThreadCard(
-        icon: 'agent',
+      return _RelayCard(
+        icon: 'inbox',
         agentId: _agentOf(message.fromId),
-        tone: Tone.run,
         kind: who == 'you' ? 'Task offer' : 'Task offer from $who',
-        title: offer.title.isEmpty ? null : offer.title,
-        reference: offer.taskId.isEmpty ? null : _short(offer.taskId),
-        status: 'Offered',
+        title: offer.title,
         body: offer.briefing,
-        discloseBrief: true,
+        brief: true,
         footer: 'Starts once claimed; the agent can also ask or decline',
       );
     }
-    final notice = parseSystemNotice(message.body);
-    // A plain message reads as a chat bubble from its sender, like the rest
-    // of the conversation; handoffs and system notices keep their card.
-    if (notice == null && message.messageKind != 'handoff_note') {
-      final typed = message.messageKind.replaceAll('_', ' ');
-      final note = message.urgent
-          ? 'Urgent'
-          : (typed.isEmpty || typed == 'reply' || typed == 'message'
-              ? ''
-              : '${typed[0].toUpperCase()}${typed.substring(1)}');
-      return _MessageBubble(
-        mine: who == 'you',
-        agentId: _agentOf(message.fromId),
-        from: who,
-        note: note,
-        body: message.body,
-        client: client,
-      );
+    // What the user wrote stays a bubble and never closes.
+    if (who == 'you') {
+      return _MessageBubble(body: message.body, client: client);
     }
-    final typed = message.messageKind.replaceAll('_', ' ');
-    final label =
-        typed.isEmpty ? '' : '${typed[0].toUpperCase()}${typed.substring(1)}';
-    return _ThreadCard(
-      agentId: _agentOf(message.fromId),
+    final notice = parseSystemNotice(message.body);
+    final typed = message.messageKind.replaceAll('_', ' ').trim();
+    final handoff =
+        notice?.kind == 'handoff' || message.messageKind == 'handoff_note';
+    return _RelayCard(
       icon: notice?.icon ?? (message.isReply ? 'corner-down-right' : 'message'),
-      tone: message.urgent ? Tone.danger : Tone.accent,
-      kind: who == 'you'
-          ? 'Your message'
-          : 'Message from $who',
-      title: notice?.summary,
-      status: message.urgent
-          ? (label.isEmpty ? 'Urgent' : '$label, urgent')
-          : (label.isNotEmpty ? label : null),
+      agentId: _agentOf(message.fromId),
+      name: who,
+      kind: handoff
+          ? 'Handoff'
+          : message.isReply
+              ? 'Reply'
+              : typed.isEmpty
+                  ? 'Message'
+                  : '${typed[0].toUpperCase()}${typed.substring(1)}',
+      status: message.urgent ? 'Urgent' : '',
+      alarm: message.urgent,
+      title: notice?.summary ?? '',
       body: notice?.handoffBriefs.firstOrNull ?? notice?.detail ?? message.body,
-      discloseBrief:
-          notice?.kind == 'handoff' || message.messageKind == 'handoff_note',
+      brief: handoff,
+      client: client,
     );
   }
 }
@@ -589,120 +499,58 @@ class GroupMessageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = message;
     final group = m.title.isEmpty ? 'a group' : m.title;
-    final media = _relayedMedia(client, m.body, mine: false);
     if (m.added) {
-      return _ThreadCard(
+      return _RelayCard(
         icon: 'users',
-        tone: Tone.accent,
-        kind: 'Added to $group',
-        status: 'Group',
+        name: 'Added to $group',
         body: [
           if (m.members.isNotEmpty) _names(m.members),
           if (m.lead.isNotEmpty) '${agentDisplayName(m.lead)} runs it',
         ].join('. '),
       );
     }
-    return _ThreadCard(
+    final who = _who(m.fromLabel);
+    return _RelayCard(
       icon: 'users',
-      tone: m.replyExpected ? Tone.run : Tone.accent,
-      kind: '${_who(m.fromLabel)} in $group',
-      status: m.replyExpected
-          ? 'Reply expected'
-          : (m.mentions.isNotEmpty
-              ? 'Mentioned ${m.mentions.join(', ')}'
-              : 'Group'),
-      body: _relayedText(m.body, media),
-      media: media,
+      agentId: _agentOf(m.fromId),
+      name: who == 'you' ? 'You' : who,
+      kind: 'in $group',
+      replyExpected: m.replyExpected,
+      body: m.body,
+      pinned: who == 'you',
+      client: client,
     );
   }
 }
 
-class AutonomousRoundCard extends StatefulWidget {
+class AutonomousRoundCard extends StatelessWidget {
   const AutonomousRoundCard({super.key, required this.round});
   final AutonomousRound round;
 
   @override
-  State<AutonomousRoundCard> createState() => _AutonomousRoundCardState();
-}
-
-class _AutonomousRoundCardState extends State<AutonomousRoundCard> {
-  bool _open = false;
-
-  @override
   Widget build(BuildContext context) {
-    final r = widget.round;
-    final sections = [
-      ('Due', r.due),
+    final r = round;
+    final rest = [
       ('Changed', r.changed),
       ('Open', r.open),
       ('Next wakes', r.scheduled),
-    ].where((s) => s.$2.isNotEmpty).toList();
-    final items = [for (final s in sections) ...s.$2.map(_plain)];
-    final summary = r.firstRound
-        ? 'Automated wakes switched on'
-        : r.due.isNotEmpty
-            ? '${r.due.length} due'
-            : r.changed.isNotEmpty
-                ? '${r.changed.length} changed'
-                : 'nothing new';
-    final body = TranscriptCard.bodyStyle;
-    final shown = r.due.isNotEmpty
-        ? r.due.first
-        : r.changed.isNotEmpty
-            ? r.changed.first
-            : '';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SignalRow(
-          icon: 'clock',
-          tone: r.due.isNotEmpty ? SignalTone.run : SignalTone.neutral,
-          text: 'Woke on schedule \u00b7 $summary',
-          sub: shown.isEmpty ? null : _plain(shown),
-          time: _roundTime(r.time),
-          onTap: items.isEmpty ? null : () => setState(() => _open = !_open),
-        ),
-        Reveal(
-          show: _open,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (label, list) in sections) ...[
-                Padding(
-                  padding: EdgeInsets.only(left: S.of(28), top: S.s4),
-                  child: Text(label,
-                      style: sans(TranscriptCard.metaSize,
-                          weight: W.label, color: AppColors.fg3)),
-                ),
-                for (final item in list)
-                  Padding(
-                    padding: EdgeInsets.only(left: S.of(28), top: S.s2),
-                    child: SelectableText(_plain(item), style: body),
-                  ),
-              ],
-            ],
-          ),
-        ),
-      ],
+    ].where((s) => s.$2.isNotEmpty);
+    return WokeRow(
+      label: r.firstRound ? 'Automated wakes switched on' : 'Woke on schedule',
+      time: _roundTime(r.time),
+      parts: [(rest.isEmpty ? null : 'Due', r.due), ...rest],
     );
   }
 }
 
 /// One quiet row for a run of automated wakes that needed nothing from the user.
-class QuietWakesRow extends StatefulWidget {
+class QuietWakesRow extends StatelessWidget {
   const QuietWakesRow({super.key, required this.run});
   final QuietWakeRun run;
 
-  @override
-  State<QuietWakesRow> createState() => _QuietWakesRowState();
-}
-
-class _QuietWakesRowState extends State<QuietWakesRow> {
-  bool _open = false;
-
   // The day is dropped when the run stays within one day.
   String get _span {
-    final wakes = widget.run.wakes;
+    final wakes = run.wakes;
     final first = _roundTime(wakes.first.time);
     final firstTime = first.split(' ').last;
     if (wakes.length == 1) return firstTime;
@@ -713,61 +561,13 @@ class _QuietWakesRowState extends State<QuietWakesRow> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final wakes = widget.run.wakes;
-    final meta = TranscriptCard.metaSize;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        InkWell(
-          onTap: () => setState(() => _open = !_open),
-          borderRadius: BorderRadius.circular(R.md),
-          child: Container(
-            constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Row(children: [
-              DisclosureChevron(open: _open, size: 12, color: AppColors.fg3),
-              const SizedBox(width: 8),
-              Text('${wakes.length} quiet wake${wakes.length == 1 ? '' : 's'}',
-                  style: sans(meta, weight: W.label, color: AppColors.fg2)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('nothing new, nothing to action',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(meta, color: AppColors.fg3)),
-              ),
-              const SizedBox(width: 8),
-              Text(_span, style: sans(meta - 1, color: AppColors.fg3)),
-            ]),
-          ),
-        ),
-        Reveal(
-          show: _open,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final wake in wakes)
-                Padding(
-                  padding:
-                      EdgeInsets.only(left: S.of(28), top: S.s4, bottom: S.s4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_roundTime(wake.time),
-                          style: sans(meta, color: AppColors.fg3)),
-                      SizedBox(height: S.s2),
-                      SelectableText(_plain(wake.reply),
-                          style: TranscriptCard.bodyStyle),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => WokeRow(
+        label: '${run.wakes.length} quiet wake${run.wakes.length == 1 ? '' : 's'}',
+        time: _span,
+        parts: [
+          for (final wake in run.wakes) (_roundTime(wake.time), [wake.reply])
+        ],
+      );
 }
 
 String _roundTime(String time) {
@@ -775,8 +575,6 @@ String _roundTime(String time) {
   if (parts.length < 2) return time.isEmpty ? 'Wake' : time;
   return '${parts.first} ${parts.last}';
 }
-
-String _plain(String line) => line.replaceAll('**', '');
 
 class WorkerQuestionCard extends StatelessWidget {
   const WorkerQuestionCard({super.key, required this.question});
@@ -942,7 +740,7 @@ class AgentMessageCard extends StatelessWidget {
                   : env.field('note'),
           _ => '',
         };
-        final showBrief = BriefDisclosure.isLong(brief);
+        final showBrief = isLongBrief(brief);
         final row = SignalRow(
           icon: sig.icon,
           tone: sig.tone,
@@ -958,23 +756,28 @@ class AgentMessageCard extends StatelessWidget {
           time: time,
         );
         if (!showBrief) return row;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            row,
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: BriefDisclosure(body: brief),
-            ),
-          ],
+        final speaker = outbound ? meKey : agentId;
+        return _RelayCard(
+          icon: 'inbox',
+          agentId: speaker.isEmpty ? null : speaker,
+          kind: switch (env.tag) {
+            'task_offer' => 'Task offer',
+            'handoff' => 'Handoff',
+            'coordination_assignment' => 'Assignment',
+            _ => 'New task',
+          },
+          title: signalPlain(sig.text),
+          body: brief,
+          brief: true,
         );
       }
-      return _AgentBubble(
-        id: outbound ? meKey : agentId,
-        label: outbound ? (me.isEmpty ? 'To $them' : '$me to $them') : them,
+      final speaker = outbound ? meKey : agentId;
+      return _RelayCard(
+        icon: outbound ? 'send' : 'message',
+        agentId: speaker.isEmpty ? null : speaker,
+        name: outbound ? (me.isEmpty ? 'To $them' : '$me to $them') : them,
+        kind: 'Message',
         body: body,
-        outbound: outbound,
-        time: time,
         client: client,
       );
     });
@@ -1034,11 +837,19 @@ class LaneMessageCard extends StatefulWidget {
     this.meId,
     this.meName,
     this.waiting = false,
+    this.failed = false,
+    this.inFold = false,
     this.onOpenLane,
   });
 
+  /// One of several lanes' notes folded into one line.
+  final bool inFold;
+
   final String laneTitle;
   final List<LaneNote> notes;
+
+  /// The lane itself failed: its line says so and never folds away.
+  final bool failed;
   final String? reply;
   final dynamic replyAt;
   final String? meId;
@@ -1053,8 +864,6 @@ class LaneMessageCard extends StatefulWidget {
 }
 
 class _LaneMessageCardState extends State<LaneMessageCard> {
-  bool _open = false;
-  bool _earlier = false;
   Timer? _tick;
 
   @override
@@ -1093,617 +902,88 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 
-  @override
-  Widget build(BuildContext context) {
+  String _waitingFor() {
+    final at = _eventDate(widget.notes.last.at);
+    final waited = at == null ? '' : _elapsed(DateTime.now().difference(at));
+    return 'Waiting for a reply${waited.isEmpty ? '' : ' \u00b7$waited'}';
+  }
+
+  /// Nobody is waiting on this lane, so it closes like any other message.
+  Widget _closing() {
     final notes = widget.notes;
-    final told = notes.isEmpty;
     final reply = widget.reply?.trim() ?? '';
-    final newest = told ? null : notes.last;
-    final earlier =
-        told ? const <LaneNote>[] : notes.sublist(0, notes.length - 1);
-    // Flush with the transcript text: no tile, so nothing to indent past.
-    const indent = 0.0;
-    final faint = AppColors.fg3;
-
-    var status =
-        told ? '' : laneStatusWord(notes: notes, answered: reply.isNotEmpty);
-    if (widget.waiting && status == 'asks') {
-      final at = _eventDate(newest!.at);
-      status =
-          'asks · waiting${at == null ? '' : _elapsed(DateTime.now().difference(at))}';
-    }
-    final time = formatEventTime(told ? widget.replyAt : newest!.at);
-
-    final text = sans(kMobile ? 13 : 12.5,
-        height: kMobile ? 20 / 13 : 18 / 12.5,
-        color: kMobile ? AppColors.fg3 : AppColors.fg2);
-    Widget noteBody(LaneNote n, {required bool open}) => open
-        ? CardMarkdownBody(body: n.body.trim())
-        : Text(_plain(n.body),
-            maxLines: 3, overflow: TextOverflow.ellipsis, style: text);
-
-    if (!kMobile) {
-      final statusBg = widget.waiting
-          ? AppColors.run.withValues(alpha: 0.12)
-          : AppColors.surface2;
-      final statusFg = widget.waiting ? AppColors.run : AppColors.fg3;
-      final bodyChildren = <Widget>[];
-      if (earlier.isNotEmpty) {
-        bodyChildren.add(Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _earlier = !_earlier),
-            child: Row(children: [
-              DisclosureChevron(
-                  open: _earlier, size: 12, color: AppColors.fg3),
-              const SizedBox(width: 5),
-              Text(
-                  _earlier
-                      ? 'Hide ${earlier.length} earlier'
-                      : '${earlier.length} earlier',
-                  style: sans(11.5,
-                      height: 16 / 11.5,
-                      weight: FontWeight.w500,
-                      color: AppColors.fg3)),
-            ]),
-          ),
-        ));
-        bodyChildren.add(Reveal(
-          show: _earlier,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final n in earlier)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: noteBody(n, open: _open)),
-                        if (formatEventTime(n.at) case final t?) ...[
-                          const SizedBox(width: 8),
-                          Text(t,
-                              style: sans(11.5,
-                                  height: 18 / 11.5, color: faint)),
-                        ],
-                      ]),
-                ),
-            ],
-          ),
-        ));
-      }
-      if (newest != null) {
-        bodyChildren.add(noteBody(newest, open: _open));
-      }
-      if (reply.isNotEmpty) {
-        final me = widget.meId?.trim() ?? '';
-        bodyChildren.add(AgentNamesBuilder(builder: (context, names) {
-          final given = widget.meName?.trim() ?? '';
-          final name = given.isNotEmpty
-              ? given
-              : (me.isEmpty ? 'You' : agentDisplayName(me, names));
-          final small = sans(12, height: 17 / 12, color: AppColors.fg2);
-          final body = told
-              ? (_open
-                  ? CardMarkdownBody(body: reply)
-                  : Text(_plain(reply),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: text))
-              : (_open
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                          Text(name,
-                              style: small.copyWith(
-                                  fontWeight: weightFor(FontWeight.w500),
-                                  color: AppColors.fg1)),
-                          const SizedBox(height: 2),
-                          CardMarkdownBody(body: reply),
-                        ])
-                  : Text.rich(
-                      TextSpan(style: small, children: [
-                        TextSpan(
-                            text: '$name  ',
-                            style: TextStyle(
-                                fontWeight: weightFor(FontWeight.w500),
-                                color: AppColors.fg1)),
-                        TextSpan(text: _plain(reply)),
-                      ]),
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis));
-          if (told) return body;
-          return Container(
-            margin: const EdgeInsets.only(top: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: AppColors.surface2,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: body,
-          );
-        }));
-      }
-
-      return Container(
-        width: double.infinity,
-        margin: EdgeInsets.symmetric(vertical: S.s4),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: widget.waiting
-                ? AppColors.run.withValues(alpha: 0.45)
-                : AppColors.border,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _open = !_open),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: AppColors.border)),
-                ),
-                child: Row(children: [
-                  Expanded(
-                    child: Row(children: [
-                      if (widget.waiting) ...[
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                              color: AppColors.run, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 7),
-                      ] else ...[
-                        AppIcon(laneGlyph(widget.laneTitle),
-                            size: 13, color: AppColors.fg2),
-                        const SizedBox(width: 8),
-                      ],
-                      if (told) ...[
-                        Text('Told',
-                            style: sans(12,
-                                height: 16 / 12, color: AppColors.fg3)),
-                        const SizedBox(width: 5),
-                      ],
-                      Flexible(
-                        child: Text(widget.laneTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(12.5,
-                                height: 16 / 12.5,
-                                weight: FontWeight.w500,
-                                color: AppColors.fg1)),
-                      ),
-                      if (status.isNotEmpty) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: statusBg,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(status,
-                              style: sans(11,
-                                  height: 15 / 11,
-                                  weight: FontWeight.w500,
-                                  color: statusFg)),
-                        ),
-                      ],
-                    ]),
-                  ),
-                  const SizedBox(width: 8),
-                  if (time != null && !widget.waiting) ...[
-                    Text(time,
-                        style: sans(11.5, height: 15 / 11.5, color: faint)),
-                    const SizedBox(width: 6),
-                  ],
-                  DisclosureChevron(
-                      open: _open, size: 12, color: AppColors.fg3),
-                ]),
-              ),
-              if (bodyChildren.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-                  child: SizeEase(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: bodyChildren,
-                    ),
-                  ),
-                ),
-              if (widget.waiting && widget.onOpenLane != null)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: AppColors.border)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      AskButton('Open lane',
-                          variant: AskButtonVariant.secondary,
-                          onTap: widget.onOpenLane!),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final header = Row(children: [
-      Expanded(
-        child: Row(children: [
-          if (told) ...[
-            Text('Told',
-                style: sans(13, height: 18 / 13, color: AppColors.fg3)),
-            const SizedBox(width: 6),
-          ],
-          Flexible(
-            child: Text(widget.laneTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(13,
-                    weight: FontWeight.w500,
-                    height: 18 / 13,
-                    color: AppColors.fg2)),
-          ),
-          if (status.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Text(status,
-                style: sans(12,
-                    height: 18 / 12.5,
-                    color: widget.waiting ? AppColors.run : AppColors.fg3)),
-          ],
-        ]),
-      ),
-      if (time != null && !widget.waiting) ...[
-        const SizedBox(width: 8),
-        Text(time, style: sans(12, color: faint)),
-      ],
-    ]);
-
-    final children = <Widget>[header];
-    if (earlier.isNotEmpty) {
-      children.add(Padding(
-        padding: EdgeInsets.only(left: indent),
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _earlier = !_earlier),
-          child: Row(children: [
-            Container(
-                width: 4,
-                height: 4,
-                decoration:
-                    BoxDecoration(color: faint, shape: BoxShape.circle)),
-            const SizedBox(width: 6),
-            Text(
-                _earlier
-                    ? 'Hide ${earlier.length} earlier'
-                    : '${earlier.length} earlier',
-                style: sans(12, height: 18 / 12, color: AppColors.fg3)),
-          ]),
-        ),
-      ));
-      children.add(Reveal(
-        show: _earlier,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < earlier.length; i++) ...[
-              if (i > 0) const SizedBox(height: 2),
-              Padding(
-                padding: EdgeInsets.only(left: indent),
-                child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: noteBody(earlier[i], open: _open)),
-                      if (formatEventTime(earlier[i].at) case final t?) ...[
-                        const SizedBox(width: 8),
-                        Text(t,
-                            style:
-                                sans(12, height: 20 / 12, color: faint)),
-                      ],
-                    ]),
-              ),
-            ],
-          ],
-        ),
-      ));
-    }
-    if (newest != null) {
-      children.add(Padding(
-        padding: EdgeInsets.only(left: indent),
-        child: noteBody(newest, open: _open),
-      ));
-    }
-    if (reply.isNotEmpty) {
-      final me = widget.meId?.trim() ?? '';
-      children.add(AgentNamesBuilder(builder: (context, names) {
-        final given = widget.meName?.trim() ?? '';
-        final name = given.isNotEmpty
-            ? given
-            : (me.isEmpty ? 'You' : agentDisplayName(me, names));
-        final small = sans(13, height: 19 / 13, color: AppColors.fg2);
-        final body = told
-            ? (_open
-                ? CardMarkdownBody(body: reply)
-                : Text(_plain(reply),
-                    maxLines: 3, overflow: TextOverflow.ellipsis, style: text))
-            : (_open
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                        Text(name,
-                            style: small.copyWith(
-                                fontWeight: weightFor(FontWeight.w500),
-                                color: AppColors.fg1)),
-                        CardMarkdownBody(body: reply),
-                      ])
-                : Text.rich(
-                    TextSpan(style: small, children: [
-                      TextSpan(
-                          text: '$name ',
-                          style: TextStyle(
-                              fontWeight: weightFor(FontWeight.w500),
-                              color: AppColors.fg1)),
-                      TextSpan(text: _plain(reply)),
-                    ]),
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis));
-        if (told) {
-          return Padding(padding: EdgeInsets.only(left: indent), child: body);
-        }
-        return Container(
-          margin: const EdgeInsets.only(top: 4),
-          padding: const EdgeInsets.only(left: 10),
-          decoration: BoxDecoration(
-              border:
-                  Border(left: BorderSide(color: AppColors.line, width: 2))),
-          child: body,
-        );
-      }));
-    }
-    if (widget.waiting && widget.onOpenLane != null) {
-      children.add(Padding(
-        padding: EdgeInsets.only(left: indent, top: 6),
-        child: Row(children: [
-          _LaneCardButton(label: 'Open lane', onTap: widget.onOpenLane!),
-        ]),
-      ));
-    }
-
-    return TapDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _open = !_open),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: SizeEase(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(height: 2),
-                children[i],
-              ],
-            ],
-          ),
-        ),
-      ),
+    final latest = notes.isEmpty ? reply : notes.last.body.trim();
+    final word =
+        laneStatusWord(notes: notes, answered: reply.isNotEmpty);
+    final quiet = sans(13.5, height: 20 / 13.5, color: AppColors.fg3);
+    Widget words(String text) => CardMarkdownBody(
+        body: text, blockSpacing: 8, style: FoldCard.bodyStyle);
+    // One quiet line: the lane, a status word when it asked or failed, and
+    // the start of its newest note. It opens to the whole of it.
+    return LaneNoteLine(
+      icon: laneGlyph(widget.laneTitle),
+      name: widget.laneTitle,
+      preview: _plain(latest),
+      count: notes.length,
+      asked: word == 'asks',
+      failed: widget.failed,
+      status: widget.waiting ? _waitingFor() : '',
+      onOpenLane: widget.onOpenLane,
+      inFold: widget.inFold,
+      body: _fullNotes(notes, reply, words, quiet),
     );
   }
-}
 
-class _LaneCardButton extends StatelessWidget {
-  const _LaneCardButton({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(R.of(10));
-    return Material(
-      color: AppColors.surface3,
-      borderRadius: radius,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 32),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(label, style: sans(13, color: AppColors.fg1)),
-        ),
-      ),
-    );
-  }
-}
-
-class _AgentBubble extends StatelessWidget {
-  const _AgentBubble(
-      {required this.id,
-      required this.label,
-      required this.body,
-      required this.outbound,
-      this.time,
-      this.client});
-
-  final String id;
-  final String label;
-  final String body;
-  final bool outbound;
-  final String? time;
-  final DaemonClient? client;
-
-  @override
-  Widget build(BuildContext context) {
-    final media = _relayedMedia(client, body, mine: outbound);
-    final text = _relayedText(body, media).trim();
-    if (!kMobile) {
-      return Container(
-        width: double.infinity,
-        margin: EdgeInsets.symmetric(vertical: S.s4),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: AppColors.border)),
-              ),
-              child: Row(children: [
-                Expanded(
-                  child: Row(children: [
-                    if (id.isNotEmpty)
-                      AgentMochi(id, size: 16)
-                    else
-                      AppIcon(outbound ? 'send' : 'message',
-                          size: 13, color: AppColors.fg2),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(12,
-                              height: 16 / 12,
-                              weight: FontWeight.w500,
-                              color: AppColors.fg2)),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface2,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        AppIcon(outbound ? 'arrow-up-right' : 'arrow-down-left',
-                            size: 10, color: AppColors.fg3),
-                        const SizedBox(width: 3),
-                        Text(outbound ? 'Sent' : 'Received',
-                            style: sans(11,
-                                height: 15 / 11,
-                                weight: FontWeight.w500,
-                                color: AppColors.fg3)),
-                      ]),
-                    ),
-                  ]),
-                ),
-                if (time != null && time!.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Text(time!,
-                      style:
-                          sans(11.5, height: 15 / 11.5, color: AppColors.fg3)),
-                ],
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
-              child: media == null
-                  ? CardMarkdownBody(body: body)
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        media,
-                        if (text.isNotEmpty) ...[
-                          SizedBox(height: S.s6),
-                          CardMarkdownBody(body: text),
-                        ],
-                      ],
-                    ),
-            ),
-          ],
-        ),
-      );
-    }
-    final radius = BorderRadius.only(
-      topLeft: Radius.circular(R.of(18)),
-      topRight: Radius.circular(R.of(18)),
-      bottomLeft: Radius.circular(outbound ? R.of(18) : R.sm),
-      bottomRight: Radius.circular(outbound ? R.sm : R.of(18)),
-    );
-    final bubble = Container(
-      padding: EdgeInsets.symmetric(horizontal: S.s12, vertical: S.s8),
-      decoration: BoxDecoration(
-        color: outbound ? AppColors.accentBg : AppColors.surface2,
-        borderRadius: radius,
-      ),
-      child: CardMarkdownBody(body: text),
-    );
-    final col = Column(
-      crossAxisAlignment:
-          outbound ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+  /// Every note in full, with the parent's reply after them.
+  Widget _fullNotes(List<LaneNote> notes, String reply,
+      Widget Function(String) words, TextStyle quiet) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(S.s4, 0, S.s4, S.s2),
-          child: Text(label, style: sans(12, color: AppColors.fg3)),
-        ),
-        if (media != null) media,
-        if (media != null && text.isNotEmpty) SizedBox(height: S.s6),
-        if (media == null || text.isNotEmpty) bubble,
+        for (final (i, n) in notes.indexed) ...[
+          if (i > 0) const SizedBox(height: 12),
+          if (notes.length > 1)
+            if (formatEventTime(n.at) case final time?)
+              Text(time, style: quiet),
+          words(n.body.trim()),
+        ],
+        if (reply.isNotEmpty) ...[
+          if (notes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            AgentNamesBuilder(builder: (_, names) {
+              final given = widget.meName?.trim() ?? '';
+              final me = widget.meId?.trim() ?? '';
+              return Text(
+                  given.isNotEmpty
+                      ? given
+                      : (me.isEmpty ? 'You' : agentDisplayName(me, names)),
+                  style: quiet.copyWith(
+                      fontWeight: weightFor(FontWeight.w500),
+                      color: AppColors.fg1));
+            }),
+          ],
+          words(reply),
+        ],
       ],
     );
-    return Padding(
-      padding: EdgeInsets.zero,
-      child: LayoutBuilder(builder: (context, box) {
-        final cap = (box.maxWidth.isFinite ? box.maxWidth * 0.8 : 560.0)
-            .clamp(0.0, 600.0);
-        final avatar =
-            id.isEmpty ? const SizedBox.shrink() : AgentMochi(id, size: 28);
-        return Row(
-          mainAxisAlignment:
-              outbound ? MainAxisAlignment.end : MainAxisAlignment.start,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (!outbound) ...[avatar, SizedBox(width: S.s8)],
-            Flexible(
-                child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: cap), child: col)),
-            if (outbound && id.isNotEmpty) ...[SizedBox(width: S.s8), avatar],
-          ],
-        );
-      }),
-    );
   }
+
+  @override
+  // One line on desktop and phone alike; it opens to the whole note.
+  Widget build(BuildContext context) => _closing();
 }
+
 
 class ParentMessageCard extends StatelessWidget {
   const ParentMessageCard({super.key, required this.body});
   final String body;
 
   @override
-  Widget build(BuildContext context) => _ThreadCard(
+  Widget build(BuildContext context) => _RelayCard(
         icon: 'corner-down-right',
-        tone: Tone.accent,
-        kind: 'From the agent that handed this over',
-        status: 'Message',
+        name: 'Parent agent',
+        kind: 'Message',
         body: body,
       );
 }
@@ -1716,15 +996,13 @@ class AssignmentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final agent = assignment.agentId.trim();
     final done = assignment.definitionOfDone.trim();
-    return _ThreadCard(
-      icon: 'agent',
-      tone: Tone.run,
+    return _RelayCard(
+      icon: 'inbox',
       kind: 'Assignment',
       title: agent.isEmpty ? 'Work assigned here' : 'Assigned to $agent',
-      status: 'Assigned',
       body: assignment.scope,
-      discloseBrief: true,
-      footer: done.isEmpty ? null : 'Done when: $done',
+      brief: true,
+      footer: done.isEmpty ? '' : 'Done when: $done',
     );
   }
 }
@@ -1761,6 +1039,64 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
       turn.addressed != null ||
       turn.userVoice != null;
 
+  Widget _facts(String meta) {
+    final line = Text(meta,
+        textAlign: TextAlign.end,
+        style: sans(kMobile ? 13 : 12, color: AppColors.fg3));
+    if (!_hasDetail) {
+      return Padding(
+          padding: EdgeInsets.only(top: S.s4, right: S.s2), child: line);
+    }
+    return CardRowPress(
+      expanded: _open,
+      onTap: () {
+        tapHaptic();
+        setState(() => _open = !_open);
+      },
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: kMobile ? 48 : 28),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(child: line),
+            const SizedBox(width: 6),
+            DisclosureChevron(
+                open: _open, down: true, size: 14, color: AppColors.fg3),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Your spoken words as your message, with how they were heard below.
+  Widget _desk(String meta) {
+    Text fact(String text) =>
+        Text(text, textAlign: TextAlign.end, style: eventInk(Desk.time));
+    final heard = [
+      if (turn.judged.isNotEmpty) 'Judged ${turn.judged}',
+      if (turn.addressed != null)
+        'reply expected ${(turn.addressed! * 100).round()}%',
+      if (turn.expects.isNotEmpty) 'answering a ${turn.expects} question',
+    ].join(' \u00b7 ');
+    return ReaderBubble(
+      mine: true,
+      name: 'You',
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          fact(meta),
+          if (heard.isNotEmpty) fact(heard),
+          if (turn.interruptedReply.isNotEmpty)
+            fact('Heard of its last reply: ${turn.interruptedReply}'),
+          for (final line in turn.context) fact('Earlier, not sent: $line'),
+        ],
+      ),
+      child: SelectionArea(
+          child: Text(turn.text, style: readerBody(bubble: true))),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final at = turn.at;
@@ -1777,6 +1113,7 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
         '${turn.context.length} earlier ${turn.context.length == 1 ? 'line' : 'lines'}',
     ].join(' · ');
     final detail = sans(kMobile ? 13 : 13, height: 1.4, color: AppColors.fg3);
+    if (!kMobile) return _desk(meta);
     return LayoutBuilder(builder: (context, box) {
       final inset = kMobile
           ? 48.0
@@ -1787,45 +1124,36 @@ class _AmbientTurnCardState extends State<AmbientTurnCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            TapDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _hasDetail ? () => setState(() => _open = !_open) : null,
-              child: Container(
-                padding: kMobile
-                    ? EdgeInsets.fromLTRB(
-                        S.of(15), S.of(10), S.of(15), S.of(11))
-                    : const EdgeInsets.fromLTRB(11, 7, 11, 7),
-                decoration: BoxDecoration(
-                  color: AppColors.surface2,
-                  border: kMobile ? null : Border.all(color: AppColors.border),
-                  borderRadius: kMobile
-                      ? BorderRadius.only(
-                          topLeft: Radius.circular(R.of(20)),
-                          topRight: Radius.circular(R.of(20)),
-                          bottomLeft: Radius.circular(R.of(20)),
-                          bottomRight: Radius.circular(R.sm),
-                        )
-                      : BorderRadius.circular(8),
-                ),
-                child: SelectionArea(
-                  child: Text(
-                    turn.text,
-                    textWidthBasis: TextWidthBasis.longestLine,
-                    style: sans(
-                      kMobile ? 16 : 13.5,
-                      height: kMobile ? 24 / 16 : 21 / 13.5,
-                      color: AppColors.fg1,
-                    ),
+            Container(
+              padding: kMobile
+                  ? EdgeInsets.fromLTRB(
+                      S.of(15), S.of(10), S.of(15), S.of(11))
+                  : const EdgeInsets.fromLTRB(11, 7, 11, 7),
+              decoration: BoxDecoration(
+                color: AppColors.surface2,
+                border: kMobile ? null : Border.all(color: AppColors.border),
+                borderRadius: kMobile
+                    ? BorderRadius.only(
+                        topLeft: Radius.circular(R.of(20)),
+                        topRight: Radius.circular(R.of(20)),
+                        bottomLeft: Radius.circular(R.of(20)),
+                        bottomRight: Radius.circular(R.sm),
+                      )
+                    : BorderRadius.circular(8),
+              ),
+              child: SelectionArea(
+                child: Text(
+                  turn.text,
+                  textWidthBasis: TextWidthBasis.longestLine,
+                  style: sans(
+                    kMobile ? 16 : 13.5,
+                    height: kMobile ? 24 / 16 : 21 / 13.5,
+                    color: AppColors.fg1,
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.only(top: S.s4, right: S.s2),
-              child: Text(meta,
-                  textAlign: TextAlign.end,
-                  style: sans(kMobile ? 13 : 12, color: AppColors.fg3)),
-            ),
+            _facts(meta),
             Reveal(
               show: _open,
               child: Column(
@@ -1876,6 +1204,20 @@ class SpeakCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final asking =
         expecting.isNotEmpty && expecting != 'none' && text.contains('?');
+    if (!kMobile) {
+      return EventLine(
+        lead: AppIcon('volume', size: 14, color: Desk.time),
+        words: [
+          const TextSpan(text: 'Said aloud'),
+          if (asking)
+            TextSpan(
+                text: '  Waiting for you',
+                style: eventInk(AppColors.fg1, weight: FontWeight.w500)),
+        ],
+        body: CardMarkdownBody(
+            body: text, blockSpacing: 8, style: eventBodyStyle),
+      );
+    }
     return TranscriptCard(
       icon: 'volume',
       tone: asking ? Tone.accent : Tone.neutral,
@@ -1911,9 +1253,10 @@ class WakeNoteCard extends StatelessWidget {
   final String note;
 
   @override
-  Widget build(BuildContext context) => SignalRow(
-        icon: 'clock',
-        text: 'Woke on a note it left itself',
-        sub: note,
+  Widget build(BuildContext context) => WokeRow(
+        label: 'Woke on a note it left itself',
+        parts: [
+          (null, [note])
+        ],
       );
 }

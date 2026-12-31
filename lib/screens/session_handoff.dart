@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
+import '../desk/desk_lines.dart';
 import '../models.dart';
 import '../mochi.dart';
 import '../morph_sheet.dart';
 import '../motion_routes.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import 'spec_bar.dart';
 import '../theme.dart';
@@ -102,6 +105,12 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   }
 
   Future<void> _load() async {
+    if (_error != null) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final results = await Future.wait([
         widget.client.coordinationAgents(),
@@ -126,7 +135,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -151,7 +160,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -164,18 +173,26 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_loading)
+        if (_loading && !kMobile)
+          const DeskLate(child: DeskLineLoading('Loading agents', side: 0))
+        else if (_loading)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
             child: Center(child: Spinner(size: 18)),
           )
+        else if (_agents.isEmpty && _error != null && !kMobile)
+          DeskLineNote("Couldn't load agents",
+              side: 0, action: DeskAct('Retry', onTap: _load))
         else if (_agents.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              _error ?? 'No other agents to hand off to.',
-              style: TS.meta(),
-            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                _error ?? 'No other agents to hand off to.',
+                style: TS.meta(),
+              ),
+              if (kMobile && _error != null) _retry(),
+            ]),
           )
         else ...[
           if (widget.list)
@@ -209,7 +226,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!,
+            ErrorText(_error!,
                 style: TS.meta(kMobile ? AppColors.danger : AppColors.fg2)),
           ],
           const SizedBox(height: 12),
@@ -231,8 +248,11 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
     if (_agents.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
-        child: Text(_error ?? 'No other agents to hand off to.',
-            style: sans(13, color: AppColors.fg3)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ErrorText(_error ?? 'No other agents to hand off to.',
+              style: sans(13, color: AppColors.fg3)),
+          if (_error != null) _retry(),
+        ]),
       );
     }
     final enabled = _selected != null && !_busy;
@@ -271,7 +291,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       if (_error != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text(_error!, style: TS.meta(AppColors.danger)),
+          child: ErrorText(_error!, style: TS.meta(AppColors.danger)),
         ),
       const SizedBox(height: 16),
       Padding(
@@ -302,6 +322,13 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       const SizedBox(height: 24),
     ]);
   }
+
+  Widget _retry() => TextButton(
+        style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48), foregroundColor: AppColors.fg1),
+        onPressed: _load,
+        child: const Text('Retry'),
+      );
 
   String? get _pickedName =>
       _agents.where((a) => a.id == _selected).firstOrNull?.displayName;
@@ -414,7 +441,9 @@ Future<void> showHandOffSheet(
   return showMorphSheet<void>(
     context,
     title: 'Hand off to',
-    subtitle: 'They take this session after the current turn.',
+    subtitle: (sessionTitle ?? '').trim().isEmpty
+        ? 'They take this session after the current turn.'
+        : 'They take "${sessionTitle!.trim()}" after the current turn.',
     origin: origin,
     builder: (_) => SessionHandOffSheet(
       client: client,

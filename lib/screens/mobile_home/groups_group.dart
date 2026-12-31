@@ -123,7 +123,7 @@ class GroupTile extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: sans(16,
                                   weight: unread > 0
-                                      ? FontWeight.w600
+                                      ? FontWeight.w500
                                       : FontWeight.w500,
                                   color: AppColors.fg1)),
                         ),

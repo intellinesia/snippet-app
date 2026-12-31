@@ -201,7 +201,6 @@ void main() {
           onSessionDeleted: (_) {},
           health: {client.baseUrl: true},
           onRefreshHealth: () {},
-          topInset: false,
           mobileHome: MobileHome.agents,
           onMobileHome: (_) {},
           agent: null,

@@ -160,7 +160,7 @@ void main() {
         final tm = ThemeManager.instance..resetForTest();
         await tm.setName(name);
         final p = currentTheme;
-        final menu = kMobile ? p.surface2 : PaneRow.tabPlate;
+        final menu = kMobile ? p.surface2 : p.surface1;
         for (final (fill, fillName) in [
           (p.surface3, 'surface3'),
           (menu, 'menu')
@@ -170,8 +170,9 @@ void main() {
                 reason: '$name/${platform.name} $token on $fillName');
           }
         }
+        // Graphite light gives fg3 and fg4 one value by design.
         expect(_contrast(p.fg3, p.surface3),
-            greaterThan(_contrast(p.fg4, p.surface3)),
+            greaterThanOrEqualTo(_contrast(p.fg4, p.surface3)),
             reason: '$name/${platform.name} ladder');
         debugDefaultTargetPlatformOverride = null;
       });

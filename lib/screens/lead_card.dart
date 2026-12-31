@@ -85,7 +85,7 @@ class _LeadCardState extends State<LeadCard> {
 
   String _statusLine() {
     final status = widget.session.status;
-    if (status == 'running') return 'Working now';
+    if (status == 'running') return kMobile ? 'Working now' : 'Working';
     if (status == 'waiting_for_input') return 'Waiting for you';
     final a = _autonomy;
     if (a != null && a['on'] == true) {
@@ -128,7 +128,7 @@ class _LeadCardState extends State<LeadCard> {
         dot: waiting
             ? AppColors.accent
             : working
-                ? AppColors.run
+                ? AppColors.busy
                 : null,
         dotKey: working ? const ValueKey('mc-working') : null,
         name: 'Lead',

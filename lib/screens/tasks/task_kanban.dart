@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../api.dart';
 import '../../mochi.dart';
 import '../../models.dart';
+import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../settings_form.dart';
 import '../../theme.dart';
@@ -16,6 +17,7 @@ import 'task_common.dart';
 import 'task_list.dart' show TaskLoadMore;
 import 'task_rows.dart' show TaskStatusIcon;
 import '../../tap_detector.dart';
+import '../../fill_decoration.dart';
 
 /// Desktop task board: four status columns with filter chips and drag/drop.
 ///
@@ -175,7 +177,7 @@ class _TaskKanbanState extends State<TaskKanban> {
       _feed.replace(await widget.client.setTaskStatus(task.id, to));
     } catch (e) {
       if (!mounted) return;
-      toast(context, 'Could not move “${task.title}”: $e', danger: true);
+      toast(context, 'Could not move “${task.title}”: ${thrownText(e)}', danger: true);
       await _feed.refresh();
     }
   }
@@ -312,7 +314,7 @@ class _TaskKanbanState extends State<TaskKanban> {
 
   Widget _board() {
     if (_feed.loading) {
-      return Center(child: Spinner(size: 20, color: AppColors.fg3));
+      return const DeskListSkeleton();
     }
     if (_feed.error != null) {
       return Center(
@@ -375,7 +377,7 @@ class _TaskKanbanState extends State<TaskKanban> {
           duration: Motion.fast,
           width: _columnWidth,
           padding: kMobile ? null : const EdgeInsets.fromLTRB(6, 4, 6, 6),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: hovering
                 ? (kMobile
                     ? AppColors.surface2.withValues(alpha: 0.45)
@@ -615,7 +617,7 @@ class _TaskCardState extends State<_TaskCard> {
         child: AnimatedContainer(
           duration: Motion.fast,
           padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: hot ? Grouped.row : Grouped.card,
             borderRadius: BorderRadius.circular(R.of(9)),
             border: Border.all(
@@ -732,7 +734,7 @@ class _TaskCardState extends State<_TaskCard> {
         child: AnimatedContainer(
           duration: Motion.fast,
           padding: EdgeInsets.fromLTRB(S.s12, S.of(10), S.s12, S.of(10)),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: _hover || widget.lifted
                 ? (kMobile ? AppColors.surface2 : AppColors.tint3)
                 : AppColors.tint1,

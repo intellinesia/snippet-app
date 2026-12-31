@@ -4,11 +4,105 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../swr.dart';
+import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../pull_refresh.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
+import '../plain_error.dart';
+
+/// Asks, then stops a background job. Says so when the stop fails.
+Future<bool> confirmStopJob(BuildContext context, DaemonClient client,
+        {required String session,
+        required String id,
+        required String name,
+        VoidCallback? onStopping,
+        VoidCallback? onFailed}) =>
+    _confirmStop(context, 'job', name, () {
+      onStopping?.call();
+      return client.bgKill(session, id);
+    }, onFailed: onFailed);
+
+/// Desktop jobs asked to stop, until the machine says they have. Every list
+/// of them reads the same answer.
+class JobStops extends ChangeNotifier {
+  JobStops._();
+  static final instance = JobStops._();
+
+  final _ids = <String>{};
+
+  bool has(String session, Object? id) => _ids.contains('$session|$id');
+
+  /// Asks, stops, and waits for the job to be gone. [refresh] reloads the
+  /// caller's list before the job stops being shown as stopping.
+  Future<void> stop(BuildContext context, DaemonClient client,
+      {required String session,
+      required String id,
+      required String name,
+      required Future<void> Function() refresh}) async {
+    final key = '$session|$id';
+    if (_ids.contains(key)) return;
+    var failed = false;
+    final asked = await confirmStopJob(context, client,
+        session: session, id: id, name: name, onStopping: () {
+      _ids.add(key);
+      notifyListeners();
+    }, onFailed: () => failed = true);
+    if (!asked) return;
+    final gone = !failed && await _gone(client, session, id);
+    try {
+      await refresh();
+    } catch (_) {}
+    _ids.remove(key);
+    notifyListeners();
+    if (!failed && !gone && context.mounted) {
+      toast(context, "Couldn't confirm the job stopped. Try again.",
+          danger: true);
+    }
+  }
+
+  static Future<bool> _gone(
+      DaemonClient client, String session, String id) async {
+    for (final wait in const [0, 500, 1000, 2000, 3000, 4000, 5000]) {
+      await Future<void>.delayed(Duration(milliseconds: wait));
+      try {
+        final jobs =
+            await client.bgList(session).timeout(const Duration(seconds: 5));
+        if (!jobs.any((p) => '${p['id']}' == id && p['running'] == true)) {
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+}
+
+/// Asks, then stops a lane. Says so when the stop fails.
+Future<bool> confirmStopLane(BuildContext context, DaemonClient client,
+        {required String session, required String id, required String name}) =>
+    _confirmStop(context, 'lane', name, () => client.cancelLane(session, id));
+
+Future<bool> _confirmStop(BuildContext context, String kind, String name,
+    Future<void> Function() stop,
+    {VoidCallback? onFailed}) async {
+  final line = name.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final ok = await confirmAction(context,
+      title: 'Stop this $kind?',
+      body: line.length > 120 ? '${line.substring(0, 120)}…' : line,
+      confirmLabel: 'Stop',
+      danger: true);
+  if (!ok) return false;
+  try {
+    await stop();
+  } catch (_) {
+    onFailed?.call();
+    if (context.mounted) {
+      toast(context, "Couldn't stop the $kind. Try again.", danger: true);
+    }
+  }
+  return true;
+}
 
 /// Background processes the agent started (dev servers, tunnels, a browser) via
 /// `bash {background:true}`. Lists them from /bg with a live status, a log tail,
@@ -37,6 +131,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
   String? _openLogId;
   String _log = '';
   bool _logLoading = false;
+  bool _logFailed = false;
   late final Swr<List<Map<String, dynamic>>> _list;
 
   @override
@@ -49,12 +144,14 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
       revalidateOn: (e) => e['kind'] == 'process',
       onChange: _sync,
     );
+    if (!kMobile) JobStops.instance.addListener(_sync);
     _procs = _list.data;
     _loading = _procs == null;
   }
 
   @override
   void dispose() {
+    JobStops.instance.removeListener(_sync);
     _list.dispose();
     super.dispose();
   }
@@ -67,7 +164,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
     setState(() {
       _procs = p ?? _procs;
       _loading = _list.loading;
-      _error = p == null && _list.error != null ? '${_list.error}' : null;
+      _error = p == null && _list.error != null ? thrownText(_list.error!) : null;
       if (p != null &&
           _openLogId != null &&
           !p.any((e) => '${e['id']}' == _openLogId)) {
@@ -78,13 +175,16 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
 
   final Set<String> _stopping = {};
 
-  Future<void> _kill(String id) async {
-    setState(() => _stopping.add(id));
-    try {
-      await widget.client.bgKill(widget.sessionId, id);
-    } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+  Future<void> _kill(String id, String name) async {
+    if (!kMobile) {
+      return JobStops.instance.stop(context, widget.client,
+          session: widget.sessionId, id: id, name: name, refresh: _load);
     }
+    final asked = await confirmStopJob(context, widget.client,
+        session: widget.sessionId, id: id, name: name, onStopping: () {
+      if (mounted) setState(() => _stopping.add(id));
+    });
+    if (!asked || !mounted) return;
     await _load(silent: true);
     if (mounted) setState(() => _stopping.remove(id));
   }
@@ -100,7 +200,14 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
     setState(() {
       _openLogId = id;
       _log = '';
+    });
+    await _loadLog(id);
+  }
+
+  Future<void> _loadLog(String id) async {
+    setState(() {
       _logLoading = true;
+      _logFailed = false;
     });
     try {
       final t = await widget.client.bgLog(widget.sessionId, id);
@@ -113,7 +220,11 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
     } catch (e) {
       if (mounted && _openLogId == id) {
         setState(() {
-          _log = '$e';
+          if (kMobile) {
+            _log = shownError(thrownText(e));
+          } else {
+            _logFailed = true;
+          }
           _logLoading = false;
         });
       }
@@ -130,8 +241,8 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
           child: Text(t,
               style:
                   sans(13, color: danger ? AppColors.danger : AppColors.fg3)));
-      if (_loading) return const Center(child: DelayedSpinner(size: 16));
-      if (_error != null) return note(_error!, danger: true);
+      if (_loading) return const DeskListSkeleton(faces: false);
+      if (_error != null) return note(shownError(_error!), danger: true);
       if (procs.isEmpty) return note('No background processes');
       return _card(procs);
     }
@@ -152,7 +263,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
               child: Row(children: [
                 Text('Processes',
                     style: sans(kMobile ? 20 : 16,
-                        weight: FontWeight.w600, color: AppColors.fg1)),
+                        weight: FontWeight.w500, color: AppColors.fg1)),
                 const SizedBox(width: 8),
                 if (procs.isNotEmpty)
                   Text('${procs.length}',
@@ -213,10 +324,17 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
     final id = '${p['id'] ?? ''}';
     final cmd = '${p['command'] ?? ''}'.replaceAll('\n', ' ');
     final pid = p['pid'] ?? 0;
-    final running = p['running'] == true && !_stopping.contains('${p['id']}');
+    final stopping = !kMobile &&
+        p['running'] == true &&
+        JobStops.instance.has(widget.sessionId, p['id']);
+    final running = p['running'] == true &&
+        !stopping &&
+        !_stopping.contains('${p['id']}');
     final status = p['status'] as String?;
-    final failed = !running && status != null && status != '0';
-    final statusLabel = running
+    final failed = !running && !stopping && status != null && status != '0';
+    final statusLabel = stopping
+        ? 'Stopping'
+        : running
         ? 'running'
         : switch (status) {
             '0' => 'exited (ok)',
@@ -251,7 +369,7 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
             _ChipBtn(open ? 'Hide log' : 'Log', () => _toggleLog(id)),
             if (running) ...[
               SizedBox(width: S.s6),
-              _ChipBtn('Stop', () => _kill(id), danger: true),
+              _ChipBtn('Stop', () => _kill(id, cmd), danger: true),
             ],
           ],
         ]),
@@ -266,11 +384,22 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
             _ChipBtn(open ? 'Hide log' : 'Log', () => _toggleLog(id)),
             if (running) ...[
               SizedBox(width: S.s8),
-              _ChipBtn('Stop', () => _kill(id)),
+              _ChipBtn('Stop', () => _kill(id, cmd)),
             ],
           ],
         ]),
-        if (open) ...[
+        if (open && _logFailed && !_logLoading)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 0, 0),
+            child: Row(children: [
+              Expanded(
+                child: Text('Could not load the log',
+                    style: sans(13, color: AppColors.fg2)),
+              ),
+              _ChipBtn('Retry log', () => _loadLog(id)),
+            ]),
+          )
+        else if (open) ...[
           SizedBox(height: S.s8),
           Container(
             constraints: const BoxConstraints(maxHeight: 240),
@@ -314,6 +443,7 @@ class _ChipBtn extends StatelessWidget {
                   color: AppColors.surface3,
                   borderRadius:
                       BorderRadius.circular(kMobile ? R.pill : R.of(6))),
+              foregroundDecoration: Desk.buttonOutline(R.of(6)),
               child: Text(label,
                   style: sans(kMobile ? 13 : 12,
                       weight: kMobile ? W.strong : null,

@@ -65,7 +65,8 @@ class ToolCallRow extends StatelessWidget {
         'view_image' ||
         'present_file' ||
         'manage_process' ||
-        'monitor' =>
+        'monitor' ||
+        'code_run' =>
           true,
         _ when isCanvasTool(step.tool) || isGitTool(step.tool) => true,
         _ => false,

@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../envelope.dart';
+import '../desk_tokens.dart';
+import 'event_line.dart';
 import '../mochi.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 import '../platform.dart';
 import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'brief_disclosure.dart';
+import 'handoff_brief_card.dart';
 import 'signal_row.dart' show showSignalDetails;
 
 /// A daemon envelope shown as one muted line: icon, summary, full note.
@@ -271,10 +274,15 @@ SystemNotice? _parseNoticeBody(String text, String kind) {
         _joinParts([f('question'), note]),
       );
     case 'owed_reply':
+      // The service keeps only the first 400 characters of the message it
+      // quotes, with no mark of the cut: end a cut quote with an ellipsis,
+      // so it doesn't read as the whole message.
+      final quoted = note.isNotEmpty ? note : _plain(text);
+      final cut = (envelopeChild(text, 'body') ?? '').runes.length >= 400;
       return SystemNotice(
         'message',
         'Reply still owed',
-        note.isNotEmpty ? note : _plain(text),
+        cut && !quoted.endsWith('…') ? '${quoted.trimRight()}…' : quoted,
       );
     case 'task_cancelled':
       final title = f('title');
@@ -408,6 +416,24 @@ SystemNotice? parseSystemNotice(String raw) {
       if (_parseSingleNotice(e) case final notice?) notice,
   ];
   if (notices.isEmpty) return null;
+  // An agent's reaction to a message (a check mark on what it read) is a
+  // note to that agent: it says nothing to the person. Reactions show on
+  // the message itself, so the line goes, and with only reactions the whole
+  // notice reads as one to leave out.
+  final kept = [
+    for (final n in notices)
+      if (n.kind != 'reaction') n
+  ];
+  if (kept.isEmpty) return notices.first;
+  if (kept.length < notices.length) return _merge(kept);
+  if (notices.length == 1) return notices.first;
+  return _merge(notices);
+}
+
+/// The reaction an agent sent another agent: never shown in a chat.
+bool isHiddenNotice(SystemNotice n) => n.kind == 'reaction';
+
+SystemNotice _merge(List<SystemNotice> notices) {
   if (notices.length == 1) return notices.first;
   return SystemNotice(
     notices.first.icon,
@@ -424,27 +450,26 @@ SystemNotice? parseSystemNotice(String raw) {
 /// Desktop icon per notice kind (MSG-12..18): stop, arrow right, member,
 /// clock or eye, rewind, compress; the phone keeps [SystemNotice.icon].
 IconData _deskIcon(SystemNotice n) => switch (n.kind) {
-      'session_stopped' => SolarIcons.stop,
-      'routing' => SolarIcons.arrowRight,
-      'group_added' || 'member_added' => SolarIcons.userPlus,
-      'group_removed' || 'member_removed' => SolarIcons.user,
-      'wake' || 'automated_wake' => SolarIcons.clock,
-      'watch' || 'file_watch' => SolarIcons.eye,
-      'rewind' => SolarIcons.clockCounterClockwise,
-      'compaction' || 'compacted' || 'lean_continuation' => SolarIcons.arrowsIn,
-      'reflection' || 'reflect' => SolarIcons.sparkle,
-      'task_cancelled' => SolarIcons.xCircle,
-      'session_question' => SolarIcons.question,
-      'owed_reply' || 'lane_message' || 'reaction' => SolarIcons.chatText,
-      'managed_by' || 'handoff' || 'lane_offer' => SolarIcons.arrowsLeftRight,
-      'session_artifact' => SolarIcons.file,
-      'review_due' || 'review_request' || 'review_findings' => SolarIcons.eye,
-      _ => SolarIcons.info,
+      'session_stopped' => SnippetIcons.stop,
+      'routing' => SnippetIcons.arrowRight,
+      'group_added' || 'member_added' => SnippetIcons.userPlus,
+      'group_removed' || 'member_removed' => SnippetIcons.user,
+      'wake' || 'automated_wake' => SnippetIcons.clock,
+      'watch' || 'file_watch' => SnippetIcons.eye,
+      'rewind' => SnippetIcons.clockCounterClockwise,
+      'compaction' || 'compacted' || 'lean_continuation' => SnippetIcons.arrowsIn,
+      'reflection' || 'reflect' => SnippetIcons.sparkle,
+      'task_cancelled' => SnippetIcons.xCircle,
+      'session_question' => SnippetIcons.question,
+      'owed_reply' || 'lane_message' || 'reaction' => SnippetIcons.chatText,
+      'managed_by' || 'handoff' || 'lane_offer' => SnippetIcons.arrowsLeftRight,
+      'session_artifact' => SnippetIcons.file,
+      'review_due' || 'review_request' || 'review_findings' => SnippetIcons.eye,
+      _ => SnippetIcons.info,
     };
 
-/// The notice in a transcript; tap opens the full note when there is one.
-/// Desktop (MSG-11): min 28 high, icon 14 fg3 at x+7, text 12/400 fg2 lh17
-/// at x+27; a notice with detail adds a chevron and expands in place.
+/// The notice in a transcript. On phones a tap opens the full note; on desktop
+/// the note is always below the line.
 class SystemNoticeLine extends StatefulWidget {
   const SystemNoticeLine({super.key, required this.notice});
   final SystemNotice notice;
@@ -454,8 +479,6 @@ class SystemNoticeLine extends StatefulWidget {
 }
 
 class _SystemNoticeLineState extends State<SystemNoticeLine> {
-  bool _open = false;
-
   SystemNotice get notice => widget.notice;
 
   Widget _phone() {
@@ -479,45 +502,7 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
             if (p.trim().isNotEmpty) (null, p.trim()),
         ];
 
-  Widget _detail() {
-    final text = sans(kMobile ? 14 : 12, height: kMobile ? 19 / 14 : 17 / 12, color: AppColors.fg2);
-    return Padding(
-      padding: const EdgeInsets.only(left: 22, bottom: 6),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (k, v) in _rows)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2.5),
-                child: Text.rich(
-                  TextSpan(children: [
-                    if (k != null)
-                      TextSpan(
-                          text: '$k: ',
-                          style: text.copyWith(color: AppColors.fg3)),
-                    TextSpan(text: v),
-                  ]),
-                  maxLines: 8,
-                  overflow: TextOverflow.ellipsis,
-                  style: text,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _desk() {
-    final interactive = notice.detail.isNotEmpty || notice.rows.isNotEmpty;
     // The finished compaction checkpoint is only a dim centred label.
     if (notice.kind == 'compacted') {
       return Padding(
@@ -530,90 +515,50 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         ),
       );
     }
-    final line = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 28),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5.5),
-        // Flush with the run rows around it: a 14 px icon at the column's
-        // edge, then the text 8 px on, and no plate behind it.
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final member = notice.memberId;
+    final rows = notice.detail.isEmpty && notice.rows.isEmpty
+        ? const <(String?, String)>[]
+        : _rows;
+    return EventLine(
+      lead: member == null
+          ? Icon(_deskIcon(notice), size: 14, color: Desk.time)
+          : AgentMochi(member, size: 16),
+      words: [TextSpan(text: notice.summary)],
+      trailing: [
+        if (notice.progress case final done?)
           Padding(
-            padding: const EdgeInsets.only(top: 1.5),
-            child: SizedBox(
-              width: 14,
-              height: 14,
-              child: Center(
-                  child: Icon(_deskIcon(notice), size: 13, color: AppColors.fg3)),
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (notice.memberId != null) ...[
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: AgentMochi(notice.memberId!, size: 18),
-            ),
-          ],
-          Expanded(
-            child: Text(notice.summary,
-                style: sans(kMobile ? 14 : 12, height: kMobile ? 19 / 14 : 17 / 12, color: AppColors.fg2)),
-          ),
-          if (notice.progress != null) ...[
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(top: 7),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: SizedBox(
-                  width: 92,
-                  height: 4,
-                  child: Stack(children: [
-                    Positioned.fill(
-                        child: ColoredBox(color: AppColors.surface2)),
-                    FractionallySizedBox(
-                      widthFactor: notice.progress!.clamp(0.0, 1.0),
-                      child: ColoredBox(color: AppColors.fg3),
-                    ),
-                  ]),
-                ),
-              ),
-            ),
-          ],
-          if (interactive) ...[
-            const SizedBox(width: 4),
-            Padding(
-              padding: const EdgeInsets.only(top: 1.5),
+            padding: const EdgeInsets.only(top: 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(2),
               child: SizedBox(
-                width: 16,
-                height: 14,
-                child: Center(
-                  child: DisclosureChevron(
-                      open: _open, size: 12, color: AppColors.fg3),
-                ),
+                width: 92,
+                height: 4,
+                child: Stack(children: [
+                  Positioned.fill(child: ColoredBox(color: AppColors.surface2)),
+                  FractionallySizedBox(
+                    widthFactor: done.clamp(0.0, 1.0),
+                    child: ColoredBox(color: AppColors.fg3),
+                  ),
+                ]),
               ),
             ),
-          ],
-        ]),
-      ),
-    );
-    if (!interactive) return Semantics(container: true, child: line);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          button: true,
-          expanded: _open,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: TapDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _open = !_open),
-              child: line,
-            ),
           ),
-        ),
-        Reveal(show: _open, child: _detail()),
       ],
+      body: rows.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (i, (k, v)) in rows.indexed) ...[
+                  if (i > 0) const SizedBox(height: 4),
+                  CardMarkdownBody(
+                      body: k == null ? v : '$k: $v',
+                      blockSpacing: 8,
+                      style: eventBodyStyle),
+                ],
+              ],
+            ),
     );
   }
 
@@ -628,8 +573,8 @@ class _SystemNoticeLineState extends State<SystemNoticeLine> {
         line,
         for (final brief in notice.handoffBriefs)
           Padding(
-            padding: EdgeInsets.only(left: kMobile ? 12 : 22),
-            child: BriefDisclosure(body: brief),
+            padding: EdgeInsets.only(left: kMobile ? 12 : 0),
+            child: HandoffBriefCard(body: brief),
           ),
       ],
     );

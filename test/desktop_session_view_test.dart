@@ -5,13 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/screens/session_rail.dart'
     show sessionRailCollapsed, sessionRailFloating;
 import 'package:snippet/chat/activity_dock.dart';
 import 'package:snippet/chat/activity_sheet.dart' show SheetTitleBar;
-import 'package:snippet/chat/ledger_line.dart';
+import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
+import 'package:snippet/desk/reader/work_log.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/composer/chat_composer.dart';
+import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -107,6 +110,7 @@ Future<_FakeSocket> _pumpSession(
   required TargetPlatform platform,
   Size size = const Size(1280, 800),
   String sessionId = 'sess-1',
+  bool embedded = false,
   VoidCallback? onTogglePanel,
 }) async {
   debugDefaultTargetPlatformOverride = platform;
@@ -132,6 +136,7 @@ Future<_FakeSocket> _pumpSession(
       client: DaemonClient('http://127.0.0.1:9090', 'tok'),
       sessionId: sessionId,
       title: 'Test Session',
+      embedded: embedded,
       onTogglePanel: onTogglePanel,
     ),
   ));
@@ -221,7 +226,7 @@ void main() {
   });
 
   testWidgets(
-      'CollapsedActivity collapses consecutive tools and expands in place',
+      'a finished run is one tag; its steps open in the glass, one line each',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -248,30 +253,20 @@ void main() {
     ));
     await tester.pump();
 
-    // Without timings the fold names the work instead of counting steps.
-    // Desktop folds a finished run into one ledger sentence.
-    expect(find.byType(LedgerLine), findsOneWidget);
-    expect(find.text('Show'), findsNothing);
-    expect(find.text('Hide'), findsNothing);
-    expect(find.byType(DenseToolRow), findsNothing);
-    // The leading status icon toggles every step.
-    final summary = find
-        .descendant(of: find.byType(LedgerLine), matching: find.byType(AppIcon))
-        .first;
-    await tester.tap(summary);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    // Opens the same step timeline as the live Peek.
-    expect(find.byType(LedgerGantt), findsOneWidget);
-    expect(find.text('1 edit'), findsOneWidget);
-
-    await tester.tap(summary);
+    // Finished, it is its circles and count; a click opens every step in
+    // the glass panel, one line each, and no rows open under it.
+    expect(find.byType(RunTag), findsOneWidget);
+    expect(find.byType(WorkLog), findsNothing);
+    await tester.tap(find.text('2'));
     await tester.pumpAndSettle();
-    expect(find.byType(LedgerGantt), findsNothing);
+    expect(find.bySemanticsLabel('Steps'), findsOneWidget);
+    expect(find.byType(WorkLog), findsNothing);
+    expect(find.textContaining('a.dart'), findsOneWidget);
+    expect(find.textContaining('echo hi'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('CollapsedActivity shows a pulsing chevron when running',
+  testWidgets('a running step names its command and has no Stop of its own',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -290,17 +285,57 @@ void main() {
     ));
     await tester.pump();
 
-    // A running run shows its live row, with the command's terminal open.
-    expect(find.byType(LedgerStrip), findsOneWidget);
-    expect(find.textContaining('Running tests'), findsOneWidget);
-    expect(find.textContaining('flutter test'), findsOneWidget);
+    // Folded, the run's one line names the step under way.
+    expect(find.text('Running flutter test'), findsOneWidget);
     expect(find.text('Show'), findsNothing);
-    // Peek with its Space key; Stop only appears when the session can stop.
-    expect(find.text('Peek'), findsOneWidget);
-    expect(find.text('Space'), findsOneWidget);
+    // The composer has the only Stop.
+    expect(find.text('Peek'), findsNothing);
+    expect(find.text('Space'), findsNothing);
     expect(find.text('Stop'), findsNothing);
-    expect(find.byType(RunSpinner), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('every answer says its agent to a screen reader, and Lead can be searched',
+      (tester) async {
+    final socket = await _pumpSession(tester,
+        platform: TargetPlatform.linux, sessionId: 'lead', embedded: true);
+    socket.pushJson({
+      'wire': 'snapshot',
+      'status': 'idle',
+      'workspace': '/tmp/ws',
+      'events': [
+        {'kind': 'user_input', 'text': 'merge it'},
+        {'kind': 'assistant_text', 'text': 'Merging now.'},
+        _bashCall('gh pr merge'),
+        _bashResult(),
+        {'kind': 'assistant_text', 'text': 'Merged.'},
+        {'kind': 'user_input', 'text': 'thanks'},
+        {'kind': 'assistant_text', 'text': 'Any time.'},
+      ],
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    List<String> names() => [
+          for (final p in tester.widgetList<ReaderBubble>(find.byType(ReaderBubble)))
+            p.name
+        ];
+    expect(names().where((n) => n == 'Lead'), hasLength(3));
+    expect(names().where((n) => n == 'You'), hasLength(2));
+    expect(find.text('Merged.', findRichText: true), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('reader-search')));
+    await tester.pump();
+    await tester.enterText(
+        find.byKey(const ValueKey('reader-search-field')), 'merg');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('3 of 3'), findsOneWidget);
+    expect(
+        tester
+            .widgetList<ReaderBubble>(find.byType(ReaderBubble))
+            .where((p) => p.found),
+        hasLength(1));
+    await _disposeSession(tester);
   });
 
   testWidgets('phone keeps the dock between tool calls while the model thinks',
@@ -358,23 +393,32 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       if (desktop) {
-        expect(find.byType(LedgerLine), findsOneWidget);
-        expect(find.byType(LedgerStrip), findsOneWidget);
+        // The finished run folds to one line, or sits at the right of the
+        // message it led to; the live one is its own line.
+        expect(find.byType(WorkFold), findsNWidgets(kStepsRight ? 1 : 2));
+        expect(find.byType(RunTag), findsNWidgets(kStepsRight ? 1 : 0));
+        // The live run's line names the step under way.
+        expect(find.textContaining('flutter analyze'), findsOneWidget);
+        await tester.tap(kStepsRight
+            ? find.byType(RunTag)
+            : find.byWidgetPredicate((w) => w is WorkFold && !w.running));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        // The finished run opens, in floating glass where the steps grow out
+        // of their circles; the live one stays one folded line.
+        expect(find.byType(WorkLog),
+            findsNWidgets(kGlassSteps ? 0 : (kCompactTools ? 1 : 2)));
+        for (final name in ['a.dart', 'b.dart', 'c.dart']) {
+          expect(find.textContaining(name), findsOneWidget);
+        }
         expect(find.textContaining('flutter analyze'), findsOneWidget);
         expect(find.byType(DenseToolRow), findsNothing);
-
-        await tester.tap(find.text('Peek'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 300));
-        expect(find.text('Steps so far'), findsOneWidget);
-        expect(find.text('1 command'), findsOneWidget);
       } else {
-        // Phone: the finished run is one pill, the live run is a quiet
-        // full-width 'Working' meta line rather than embedding the command
-        // line from the superseded CH-12 bar.
+        // Phone: the finished run is one set of circles on the chat's right
+        // edge, the live run a quiet full-width 'Working' meta line.
         expect(find.byType(WorkLine), findsNothing);
         expect(find.byType(DenseToolRow), findsNothing);
-        expect(find.byType(ActivityPill), findsOneWidget);
+        expect(find.byType(PhoneRunTag), findsOneWidget);
         expect(find.byType(ActivityDock), findsOneWidget);
         final dock = tester.getRect(find.byType(ActivityDock));
         expect(dock.height, 44);
@@ -385,10 +429,10 @@ void main() {
                 matching: find.textContaining('Working', findRichText: true)),
             findsOneWidget);
 
-        await tester.tap(find.byType(ActivityPill));
+        await tester.tap(find.byKey(const ValueKey('run-marks')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 800));
-        // Phone fold opens the steps sheet: a centred title over the steps.
+        // The circles open the steps sheet: a centred title over the steps.
         expect(find.byType(SheetTitleBar), findsOneWidget);
         expect(find.textContaining('a.dart', findRichText: true),
             findsWidgets);

@@ -217,7 +217,7 @@ class _OneThingAskState extends State<OneThingAsk> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: sans(13,
-                                  weight: FontWeight.w600, color: askAmber),
+                                  weight: FontWeight.w500, color: askAmber),
                             ),
                             SizedBox(height: S.of(10)),
                             Text.rich(

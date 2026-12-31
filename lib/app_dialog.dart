@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'error_text.dart';
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'package:flutter/semantics.dart';
 
@@ -464,12 +465,12 @@ class _ConfirmCardState extends State<_ConfirmCard> {
                 AppDialogField(controller: _c, onSubmitted: (_) => _confirm()),
                 if (_error != null) ...[
                   const SizedBox(height: 8),
-                  Text(_error!, style: sans(12, color: AppColors.fg2)),
+                  ErrorText(_error!, style: sans(12, color: AppColors.fg2)),
                 ],
               ],
             )
           : (_error != null
-              ? Text(_error!, style: sans(12, color: AppColors.fg2))
+              ? ErrorText(_error!, style: sans(12, color: AppColors.fg2))
               : null),
       buttons: AppDialogButtons(
         cancel: AppDialogButton(

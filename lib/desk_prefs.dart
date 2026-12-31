@@ -1,12 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'desk/reader/density.dart';
 import 'platform.dart';
 
 /// How wide the chat column may grow on desktop.
 enum ChatWidth {
-  narrow('Narrow', 680),
-  medium('Medium', 840),
+  narrow('Narrow', 600),
+  // Tight: at 1440 the column gives back the room the margins took.
+  medium('Medium', kTightChat ? 800 : 704),
   wide('Wide', 1080);
 
   const ChatWidth(this.label, this.measure);
@@ -47,13 +49,18 @@ class DeskPrefs extends ChangeNotifier {
   }
 
   Future<void> setWidth(ChatWidth w) async {
-    if (w == _width) return;
+    final before = _width;
+    if (w == before) return;
     _width = w;
     notifyListeners();
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(_widthKey, w.name);
-    } catch (_) {}
+    } catch (_) {
+      _width = before;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   Future<void> setReduceMotion(bool on) async {
@@ -63,7 +70,11 @@ class DeskPrefs extends ChangeNotifier {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setBool(_motionKey, on);
-    } catch (_) {}
+    } catch (_) {
+      _reduceMotion = !on;
+      notifyListeners();
+      rethrow;
+    }
   }
 }
 

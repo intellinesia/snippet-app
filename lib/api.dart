@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show min;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -11,8 +13,10 @@ import 'package:web_socket_channel/io.dart' as ws_io;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'attention_state.dart';
+import 'plain_error.dart';
 import 'vault_rules.dart';
 import 'response_cache.dart';
+import 'scrubbed_client.dart';
 import 'presence.dart';
 import 'swr.dart';
 import 'mochi.dart';
@@ -47,7 +51,7 @@ class ClassifierSettingsStatus {
   final bool geminiKeySet;
 }
 
-class DownloadCancelled implements Exception {
+class DownloadCancelled implements Exception, PlainlySaid {
   const DownloadCancelled();
 
   @override
@@ -56,7 +60,7 @@ class DownloadCancelled implements Exception {
 
 /// Thrown by [DaemonClient.answerAgentQuestion] when the daemon reports the
 /// session is no longer waiting for the answer (HTTP 409).
-class QuestionAnswerConflict implements Exception {
+class QuestionAnswerConflict implements Exception, PlainlySaid {
   const QuestionAnswerConflict(this.message);
 
   final String message;
@@ -116,7 +120,7 @@ class ResolvedRef {
   bool get ok => status == 'ok';
 }
 
-class TaskVerdictConflict implements Exception {
+class TaskVerdictConflict implements Exception, PlainlySaid {
   const TaskVerdictConflict(this.message);
 
   final String message;
@@ -205,9 +209,9 @@ class DaemonClient {
 
   Map<String, String> get _json => {'content-type': 'application/json'};
 
-  static final http.Client _http = IOClient(HttpClient()
+  static final http.Client _http = ScrubbedClient(IOClient(HttpClient()
     ..connectionTimeout = const Duration(seconds: 10)
-    ..idleTimeout = const Duration(seconds: 30));
+    ..idleTimeout = const Duration(seconds: 30)));
   static const _timeout = Duration(seconds: 30);
   static const _long = Duration(minutes: 5);
 
@@ -245,7 +249,7 @@ class DaemonClient {
     final r = await _get(_uri('/link-preview', {'url': url}),
         timeout: const Duration(seconds: 25));
     if (r.statusCode == 404) return null;
-    if (r.statusCode != 200) throw _err('link preview', r);
+    if (r.statusCode != 200) throw _err('load link preview', r);
     final j = jsonDecode(r.body);
     return j is Map<String, dynamic> ? j : null;
   }
@@ -296,7 +300,7 @@ class DaemonClient {
 
   Future<FsListing> fs(String? path) async {
     final r = await _get(_uri('/fs', path == null ? null : {'path': path}));
-    if (r.statusCode != 200) throw _err('browse', r);
+    if (r.statusCode != 200) throw _err('list folders', r);
     return FsListing.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
@@ -317,8 +321,11 @@ class DaemonClient {
   /// transcribed by the daemon after the message arrives.
   /// Upload [bytes]. With [dir] set, saves into that directory under [name]
   /// (file-explorer upload); otherwise a temp path (chat attachment).
+  /// [onProgress] receives the share handed to the network, 0 to 1.
   Future<String> uploadFile(List<int> bytes,
-      {String? name, String? dir}) async {
+      {String? name,
+      String? dir,
+      void Function(double sent)? onProgress}) async {
     final body = <String, dynamic>{};
     if (name != null && name.isNotEmpty) body['name'] = name;
     if (dir != null && dir.isNotEmpty) body['dir'] = dir;
@@ -327,10 +334,37 @@ class DaemonClient {
         jsonEncode({...body, 'data_base64': base64Encode(bytes)});
     final payload =
         bytes.length > 256 * 1024 ? await Isolate.run(encode) : encode();
-    final r = await _post(_uri('/fs/upload'),
-        headers: _json, body: payload, timeout: _long);
+    final r = onProgress == null
+        ? await _post(_uri('/fs/upload'),
+            headers: _json, body: payload, timeout: _long)
+        : await _postCounted(
+                _uri('/fs/upload'), utf8.encode(payload), onProgress)
+            .timeout(_long);
     if (r.statusCode != 200) throw _err('upload', r);
     return (jsonDecode(r.body) as Map<String, dynamic>)['path'] as String;
+  }
+
+  Future<http.Response> _postCounted(
+      Uri uri, List<int> body, void Function(double sent) onProgress) async {
+    const step = 64 * 1024;
+    Stream<List<int>> chunks() async* {
+      for (var at = 0; at < body.length; at += step) {
+        final end = min(at + step, body.length);
+        yield body.sublist(at, end);
+        // Resumed only once the socket took the chunk.
+        onProgress(end / body.length);
+      }
+    }
+
+    final request = http.StreamedRequest('POST', uri)
+      ..headers.addAll(_json)
+      ..contentLength = body.length;
+    final response = _http.send(request);
+    unawaited(request.sink
+        .addStream(chunks())
+        .whenComplete(request.sink.close)
+        .catchError((Object _) {}));
+    return http.Response.fromStream(await response);
   }
 
   /// POST /sessions. `workspace` decides where a new session works.
@@ -360,8 +394,13 @@ class DaemonClient {
     return RepoWorktrees.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// [inventory] asks for the list of the session's terminals. The service
+  /// sends it only on request: older apps read it as a terminal of its own.
   WebSocketChannel attach(String sessionId,
-      {bool packed = false, int? resumeFrom, int? resumeAt}) {
+      {bool packed = false,
+      bool inventory = false,
+      int? resumeFrom,
+      int? resumeAt}) {
     final base = Uri.parse(baseUrl);
     final wsScheme = base.scheme == 'https' ? 'wss' : 'ws';
     final uri = base.replace(
@@ -373,6 +412,7 @@ class DaemonClient {
         'compact': '1',
         'stream_delta': '1',
         if (packed) 'enc': 'zstream',
+        if (inventory) 'term_inventory': '1',
         if (resumeFrom != null && resumeAt != null) ...{
           'from': '$resumeFrom',
           'at': '$resumeAt',
@@ -415,14 +455,14 @@ class DaemonClient {
       'since_event_id': '$sinceEventId',
       'limit': '${limit.clamp(1, 500)}'
     }));
-    if (r.statusCode != 200) throw _err('notifications', r);
+    if (r.statusCode != 200) throw _err('load notifications', r);
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
   /// GET /ambient/call: `{"state":"idle"}` or the current call.
   Future<Map<String, dynamic>> ambientCall() async {
     final r = await _get(_uri('/ambient/call'));
-    if (r.statusCode != 200) throw _err('ambient call', r);
+    if (r.statusCode != 200) throw _err('reach ambient listening', r);
     return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
@@ -566,7 +606,7 @@ class DaemonClient {
     final pending = () async {
       final generation = _vaultGeneration;
       final r = await _get(_uri('/vault'));
-      if (r.statusCode != 200) throw _err('vault', r);
+      if (r.statusCode != 200) throw _err('load secrets', r);
       final value =
           ((jsonDecode(r.body) as Map<String, dynamic>)['names'] as List? ??
                   const [])
@@ -599,7 +639,7 @@ class DaemonClient {
   Future<http.Response> _writeSensitiveSetting(
       String method, String route, Map<String, dynamic> patch) async {
     if (!canWriteClassifierKeys) {
-      throw StateError(
+      throw SaidError(
           'Use HTTPS or a local connection to change sensitive settings');
     }
     final request = http.Request(method, _uri(route))
@@ -615,7 +655,7 @@ class DaemonClient {
     final r = await _get(_uri('/settings/classifier'));
     if (r.statusCode == 404) return null;
     if (r.statusCode != 200) {
-      throw StateError('Could not load classifier settings');
+      throw SaidError('Could not load classifier settings');
     }
     return ClassifierSettingsStatus.fromJson(
         jsonDecode(r.body) as Map<String, dynamic>);
@@ -630,7 +670,7 @@ class DaemonClient {
       if (geminiApiKey != null) 'gemini_api_key': geminiApiKey,
     });
     if (r.statusCode != 200) {
-      throw StateError('Could not save classifier settings');
+      throw SaidError('Could not save classifier settings');
     }
     return ClassifierSettingsStatus.fromJson(
         jsonDecode(r.body) as Map<String, dynamic>);
@@ -643,7 +683,7 @@ class DaemonClient {
     final response = await _http.send(request).timeout(_timeout);
     final r = await http.Response.fromStream(response).timeout(_timeout);
     if (r.statusCode == 404) return null;
-    if (r.statusCode != 200) throw StateError('Vault rules unavailable');
+    if (r.statusCode != 200) throw SaidError('Vault rules unavailable');
     return VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
   }
@@ -663,7 +703,7 @@ class DaemonClient {
                 rules.isEmpty ||
                 !liveVaultProviders.containsKey(evaluation.provider) ||
                 !validVaultHttpsUrl(evaluation.url)))) {
-      throw StateError('A paired connection and explicit consent are required');
+      throw SaidError('A paired connection and explicit consent are required');
     }
     final r = await _writeSensitiveSetting('PUT', '/vault/rules', {
       'name': name,
@@ -677,7 +717,7 @@ class DaemonClient {
     });
     if (r.statusCode == 409) throw const VaultRuleConflict();
     if (r.statusCode == 400) throw const VaultRuleRejected();
-    if (r.statusCode != 200) throw StateError('Could not save Vault rules');
+    if (r.statusCode != 200) throw SaidError('Could not save Vault rules');
     final saved = VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
     if (!saved.policySupported ||
@@ -699,7 +739,7 @@ class DaemonClient {
     final r = await http.Response.fromStream(streamed).timeout(_timeout);
     if (r.statusCode == 404 || r.statusCode == 405) return null;
     if (r.statusCode != 200) {
-      throw StateError('Vault live approvals unavailable');
+      throw SaidError('Vault live approvals unavailable');
     }
     return VaultLiveControl.fromJson(
         jsonDecode(r.body) as Map<String, dynamic>);
@@ -708,7 +748,7 @@ class DaemonClient {
   Future<VaultLiveControl> setVaultLiveControl(
       String revision, bool enabled) async {
     if (token.trim().isEmpty) {
-      throw StateError('A paired connection is required');
+      throw SaidError('A paired connection is required');
     }
     final r = await _writeSensitiveSetting('PUT', '/vault/live-approvals', {
       'revision': revision,
@@ -716,7 +756,7 @@ class DaemonClient {
     });
     if (r.statusCode == 409) throw const VaultRuleConflict();
     if (r.statusCode != 200) {
-      throw StateError('Could not change Vault live approvals');
+      throw SaidError('Could not change Vault live approvals');
     }
     final result =
         VaultLiveControl.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
@@ -731,7 +771,7 @@ class DaemonClient {
   Future<VaultRuleDocument> revokeLegacyVaultScope(
       String name, String revision) async {
     if (token.trim().isEmpty) {
-      throw StateError('A paired connection is required');
+      throw SaidError('A paired connection is required');
     }
     final r = await _writeSensitiveSetting('PUT', '/vault/rules/live', {
       'name': name,
@@ -739,7 +779,7 @@ class DaemonClient {
       'live': null,
     });
     if (r.statusCode == 409) throw const VaultRuleConflict();
-    if (r.statusCode != 200) throw StateError('Could not revoke live approval');
+    if (r.statusCode != 200) throw SaidError('Could not revoke live approval');
     final saved = VaultRuleDocument.fromJson(
         name, jsonDecode(r.body) as Map<String, dynamic>);
     if (saved.revision == revision ||
@@ -753,13 +793,13 @@ class DaemonClient {
   Future<void> vaultSet(String name, String value) async {
     final r = await _put(_uri('/vault'),
         headers: _json, body: jsonEncode({'name': name, 'value': value}));
-    if (r.statusCode != 200) throw _err('vault set', r);
+    if (r.statusCode != 200) throw _err('save the secret', r);
     _invalidateVault();
   }
 
   Future<void> vaultDelete(String name) async {
     final r = await _delete(_uri('/vault', {'name': name}));
-    if (r.statusCode != 200) throw _err('vault delete', r);
+    if (r.statusCode != 200) throw _err('delete the secret', r);
     _invalidateVault();
   }
 
@@ -773,7 +813,7 @@ class DaemonClient {
   /// and verification URL to show; the daemon polls for approval in the background.
   Future<({String userCode, String verificationUri})> xaiLoginBegin() async {
     final r = await _post(_uri('/xai/login'), headers: _json, timeout: _long);
-    if (r.statusCode != 200) throw _err('xai login', r);
+    if (r.statusCode != 200) throw _err('sign in to xAI', r);
     final j = jsonDecode(r.body) as Map<String, dynamic>;
     return (
       userCode: j['user_code'] as String,
@@ -796,7 +836,7 @@ class DaemonClient {
       chatgptLoginBegin() async {
     final r =
         await _post(_uri('/chatgpt/login'), headers: _json, timeout: _long);
-    if (r.statusCode != 200) throw _err('chatgpt login', r);
+    if (r.statusCode != 200) throw _err('sign in to ChatGPT', r);
     final j = jsonDecode(r.body) as Map<String, dynamic>;
     return (
       userCode: j['user_code'] as String,
@@ -948,7 +988,7 @@ class DaemonClient {
         : await _post(_uri('/ambient/settings'),
             headers: _json, body: jsonEncode(patch));
     if (r.statusCode != 200) {
-      if (typesafeKey != null) throw StateError('Could not save the Jev key');
+      if (typesafeKey != null) throw SaidError('Could not save the Jev key');
       throw r.statusCode == 400
           ? errorDetail(r.body)
           : _err('save ambient settings', r);
@@ -1373,6 +1413,28 @@ class DaemonClient {
     return d['patch'] as String? ?? '';
   }
 
+  /// GET /session/turn-diff: one file's changes over a turn, between the
+  /// snapshots its turn_changes event names.
+  Future<String> turnDiff(String session,
+      {required String from,
+      required String to,
+      required String path,
+      String? old}) async {
+    final r = await _get(_uri('/session/turn-diff', {
+      'session': session,
+      'from': from,
+      'to': to,
+      'path': path,
+      if (old != null && old.isNotEmpty) 'old': old,
+    }));
+    if (r.statusCode == 404) {
+      throw 'The computer no longer keeps these changes. Open the file to see it as it is now.';
+    }
+    if (r.statusCode != 200) throw errorDetail(r.body);
+    return (jsonDecode(r.body) as Map<String, dynamic>)['diff'] as String? ??
+        '';
+  }
+
   /// Recent commits on the current branch, newest first.
   Future<List<GitCommit>> gitLog(String session, {int limit = 30}) async {
     final d = await _gitGet('log', {'session': session, 'limit': '$limit'});
@@ -1417,7 +1479,7 @@ class DaemonClient {
 
   Future<LaneInfo> sessionLane(String session, String id) async {
     final r = await _get(_uri('/session/lane', {'session': session, 'id': id}));
-    if (r.statusCode != 200) throw _err('lane', r);
+    if (r.statusCode != 200) throw _err('load the lane', r);
     return LaneInfo.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
@@ -1508,6 +1570,36 @@ class DaemonClient {
     );
   }
 
+  /// Whether this daemon has `/github/prs/batch`: null until asked, false
+  /// for an older daemon, which keeps the list on one call per folder.
+  bool? hasPrBatch;
+
+  /// POST /github/prs/batch: every folder's repo and rows in one request.
+  /// Null when the daemon is older and has no such route.
+  Future<List<PrBatchEntry>?> githubPrBatch(
+      List<String> sessions, String filter) async {
+    if (hasPrBatch == false) return null;
+    final r = await _post(_uri('/github/prs/batch'),
+        headers: _json,
+        body: jsonEncode({'sessions': sessions, 'filter': filter}),
+        timeout: const Duration(seconds: 50));
+    if (r.statusCode == 404 || r.statusCode == 405) {
+      hasPrBatch = false;
+      return null;
+    }
+    if (r.statusCode != 200) throw _ghError(r);
+    final j = jsonDecode(r.body);
+    if (j is! Map || j['repos'] is! List) {
+      hasPrBatch = false;
+      return null;
+    }
+    hasPrBatch = true;
+    return [
+      for (final e in j['repos'] as List)
+        PrBatchEntry.fromJson(e as Map<String, dynamic>)
+    ];
+  }
+
   Future<List<PrSummary>> githubPrs(String session, String filter) async =>
       (await githubPrPage(session, filter, limit: 60)).prs;
 
@@ -1593,7 +1685,7 @@ class DaemonClient {
       String session, List<String> ids) async {
     final r = await _post(_uri('/session/checkpoint-stats'),
         headers: _json, body: jsonEncode({'session': session, 'ids': ids}));
-    if (r.statusCode != 200) throw _err('checkpoint stats', r);
+    if (r.statusCode != 200) throw _err('load checkpoint stats', r);
     final j = jsonDecode(r.body) as Map<String, dynamic>;
     int n(dynamic v) => (v as num?)?.toInt() ?? 0;
     return {
@@ -1888,7 +1980,7 @@ class DaemonClient {
   Future<List<MemoryCommit>> memoryHistory(String key, {int limit = 50}) async {
     final r =
         await _get(_uri('/memory/history', {'key': key, 'limit': '$limit'}));
-    if (r.statusCode != 200) throw _err('memory history', r);
+    if (r.statusCode != 200) throw _err('load memory history', r);
     return (jsonDecode(r.body) as List)
         .map((e) => MemoryCommit.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -1928,7 +2020,7 @@ class DaemonClient {
   /// GET /lead/overview: dashboard summary.
   Future<LeadOverview> leadOverview() async {
     final r = await _get(_uri('/lead/overview'));
-    if (r.statusCode != 200) throw _err('lead overview', r);
+    if (r.statusCode != 200) throw _err('load the Lead overview', r);
     _remember('lead-overview', r.body);
     return LeadOverview.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
@@ -2929,7 +3021,7 @@ class DaemonClient {
   Future<TaskLinks> taskLinks(String id) async {
     final r = await _get(
         _uri('/coordination/tasks/${Uri.encodeComponent(id)}/links'));
-    if (r.statusCode != 200) throw _err('task links', r);
+    if (r.statusCode != 200) throw _err('load task links', r);
     return TaskLinks.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
@@ -2951,7 +3043,7 @@ class DaemonClient {
   Future<List<TaskAgent>> taskAgents(String id) async {
     final r = await _get(
         _uri('/coordination/tasks/${Uri.encodeComponent(id)}/agents'));
-    if (r.statusCode != 200) throw _err('task agents', r);
+    if (r.statusCode != 200) throw _err('load task agents', r);
     final list = jsonDecode(r.body) as List;
     return list
         .map((e) => TaskAgent.fromJson(e as Map<String, dynamic>))
@@ -2962,7 +3054,7 @@ class DaemonClient {
   Future<List<TaskTurn>> taskTurns(String id) async {
     final r = await _get(
         _uri('/coordination/tasks/${Uri.encodeComponent(id)}/turns'));
-    if (r.statusCode != 200) throw _err('task turns', r);
+    if (r.statusCode != 200) throw _err('load task turns', r);
     final list = jsonDecode(r.body) as List;
     return list
         .map((e) => TaskTurn.fromJson(e as Map<String, dynamic>))
@@ -3369,7 +3461,7 @@ class AgentNowBoardRow {
 
 /// HTTP error from a canvas endpoint preserving its status code so callers can
 /// distinguish unreachable/5xx errors from 4xx unavailable frames.
-class CanvasHttpException implements Exception {
+class CanvasHttpException implements Exception, PlainlySaid {
   const CanvasHttpException(this.statusCode, this.message);
   final int statusCode;
   final String message;
@@ -3411,7 +3503,7 @@ class TimedNetworkImage extends ImageProvider<TimedNetworkImage> {
 }
 
 /// The daemon answered a download with an error status; retrying won't help.
-class _DownloadRefused implements Exception {
+class _DownloadRefused implements Exception, PlainlySaid {
   const _DownloadRefused(this.message);
   final String message;
 

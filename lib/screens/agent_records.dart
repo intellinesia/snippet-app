@@ -3,10 +3,17 @@ import 'dart:async';
 import 'mobile_home/agent_work_phone.dart';
 import 'package:flutter/material.dart';
 
+import '../plain_error.dart';
 import '../api.dart';
 import '../clock.dart';
 import '../swr.dart';
 import '../crew_widgets.dart';
+import '../desk/desk_lines.dart' show DeskAct, DeskLineNote;
+import '../desk/panels/board_groups.dart';
+import '../desk/panels/panel_parts.dart';
+import '../desk/panels/record_entry.dart';
+import '../desk/reader/reader_header.dart' show ReaderIconButton;
+import '../desk_tokens.dart';
 import '../media_views.dart' show DaemonScope;
 import '../models.dart';
 import '../motion_routes.dart';
@@ -22,8 +29,7 @@ import '../mochi.dart' show AgentMochi;
 import '../settings_form.dart';
 import 'list_search_field.dart';
 import 'memory_screen.dart';
-import 'open_threads_screen.dart'
-    show openThreadsActiveCount, openThreadsTitle;
+import 'open_threads_screen.dart' show openThreadsActiveCount, openThreadsTitle;
 import 'mobile_chrome.dart';
 import 'session.dart';
 import 'session_coordination_cards.dart';
@@ -76,6 +82,10 @@ String _plain(String text) => text
     .replaceAllMapped(_uuid, (m) => m[1]!)
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
+
+/// [_plain] text that keeps its paragraphs.
+String _paragraphs(String text) =>
+    text.split('\n').map(_plain).where((l) => l.isNotEmpty).join('\n');
 
 String _folder(String path) {
   final parts = path.split('/').where((p) => p.isNotEmpty).toList();
@@ -850,7 +860,15 @@ class _RecordList<T> extends StatefulWidget {
     this.filter,
     this.filterChips = true,
     this.card = false,
+    this.moreFilters = const [],
+    this.deskRows,
   });
+
+  /// Desktop: the filters behind the filter button.
+  final List<(String, String?)> moreFilters;
+
+  /// Desktop: the loaded entries as panel rows, when neighbours can merge.
+  final List<Widget> Function(List<T> items)? deskRows;
 
   final String? filter;
   final bool filterChips;
@@ -887,6 +905,9 @@ class _RecordListState<T> extends State<_RecordList<T>> {
   bool _loading = true;
   bool _more = false;
   bool _loadingMore = false;
+
+  /// Desktop: older entries did not load, so scrolling stops asking.
+  bool _moreFailed = false;
   int _generation = 0;
 
   String? get _query {
@@ -932,14 +953,17 @@ class _RecordListState<T> extends State<_RecordList<T>> {
       setState(() {
         _items = page;
         _more = page.length >= _pageSize;
+        _moreFailed = false;
         _error = null;
         _loading = false;
       });
     } catch (e) {
       if (!mounted || generation != _generation) return;
       setState(() {
-        _error = '$e';
+        _error = thrownText(e);
         _loading = false;
+        // What is left answers another search or filter.
+        if (!kMobile) _items = [];
       });
     }
   }
@@ -972,13 +996,16 @@ class _RecordListState<T> extends State<_RecordList<T>> {
   }
 
   void _nearEnd() {
-    if (_scroll.position.extentAfter < 400) _loadMore();
+    if (_scroll.position.extentAfter < 400 && !_moreFailed) _loadMore();
   }
 
   Future<void> _loadMore() async {
     if (_loadingMore || !_more || _items.isEmpty) return;
     final generation = _generation;
-    setState(() => _loadingMore = true);
+    setState(() {
+      _loadingMore = true;
+      _moreFailed = false;
+    });
     try {
       final page = await widget.load(
           before: widget.idOf(_items.last), query: _query, filter: _filter);
@@ -988,7 +1015,12 @@ class _RecordListState<T> extends State<_RecordList<T>> {
         _more = page.length >= _pageSize;
       });
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (!mounted || generation != _generation) return;
+      if (kMobile) {
+        toast(context, thrownText(e), danger: true);
+      } else {
+        setState(() => _moreFailed = true);
+      }
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -1023,11 +1055,10 @@ class _RecordListState<T> extends State<_RecordList<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final content =
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    if (!kMobile) return _desktop();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
-        padding: EdgeInsets.fromLTRB(
-            _gutter, kMobile ? S.s12 : S.of(10), _gutter, S.s8),
+        padding: EdgeInsets.fromLTRB(_gutter, S.s12, _gutter, S.s8),
         child: ListSearchField(
           controller: _search,
           hint: widget.hint,
@@ -1050,13 +1081,82 @@ class _RecordListState<T> extends State<_RecordList<T>> {
         ),
       Expanded(child: _list()),
     ]);
-    if (kMobile) return content;
+  }
+
+  Widget _desktop() {
+    final more = widget.moreFilters.where((f) => f.$2 == _filter).firstOrNull;
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720), child: content),
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding:
+                  const EdgeInsets.fromLTRB(kPanelSide, 12, kPanelSide, 13),
+              child: DeskPanelSearch(
+                  controller: _search,
+                  hint: widget.hint,
+                  onChanged: _searchChanged),
+            ),
+            if (widget.filterChips)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: kPanelRowSide),
+                child: Wrap(
+                  spacing: 2,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    for (final (label, value) in widget.filters)
+                      DeskPanelFilter(
+                          label: label,
+                          selected: value == _filter,
+                          onTap: () => _pickFilter(value)),
+                    if (more != null)
+                      DeskPanelFilter(
+                          label: more.$1,
+                          selected: true,
+                          onTap: () => _pickFilter(null)),
+                    if (widget.moreFilters.isNotEmpty)
+                      Builder(
+                        builder: (anchor) => ReaderIconButton('filter',
+                            size: 30,
+                            tooltip: 'More filters',
+                            onTap: () => _pickMore(anchor)),
+                      ),
+                  ],
+                ),
+              ),
+            Expanded(child: _list()),
+          ],
+        ),
+      ),
     );
   }
+
+  Future<void> _pickMore(BuildContext anchor) async {
+    final pick = await showAppMenu<String>(anchor,
+        anchor: anchor,
+        items: [
+          for (final (label, value) in widget.moreFilters)
+            appMenuRow<String>(
+                value: value!,
+                icon: 'filter',
+                label: label,
+                selected: value == _filter),
+        ]);
+    if (pick != null && mounted) _pickFilter(pick);
+  }
+
+  List<Widget> _deskList() =>
+      widget.deskRows?.call(_items) ??
+      [
+        for (final (i, item) in _items.indexed) ...[
+          if (i > 0) const DeskRecordDivider(),
+          widget.row(item),
+        ],
+      ];
 
   Widget _cardFilters() {
     final segs = widget.filters.take(3).toList();
@@ -1096,7 +1196,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(kMobile ? R.lg : R.card),
+          borderRadius: BorderRadius.circular(R.lg),
           border: Border.all(color: AppColors.line),
         ),
         child: Material(
@@ -1124,7 +1224,8 @@ class _RecordListState<T> extends State<_RecordList<T>> {
     }
     if (_error != null && _items.isEmpty) {
       return _Notice(
-        text: "Couldn't load this. $_error",
+        text: "Couldn't load this. "
+            "${plainError(thrownText(_error!))?.next ?? redactToken('$_error')}",
         action: 'Try again',
         onAction: () {
           setState(() => _loading = true);
@@ -1134,7 +1235,37 @@ class _RecordListState<T> extends State<_RecordList<T>> {
     }
     if (_items.isEmpty) {
       final q = _query;
-      return _Notice(text: q != null ? 'Nothing matches "$q".' : widget.empty);
+      final filtered = widget.filterChips && _filter != null;
+      return _Notice(
+        text: q != null ? 'Nothing matches "$q".' : widget.empty,
+        action: kMobile && (q != null || filtered) ? 'Clear' : null,
+        onAction: () {
+          _debounce?.cancel();
+          _search.clear();
+          if (widget.filterChips) {
+            _pickFilter(null);
+          } else {
+            setState(() => _loading = true);
+            _reload();
+          }
+        },
+      );
+    }
+    if (!kMobile) {
+      final rows = _deskList();
+      return ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(kPanelRowSide, 6, kPanelRowSide, 24),
+        itemCount: rows.length + (_more ? 1 : 0),
+        itemBuilder: (_, i) => i < rows.length
+            ? rows[i]
+            : _moreFailed
+                ? DeskLineNote("Couldn't load older entries",
+                    action: DeskAct('Retry', onTap: _loadMore))
+                : const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: Spinner(size: 16))),
+      );
     }
     final rows = _rows();
     return PullToRefresh(
@@ -1180,19 +1311,17 @@ class _FilterChip extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(right: S.s4),
       child: Material(
-        color: selected
-            ? (kMobile ? AppColors.surface3 : AppColors.tint2)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(kMobile ? 18 : 6),
+        color: selected ? AppColors.surface3 : Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
-          borderRadius: BorderRadius.circular(kMobile ? 18 : 6),
+          borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Container(
-            height: kMobile ? 34 : 26,
-            padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s12 : S.s8),
+            height: 34,
+            padding: EdgeInsets.symmetric(horizontal: S.s12),
             alignment: Alignment.center,
             child: Text(label,
-                style: sans(kMobile ? 13 : 12,
+                style: sans(13,
                     weight: W.label,
                     color: selected ? AppColors.fg1 : AppColors.fg3)),
           ),
@@ -1214,13 +1343,13 @@ class _SegBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final h = kMobile ? 32.0 : 24.0;
-    final radius = BorderRadius.circular(kMobile ? R.md : R.sm);
+    final h = 32.0;
+    final radius = BorderRadius.circular(R.md);
     return Container(
       padding: EdgeInsets.all(S.of(3)),
       decoration: BoxDecoration(
         color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(kMobile ? R.lg : R.md),
+        borderRadius: BorderRadius.circular(R.lg),
         border: Border.all(color: AppColors.line),
       ),
       child: Row(children: [
@@ -1237,7 +1366,7 @@ class _SegBar extends StatelessWidget {
                   child: Center(
                     child: Text(labels[i],
                         maxLines: 1,
-                        style: sans(kMobile ? 13 : 12,
+                        style: sans(13,
                             weight: i == selected ? W.label : W.body,
                             color:
                                 i == selected ? AppColors.fg1 : AppColors.fg3)),
@@ -1262,22 +1391,14 @@ class _PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
         color: selected ? AppColors.surface3 : AppColors.surface1,
-        shape: kMobile
-            ? StadiumBorder(
-                side: BorderSide(
-                    color: selected ? AppColors.accent : AppColors.line))
-            : RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(R.of(6)),
-                side: BorderSide(
-                    color: selected ? AppColors.accent : AppColors.line)),
+        shape: StadiumBorder(
+            side: BorderSide(
+                color: selected ? AppColors.accent : AppColors.line)),
         child: InkWell(
-          customBorder: kMobile
-              ? const StadiumBorder()
-              : RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(R.of(6))),
+          customBorder: const StadiumBorder(),
           onTap: onTap,
           child: Container(
-            height: kMobile ? 30 : 26,
+            height: 30,
             padding: EdgeInsets.symmetric(horizontal: S.of(10)),
             child: Center(
               widthFactor: 1,
@@ -1377,21 +1498,18 @@ class _RecordRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = _time(time);
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: kMobile ? 0 : S.s6),
+      padding: EdgeInsets.symmetric(horizontal: 0),
       child: Material(
         color: selected ? AppColors.tint2 : Colors.transparent,
-        borderRadius: BorderRadius.circular(kMobile ? 0 : R.md),
+        borderRadius: BorderRadius.circular(0),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          hoverColor: kMobile ? AppColors.surface1 : AppColors.tint3,
+          hoverColor: AppColors.surface1,
           child: Stack(children: [
             Padding(
               padding: EdgeInsets.fromLTRB(
-                  _gutter + (kMobile ? S.s12 : S.s12),
-                  kMobile ? S.of(10) : S.s8,
-                  _gutter,
-                  kMobile ? S.of(10) : S.s8),
+                  _gutter + S.s12, S.of(10), _gutter, S.of(10)),
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1412,8 +1530,8 @@ class _RecordRow extends StatelessWidget {
             ),
             if (unread)
               Positioned(
-                left: _gutter - (kMobile ? 0 : 2),
-                top: kMobile ? 17 : 14,
+                left: _gutter,
+                top: 17,
                 child: Container(
                   width: 8,
                   height: 8,
@@ -1450,8 +1568,7 @@ class _BoardRow extends StatelessWidget {
       onTap: onTap,
       hoverColor: AppColors.tint3,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-            horizontal: S.of(12), vertical: kMobile ? S.of(10) : S.s8),
+        padding: EdgeInsets.symmetric(horizontal: S.of(12), vertical: S.of(10)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (!grouped) ...[lead, SizedBox(width: S.of(10))],
           Expanded(
@@ -1744,6 +1861,18 @@ class _AgentInboxViewState extends State<AgentInboxView> {
     final preview = _plain(e.text);
     if (e.id > _newest) _newest = e.id;
     final unread = _unread(e);
+    if (!kMobile) {
+      final t = _time(e.createdAt);
+      return DeskRecordEntry(
+          kind: _sender(e),
+          tag: tag?.$1,
+          tagDanger: tag?.$2 == AppColors.danger,
+          time: t == null ? '' : _short(t),
+          title: title,
+          text: _paragraphs(e.text),
+          unread: unread,
+          onTap: () => _open(e));
+    }
     return _RecordRow(
       time: e.createdAt,
       unread: unread,
@@ -1824,8 +1953,6 @@ class AgentBoardView extends StatefulWidget {
 }
 
 class _AgentBoardViewState extends State<AgentBoardView> {
-  static const _automatic = 'Automatic, the session wrote no report: ';
-
   Set<String> _awaiting = const {};
   final Map<String, BoardEntry> _reports = {};
   bool _groupedByFolder = false;
@@ -1833,6 +1960,7 @@ class _AgentBoardViewState extends State<AgentBoardView> {
   Future<List<BoardEntry>> _load(
       {int? before, String? query, String? filter}) async {
     _groupedByFolder = filter == 'by-folder';
+    _groupedView = filter == 'by-folder' || filter == 'by-task';
     final group = switch (filter) {
       'by-task' => 'task',
       'by-folder' => 'folder',
@@ -1864,9 +1992,7 @@ class _AgentBoardViewState extends State<AgentBoardView> {
         'reported' => ('check-circle', 'Reported', AppColors.fg2, false),
         'progress' => (
             'activity',
-            e.summary.startsWith(_automatic)
-                ? 'Progress, automatic'
-                : 'Progress',
+            boardEntryAutomatic(e) ? 'Progress, automatic' : 'Progress',
             AppColors.accent,
             false
           ),
@@ -1877,8 +2003,8 @@ class _AgentBoardViewState extends State<AgentBoardView> {
   /// The summary without what the row already says: the automatic prefix, and
   /// the task id that dispatch and report rows lead with.
   String _summary(BoardEntry e) {
-    var text = e.summary.startsWith(_automatic)
-        ? e.summary.substring(_automatic.length)
+    var text = boardEntryAutomatic(e)
+        ? e.summary.substring(kAutomaticEntry.length)
         : e.summary;
     final id = e.correlationId;
     if (id != null && text.startsWith(id)) {
@@ -1916,7 +2042,7 @@ class _AgentBoardViewState extends State<AgentBoardView> {
         if (_waiting(e)) ...[
           SizedBox(height: S.s12),
           Text('No report has come back yet.',
-              style: sans(_body, color: AppColors.run)),
+              style: sans(_body, color: AppColors.busy)),
         ],
       ],
       actions: [
@@ -1979,6 +2105,18 @@ class _AgentBoardViewState extends State<AgentBoardView> {
             (e.correlationId == null ? 'Not on a task' : 'Earlier work'));
     final status = e.taskStatus?.replaceAll('_', ' ');
     final count = e.groupCount ?? 1;
+    if (!kMobile) {
+      final t = _time(e.createdAt);
+      return DeskRecordEntry(
+          kind: title,
+          tag: [
+            '$count ${count == 1 ? 'entry' : 'entries'}',
+            if (!byFolder && status != null) status,
+          ].join(', '),
+          time: t == null ? '' : _short(t),
+          text: _paragraphs(_summary(e)),
+          onTap: () => _openGroup(e, byFolder: byFolder));
+    }
     return _BoardRow(
       time: e.createdAt,
       onTap: () => _openGroup(e, byFolder: byFolder),
@@ -2014,6 +2152,18 @@ class _AgentBoardViewState extends State<AgentBoardView> {
     }
     final look = _look(e);
     final folder = e.workspace;
+    if (!kMobile) {
+      final t = _time(e.createdAt);
+      return DeskRecordEntry(
+          kind: e.kind == 'noted' ? 'Note' : look.$2.split(',').first,
+          time: t == null ? '' : _short(t),
+          text: _paragraphs(_summary(e)),
+          note: [
+            if (_waiting(e)) 'Waiting for a report',
+            if (folder != null) _folder(folder),
+          ].join(', '),
+          onTap: () => _open(e));
+    }
     return _BoardRow(
       time: e.createdAt,
       onTap: () => _open(e),
@@ -2040,6 +2190,50 @@ class _AgentBoardViewState extends State<AgentBoardView> {
     );
   }
 
+  static const _inline = {null, 'waiting', 'reported', 'noted'};
+
+  static final _shownFilters = [
+    for (final f in agentBoardFilters)
+      if (_inline.contains(f.$2)) f
+  ];
+  static final _otherFilters = [
+    for (final f in agentBoardFilters)
+      if (!_inline.contains(f.$2)) f
+  ];
+
+  /// Entries of the runs of automatic updates the user has opened.
+  final _openRuns = <int>{};
+  bool _groupedView = false;
+
+  List<Widget> _deskRows(List<BoardEntry> items) {
+    final out = <Widget>[];
+    for (final run in boardRuns(items)) {
+      if (out.isNotEmpty) out.add(const DeskRecordDivider());
+      if (!boardEntryAutomatic(run.first)) {
+        out.add(_row(run.first));
+        continue;
+      }
+      final open = run.any((e) => _openRuns.contains(e.id));
+      out.add(DeskPanelRow(
+          key: ValueKey('automatic-${run.last.id}'),
+          label: automaticUpdates(run.length),
+          labelStyle: panelNote(size: 13.5),
+          trailing:
+              DisclosureChevron(open: open, size: 14, color: Desk.readerIcon),
+          onTap: () => setState(() {
+                final ids = [for (final e in run) e.id];
+                open ? _openRuns.removeAll(ids) : _openRuns.addAll(ids);
+              })));
+      if (!open) continue;
+      for (final e in run) {
+        out
+          ..add(const DeskRecordDivider())
+          ..add(_row(e));
+      }
+    }
+    return out;
+  }
+
   @override
   Widget build(BuildContext context) {
     return _RecordList<BoardEntry>(
@@ -2047,7 +2241,9 @@ class _AgentBoardViewState extends State<AgentBoardView> {
       liveOn: (e) => e['kind'] == 'agent_board' && e['agent'] == widget.agentId,
       hint: "Search ${widget.agentName}'s work",
       groupedFilters: const {'by-task', 'by-folder'},
-      filters: agentBoardFilters,
+      filters: kMobile ? agentBoardFilters : _shownFilters,
+      moreFilters: kMobile ? const [] : _otherFilters,
+      deskRows: _groupedView ? null : _deskRows,
       card: true,
       filter: widget.filter,
       filterChips: widget.filterChips,
@@ -2065,14 +2261,12 @@ class _AgentBoardViewState extends State<AgentBoardView> {
 class BoardLog extends StatelessWidget {
   const BoardLog({super.key, required this.entries, this.showAgent = false});
 
-  static const _automatic = 'Automatic, the session wrote no report: ';
-
   final List<BoardEntry> entries;
   final bool showAgent;
 
   String _text(BoardEntry e) {
-    var text = e.summary.startsWith(_automatic)
-        ? e.summary.substring(_automatic.length)
+    var text = boardEntryAutomatic(e)
+        ? e.summary.substring(kAutomaticEntry.length)
         : e.summary;
     final id = e.correlationId;
     if (id != null && text.startsWith(id)) {
@@ -2086,8 +2280,7 @@ class BoardLog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final written =
-        entries.where((e) => !e.summary.startsWith(_automatic)).toList();
+    final written = entries.where((e) => !boardEntryAutomatic(e)).toList();
     final rows = written.isEmpty ? entries : written;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2120,5 +2313,5 @@ class _WaitingTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      _StateTag('Waiting for report', AppColors.run);
+      _StateTag('Waiting for report', AppColors.busy);
 }

@@ -231,7 +231,7 @@ class _StepDetail extends StatelessWidget {
           // command); only an empty one says it is running.
           child: step.running && !toolHasDetail(step)
               ? Row(children: [
-                  Spinner(size: 14, color: AppColors.run),
+                  Spinner(size: 14, color: AppColors.busy),
                   SizedBox(width: S.s8),
                   Text('Running…', style: sans(13, color: AppColors.fg3)),
                 ])
@@ -335,7 +335,7 @@ class _TimelineState extends State<_Timeline> {
                         width: 6,
                         height: 6,
                         decoration: BoxDecoration(
-                            color: AppColors.run, shape: BoxShape.circle),
+                            color: AppColors.busy, shape: BoxShape.circle),
                       ),
                       SizedBox(width: S.s6),
                       Flexible(
@@ -459,7 +459,7 @@ class _TimelineStep extends StatelessWidget {
 
   Widget? _meta() {
     if (step.running) {
-      return Text('running', style: sans(12, color: AppColors.run));
+      return Text('running', style: sans(12, color: AppColors.busy));
     }
     if (step.skipped) {
       return Text('skipped', style: sans(12, color: AppColors.fg3));
@@ -482,7 +482,7 @@ class _TimelineStep extends StatelessWidget {
     if (step.tool == 'bash' && d['background'] == true) {
       final moved = (d['moved_after_secs'] as num?)?.toInt();
       return Text(moved != null ? 'background after ${moved}s' : 'background',
-          style: sans(12, color: AppColors.run, tabular: true));
+          style: sans(12, color: AppColors.busy, tabular: true));
     }
     if (step.tool == 'bash' && exit != null) {
       return Text('exit $exit',
@@ -514,7 +514,7 @@ class _TimelineStep extends StatelessWidget {
     final sub = _sub();
     final meta = _meta();
     final dotColor = step.running
-        ? AppColors.run
+        ? AppColors.busy
         : step.failed
             ? AppColors.danger
             : passedDot
@@ -538,7 +538,7 @@ class _TimelineStep extends StatelessWidget {
               boxShadow: step.running
                   ? [
                       BoxShadow(
-                          color: AppColors.run.withValues(alpha: 0.22),
+                          color: AppColors.busy.withValues(alpha: 0.22),
                           spreadRadius: 4)
                     ]
                   : null,

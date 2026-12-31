@@ -8,6 +8,7 @@ import '../tap_detector.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'tokens.dart';
+import '../fill_decoration.dart';
 
 /// True where phone surfaces take the iPhone kit form (glass sheets and
 /// menus); false on Android and on desktop.
@@ -310,7 +311,7 @@ class MkFilterGroup<T> extends StatelessWidget {
             height: MK.chipH,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: on ? AppColors.fg1 : AppColors.surface2,
                 borderRadius: radius),
             child: Text.rich(
@@ -330,6 +331,92 @@ class MkFilterGroup<T> extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The one small two- or three-way switch on the phone (Preview or Source,
+/// Changes or All files, a few short choices): no track, just the words,
+/// the chosen one on a soft grey plate. The plate is 28 high; each segment
+/// still takes a full finger-sized height around it.
+class MkSegments<T> extends StatelessWidget {
+  const MkSegments({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.onSelect,
+    this.hit = true,
+  });
+
+  /// Value, label and an optional trailing count.
+  final List<(T, String, String?)> items;
+  final T selected;
+
+  /// Null disables the row, as a locked field.
+  final ValueChanged<T>? onSelect;
+
+  /// False keeps the segments at the plate's own height, for a bar that
+  /// already gives the row its finger-sized height.
+  final bool hit;
+
+  @override
+  Widget build(BuildContext context) {
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.5,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 2),
+          _segment(items[i]),
+        ],
+      ]),
+    );
+  }
+
+  Widget _segment((T, String, String?) it) {
+    final (val, label, count) = it;
+    final on = val == selected;
+    final plate = AnimatedContainer(
+      duration: Motion.quick,
+      constraints: const BoxConstraints(minHeight: 28, minWidth: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      alignment: Alignment.center,
+      decoration: FillDecoration(
+        color: on ? AppColors.surface2 : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text.rich(
+        TextSpan(children: [
+          TextSpan(text: label),
+          if (count != null)
+            TextSpan(
+                text: '  $count', style: sans(13, color: AppColors.fg3)),
+        ]),
+        maxLines: 1,
+        style: sans(13,
+            weight: on ? W.label : W.body,
+            color: on ? AppColors.fg1 : AppColors.fg3),
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: on,
+      enabled: onSelect != null,
+      label: count == null ? label : '$label, $count',
+      excludeSemantics: true,
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onSelect == null || on
+            ? null
+            : () {
+                pickHaptic();
+                onSelect!(val);
+              },
+        child: hit
+            ? ConstrainedBox(
+                constraints: BoxConstraints(minHeight: kTapTarget),
+                child: Center(widthFactor: 1, child: plate))
+            : plate,
       ),
     );
   }
@@ -464,7 +551,7 @@ class MkBigButton extends StatelessWidget {
                 ],
                 Text(label,
                     style: sans(16,
-                        weight: kAndroidLook ? W.label : FontWeight.w600,
+                        weight: kAndroidLook ? W.label : FontWeight.w500,
                         color: fg)),
               ],
             ),
@@ -567,7 +654,7 @@ class MkToggle extends StatelessWidget {
             duration: Motion.fast,
             width: w,
             height: h,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: value
                   ? AppColors.fg1
                   : (a ? Colors.transparent : AppColors.surface3),
@@ -587,7 +674,7 @@ class MkToggle extends StatelessWidget {
                   duration: Motion.fast,
                   width: knob,
                   height: knob,
-                  decoration: BoxDecoration(
+                  decoration: FillDecoration(
                     shape: BoxShape.circle,
                     color: value
                         ? MK.onPrimary

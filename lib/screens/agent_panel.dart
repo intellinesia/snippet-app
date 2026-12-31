@@ -1,11 +1,20 @@
-import 'agent_rail.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../desk/desk_tip.dart';
 import '../models.dart';
+import '../plain_error.dart';
 import '../shell_panel.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../chat/agent_panel_body.dart' show AgentUnavailable;
+import '../desk/desk_list.dart' show DeskRetry;
+import '../desk/desk_note.dart';
+import '../desk/panels/panel_parts.dart';
+import '../desk/reader/reader_header.dart' show ReaderIconButton;
+import '../desk_tokens.dart';
+import '../chat/agent_panel_body.dart' show AgentPanelMenu;
 import '../chat/chat_info.dart' show AgentInfoPanel, AgentPageButton;
 import '../platform.dart';
 import 'agent_appearance.dart';
@@ -16,7 +25,7 @@ import 'agent_wake_panel.dart';
 import 'lead/widgets/autonomy_panel.dart';
 import 'memory_screen.dart';
 import 'open_threads_screen.dart';
-import 'pane_add_menu.dart' show PaneAddEntry, PanePill, showPaneAddMenu;
+import 'pane_add_menu.dart' show PaneAddEntry, showPaneAddMenu;
 import 'shell_models.dart' show RightTab;
 import 'tasks/task_common.dart' show openTaskDetail;
 import 'tasks/tasks_panel.dart';
@@ -34,6 +43,8 @@ const agentPanelPages = [
   'reach',
   'tasks',
   'model',
+  'nickname',
+  'appearance',
 ];
 
 String _pageTitle(String action) => switch (action) {
@@ -46,8 +57,8 @@ String _pageTitle(String action) => switch (action) {
       'reach' => 'Reach',
       'tasks' => 'Tasks',
       'model' => 'Models and context',
-      'nickname' => 'Nickname',
-      _ => 'Appearance',
+      'nickname' => 'Rename',
+      _ => 'Change picture',
     };
 
 Widget _agentTabPage(String title, Widget child, {bool headed = false}) =>
@@ -83,14 +94,10 @@ ShellPanelRequest agentPanelRequest(
           _pageTitle(action),
           headed: action == 'memory' || action == 'tasks',
           switch (action) {
-            'inbox' => Padding(
-                padding: EdgeInsets.symmetric(horizontal: tabRoot ? 12.0 : 0),
-                child:
-                    agentRecordsBody(client, agentId, agentName, board: false)),
-            'board' => Padding(
-                padding: EdgeInsets.symmetric(horizontal: tabRoot ? 12.0 : 0),
-                child:
-                    agentRecordsBody(client, agentId, agentName, board: true)),
+            'inbox' =>
+              agentRecordsBody(client, agentId, agentName, board: false),
+            'board' =>
+              agentRecordsBody(client, agentId, agentName, board: true),
             'memory' => MemoryScreen(
                 client: client,
                 embedded: true,
@@ -98,6 +105,7 @@ ShellPanelRequest agentPanelRequest(
                 hideBack: true,
                 initialKey: 'agent:$agentId'),
             'wakes' => _WithAgent(
+                onBack: close,
                 client: client,
                 agentId: agentId,
                 builder: (a) => SingleChildScrollView(
@@ -127,6 +135,7 @@ ShellPanelRequest agentPanelRequest(
                 onOpenTask: (t) => openTaskDetail(ctx, client, t.id),
               ),
             'model' => _WithAgent(
+                onBack: close,
                 client: client,
                 agentId: agentId,
                 builder: (a) => SingleChildScrollView(
@@ -137,6 +146,7 @@ ShellPanelRequest agentPanelRequest(
                         client: client, agent: a, name: agentName)),
               ),
             'nickname' => _WithAgent(
+                onBack: close,
                 client: client,
                 agentId: agentId,
                 builder: (a) =>
@@ -159,10 +169,14 @@ ShellPanelRequest agentPanelRequest(
 
 class _WithAgent extends StatefulWidget {
   const _WithAgent(
-      {required this.client, required this.agentId, required this.builder});
+      {required this.client,
+      required this.agentId,
+      required this.builder,
+      required this.onBack});
   final DaemonClient client;
   final String agentId;
   final Widget Function(CoordinationAgent agent) builder;
+  final VoidCallback onBack;
 
   @override
   State<_WithAgent> createState() => _WithAgentState();
@@ -171,16 +185,21 @@ class _WithAgent extends StatefulWidget {
 class _WithAgentState extends State<_WithAgent> {
   CoordinationAgent? _agent;
   bool _failed = false;
+  bool _gone = false;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _load() {
     widget.client.coordinationAgents().then((all) {
       if (!mounted) return;
       final a = all.where((x) => x.id == widget.agentId).firstOrNull;
       setState(() {
         _agent = a;
-        _failed = a == null;
+        _failed = _gone = a == null;
       });
     }).catchError((_) {
       if (mounted) setState(() => _failed = true);
@@ -191,11 +210,19 @@ class _WithAgentState extends State<_WithAgent> {
   Widget build(BuildContext context) {
     final a = _agent;
     if (a != null) return widget.builder(a);
+    if (_gone && !kMobile) return AgentUnavailable(onBack: widget.onBack);
     if (_failed) {
+      if (!kMobile) {
+        return DeskNote("Couldn't load this agent", null,
+            action: DeskRetry(onTap: () {
+          setState(() => _failed = false);
+          _load();
+        }));
+      }
       return Center(
           child: Text("Couldn't load this agent", style: TS.ui(AppColors.fg3)));
     }
-    return Center(child: DelayedSpinner(size: 16));
+    return const DeskPageSkeleton();
   }
 }
 
@@ -231,7 +258,7 @@ class _NicknamePageState extends State<_NicknamePage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -294,9 +321,9 @@ class _NicknamePageState extends State<_NicknamePage> {
   }
 }
 
-/// The desktop right panel of an agent tab: the iMessage-style info page, then
-/// one closable tab per page opened from it ([readouts], scoped to this tab).
-class AgentSidePanel extends StatelessWidget {
+/// The desktop right panel of an agent tab: the About page, or one page opened
+/// from it ([readouts], scoped to this tab).
+class AgentSidePanel extends StatefulWidget {
   const AgentSidePanel({
     super.key,
     required this.client,
@@ -317,13 +344,10 @@ class AgentSidePanel extends StatelessWidget {
     this.onAutonomy,
     this.sessionId,
     this.onModel,
-    this.railSessions,
     this.onOpenSession,
     this.onAllSessions,
   });
 
-  /// Sessions this agent owns; when given, the rail replaces the About page.
-  final List<SessionInfo>? railSessions;
   final void Function(SessionInfo s)? onOpenSession;
   final VoidCallback? onAllSessions;
 
@@ -347,8 +371,24 @@ class AgentSidePanel extends StatelessWidget {
   final ValueChanged<RightTab>? onCloseReadout;
   final VoidCallback? onClearReadout;
 
+  @override
+  State<AgentSidePanel> createState() => _AgentSidePanelState();
+}
+
+class _AgentSidePanelState extends State<AgentSidePanel> {
+  final _menu = AgentPanelMenu();
+  final _keys = FocusNode(debugLabel: 'agent panel');
+  final _stack = PanelStack();
+
+  @override
+  void dispose() {
+    _keys.dispose();
+    _stack.dispose();
+    super.dispose();
+  }
+
   RightTab? get _reading =>
-      readouts.where((r) => r.key == activeReadout).firstOrNull;
+      widget.readouts.where((r) => r.key == widget.activeReadout).firstOrNull;
 
   Widget _seg(String text, bool on, VoidCallback onTap,
       {VoidCallback? onClose}) {
@@ -369,8 +409,8 @@ class AgentSidePanel extends StatelessWidget {
                 Text(text, style: TS.ui(on ? AppColors.fg1 : AppColors.fg3)),
                 if (onClose != null) ...[
                   SizedBox(width: S.of(5)),
-                  Tooltip(
-                    message: 'Close tab',
+                  IconName(
+                    'Close tab',
                     child: TapDetector(
                       onTap: onClose,
                       behavior: HitTestBehavior.opaque,
@@ -389,86 +429,70 @@ class AgentSidePanel extends StatelessWidget {
     );
   }
 
-  /// Desktop pane row: About (the agent's quiet home), each opened page,
-  /// + and hide.
-  Widget _tabRow(BuildContext context, RightTab? reading) => Container(
-        key: const ValueKey('agent-panel-tabs'),
-        height: PaneRow.height,
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
-        decoration: BoxDecoration(
-            border: Border(
-                bottom: BorderSide(
-                    color: AppColors.paneLine, width: AppColors.hairline))),
-        child: Row(children: [
-          // Expanded, not Flexible + Spacer: those split the free width.
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                PanePill(
-                    icon: 'info',
-                    label: 'About',
-                    active: reading == null,
-                    onTap: reading == null ? null : onClearReadout),
-                for (final r in readouts) ...[
-                  const SizedBox(width: 2),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 160),
-                    child: PanePill(
-                        icon: r.icon,
-                        label: r.label,
-                        active: r.key == reading?.key,
-                        onTap: () => onSelectReadout?.call(r),
-                        onClose: () => onCloseReadout?.call(r)),
-                  ),
-                ],
-                const SizedBox(width: 2),
-                Builder(
-                  builder: (ctx) => IconBtn('plus',
-                      size: 28,
-                      iconSize: 14,
-                      tooltip: 'Open a tab',
-                      onTap: () => _addMenu(ctx)),
-                ),
-              ]),
-            ),
-          ),
-          if (onHide != null)
-            IconBtn('sidebar',
-                size: 28, iconSize: 14, tooltip: 'Hide panel', onTap: onHide),
-        ]),
+  /// What the panel shows, with Back while it is a page under About.
+  Widget _head(RightTab? reading) => ListenableBuilder(
+        listenable: _stack,
+        builder: (context, _) => PanelTitleBar(
+          key: const ValueKey('agent-panel-head'),
+          title: reading?.label ?? _stack.title ?? 'About',
+          actions: reading == null ? _stack.actions : const [],
+          onBack: reading == null && _stack.isEmpty ? null : _back,
+          onMore: _more,
+          onClose: widget.onHide,
+        ),
       );
 
-  void _addMenu(BuildContext ctx) {
-    final lead = agentId == 'lead';
-    PaneAddEntry e(String action, String icon, String label) => PaneAddEntry(
-        icon: icon,
+  void _back() {
+    final open = _reading;
+    if (open == null) {
+      _stack.pop?.call();
+    } else {
+      widget.onCloseReadout?.call(open);
+      widget.onClearReadout?.call();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _keys.requestFocus();
+    });
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
+    if (_reading == null && _stack.isEmpty) return KeyEventResult.ignored;
+    _back();
+    return KeyEventResult.handled;
+  }
+
+  /// What can be done with the agent, then the pages About has no row for.
+  void _more(BuildContext ctx) {
+    final lead = widget.agentId == 'lead';
+    final own = _menu.entries?.call() ?? const <PaneAddEntry>[];
+    PaneAddEntry e(String action, String label) => PaneAddEntry(
         label: label,
-        checked: readouts.any((r) => r.label == label),
-        onTap: () => onAction(action));
-    showPaneAddMenu(
-      ctx,
-      title: agentName,
-      views: [
-        if (!lead) e('inbox', 'inbox', 'Inbox'),
-        if (!lead) e('board', 'kanban', 'Board'),
-        e('memory', 'book', 'Memory'),
-        if (lead)
-          e('autonomy', 'activity', 'Automated wakes')
-        else
-          e('wakes', 'clock', 'Wakes'),
-        if (!lead) e('threads', 'list-checks', 'Open threads'),
-        e('reach', 'bell', 'Reach'),
-        if (lead) e('tasks', 'task', 'Tasks'),
+        checked: _reading?.label == label,
+        onTap: () => widget.onAction(action));
+    final pages = [
+      if (_reading != null) ...[
+        if (!lead) e('inbox', 'Inbox'),
+        if (!lead) e('board', 'Board'),
+        e('memory', 'Memory'),
+        e('tasks', 'Tasks'),
       ],
-      crew: [
-        if (!lead)
-          PaneAddEntry(
-              icon: 'layers',
-              label: 'Desk work',
-              onTap: () => onAction('desk')),
-      ],
-    );
+      if (lead)
+        e('autonomy', 'Automated wakes')
+      else
+        e('wakes', 'Wakes'),
+      if (!lead) e('threads', 'Open threads'),
+      e('reach', 'Reach'),
+      if (widget.onAllSessions != null)
+        PaneAddEntry(
+            label: 'Sessions', onTap: widget.onAllSessions!),
+    ];
+    showPaneAddMenu(ctx,
+        title: widget.agentName,
+        views: own.isEmpty ? pages : own,
+        pages: own.isEmpty ? const [] : pages);
   }
 
   @override
@@ -477,8 +501,8 @@ class AgentSidePanel extends StatelessWidget {
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!kMobile) _tabRow(context, reading),
-        if (kMobile && readouts.isNotEmpty)
+        if (!kMobile) _head(reading),
+        if (kMobile && widget.readouts.isNotEmpty)
           Container(
             height: 46,
             padding: EdgeInsets.fromLTRB(S.of(10), 0, S.s8, 0),
@@ -486,67 +510,67 @@ class AgentSidePanel extends StatelessWidget {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(children: [
-                _seg('Info', reading == null, () => onClearReadout?.call()),
-                for (final r in readouts)
+                _seg('Info', reading == null, () => widget.onClearReadout?.call()),
+                for (final r in widget.readouts)
                   _seg(r.label, r.key == reading?.key,
-                      () => onSelectReadout?.call(r),
-                      onClose: () => onCloseReadout?.call(r)),
+                      () => widget.onSelectReadout?.call(r),
+                      onClose: () => widget.onCloseReadout?.call(r)),
               ]),
             ),
           ),
         Expanded(
-          child: reading != null && readoutBody != null
-              ? readoutBody!(reading)
-              : railSessions != null && onOpenSession != null
-                  ? AgentRail(
-                      key: ValueKey('agent-rail-$agentId'),
-                      sessions: railSessions!,
-                      onOpenSession: onOpenSession!,
-                      onAllSessions: onAllSessions)
-                  : AgentInfoPanel(
-                      key: ValueKey('agent-info-$agentId'),
-                      client: client,
-                      agentId: agentId,
-                      name: agentName,
-                      agent: agent,
-                      docked: true,
-                      // Lead has no inbox or board of its own.
-                      onOpenInbox:
-                          agentId == 'lead' ? null : () => onAction('inbox'),
-                      onOpenBoard:
-                          agentId == 'lead' ? null : () => onAction('board'),
-                      onOpenDesk: () => onAction('desk'),
-                      onOpenMemory: () => onAction('memory'),
-                      onOpenReach: () => onAction('reach'),
-                      onOpenTasks: () => onAction('tasks'),
-                      onClose: onHide,
-                      contextUsed: contextUsed,
-                      contextWindow: contextWindow,
-                      onCompact: onCompact,
-                      onAutonomy: onAutonomy,
-                      sessionId: sessionId,
-                      onModel: onModel,
-                    ),
+          child: reading != null && widget.readoutBody != null
+              ? widget.readoutBody!(reading)
+              : AgentInfoPanel(
+                  key: ValueKey('agent-info-${widget.agentId}'),
+                  client: widget.client,
+                  agentId: widget.agentId,
+                  name: widget.agentName,
+                  agent: widget.agent,
+                  docked: true,
+                  // Lead has no inbox or board of its own.
+                  onOpenInbox:
+                      widget.agentId == 'lead' ? null : () => widget.onAction('inbox'),
+                  onOpenBoard:
+                      widget.agentId == 'lead' ? null : () => widget.onAction('board'),
+                  onOpenDesk: () => widget.onAction('desk'),
+                  onOpenMemory: () => widget.onAction('memory'),
+                  onOpenReach: () => widget.onAction('reach'),
+                  onOpenTasks: () => widget.onAction('tasks'),
+                  onClose: widget.onHide,
+                  contextUsed: widget.contextUsed,
+                  contextWindow: widget.contextWindow,
+                  onCompact: widget.onCompact,
+                  onAutonomy: widget.onAutonomy,
+                  sessionId: widget.sessionId,
+                  onModel: widget.onModel,
+                  onOpenSession: widget.onOpenSession,
+                  onPage: kMobile ? null : widget.onAction,
+                  menu: _menu,
+                  stack: kMobile ? null : _stack,
+                ),
         ),
       ],
     );
     if (kMobile) return body;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-          border: Border(
-              left: BorderSide(
-                  color: AppColors.paneSeam, width: AppColors.hairline))),
-      child: body,
+    return Focus(
+      focusNode: _keys,
+      skipTraversal: true,
+      onKeyEvent: _onKey,
+      child: Container(
+        // Its own edge, the same line the reader has against the list.
+        decoration: BoxDecoration(
+            color: AppColors.surface1,
+            border: Border(left: BorderSide(color: Desk.panelEdge))),
+        child: body,
+      ),
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Desktop docked-panel primitives (round 17). Mockup pixels go through [pr] so
-// The theme's radius scale still applies.
+// Desktop docked-panel primitives
 // ---------------------------------------------------------------------------
-
-double pr(double px) => R.of(px / 0.6);
 
 /// The page a docked panel lives in. Docked it is flat on the inset panel;
 /// in a dialog it keeps the surface1 card.
@@ -571,7 +595,7 @@ class PanelCard extends StatelessWidget {
           color: AppColors.surface1,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(pr(14)),
+            borderRadius: BorderRadius.circular(14),
             side: BorderSide(color: AppColors.line),
           ),
           child: child,
@@ -581,7 +605,7 @@ class PanelCard extends StatelessWidget {
   }
 }
 
-/// The 40px bar: optional back, a title, then icon buttons on the right.
+/// The bar over a page opened inside a panel: back, its title, its actions.
 class PanelBar extends StatelessWidget {
   const PanelBar({
     super.key,
@@ -594,20 +618,18 @@ class PanelBar extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 48,
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 10, 0),
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
           child: Row(children: [
-            if (onBack != null)
-              PanelBarButton('chevron-left', 'Back', onBack)
-            else
-              SizedBox(width: S.s4),
+            if (onBack != null) ...[
+              PanelBarButton('chevron-left', 'Back', onBack),
+              const SizedBox(width: 6),
+            ] else
+              const SizedBox(width: kPanelSide - 12),
             Expanded(
-              child: Text(title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(14.5, weight: W.title, color: AppColors.fg1)),
+              child: Text(title, style: panelText(weight: FontWeight.w500)),
             ),
             ...actions,
           ]),
@@ -622,205 +644,25 @@ class PanelBarButton extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: InkResponse(
-          onTap: onTap,
-          radius: 15,
-          child: SizedBox(
-            width: 30,
-            height: 30,
-            child: Center(child: AppIcon(icon, size: 16, color: AppColors.fg2)),
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => ReaderIconButton(icon,
+      size: 30, iconSize: 16, tooltip: tooltip, onTap: onTap);
 }
 
-/// Snippet Desk: one bordered surface1 card, rows split by hairlines.
+/// Rows of a panel page, lined up on the panel's one left edge. No box.
 class PanelGroup extends StatelessWidget {
   const PanelGroup({super.key, required this.children, this.top = 0});
   final List<Widget> children;
   final double top;
 
   @override
-  Widget build(BuildContext context) {
-    final n = children.length;
-    final radius = BorderRadius.circular(R.lg);
-    // Desktop gives the cards room from the panel's edges: 20, so they line
-    // up under the 24 inset of the header and captions.
-    final side = kMobile ? 12.0 : 20.0;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(side, top, side, 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: radius,
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < n; i++) ...[
-                // Desktop rules start at the label, past the icon column.
-                if (i > 0)
-                  Container(
-                      height: 1,
-                      margin: EdgeInsets.only(left: kMobile ? 0 : 42),
-                      color: AppColors.line),
-                _HoverCard(child: children[i]),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A row that takes the hover plate; the row inside paints nothing of its own.
-class _HoverCard extends StatefulWidget {
-  const _HoverCard({required this.child});
-  final Widget child;
-
-  @override
-  State<_HoverCard> createState() => _HoverCardState();
-}
-
-class _HoverCardState extends State<_HoverCard> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: AnimatedContainer(
-          duration: Motion.quick,
-          curve: Motion.enter,
-          color: _hover ? AppColors.hoverPlate : Colors.transparent,
-          child: Material(type: MaterialType.transparency, child: widget.child),
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(kPanelRowSide, top, kPanelRowSide, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         ),
       );
-}
-
-/// One row's content; the card comes from [PanelGroup].
-class PanelRow extends StatelessWidget {
-  const PanelRow({
-    super.key,
-    required this.label,
-    this.sub,
-    this.icon,
-    this.leading,
-    this.value,
-    this.trailing,
-    this.onTap,
-    this.chevron = false,
-    this.danger = false,
-    this.minHeight = 44,
-  });
-  final String label;
-  final String? sub;
-  final String? icon;
-  final Widget? leading;
-  final String? value;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-  final bool chevron;
-  final bool danger;
-  final double minHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    final tint = danger ? AppColors.danger : AppColors.fg2;
-    // Desktop rows are denser and lighter: 40 high, a bare icon, a regular
-    // label, as in a native settings list.
-    final desk = !kMobile;
-    final row = ConstrainedBox(
-      constraints: BoxConstraints(
-          minHeight: desk && (sub == null || sub!.isEmpty) ? 40 : minHeight + 6),
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: desk ? 8 : 10),
-        child: Row(children: [
-          if (leading != null) ...[leading!, SizedBox(width: S.of(10))],
-          if (leading == null && icon != null && desk) ...[
-            SizedBox(
-              width: 18,
-              child: Center(
-                  child: AppIcon(icon!,
-                      size: 16,
-                      color: danger ? AppColors.danger : AppColors.fg3)),
-            ),
-            const SizedBox(width: 12),
-          ],
-          if (leading == null && icon != null && !desk) ...[
-            Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: danger
-                    ? AppColors.danger.withValues(alpha: 0.10)
-                    : AppColors.surface2,
-                borderRadius: BorderRadius.circular(R.of(7)),
-                border: Border.all(
-                    color: danger
-                        ? AppColors.danger.withValues(alpha: 0.25)
-                        : AppColors.line),
-              ),
-              child: AppIcon(icon!, size: 15, color: tint),
-            ),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13.5,
-                        weight: desk ? W.body : W.label,
-                        color: danger ? AppColors.danger : AppColors.fg1)),
-                if (sub != null && sub!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(sub!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12.5, height: 1.35, color: AppColors.fg3)),
-                  ),
-              ],
-            ),
-          ),
-          if (value != null && value!.isNotEmpty) ...[
-            SizedBox(width: S.s8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 140),
-              child: Text(value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(12, color: AppColors.fg3, tabular: true)),
-            ),
-          ],
-          if (trailing != null) ...[SizedBox(width: S.s8), trailing!],
-          if (chevron) ...[
-            SizedBox(width: S.s6),
-            AppIcon('chevron-right',
-                size: desk ? 12 : 14,
-                color: desk ? AppColors.fgDisabled : AppColors.fg3),
-          ],
-        ]),
-      ),
-    );
-    if (onTap == null) return row;
-    return InkWell(
-      onTap: onTap,
-      splashFactory: NoSplash.splashFactory,
-      hoverColor: Colors.transparent,
-      child: row,
-    );
-  }
 }
 
 class PanelRadio extends StatelessWidget {
@@ -829,71 +671,14 @@ class PanelRadio extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 16,
-        height: 16,
-        alignment: Alignment.center,
+        width: 18,
+        height: 18,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: on ? AppColors.accent : null,
           border: Border.all(
-              color: on ? AppColors.accent : AppColors.lineStrong, width: 1.4),
+              color: on ? AppColors.accent : Desk.switchOutline,
+              width: on ? 5.5 : 1.5),
         ),
-        child: on
-            ? Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                    color: AppColors.accentFg, shape: BoxShape.circle),
-              )
-            : null,
-      );
-}
-
-/// A small segmented control: one chosen cell on surface3.
-class PanelSegments extends StatelessWidget {
-  const PanelSegments({
-    super.key,
-    required this.labels,
-    required this.index,
-    required this.onSelect,
-  });
-  final List<String> labels;
-  final int index;
-  final ValueChanged<int> onSelect;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(R.of(8)),
-        ),
-        child: Row(children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              flex: 30 + labels[i].length * 10,
-              child: TapDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSelect(i),
-                child: Container(
-                  height: 26,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: i == index ? AppColors.surface3 : null,
-                    borderRadius: BorderRadius.circular(R.of(6)),
-                    border: i == index
-                        ? Border.all(color: AppColors.border2)
-                        : null,
-                  ),
-                  child: Text(labels[i],
-                      maxLines: 1,
-                      style: sans(12.5,
-                          weight: W.label,
-                          color: i == index ? AppColors.fg1 : AppColors.fg3)),
-                ),
-              ),
-            ),
-        ]),
       );
 }
 
@@ -904,7 +689,7 @@ class PanelFootnote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(16, top, 16, 12),
-        child: Text(text, style: sans(12, color: AppColors.fg3, height: 1.45)),
+        padding: EdgeInsets.fromLTRB(kPanelSide, top, kPanelSide, 12),
+        child: Text(text, style: panelNote()),
       );
 }

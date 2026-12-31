@@ -11,6 +11,9 @@ import 'package:snippet/chat/activity_dock.dart'
 import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/chat/model/envelopes.dart';
 import 'package:snippet/chat/model/step.dart';
+import 'package:snippet/desk/reader/work_log.dart' show RunTag, kStepsRight;
+import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
+import 'package:snippet/media_views.dart' show MediaKind, mediaKindOf;
 import 'package:snippet/screens/artifact_viewer.dart' show artifactShowsInline;
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
@@ -71,6 +74,18 @@ List<Map<String, dynamic>> everyKind() => [
       _result('share_artifact', {
         'data': {
           'artifact': {'id': 'art-1', 'title': 'Plan', 'kind': 'markdown'},
+          'to': 'astra',
+        }
+      }),
+      _call('share_artifact', {'artifact_id': 'canvas:board-1'}),
+      _result('share_artifact', {
+        'data': {
+          'canvas': {
+            'id': 'board-1',
+            'title': 'Board',
+            'link': 'canvas:board-1',
+          },
+          'link': 'canvas:board-1',
           'to': 'astra',
         }
       }),
@@ -174,8 +189,14 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
       QuietWakesItem() => {'QuietWakesRow'},
       SpeakItem() => {'SpeakCard'},
       SharedArtifactItem() => {'SharedArtifactLine'},
-      ToolRunItem(:final steps) =>
-        phone && steps.isNotEmpty ? {'ActivityPill'} : {'CollapsedActivity'},
+      SharedCanvasItem() => {'CanvasLinkCard'},
+      // Phone: circles on their own line, or nothing when the run only
+      // holds a step waiting on your answer, which the ask itself shows.
+      ToolRunItem(:final steps) => phone && steps.isNotEmpty
+          ? steps.every((s) => s.running)
+              ? {'SizedBox'}
+              : {'ActivityPill', 'PhoneRunTag'}
+          : {'CollapsedActivity', 'RunTag'},
       EnvelopeItem(:final kind) => {
           switch (kind) {
             EnvelopeKind.mission => 'MissionEnvelopeCard',
@@ -195,11 +216,17 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
           }
         },
       AmbientTurnItem() => {'AmbientTurnCard', 'LeadUserBubble'},
-      UserTurnItem() => {'Bubble', 'LeadUserBubble'},
-      DayItem() => {'_PhoneDayLine'},
-      AgentReplyItem(:final quiet) => quiet ? {'QuietAside'} : {'Bubble'},
+      UserTurnItem() => phone ? {'Bubble', 'LeadUserBubble'} : {'ReaderBubble'},
+      DayItem() => {phone ? '_PhoneDayLine' : 'ChatDayDivider'},
+      AgentReplyItem(:final quiet) => {
+          quiet
+              ? 'QuietAside'
+              : phone
+                  ? 'Bubble'
+                  : 'ChatMessageWithAttachments'
+        },
       LaneThreadItem() => {'LaneMessageCard'},
-      AgentMessageItem() => {'AgentMessageCard'},
+      AgentMessageItem() => {'AgentMessageCard', 'NoteTag'},
       ErrorRunItem(:final latest) =>
         latest
             ? {'QuietNeedsYou', 'TranscriptStateCard'}
@@ -207,10 +234,10 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
       SignalItem(:final kind) =>
         kind == SignalKind.handoff ? {'HandoffNotice'} : {'SignalRow'},
       LimitItem() => {'LimitCard'},
-      NoticeItem() => {'NoteLine', 'TranscriptStateCard'},
+      NoticeItem() => {'NoteLine', 'EventLine', 'TranscriptStateCard'},
       SystemLineItem() => {'SystemRow', 'TranscriptStateCard'},
       TurnChangesItem() => {'TurnChangesCard'},
-      PresentedFilesItem() => {'PresentedFiles'},
+      PresentedFilesItem() => {'PresentedFiles', 'PictureStack'},
       ArtifactItem(:final newest, :final kind, :final display) =>
         newest && artifactShowsInline(kind, display)
             ? {'ArtifactInline'}
@@ -242,7 +269,8 @@ void main() {
     expect(
         types,
         containsAll(<Type>[
-          QuietWakesItem, SpeakItem, SharedArtifactItem, ToolRunItem, //
+          QuietWakesItem, SpeakItem, SharedArtifactItem, SharedCanvasItem, //
+          ToolRunItem,
           EnvelopeItem, AmbientTurnItem, UserTurnItem, DayItem,
           // ErrorRunItem, LimitItem: the fixture got past them, so they hide.
           AgentReplyItem, LaneThreadItem, AgentMessageItem,
@@ -372,11 +400,100 @@ void main() {
               sessionId: session,
               phone: phone,
               sessionRunning: status == 'running'));
-      // The transcript list is reversed, newest at the bottom.
-      expect(rendered.keys.toList().reversed.toList(),
-          [for (final i in view.items) i.key]);
+      // A finished run that led to a message sits at the message's right,
+      // so it has no row of its own on desktop.
+      // It sits by the message it led to, or else the one before it.
+      bool tagged(TranscriptItem r) =>
+          kStepsRight &&
+          r is ToolRunItem &&
+          !r.live &&
+          !r.docked &&
+          r.steps.isNotEmpty &&
+          !r.steps.any((s) =>
+              s.mark == StepMark.waiting ||
+              (s.args is Map && (s.args as Map)['to'] == 'human'));
+      final host = <int, int>{}; // run index -> message index
+      final taken = <int>{};
+      bool said(int m) {
+        if (m < 0 || m >= view.items.length || taken.contains(m)) return false;
+        final it = view.items[m];
+        return it is AgentReplyItem && !it.quiet;
+      }
 
-      for (final item in view.items) {
+      for (var i = 0; i + 1 < view.items.length; i++) {
+        if (tagged(view.items[i]) && said(i + 1)) {
+          host[i] = i + 1;
+          taken.add(i + 1);
+        }
+      }
+      for (var i = 1; i < view.items.length; i++) {
+        if (tagged(view.items[i]) && !host.containsKey(i) && said(i - 1)) {
+          host[i] = i - 1;
+          taken.add(i - 1);
+        }
+      }
+      // Messages with other agents sit at the right of a message as faces;
+      // only a group with no message beside it keeps a row of its own.
+      bool note(int i) {
+        final it = view.items[i];
+        return kStepsRight &&
+            ((it is AgentMessageItem && !it.agentId.startsWith('lane ')) ||
+                (it is EnvelopeItem &&
+                    (it.kind == EnvelopeKind.board ||
+                        it.kind == EnvelopeKind.direct ||
+                        it.kind == EnvelopeKind.coordinationReply)));
+      }
+
+      // Desktop: artifacts and pictures shown one after another are one
+      // stack on the first one's row.
+      bool part(int i) {
+        if ((!phone && !kStepsRight) || i < 0) return false;
+        final it = view.items[i];
+        if (it is ArtifactItem) return true;
+        if (it is! PresentedFilesItem || it.files.isEmpty) return false;
+        // The phone takes pictures only; desktop takes several files too.
+        return phone
+            ? it.files.every((f) => mediaKindOf(f.path) == MediaKind.image)
+            : it.files.length > 1 ||
+                mediaKindOf(it.files.first.path) == MediaKind.image;
+      }
+
+      // Phone: a run whose step is held for your answer shows in the ask,
+      // with no row of its own.
+      bool held(int i) {
+        final it = view.items[i];
+        return phone &&
+            it is ToolRunItem &&
+            !it.live &&
+            it.steps.every((s) => s.running);
+      }
+
+      bool beside(int i) =>
+          held(i) ||
+          host.containsKey(i) ||
+          (part(i) && part(i - 1)) ||
+          (note(i) && !rendered.containsKey(view.items[i].key));
+
+      // The transcript list is reversed, newest at the bottom.
+      expect(rendered.keys.toList().reversed.toList(), [
+        for (var i = 0; i < view.items.length; i++)
+          if (!beside(i)) view.items[i].key
+      ]);
+      for (var i = 0; i < view.items.length; i++) {
+        // Stacked artifacts are inside the first one's stack, not a tag.
+        if (!beside(i) || held(i) || !host.containsKey(i) && part(i)) continue;
+        expect(
+            find.descendant(
+                of: find.byElementPredicate(
+                    (e) => e == rendered[view.items[host[i]!].key]),
+                matching: find.byType(phone ? PhoneRunTag : RunTag)),
+            findsOneWidget);
+      }
+
+      for (final item in [
+        for (var i = 0; i < view.items.length; i++)
+          if (!beside(i)) view.items[i]
+      ]) {
         final names = <String>{};
         void visit(Element e) {
           names.add(e.widget.runtimeType.toString());
@@ -384,6 +501,15 @@ void main() {
         }
 
         rendered[item.key]!.visitChildren(visit);
+        // Words between agents may stand alone as their faces at the right.
+        if (kStepsRight &&
+            names.contains(phone ? 'PhoneRunTag' : 'NoteTag')) {
+          continue;
+        }
+        if (names.contains('ArtifactStack') ||
+            names.contains('PhoneArtifactRow')) {
+          continue;
+        }
         expect(names.intersection(_widgetsFor(item, phone: phone)), isNotEmpty,
             reason: '${item.key} (${item.runtimeType}) rendered as none of '
                 '${_widgetsFor(item, phone: phone)}');
@@ -396,11 +522,24 @@ void main() {
             final c = tester.widget<CollapsedActivity>(collapsed.first);
             expect(c.rows.length, item.entries.length);
             expect(c.running, item.live);
-          } else {
-            final p = tester.widget<ActivityPill>(find.descendant(
+          } else if (!phone) {
+            final tag = tester.widget<RunTag>(find.descendant(
                 of: find.byElementPredicate((e) => e == w),
-                matching: find.byType(ActivityPill)));
-            expect(p.steps.length, item.steps.length);
+                matching: find.byType(RunTag)));
+            expect(tag.steps.length, item.steps.length);
+          } else {
+            final within = find.descendant(
+                of: find.byElementPredicate((e) => e == w),
+                matching: find.byType(PhoneRunTag));
+            if (within.evaluate().isNotEmpty) {
+              expect(tester.widget<PhoneRunTag>(within).steps.length,
+                  item.steps.length);
+            } else if (!item.steps.every((s) => s.running)) {
+              final p = tester.widget<ActivityPill>(find.descendant(
+                  of: find.byElementPredicate((e) => e == w),
+                  matching: find.byType(ActivityPill)));
+              expect(p.steps.length, item.steps.length);
+            }
           }
         }
       }

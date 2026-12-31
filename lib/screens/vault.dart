@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../error_text.dart';
 import '../api.dart';
+import '../plain_error.dart';
 import '../vault_rules.dart';
 import '../desktop_layout.dart';
 import '../platform.dart';
@@ -8,6 +10,8 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../inline_flow.dart';
 import '../settings_form.dart';
+import '../settings_guard.dart';
+import '../settings_saves.dart';
 import '../settings_table.dart';
 import '../settings_target.dart';
 import 'shell_nav.dart';
@@ -50,7 +54,8 @@ class VaultScreen extends StatefulWidget {
   State<VaultScreen> createState() => VaultScreenState();
 }
 
-class VaultScreenState extends State<VaultScreen> {
+class VaultScreenState extends State<VaultScreen>
+    with SettingsDraft, SettingsSaves {
   List<String>? _names;
   bool _loading = true;
   String? _error;
@@ -60,14 +65,29 @@ class VaultScreenState extends State<VaultScreen> {
   String? _gateError;
   int _gateGeneration = 0;
   bool? _changedGate;
+  bool _gateWanted = false;
 
   /// Desktop only: the inline add form is open in the list.
   bool _adding = false;
 
   bool get isAdding => _adding;
 
+  @override
+  bool get draftDirty =>
+      !kMobile &&
+      _adding &&
+      (_name.text.trim() != (_prefill ?? '') || _value.text.isNotEmpty);
+
+  @override
+  void discardDraft() {
+    _name.clear();
+    _value.clear();
+    _cancel();
+  }
+
   final GlobalKey _targetKey = GlobalKey();
   final FocusNode _valueFocus = FocusNode();
+  final FocusNode _nameFocus = FocusNode();
   bool _targetHandled = false;
   String? _prefill;
 
@@ -148,7 +168,10 @@ class VaultScreenState extends State<VaultScreen> {
     final gate = _gate;
     if (_gateBusy || gate == null) return;
     final generation = ++_gateGeneration;
-    setState(() => _gateBusy = true);
+    setState(() {
+      _gateBusy = true;
+      _gateWanted = enabled;
+    });
     try {
       final next =
           await widget.client.setVaultLiveControl(gate.revision, enabled);
@@ -177,6 +200,16 @@ class VaultScreenState extends State<VaultScreen> {
     final secure = widget.client.canWriteClassifierKeys &&
         widget.client.token.trim().isNotEmpty;
     const label = 'Vault live approvals';
+    if (!kMobile && _gateBusy && state != null) {
+      return SettingsRowSaving(
+        saving: true,
+        child: SettingsRow(
+          label: label,
+          sub: 'Saving…',
+          trailing: SettingsSwitch(value: _gateWanted, onChanged: (_) {}),
+        ),
+      );
+    }
     if (_gateBusy || state == null) {
       return SettingsRow(
         label: label,
@@ -222,7 +255,7 @@ class VaultScreenState extends State<VaultScreen> {
       if (!mounted || widget.client != client) return;
       setState(() {
         _loading = false;
-        _error = '$e';
+        _error = thrownText(e);
       });
     }
   }
@@ -248,6 +281,8 @@ class VaultScreenState extends State<VaultScreen> {
     _name.dispose();
     _value.dispose();
     _valueFocus.dispose();
+    _nameFocus.dispose();
+    _backFocus.dispose();
     super.dispose();
   }
 
@@ -271,6 +306,7 @@ class VaultScreenState extends State<VaultScreen> {
     setState(() {
       _adding = true;
       _formError = null;
+      _replacing = null;
     });
     widget.onAddingChanged?.call(true);
   }
@@ -280,14 +316,31 @@ class VaultScreenState extends State<VaultScreen> {
     widget.onAddingChanged?.call(false);
   }
 
+  /// The stored name the user has been told this save would overwrite.
+  String? _replacing;
+
   Future<void> _save() async {
     if (_busy) return;
     final n = _name.text.trim().toUpperCase();
     final v = _value.text;
-    if (n.isEmpty || v.trim().isEmpty) {
-      setState(() => _formError =
-          n.isEmpty ? 'Give the secret a name.' : 'Give the secret a value.');
-      return;
+    void refuse(String why, FocusNode at) {
+      setState(() => _formError = why);
+      at.requestFocus();
+    }
+
+    if (n.isEmpty) return refuse('Give the secret a name.', _nameFocus);
+    // Agents read it as a shell variable.
+    if (!RegExp(r'^[A-Z_][A-Z0-9_]*$').hasMatch(n)) {
+      return refuse(
+          'Use letters, numbers and underscores, not starting with a number.',
+          _nameFocus);
+    }
+    if (v.trim().isEmpty) {
+      return refuse('Give the secret a value.', _valueFocus);
+    }
+    if ((_names?.contains(n) ?? false) && _replacing != n) {
+      _replacing = n;
+      return refuse('$n already exists. Save again to replace it.', _nameFocus);
     }
     setState(() {
       _busy = true;
@@ -308,7 +361,7 @@ class VaultScreenState extends State<VaultScreen> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _formError = '$e';
+          _formError = thrownText(e);
         });
       }
     }
@@ -316,9 +369,20 @@ class VaultScreenState extends State<VaultScreen> {
 
   String? _selectedSecret;
 
+  /// The secret whose rules were last open, so going back lands on its row.
+  String? _lastSecret;
+  final FocusNode _backFocus = FocusNode();
+
+  void _closeRules() {
+    setState(() => _selectedSecret = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _backFocus.requestFocus();
+    });
+  }
+
   void _rules(String name) {
     if (!kMobile && widget.embedded) {
-      setState(() => _selectedSecret = name);
+      setState(() => _selectedSecret = _lastSecret = name);
       return;
     }
     final client = widget.client;
@@ -359,6 +423,15 @@ class VaultScreenState extends State<VaultScreen> {
   }
 
   Future<void> _doRemove(String name) async {
+    if (!kMobile) {
+      await saveRow('remove:$name', null, () async {
+        await widget.client.vaultDelete(name);
+        if (!mounted) return;
+        setState(() => _names?.remove(name));
+        toast(context, 'Removed $name');
+      });
+      return;
+    }
     final prev = [...?_names];
     setState(() => _names?.remove(name));
     try {
@@ -367,7 +440,7 @@ class VaultScreenState extends State<VaultScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _names = prev);
-      toast(context, '$e', danger: true);
+      toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -389,7 +462,8 @@ class VaultScreenState extends State<VaultScreen> {
             SizedBox(height: S.of(10)),
             Text("Couldn't load secrets", style: TS.label(AppColors.fg1)),
             SizedBox(height: S.of(5)),
-            Text(_error!,
+            ErrorText(_error!,
+                titled: true,
                 textAlign: TextAlign.center,
                 style: sans(11, height: 1.4, color: AppColors.fg3)),
             SizedBox(height: S.of(14)),
@@ -481,6 +555,26 @@ class VaultScreenState extends State<VaultScreen> {
 
   Widget _desktopPage() {
     final names = _names ?? const <String>[];
+    final open = _selectedSecret;
+    if (open != null && names.contains(open)) {
+      final editor = VaultRuleEditor(
+          key: ValueKey(open),
+          client: widget.client,
+          globalLiveEnabled: _changedGate,
+          name: open);
+      if (SettingsChromeScope.of(context)) {
+        return SettingsNestedPage(
+            parent: 'Vault',
+            title: open,
+            onBack: _closeRules,
+            children: [editor]);
+      }
+      return SettingsColumn(children: [
+        SettingsHeader(
+            title: open, back: SettingsBack('Vault', onTap: _closeRules)),
+        editor,
+      ]);
+    }
     final Widget content;
     if (_loading && _names == null) {
       content = const SettingsGroup(
@@ -488,12 +582,8 @@ class VaultScreenState extends State<VaultScreen> {
       );
     } else if (_error != null && _names == null) {
       content = SettingsGroup(children: [
-        SettingsRow(
-          label: "Couldn't load secrets",
-          sub: _error,
-          trailing: Btn('Retry',
-              small: true, variant: BtnVariant.surface, onTap: _load),
-        ),
+        SettingsFailed("Couldn't load secrets",
+            error: _error, onRetry: _load),
       ]);
     } else {
       content = Column(
@@ -511,8 +601,12 @@ class VaultScreenState extends State<VaultScreen> {
                   leading: AppIcon('lock', size: 13.5, color: AppColors.fg3),
                   cells: [n],
                   onTap: () => _rules(n),
+                  focusNode: n == _lastSecret ? _backFocus : null,
                   monoFirst: true,
-                  trailing: Semantics(
+                  trailing: savingRow('remove:$n')
+                      ? Text('Removing…',
+                          style: sans(12, color: AppColors.fg2))
+                      : Semantics(
                     button: true,
                     label: 'Remove $n',
                     child: TapDetector(
@@ -530,24 +624,10 @@ class VaultScreenState extends State<VaultScreen> {
             ],
             wrap: (i, row) => _deskSecretWrap(names[i], row),
           ),
-          if (_selectedSecret != null && names.contains(_selectedSecret)) ...[
-            SizedBox(height: S.s16),
-            VaultRuleEditor(
-                key: ValueKey(_selectedSecret),
-                client: widget.client,
-                globalLiveEnabled: _changedGate,
-                name: _selectedSecret!),
-          ],
         ],
       );
     }
-    final addBtn = _adding
-        ? null
-        : Btn('Add secret',
-            small: true,
-            icon: 'plus',
-            variant: BtnVariant.secondary,
-            onTap: _add);
+    final addBtn = _adding ? null : HeaderAction('Add secret', onTap: _add);
     if (widget.chromeless) {
       return SettingsChromelessPage(
         description:
@@ -574,7 +654,11 @@ class VaultScreenState extends State<VaultScreen> {
           label: 'Name',
           sub: 'Use it as \$NAME in shell commands.',
           trailing: SettingsField(
-              controller: _name, hint: 'STRIPE_KEY', mono: true, width: 260),
+              controller: _name,
+              focusNode: _nameFocus,
+              hint: 'STRIPE_KEY',
+              mono: true,
+              width: 260),
         ),
         SettingsRow(
           label: 'Value',
@@ -588,10 +672,10 @@ class VaultScreenState extends State<VaultScreen> {
               width: 260),
         ),
         SettingsRow(
-          label: _formError ?? '',
+          label: shownError(_formError ?? ''),
           labelWidget: _formError == null
               ? const SizedBox.shrink()
-              : Text(_formError!, style: sans(12, color: AppColors.danger)),
+              : ErrorText(_formError!, style: sans(12, color: AppColors.danger)),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
             Btn('Cancel',
                 small: true,
@@ -641,10 +725,13 @@ class VaultScreenState extends State<VaultScreen> {
         },
       );
     }
-    if (name != _target) return row;
+    final saved =
+        savedRow('remove:$name', row, failed: "Couldn't remove $name");
+    if (name != _target) return saved;
     return KeyedSubtree(
       key: _targetKey,
-      child: SettingsTargetPlate(key: Key('settings-target-$name'), child: row),
+      child:
+          SettingsTargetPlate(key: Key('settings-target-$name'), child: saved),
     );
   }
 
@@ -783,7 +870,7 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = '$e';
+          _error = thrownText(e);
         });
       }
     }
@@ -812,7 +899,7 @@ class _AddSecretSheetState extends State<_AddSecretSheet> {
                   onSubmitted: (_) => _save()),
               if (_error != null) ...[
                 SizedBox(height: S.s8),
-                Text(_error!, style: sans(13, color: AppColors.danger)),
+                ErrorText(_error!, style: sans(13, color: AppColors.danger)),
               ],
               SizedBox(height: S.s16),
               Row(children: [

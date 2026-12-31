@@ -1,25 +1,37 @@
 import 'app_icons.dart';
+import 'desk/desk_tip.dart';
 import 'quiet_icons.dart';
+import 'snippet_icons.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 export 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
 import 'package:flutter/material.dart';
+import 'chat/brief_disclosure.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 
+import 'plain_error.dart';
+import 'page_action.dart';
+import 'mobile_kit/controls.dart' show MkSegments;
 import 'platform.dart';
 import 'shell_panel.dart' show openSessionInTab;
 import 'package:flutter/gestures.dart'
     show kTouchSlop, kMiddleMouseButton, PointerDeviceKind;
 import 'gesture_physics.dart';
+import 'keyboard_moves.dart';
 import 'api.dart';
 import 'canvas/canvas_link.dart';
 import 'canvas/artifact_link_card.dart' show linkCardFor;
 import 'canvas/canvas_nav.dart';
 import 'chat_links.dart';
+import 'desk/desk_note.dart';
+import 'desk/reader/reader_markdown.dart';
+import 'desk_tokens.dart';
+import 'message_reactions.dart' show MessageSelectionArea;
 import 'chat/inline_refs.dart'
     show refBuilders, refInlineSyntaxes, withRefResolver;
 import 'media_views.dart';
@@ -38,6 +50,7 @@ import 'panel.dart' show presentScreen;
 import 'screens/mobile_chrome.dart';
 import 'tap_detector.dart';
 import 'text_size.dart';
+import 'fill_decoration.dart';
 
 export 'components.dart';
 export 'empty_mochi.dart' show EmptyMood, EmptyMochi;
@@ -95,57 +108,16 @@ class Pills<T> extends StatelessWidget {
     );
   }
 
-  Widget _segmented() => Container(
-    padding: EdgeInsets.all(S.s4),
-    decoration: BoxDecoration(
-      color: AppColors.surface1,
-      borderRadius: BorderRadius.circular(R.of(22)),
-      boxShadow: [
-        BoxShadow(
-          color: AppColors.fg1.withValues(alpha: 0.08),
-          spreadRadius: 1,
+  // Phones: the shared compact switch, scrolling sideways when the
+  // choices outgrow the row.
+  Widget _segmented() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: MkSegments<T>(
+          items: [for (final (val, label) in items) (val, label, null)],
+          selected: selected,
+          onSelect: onSelect,
         ),
-      ],
-    ),
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (val, label) in items)
-            TapDetector(
-              onTap: onSelect == null
-                  ? null
-                  : () {
-                      HapticFeedback.selectionClick();
-                      onSelect!(val);
-                    },
-              child: AnimatedContainer(
-                duration: Motion.quick,
-                padding: EdgeInsets.symmetric(
-                  horizontal: S.of(13),
-                  vertical: S.s8,
-                ),
-                decoration: BoxDecoration(
-                  color: selected == val
-                      ? AppColors.surface3
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(R.of(18)),
-                ),
-                child: _label(
-                  val,
-                  label,
-                  sans(
-                    14,
-                    color: selected == val ? AppColors.fg1 : AppColors.fg3,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
+      );
 
   @override
   Widget build(BuildContext context) => kMobile
@@ -577,8 +549,8 @@ MarkdownStyleSheet thinkingMarkdownStyle(BuildContext context) {
 
 /// Live thinking/reasoning stream — full markdown, dimmed.
 
-/// Solar glyphs leave about 2 of their 24 units clear on each side, so a lift
-/// keeps the ink level with the text beside it at 16 to 24 pt.
+/// Lift for the drawn glyph so its ink sits level with the text beside it at
+/// 16 to 24 pt.
 const double _iconOptical = 1.16;
 
 /// One step down the size scale for the drawn glyph, so icons read lighter
@@ -605,8 +577,19 @@ double iconStep(double size) {
   return steps[size.round()] ?? size * 0.88;
 }
 
-/// One icon set (Solar) drawn from the bundled Solar fonts, in an explicit
-/// square so glyphs never push their neighbours around.
+/// The glyph size nearest [size] that leaves an even gap inside a whole-pixel
+/// [box], so the glyph starts on a pixel and its ink stays centred instead of
+/// snapping half a pixel off.
+double _pixelFit(double box, double size) {
+  if ((box - box.roundToDouble()).abs() > 0.01 || size < 4) return size;
+  var n = size.roundToDouble();
+  if ((box.round() - n.round()).isOdd) n += size >= n ? 1 : -1;
+  return n;
+}
+
+/// One icon set (snippet's own, tools/icons/) drawn from the bundled
+/// SnippetIcons font, in an explicit square so glyphs never push their
+/// neighbours around.
 class AppIcon extends StatelessWidget {
   final String name;
   final double size;
@@ -615,7 +598,8 @@ class AppIcon extends StatelessWidget {
   /// Optical size correction for a glyph that over- or under-fills its box.
   final double visualScale;
 
-  /// Fill weight for selected or active states.
+  /// Kept for call sites; the set has no fill weight. Selected and active
+  /// states are carried by plates and tonal fills.
   final bool filled;
   const AppIcon(
     this.name, {
@@ -636,39 +620,14 @@ class AppIcon extends StatelessWidget {
         color: color,
       );
     }
-    // Quiet v4 glyphs are outline-only SVGs; `filled` does not apply —
-    // selected states come from plates and tonal fills, never glyph fill.
-    final quiet =
-        quietIconFor(name) ?? (kMobile ? quietPhoneAliases[name] : null);
-    if (quiet != null) {
-      final ink = color ?? AppColors.fg2;
-      return SizedBox.square(
-        dimension: scaled,
-        child: Center(
-          child: SvgPicture.asset(
-            quietIconAsset(quiet),
-            width: scaled * visualScale,
-            height: scaled * visualScale,
-            colorFilter: ColorFilter.mode(ink, BlendMode.srcIn),
-            // A missing asset falls back to the Solar glyph rather than
-            // leaving a hole (e.g. tests without the asset bundle).
-            errorBuilder: (_, __, ___) => Icon(
-              appIcons[name] ?? appIcons['circle']!,
-              size: iconStep(scaled) * visualScale * _iconOptical,
-              color: ink,
-            ),
-          ),
-        ),
-      );
-    }
+    final glyph = snippetGlyphs[
+        quietIconFor(name) ?? (kMobile ? quietPhoneAliases[name] : null) ?? name];
     return SizedBox.square(
       dimension: scaled,
       child: Center(
         child: Icon(
-          (filled ? appIconsFilled[name] : null) ??
-              appIcons[name] ??
-              appIcons['circle']!,
-          size: iconStep(scaled) * visualScale * _iconOptical,
+          glyph ?? appIcons[name] ?? appIcons['circle']!,
+          size: _pixelFit(scaled, iconStep(scaled) * visualScale * _iconOptical),
           color: color ?? AppColors.fg2,
         ),
       ),
@@ -746,7 +705,7 @@ class _StatusDotState extends State<StatusDot>
       widget.color ??
       switch (widget.status) {
         'online' => AppColors.ok,
-        'running' => AppColors.run,
+        'running' => AppColors.busy,
         'offline' => AppColors.danger,
         _ => AppColors.fg3,
       };
@@ -868,16 +827,16 @@ class Btn extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PageAction(child: _face(context));
+
+  Widget _face(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
     // Busy keeps the button's own colours: it is working, not unavailable.
     final (Color bg, Color fg, Color? bd) = disabled && !busy
         ? switch (variant) {
-            BtnVariant.outline => (
-              Colors.transparent,
-              AppColors.fg3,
-              AppColors.border,
-            ),
+            BtnVariant.outline => kMobile
+                ? (Colors.transparent, AppColors.fg3, AppColors.border)
+                : (AppColors.surface3, AppColors.fg3, null),
             BtnVariant.ghost => (Colors.transparent, AppColors.fg3, null),
             _ => (AppColors.surface3, AppColors.fg2, null),
           }
@@ -887,18 +846,16 @@ class Btn extends StatelessWidget {
               AppColors.accentFg,
               null,
             ),
+            // Desktop buttons are flat: the fill alone, never a grey edge.
             BtnVariant.secondary => (
               AppColors.surface2,
               AppColors.fg1,
-              AppColors.border,
+              kMobile ? AppColors.border : null,
             ),
-            // Ladder, not a line: the fill is the separation.
             BtnVariant.surface => (AppColors.surface3, AppColors.fg2, null),
-            BtnVariant.outline => (
-              Colors.transparent,
-              AppColors.fg1,
-              AppColors.border,
-            ),
+            BtnVariant.outline => kMobile
+                ? (Colors.transparent, AppColors.fg1, AppColors.border)
+                : (AppColors.surface2, AppColors.fg1, null),
             BtnVariant.ghost => (Colors.transparent, AppColors.fg2, null),
             // Fill alone, like the other quiet buttons; no red outline.
             BtnVariant.danger => (AppColors.dangerBg, AppColors.danger, null),
@@ -908,7 +865,8 @@ class Btn extends StatelessWidget {
     final hover = switch (variant) {
       BtnVariant.primary => AppColors.accentFg.withValues(alpha: 0.10),
       BtnVariant.danger => AppColors.danger.withValues(alpha: 0.10),
-      BtnVariant.ghost || BtnVariant.outline => AppColors.surface2,
+      BtnVariant.ghost => AppColors.surface2,
+      BtnVariant.outline when kMobile => AppColors.surface2,
       _ => AppColors.fg1.withValues(alpha: 0.06),
     };
     // Compact on desktop (mouse); desktop keeps 28 so a toolbar does not grow.
@@ -967,10 +925,16 @@ class Btn extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(radius),
             border:
-                bd != null && !(kMobile && variant == BtnVariant.secondary)
+                bd != null && kMobile && variant != BtnVariant.secondary
                 ? Border.all(color: bd)
                 : null,
           ),
+          foregroundDecoration: bd == null || kMobile
+              ? null
+              : BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  border: Border.all(color: bd),
+                ),
           child: child,
         ),
       ),
@@ -1023,12 +987,13 @@ class PillBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
+    final inactive = !kMobile && onTap == null;
     return Opacity(
-      opacity: onTap == null ? 0.45 : 1,
+      opacity: kMobile && onTap == null ? 0.45 : 1,
       child: Pressable(
         enabled: onTap != null,
         child: Material(
-          color: AppColors.accentFill,
+          color: inactive ? AppColors.surface3 : AppColors.accentFill,
           borderRadius: BorderRadius.circular(kMobile ? R.pill : R.md),
           child: InkWell(
             onTap: onTap == null
@@ -1050,7 +1015,7 @@ class PillBtn extends StatelessWidget {
                     AppIcon(
                       icon!,
                       size: kMobile ? 18 : 16,
-                      color: AppColors.accentFg,
+                      color: inactive ? AppColors.fg2 : AppColors.accentFg,
                     ),
                     SizedBox(width: S.s8),
                   ],
@@ -1059,7 +1024,7 @@ class PillBtn extends StatelessWidget {
                     style: sans(
                       kMobile ? 14 : 13,
                       weight: W.label,
-                      color: AppColors.accentFg,
+                      color: inactive ? AppColors.fg2 : AppColors.accentFg,
                     ),
                   ),
                 ],
@@ -1400,10 +1365,14 @@ class Reveal extends StatefulWidget {
     required this.child,
     this.axis = Axis.vertical,
     this.fade = true,
+    this.onSettled,
   });
 
   final bool show;
   final Widget child;
+
+  /// Runs when the open or close movement ends.
+  final VoidCallback? onSettled;
 
   /// Horizontal slides a side column in from its leading edge.
   final Axis axis;
@@ -1422,6 +1391,7 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
         reverseDuration: Motion.close,
       )..addStatusListener((s) {
         if (s == AnimationStatus.dismissed && mounted) setState(() {});
+        if (!s.isAnimating) widget.onSettled?.call();
       });
   late final CurvedAnimation _size = CurvedAnimation(
     parent: _c,
@@ -1549,13 +1519,9 @@ class HoverSurface extends StatefulWidget {
   State<HoverSurface> createState() => _HoverSurfaceState();
 }
 
-/// True while a middle click is being delivered as a tap, so the shell opens
-/// The target in a new tab instead of the active one.
-bool middleClickOpen = false;
-
-class _HoverSurfaceState extends State<HoverSurface> {
+class _HoverSurfaceState extends State<HoverSurface>
+    with KeyFocusMark, KeyFocusRing {
   bool _hover = false;
-  bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1569,12 +1535,7 @@ class _HoverSurfaceState extends State<HoverSurface> {
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onFocusChange: (v) => setState(
-        () => _focus =
-            v &&
-            FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional,
-      ),
+      onFocusChange: focusChanged,
       child: Stack(
         fit: StackFit.passthrough,
         clipBehavior: Clip.none,
@@ -1588,9 +1549,7 @@ class _HoverSurfaceState extends State<HoverSurface> {
                   : (e) {
                       if (e.kind == PointerDeviceKind.mouse &&
                           e.buttons & kMiddleMouseButton != 0) {
-                        middleClickOpen = true;
                         widget.onTap!();
-                        middleClickOpen = false;
                       }
                     },
               child: Pressable(
@@ -1603,7 +1562,7 @@ class _HoverSurfaceState extends State<HoverSurface> {
                       ? Duration.zero
                       : Motion.quick,
                   curve: Curves.easeOut,
-                  decoration: BoxDecoration(color: color, borderRadius: r),
+                  decoration: FillDecoration(color: color, borderRadius: r),
                   child: Material(
                     type: MaterialType.transparency,
                     child: InkWell(
@@ -1629,7 +1588,7 @@ class _HoverSurfaceState extends State<HoverSurface> {
               ),
             ),
           ),
-          if (_focus)
+          if (keyRing)
             Positioned(
               left: -4,
               top: -4,
@@ -1639,7 +1598,7 @@ class _HoverSurfaceState extends State<HoverSurface> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(widget.radius + 2),
-                    border: Border.all(color: AppColors.fg1, width: 2),
+                    color: Desk.focusFill,
                   ),
                 ),
               ),
@@ -1675,14 +1634,14 @@ class IconBtn extends StatelessWidget {
     // A touch target may not be smaller than a fingertip just because the ink
     // is small: on a phone the layout box grows to [M.minTarget] while the glyph
     // keeps its size, so a 22px clear button is still comfortably tappable. On
-    // desktop the pointer is precise, so `size` is taken at its word.
+    // desktop keep at least 28px even for small icons.
     final rawBox = kMobile
         ? (onTap != null && size < M.minTarget ? M.minTarget : size)
-        : (size > 28 ? 28.0 : size);
+        : math.max(28.0, size);
     if (!kMobile) {
       final box = scaledChrome(context, rawBox);
       final rawInk =
-          rawBox < iconSize + 10 ? rawBox : (iconSize + 10).clamp(24.0, 30.0);
+          math.min(math.min(size, 28.0), (iconSize + 10).clamp(24.0, 30.0));
       final btn = _DesktopIconBtn(
         name: name,
         onTap: onTap,
@@ -1691,7 +1650,7 @@ class IconBtn extends StatelessWidget {
         iconSize: iconSize,
         active: active,
       );
-      return tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn;
+      return tooltip != null ? IconName(tooltip!, child: btn) : btn;
     }
     void tap() {
       tapHaptic();
@@ -1733,7 +1692,7 @@ class IconBtn extends StatelessWidget {
     );
     // One node for screen readers: the tooltip's label at the full target.
     return MergeSemantics(
-        child: tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn);
+        child: tooltip != null ? IconName(tooltip!, child: btn) : btn);
   }
 }
 
@@ -1757,9 +1716,8 @@ class _DesktopIconBtn extends StatefulWidget {
   State<_DesktopIconBtn> createState() => _DesktopIconBtnState();
 }
 
-class _DesktopIconBtnState extends State<_DesktopIconBtn> {
+class _DesktopIconBtnState extends State<_DesktopIconBtn> with KeyFocusMark {
   bool _hover = false;
-  bool _focus = false;
   bool _down = false;
 
   @override
@@ -1767,26 +1725,24 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> {
     final enabled = widget.onTap != null;
     final fill = _down
         ? AppColors.surface3
-        : widget.active || ((_hover || _focus) && enabled)
+        : widget.active || ((_hover || keyFocus) && enabled)
         ? AppColors.surface2
         : Colors.transparent;
     final lit = widget.active || (_hover && enabled);
-    return FocusableActionDetector(
-      enabled: enabled,
-      mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) => widget.onTap?.call(),
-        ),
-      },
-      onShowHoverHighlight: (v) => setState(() => _hover = v),
-      onShowFocusHighlight: (v) => setState(() => _focus = v),
+    // The TapDetector takes the focus, so the button is one Tab stop.
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: focusChanged,
       child: Semantics(
         button: true,
         enabled: enabled,
         child: Pressable(
           enabled: enabled,
-          child: TapDetector(
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: TapDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             onTapDown: enabled ? (_) => setState(() => _down = true) : null,
@@ -1800,7 +1756,7 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> {
                   duration: Motion.quick,
                   width: widget.ink,
                   height: widget.ink,
-                  decoration: BoxDecoration(
+                  decoration: FillDecoration(
                     color: fill,
                     borderRadius: BorderRadius.circular(R.sm),
                   ),
@@ -1815,6 +1771,7 @@ class _DesktopIconBtnState extends State<_DesktopIconBtn> {
                 ),
               ),
             ),
+          ),
           ),
         ),
       ),
@@ -1842,6 +1799,9 @@ class AudioTranscriptItem {
   final bool unavailable;
   final String? sourcePath;
   const AudioTranscriptItem(this.text, {this.unavailable = false, this.sourcePath});
+
+  String get line =>
+      unavailable ? 'Could not transcribe this audio: $text' : text;
 }
 
 /// Extract the daemon's audio transcript block(s) without exposing its internal
@@ -1950,9 +1910,8 @@ class AttachmentPill extends StatelessWidget {
   }
 }
 
-/// A compact, readable transcript attached to the audio pill. It is collapsed by
-/// default so the conversation stays compact, but can be expanded without hiding
-/// The original audio attachment.
+/// The transcript under a voice note: plain text on desktop, a card that opens
+/// on the phone.
 class AudioTranscriptCard extends StatefulWidget {
   final List<AudioTranscriptItem> items;
   const AudioTranscriptCard({super.key, required this.items});
@@ -1964,27 +1923,12 @@ class AudioTranscriptCard extends StatefulWidget {
 class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
   bool _expanded = false;
 
-  String _lineFor(AudioTranscriptItem item) => item.unavailable
-      ? 'Could not transcribe this audio: ${item.text}'
-      : item.text;
-
-  String get _preview {
-    final first = widget.items.isEmpty ? '' : _lineFor(widget.items.first);
-    return first.replaceAll(RegExp(r'\s+'), ' ').trim();
-  }
-
-  bool get _canExpand {
-    if (widget.items.length > 1) return true;
-    if (widget.items.isEmpty) return false;
-    return _lineFor(widget.items.first).contains('\n') || _preview.length > 110;
-  }
-
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
     if (kMobile) {
-      final first = widget.items.isEmpty ? '' : _lineFor(widget.items.first);
-      final body = widget.items.map(_lineFor).join('\n');
+      final first = widget.items.isEmpty ? '' : widget.items.first.line;
+      final body = widget.items.map((i) => i.line).join('\n');
       final quote = first.replaceAll(RegExp(r'\s+'), ' ').trim();
       return Padding(
         padding: EdgeInsets.only(top: S.s4),
@@ -2094,70 +2038,20 @@ class _AudioTranscriptCardState extends State<AudioTranscriptCard> {
         ),
       );
     }
-    return Padding(
-      padding: EdgeInsets.only(top: S.s4),
-      child: InkWell(
-        onTap: _canExpand ? () => setState(() => _expanded = !_expanded) : null,
-        borderRadius: BorderRadius.circular(R.sm),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: kMobile ? 48 : 0),
-          child: AnimatedSize(
-            duration: Motion.base,
-            curve: Motion.enter,
-            alignment: Alignment.topCenter,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!_expanded)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _preview.isEmpty ? 'Transcript' : _preview,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: kMobile
-                              ? sans(
-                                  13,
-                                  height: 18 / 12.5,
-                                  color: AppColors.fg2,
-                                )
-                              : sans(12, height: 1.4, color: AppColors.fg2),
-                        ),
-                      ),
-                      if (_canExpand) ...[
-                        SizedBox(width: S.s8),
-                        AppIcon('chevron-down', size: 13, color: AppColors.fg3),
-                      ],
-                    ],
-                  )
-                else ...[
-                  for (var i = 0; i < widget.items.length; i++) ...[
-                    if (i > 0) SizedBox(height: S.s6),
-                    Text(
-                      _lineFor(widget.items[i]),
-                      style: sans(
-                        kMobile ? 13 : 12,
-                        height: kMobile ? 19 / 13 : 1.4,
-                        color: widget.items[i].unavailable
-                            ? AppColors.fg3
-                            : AppColors.fg2,
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: S.s4),
-                  Row(
-                    children: [
-                      const Spacer(),
-                      AppIcon('chevron-up', size: 13, color: AppColors.fg3),
-                    ],
-                  ),
-                ],
-              ],
+    return MessageSelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, item) in widget.items.indexed) ...[
+            if (i > 0) const SizedBox(height: 6),
+            CardMarkdownBody(
+              body: item.line,
+              selectable: false,
+              blockSpacing: 8,
+              style: readerBody(color: item.unavailable ? Desk.time : null),
             ),
-          ),
-        ),
+          ],
+        ],
       ),
     );
   }
@@ -2464,7 +2358,8 @@ class Bubble extends StatelessWidget {
                         ? const EdgeInsets.fromLTRB(15, 10, 15, 10)
                         : const EdgeInsets.fromLTRB(12, 8, 12, 8),
                     decoration: BoxDecoration(
-                      color: AppColors.surface3,
+                      // Only your own messages are blue, as on desktop.
+                      color: kMobile ? Desk.yourBubble : AppColors.surface3,
                       borderRadius: kMobile
                           ? BorderRadius.circular(22)
                           : BorderRadius.circular(R.of(8)),
@@ -2753,12 +2648,13 @@ class SectionLabel extends StatelessWidget {
   );
 }
 
-/// The one empty, filtered or failed block: a grey mochi on a disc, a title,
-/// an optional line and one action, placed a little above centre.
+/// The one empty, filtered or failed block. Desktop shows a [DeskNote].
+/// Phones show the same block as the index pages: a small grey mochi, a
+/// title, an optional line and one action, centred.
 ///
 /// The mood comes from [icon] and [title] unless given, and the character is
 /// stable per title so each place keeps its own mochi. Short boxes shrink the
-/// disc, then drop it, so a narrow sidebar never clips the text.
+/// mochi, then drop it, so a keyboard-short box never clips the text.
 class EmptyState extends StatelessWidget {
   final String icon;
   final String title;
@@ -2778,80 +2674,60 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
+    if (!kMobile) {
+      final said = body;
+      return DeskNote(title,
+          said == null ? null : plainError(said)?.next ?? redactToken(said),
+          action: action);
+    }
     final m = mood ?? emptyMoodFor(icon, title);
     final cid = character ?? emptyCharacterFor(title);
-    final phone = kMobile;
-    final big = m == EmptyMood.fresh;
-    final full = phone ? (big ? 168.0 : 148.0) : (big ? 120.0 : 96.0);
+    // One look for every empty place on the phone, the same as the index
+    // pages: a 72 mochi, a 20 headline, one quiet line and the action.
     Widget block(BoxConstraints c) {
       final bounded = c.maxHeight.isFinite;
-      // Text and action need roughly this much at the reader's text size
-      // (the action clamps at 1.35x); the disc takes what is left.
       final ts = MediaQuery.textScalerOf(context);
       final textH =
-          ts.scale(phone ? 150.0 : 110.0) +
-          (action != null ? 60 * ts.clamp(maxScaleFactor: 1.35).scale(1) : 0);
-      var disc = full;
-      if (bounded && c.maxHeight < disc + textH + 40) disc = full * 0.66;
-      // Phone: a half disc before none, so a keyboard-short box keeps it.
-      if (phone && bounded && c.maxHeight < disc + textH + 24) {
-        disc = full * 0.5;
-      }
-      if (bounded && c.maxHeight < disc + textH + 24) disc = 0;
-      if (c.maxWidth < 220) disc = disc == 0 ? 0 : full * 0.6;
+          ts.scale(120.0) +
+          (action != null ? 70 * ts.clamp(maxScaleFactor: 1.35).scale(1) : 0);
+      var mochi = 72.0;
+      if (bounded && c.maxHeight < mochi + textH + 18 + 48) mochi = 48;
+      if (bounded && c.maxHeight < mochi + textH + 18 + 32) mochi = 0;
       final inner = Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: phone ? 32 : 28,
-          horizontal: phone ? 32 : 24,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (disc > 0) ...[
-              Container(
-                width: disc,
-                height: disc,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.surface1,
-                  shape: BoxShape.circle,
-                ),
-                child: EmptyMochi(character: cid, size: disc * 0.68, mood: m),
-              ),
-              SizedBox(height: phone ? 24 : 18),
+            if (mochi > 0) ...[
+              EmptyMochi(character: cid, size: mochi, mood: m),
+              const SizedBox(height: 18),
             ],
             Semantics(
               header: true,
               child: Text(
                 title,
                 textAlign: TextAlign.center,
-                style: phone
-                    ? sans(big ? 22 : 19, height: 1.25, color: AppColors.fg1)
-                    : sans(15, weight: FontWeight.w500, color: AppColors.fg1),
+                style: sans(20,
+                    weight: W.label, height: 1.25, color: AppColors.fg1),
               ),
             ),
             if (body != null) ...[
-              SizedBox(height: phone ? 8 : 6),
+              const SizedBox(height: 6),
               ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: phone ? 290 : 320),
+                constraints: const BoxConstraints(maxWidth: 300),
                 child: Text(
-                  body!,
+                  plainError(body!)?.next ?? redactToken(body!),
                   textAlign: TextAlign.center,
-                  style: phone
-                      ? sans(15, height: 1.4, color: AppColors.fg3)
-                      : sans(13, height: 17.6 / 13, color: AppColors.fg3),
+                  style: sans(15, height: 1.4, color: AppColors.fg3),
                 ),
               ),
             ],
-            if (action != null) ...[SizedBox(height: phone ? 24 : 16), action!],
+            if (action != null) ...[const SizedBox(height: 22), action!],
           ],
         ),
       );
       if (!bounded) return Center(child: inner);
-      return Align(
-        alignment: const Alignment(0, -0.18),
-        child: SingleChildScrollView(child: inner),
-      );
+      return Center(child: SingleChildScrollView(child: inner));
     }
 
     return LayoutBuilder(builder: (_, c) => block(c));
@@ -2876,7 +2752,6 @@ class EmptyRow extends StatelessWidget {
   final double? size;
   @override
   Widget build(BuildContext context) {
-    final s = size ?? (kMobile ? 40.0 : 28.0);
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: kMobile ? 20 : 12,
@@ -2884,12 +2759,14 @@ class EmptyRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          EmptyMochi(
-            character: character ?? emptyCharacterFor(text),
-            size: s,
-            mood: mood ?? emptyMoodFor('', text),
-          ),
-          SizedBox(width: kMobile ? 14 : 10),
+          if (kMobile) ...[
+            EmptyMochi(
+              character: character ?? emptyCharacterFor(text),
+              size: size ?? 40,
+              mood: mood ?? emptyMoodFor('', text),
+            ),
+            const SizedBox(width: 14),
+          ],
           Expanded(
             child: Text(
               text,
@@ -2939,7 +2816,7 @@ class ImageFailed extends StatelessWidget {
             }
             final roomy = h >= 150 && w >= 150;
             final retry = onRetry != null && h >= (roomy ? 150 : 104);
-            final mochi = roomy ? (phone ? 56.0 : 48.0) : 0.0;
+            final mochi = roomy && phone ? 56.0 : 0.0;
             return Center(
               child: SingleChildScrollView(
                 physics: const NeverScrollableScrollPhysics(),
@@ -3028,7 +2905,7 @@ class StateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = kMobile;
-    final r = BorderRadius.circular(phone ? 24 : 8);
+    final r = BorderRadius.circular(phone ? 24 : Desk.buttonRadius(34));
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.35,
       child: Semantics(
@@ -3042,7 +2919,9 @@ class StateButton extends StatelessWidget {
             borderRadius: r,
             side: phone
                 ? BorderSide.none
-                : BorderSide(color: AppColors.line, width: 1),
+                : onTap == null
+                ? BorderSide(color: AppColors.line, width: 1)
+                : Desk.buttonEdge,
           ),
           child: InkWell(
             borderRadius: r,
@@ -3137,6 +3016,22 @@ class ShellPanelRoot extends InheritedWidget {
   bool updateShouldNotify(ShellPanelRoot old) => false;
 }
 
+/// Set by a side pane that already draws the page's name and close button.
+class SidePaneHead extends InheritedWidget {
+  const SidePaneHead({super.key, required this.title, required super.child});
+  final String title;
+
+  static bool names(BuildContext context, String title) =>
+      context
+          .dependOnInheritedWidgetOfExactType<SidePaneHead>()
+          ?.title
+          .toLowerCase() ==
+      title.trim().toLowerCase();
+
+  @override
+  bool updateShouldNotify(SidePaneHead old) => old.title != title;
+}
+
 /// The page head at the root of a desktop tab: start-aligned title, optional
 /// meta line and actions on the right, matching the rail tab pages (Wakes).
 class DeskTabHeader extends StatelessWidget {
@@ -3154,6 +3049,10 @@ class DeskTabHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     Theme.of(context);
     final sub = subtitle?.trim() ?? '';
+    final title = SidePaneHead.names(context, this.title) ? '' : this.title;
+    if (title.isEmpty && sub.isEmpty && actions.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 16, 8),
       child: Row(
@@ -3171,7 +3070,7 @@ class DeskTabHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: sans(
                       16,
-                      weight: FontWeight.w600,
+                      weight: FontWeight.w500,
                       color: AppColors.fg1,
                     ),
                   ),
@@ -3394,7 +3293,7 @@ class AppSwitch extends StatelessWidget {
               curve: Motion.enter,
               width: width,
               height: height,
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                 color: on
                     ? (AppColors.quietDesk
                         ? AppColors.surface3
@@ -3597,7 +3496,7 @@ class ProviderLogo extends StatelessWidget {
     switch (status) {
       'modified' => (
         letter: 'M',
-        color: kMobile ? AppColors.fg2 : AppColors.run,
+        color: AppColors.fg2,
       ),
       'added' => (letter: 'A', color: AppColors.ok),
       'untracked' => (letter: 'U', color: AppColors.fg3),

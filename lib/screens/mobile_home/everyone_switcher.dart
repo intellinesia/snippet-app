@@ -24,7 +24,9 @@ Future<void> showEveryoneSwitcher(
 }) {
   final dark = AppColors.bg.computeLuminance() < 0.5;
   final reduced = reduceMotion(context);
-  final h = MediaQuery.sizeOf(context).height;
+  // The window's own insets; the caller may sit inside a SafeArea.
+  final view = MediaQueryData.fromView(View.of(context));
+  final maxHeight = view.size.height - view.viewPadding.top - 16;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -32,7 +34,7 @@ Future<void> showEveryoneSwitcher(
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withValues(alpha: dark ? 0.58 : 0.32),
     constraints:
-        BoxConstraints(maxHeight: h - 100, maxWidth: double.infinity),
+        BoxConstraints(maxHeight: maxHeight, maxWidth: double.infinity),
     sheetAnimationStyle: reduced
         ? AnimationStyle.noAnimation
         : sheetMotion,
@@ -106,6 +108,7 @@ class _EveryoneSwitcherState extends State<EveryoneSwitcher> {
       Semantics(
         button: true,
         label: 'Show all ${rows.length}',
+        onTap: () => setState(() => _open.add(key)),
         excludeSemantics: true,
         child: InkWell(
           onTap: () => setState(() => _open.add(key)),
@@ -271,6 +274,7 @@ class _AgentLine extends StatelessWidget {
     return Semantics(
       button: true,
       label: agent.shortName,
+      onTap: onTap,
       hint: needsYou ? 'Needs you' : last,
       excludeSemantics: true,
       child: InkWell(
@@ -303,6 +307,7 @@ class _GroupLine extends StatelessWidget {
     return Semantics(
       button: true,
       label: group.title,
+      onTap: onTap,
       hint: '$n members',
       excludeSemantics: true,
       child: InkWell(
@@ -356,6 +361,7 @@ class _SessionLine extends StatelessWidget {
     return Semantics(
       button: true,
       label: t,
+      onTap: onTap,
       hint: owner,
       excludeSemantics: true,
       child: InkWell(

@@ -214,18 +214,27 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
                 },
                 onClear: clear)
             : switch (_filter) {
-                AllFilter.working => const EmptyState(
+                AllFilter.working => EmptyState(
                     title: 'No agents working',
                     body: 'Agents show here while they work on something.',
-                    mood: EmptyMood.resting),
-                AllFilter.asking => const EmptyState(
+                    mood: EmptyMood.resting,
+                    action: StateButton('Show all',
+                        key: const ValueKey('empty-show-all'),
+                        onTap: () => setState(() => _filter = AllFilter.all))),
+                AllFilter.asking => EmptyState(
                     title: 'Nothing needs you',
                     body: 'Questions and approvals will appear here.',
-                    mood: EmptyMood.done),
-                AllFilter.idle => const EmptyState(
+                    mood: EmptyMood.done,
+                    action: StateButton('Show all',
+                        key: const ValueKey('empty-show-all'),
+                        onTap: () => setState(() => _filter = AllFilter.all))),
+                AllFilter.idle => EmptyState(
                     title: 'No idle agents',
                     body: 'Every agent is busy or waiting on you.',
-                    mood: EmptyMood.resting),
+                    mood: EmptyMood.resting,
+                    action: StateButton('Show all',
+                        key: const ValueKey('empty-show-all'),
+                        onTap: () => setState(() => _filter = AllFilter.all))),
                 AllFilter.all => const EmptyState(
                     title: 'No agents yet',
                     body: 'Create one to start delegating work.'),
@@ -244,7 +253,7 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
                 if (l.model.isNotEmpty) l.model,
                 if (l.line.isNotEmpty) l.line
               ].join(' · ');
-              return MkRow(
+              final row = MkRow(
                 title: l.agent.shortName,
                 leading: AgentMochi(l.agent.id, size: 40),
                 subtitleWidget: sub.isEmpty
@@ -274,6 +283,8 @@ class _QuietAgentsScreenState extends State<QuietAgentsScreen> {
                 onLongPress: () => showAgentPinSheet(context, l.agent,
                     host: widget.client.baseUrl),
               );
+              return agentPinSemantics(context, l.agent,
+                  host: widget.client.baseUrl, child: row);
             }(),
         ]));
       }

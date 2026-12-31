@@ -123,7 +123,9 @@ void main() {
 
       final retries = find.widgetWithText(LaneControlButton, 'Retry');
       expect(retries, findsNWidgets(2));
-      expect(t.getSize(retries.first).height, 26.0);
+      for (final retry in [retries.first, retries.last]) {
+        expect(t.getSize(retry).height, greaterThanOrEqualTo(28.0));
+      }
 
       await t.tap(retries.first);
       await t.pumpAndSettle();

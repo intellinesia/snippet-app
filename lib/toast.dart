@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'desk/desk_toast.dart';
+import 'plain_error.dart';
 import 'platform.dart';
 import 'tap_detector.dart';
 import 'theme.dart';
@@ -22,19 +25,48 @@ class _ToastData {
   final VoidCallback? onAction;
   final Duration hold;
   final dismiss = ValueNotifier<bool>(false);
+  final node = FocusNode(debugLabel: 'toast');
   final DateTime at = DateTime.now();
 }
 
 final _toasts = ValueNotifier<List<_ToastData>>(const []);
-OverlayEntry? _host;
-int _nextId = 0;
+int _arrival = 0;
+int nextTransientId() => ++_arrival;
+Listenable get desktopToastChanges => _toasts;
+Iterable<({int order, Widget card})> get desktopToasts => _toasts.value.map(
+  (item) => (order: item.id, card: _ToastCard(key: ValueKey(item.id), data: item)),
+);
 
-/// Show a transient message. Plain 3 s, with an action 6 s, error 8 s; an
+/// The keyboard's way into the newest one, if any is up.
+FocusNode? get desktopToastFocus => _toasts.value.firstOrNull?.node;
+
+/// Nothing leaves while the pointer or the keyboard is among the toasts.
+final desktopToastsHeld = ValueNotifier<bool>(false);
+OverlayEntry? _host;
+
+/// Marks a subtree whose toasts join the desktop notification stack.
+class DesktopToasts extends InheritedWidget {
+  const DesktopToasts({super.key, required super.child});
+
+  @override
+  bool updateShouldNotify(DesktopToasts oldWidget) => false;
+}
+
+
+/// Show a transient message. Plain 3 s, with an action 6 s, error 8 s, and on
+/// desktop 4, 8 and 8; an
 /// identical message within 2 s collapses into one; a third evicts the oldest.
 void toast(BuildContext context, String message,
     {bool danger = false, String? actionLabel, VoidCallback? onAction}) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return;
+  final raw = message = redactToken(message);
+  final plain = plainErrorText(message);
+  if (plain != message && actionLabel == null) {
+    actionLabel = 'Copy details';
+    onAction = () => Clipboard.setData(ClipboardData(text: raw));
+  }
+  message = plain;
   final live = _toasts.value;
   final now = DateTime.now();
   if (live.any((t) =>
@@ -43,15 +75,21 @@ void toast(BuildContext context, String message,
       now.difference(t.at) < const Duration(seconds: 2))) {
     return;
   }
-  final hold = Duration(seconds: danger ? 8 : (actionLabel != null ? 6 : 3));
+  final hold = Duration(
+      seconds: danger
+          ? 8
+          : actionLabel != null
+              ? (kMobile ? 6 : 8)
+              : (kMobile ? 3 : 4));
   final data =
-      _ToastData(_nextId++, message, danger, actionLabel, onAction, hold);
+      _ToastData(nextTransientId(), message, danger, actionLabel, onAction, hold);
   var next = [data, ...live];
   if (next.length > 2) {
     next.last.dismiss.value = true;
     next = next.sublist(0, 2);
   }
   _toasts.value = next;
+  if (!kMobile && context.getInheritedWidgetOfExactType<DesktopToasts>() != null) return;
   if (_host == null) {
     _host = OverlayEntry(builder: (_) => const _ToastHost());
     overlay.insert(_host!);
@@ -69,6 +107,7 @@ void _gone(_ToastData d) {
     for (final t in _toasts.value)
       if (t.id != d.id) t
   ];
+  WidgetsBinding.instance.addPostFrameCallback((_) => d.node.dispose());
   if (_toasts.value.isEmpty) {
     _host?.remove();
     _host = null;
@@ -186,13 +225,25 @@ class _ToastCardState extends State<_ToastCard>
       ..forward();
     d.dismiss.addListener(_onDismiss);
     _left = d.hold;
+    if (!kMobile) {
+      desktopToastsHeld.addListener(_held);
+      // Back from behind newer ones: old news does not start again.
+      _left -= DateTime.now().difference(d.at);
+      if (_left < Duration.zero) _left = Duration.zero;
+    }
     _arm();
   }
 
   void _arm() {
     _timer?.cancel();
     _started = DateTime.now();
+    if (!kMobile && desktopToastsHeld.value) return;
     _timer = Timer(_left, _dismiss);
+  }
+
+  void _held() {
+    if (_leaving) return;
+    desktopToastsHeld.value ? _pause() : _arm();
   }
 
   // The hold clock stops while the card is pressed.
@@ -207,6 +258,7 @@ class _ToastCardState extends State<_ToastCard>
   void dispose() {
     _timer?.cancel();
     d.dismiss.removeListener(_onDismiss);
+    desktopToastsHeld.removeListener(_held);
     _c.dispose();
     super.dispose();
   }
@@ -227,6 +279,37 @@ class _ToastCardState extends State<_ToastCard>
     }
     _gone(d);
   }
+
+  Widget _deskCard() => DeskToast(
+        key: Key('toastCard-${d.message}'),
+        focusNode: d.node,
+        onClose: _dismiss,
+        builder: (context, _) => Row(children: [
+          SizedBox(
+            width: 22,
+            child: Center(
+              child: AppIcon(d.danger ? 'alert-triangle' : 'check',
+                  size: 16,
+                  color: d.danger ? AppColors.danger : AppColors.fg1),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(d.message,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: sans(13, height: 18 / 13, color: AppColors.fg1)),
+          ),
+          if (d.actionLabel != null) ...[
+            const SizedBox(width: 10),
+            DeskToastLink(d.actionLabel!, key: const Key('toastAction'),
+                onTap: () {
+              d.onAction?.call();
+              _dismiss();
+            }),
+          ],
+        ]),
+      );
 
   // Phone: a compact pill that hugs its words. A 16 mark, a 14 line and,
   // with an action, the label after a hairline, all at the body weight.
@@ -291,10 +374,6 @@ class _ToastCardState extends State<_ToastCard>
     final curve = CurvedAnimation(
         parent: _c, curve: Motion.enter, reverseCurve: Motion.reverse);
     final hasAction = d.actionLabel != null;
-    final style = sans(14,
-            weight: d.actionLabel != null ? FontWeight.w400 : FontWeight.w400,
-            color: AppColors.fg1)
-        .copyWith(decoration: TextDecoration.none);
     return Material(
       type: MaterialType.transparency,
       child: Semantics(
@@ -328,51 +407,7 @@ class _ToastCardState extends State<_ToastCard>
                 },
                 child: kMobile
                     ? _phoneCard(hasAction)
-                    : Container(
-                  key: Key('toastCard-${d.message}'),
-                  constraints: BoxConstraints(minHeight: d.danger ? 48 : 36),
-                  padding: EdgeInsets.only(left: 16, right: hasAction ? 0 : 16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface3,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(children: [
-                    AppIcon(d.danger ? 'x' : 'check',
-                        size: 14, color: AppColors.fg1),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: d.danger ? 12 : 7),
-                        child: Text(d.message,
-                            maxLines: hasAction ? 1 : 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: style),
-                      ),
-                    ),
-                    if (hasAction)
-                      TapDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          d.onAction?.call();
-                          _dismiss();
-                        },
-                        child: Container(
-                          key: const Key('toastAction'),
-                          width: 60,
-                          height: 36,
-                          margin: const EdgeInsets.all(6),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: AppColors.surface2,
-                            borderRadius: BorderRadius.circular(22),
-                          ),
-                          child: Text(d.actionLabel!,
-                              style:
-                                  style.copyWith(fontWeight: weightFor(FontWeight.w500))),
-                        ),
-                      ),
-                  ]),
-                ),
+                    : _deskCard(),
               ),
             ),
           ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../ambient_loop.dart';
 import '../chat/agent_cluster.dart';
 import '../api.dart';
 import '../clock.dart';
@@ -9,6 +8,7 @@ import '../markdown_preview.dart';
 import '../message_reactions.dart' show messageReactionEmoji;
 import '../models.dart';
 import '../pins.dart';
+import '../plain_error.dart';
 import '../platform.dart';
 import '../presence.dart';
 import '../composer/composer_pill.dart' show C7;
@@ -23,6 +23,7 @@ import 'agent_wake_panel.dart';
 import 'agent_appearance.dart';
 import 'agent_profile_panel.dart';
 import 'sidebar_tiles.dart';
+import '../fill_decoration.dart';
 
 /// Which section of the phone's Agents page an agent belongs to.
 enum AgentGroup { needsYou, working, recent }
@@ -171,6 +172,78 @@ String agentRowClock(DateTime? at, {DateTime? now}) {
 
 /// One agent on the phone's Agents page, in the Lead card's shape:
 /// who it is, whether it is working, and its task counts.
+String _nicknameLabelFor(CoordinationAgent agent) =>
+    agent.nickname == null ? 'Set nickname' : 'Edit nickname';
+
+Future<void> _promptNickname(
+    BuildContext context, DaemonClient client, CoordinationAgent agent,
+    {Offset? point, VoidCallback? onChanged}) async {
+  final full = agent.fullName.trim().isEmpty ? agent.id : agent.fullName.trim();
+  final next = await promptText(context,
+      title: 'Nickname for $full',
+      initial: agent.nickname ?? '',
+      hint: 'Leave empty to use the name',
+      anchored: true,
+      point: point);
+  if (next == null || next == (agent.nickname ?? '') || !context.mounted) {
+    return;
+  }
+  try {
+    await client.setAgentNickname(agent.id, next.isEmpty ? null : next);
+    onChanged?.call();
+  } catch (e) {
+    if (context.mounted) toast(context, thrownText(e), danger: true);
+  }
+}
+
+/// Desktop right-click on an agent, in a list or on the rail. Its settings
+/// live in the side panel.
+Future<void> showAgentMenu(
+  BuildContext context, {
+  required DaemonClient client,
+  required CoordinationAgent agent,
+  required bool pinned,
+  required VoidCallback onTogglePin,
+  Offset? point,
+  VoidCallback? onReply,
+  VoidCallback? onDelete,
+  VoidCallback? onChanged,
+  VoidCallback? onShowSessions,
+}) async {
+  final items = [
+    if (onReply != null)
+      appMenuItem(value: 'reply', icon: 'desk-reply', label: 'Reply'),
+    if (onShowSessions != null)
+      appMenuItem(value: 'sessions', icon: 'sessions', label: 'Show sessions'),
+    if (!agent.isLead) ...[
+      appMenuItem(
+          value: 'pin',
+          icon: pinned ? 'pin-off' : 'pin',
+          label: pinned ? 'Unpin' : 'Pin'),
+      appMenuItem(
+          value: 'nickname', icon: 'edit', label: _nicknameLabelFor(agent)),
+    ],
+    if (onDelete != null)
+      appMenuItem(
+          value: 'delete', icon: 'trash', label: 'Delete agent', danger: true),
+  ];
+  if (items.isEmpty) return;
+  final picked = await showAppMenu<String>(
+    context,
+    point: point,
+    anchor: point == null ? context : null,
+    items: items,
+  );
+  if (picked == 'reply') onReply?.call();
+  if (picked == 'sessions') onShowSessions?.call();
+  if (picked == 'pin') onTogglePin();
+  if (picked == 'delete') onDelete?.call();
+  if (picked == 'nickname' && context.mounted) {
+    await _promptNickname(context, client, agent,
+        point: point, onChanged: onChanged);
+  }
+}
+
 class AgentCard extends StatefulWidget {
   final DaemonClient client;
   final CoordinationAgent agent;
@@ -238,28 +311,11 @@ class _AgentCardState extends State<AgentCard> {
         onChanged: widget.onChanged,
       );
 
-  String get _nicknameLabel =>
-      widget.agent.nickname == null ? 'Set nickname' : 'Edit nickname';
+  String get _nicknameLabel => _nicknameLabelFor(widget.agent);
 
-  Future<void> _editNickname({Offset? point}) async {
-    final agent = widget.agent;
-    final full =
-        agent.fullName.trim().isEmpty ? agent.id : agent.fullName.trim();
-    final next = await promptText(context,
-        title: 'Nickname for $full',
-        initial: agent.nickname ?? '',
-        hint: 'Leave empty to use the name',
-        anchored: true,
-        point: point);
-    if (next == null || next == (agent.nickname ?? '') || !mounted) return;
-    try {
-      await widget.client
-          .setAgentNickname(agent.id, next.isEmpty ? null : next);
-      widget.onChanged?.call();
-    } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
-    }
-  }
+  Future<void> _editNickname() =>
+      _promptNickname(context, widget.client, widget.agent,
+          onChanged: widget.onChanged);
 
   Future<void> _openWakes(String name, Offset? point) =>
       showAgentWakeSettings(context,
@@ -333,32 +389,16 @@ class _AgentCardState extends State<AgentCard> {
           ]));
       return;
     }
-    // Desktop keeps the quick actions here; settings live in the side panel.
-    final items = [
-      if (!widget.agent.isLead)
-        appMenuItem(
-            value: 'pin',
-            icon: pinned ? 'pin-off' : 'pin',
-            label: pinned ? 'Unpin' : 'Pin'),
-      if (!widget.agent.isLead)
-        appMenuItem(value: 'nickname', icon: 'edit', label: _nicknameLabel),
-      if (widget.onDelete != null)
-        appMenuItem(
-            value: 'delete',
-            icon: 'trash',
-            label: 'Delete agent',
-            danger: true),
-    ];
-    if (items.isEmpty) return;
-    final picked = await showAppMenu<String>(
+    await showAgentMenu(
       context,
+      client: widget.client,
+      agent: widget.agent,
       point: point,
-      anchor: point == null ? context : null,
-      items: items,
+      pinned: pinned,
+      onTogglePin: _togglePin,
+      onDelete: widget.onDelete,
+      onChanged: widget.onChanged,
     );
-    if (picked == 'pin') _togglePin();
-    if (picked == 'delete') widget.onDelete?.call();
-    if (picked == 'nickname' && mounted) _editNickname(point: point);
   }
 
   List<TaskItem> _tasks = const [];
@@ -711,24 +751,13 @@ class _AgentRowShellState extends State<AgentRowShell> {
     return k;
   }
 
-  void _open({bool newTab = false}) {
-    if (newTab) {
-      middleClickOpen = true;
-      widget.onTap();
-      middleClickOpen = false;
-    } else {
-      widget.onTap();
-    }
-  }
-
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     if (event.logicalKey != LogicalKeyboardKey.enter &&
         event.logicalKey != LogicalKeyboardKey.numpadEnter) {
       return KeyEventResult.ignored;
     }
-    final keys = HardwareKeyboard.instance;
-    _open(newTab: keys.isMetaPressed || keys.isControlPressed);
+    widget.onTap();
     return KeyEventResult.handled;
   }
 
@@ -843,7 +872,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
               softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: sans(kMobile ? 13.5 : 13,
-                  weight: widget.unread ? FontWeight.w600 : FontWeight.w500,
+                  weight: widget.unread ? FontWeight.w500 : FontWeight.w500,
                   height: compact ? 18 / 13 : 16 / 13,
                   color: nameColor)),
         ),
@@ -900,7 +929,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
       // Inset plus inner padding keeps the avatar on the 16 pt sidebar edge.
       padding: EdgeInsets.symmetric(
           horizontal: 16 - kSidebarRowInset, vertical: compact ? 4 : 7),
-      decoration: BoxDecoration(
+      decoration: FillDecoration(
           color: fill,
           borderRadius: BorderRadius.circular(R.of(kSidebarRowRadius))),
       child: Stack(children: [
@@ -961,12 +990,12 @@ class _AgentRowShellState extends State<AgentRowShell> {
               onPointerDown: (e) {
                 if (e.kind == PointerDeviceKind.mouse &&
                     e.buttons & kMiddleMouseButton != 0) {
-                  _open(newTab: true);
+                  widget.onTap();
                 }
               },
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _open,
+                onTap: widget.onTap,
                 onLongPress: widget.onLongPress,
                 onSecondaryTapUp: widget.onSecondaryTapUp,
                 child: row,
@@ -998,9 +1027,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
           if (!kMobile &&
               e.kind == PointerDeviceKind.mouse &&
               e.buttons & kMiddleMouseButton != 0) {
-            middleClickOpen = true;
             widget.onTap();
-            middleClickOpen = false;
           }
         },
         child: GestureDetector(
@@ -1015,7 +1042,7 @@ class _AgentRowShellState extends State<AgentRowShell> {
               curve: Motion.enter,
               padding: EdgeInsets.symmetric(
                   horizontal: 8, vertical: kMobile ? 6 : 5.5),
-              decoration: BoxDecoration(
+              decoration: FillDecoration(
                   color: fill, borderRadius: BorderRadius.circular(R.of(8))),
               child: Opacity(
                 opacity: widget.dim ? 0.55 : 1,
@@ -1133,64 +1160,6 @@ class _AgentRowShellState extends State<AgentRowShell> {
   @override
   Widget build(BuildContext context) =>
       kMobile ? _legacyRow(context) : _desktopRow(context);
-}
-
-/// A small accent dot breathing at an avatar's corner while its agent works.
-class WorkingRing extends StatefulWidget {
-  const WorkingRing({super.key});
-
-  @override
-  State<WorkingRing> createState() => _WorkingRingState();
-}
-
-class _WorkingRingState extends State<WorkingRing> {
-  final _pulse = AmbientLoop(const Duration(milliseconds: 1100), reverse: true);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _pulse.bind(context);
-    if (reduceMotion(context)) {
-      _pulse.stop(at: 1);
-    } else {
-      _pulse.start();
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: CustomPaint(
-          painter: _PulseDotPainter(_pulse, AppColors.accent, AppColors.bg),
-        ),
-      );
-}
-
-class _PulseDotPainter extends CustomPainter {
-  _PulseDotPainter(this.t, this.color, this.ground) : super(repaint: t);
-
-  final Animation<double> t;
-  final Color color;
-  final Color ground;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = (size.width * 0.14).clamp(2.5, 5.0).toDouble();
-    final c = Offset(size.width - r, size.height - r);
-    // A ground-coloured rim keeps the dot legible on any avatar.
-    canvas.drawCircle(c, r + 1.5, Paint()..color = ground);
-    canvas.drawCircle(
-        c, r, Paint()..color = color.withValues(alpha: 0.45 + 0.55 * t.value));
-  }
-
-  @override
-  bool shouldRepaint(_PulseDotPainter old) =>
-      old.color != color || old.ground != ground;
 }
 
 /// Desktop sidebar row: 60px, radius 14, 2px gap, selected on the row surface.

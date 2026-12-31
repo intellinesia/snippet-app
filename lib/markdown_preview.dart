@@ -83,7 +83,22 @@ String describeAttachments(String raw,
 }
 
 /// One line of text from markdown: block syntax goes, inline marks stay.
-String flattenMarkdown(String raw) => describeAttachments(raw)
+final _tableRule = RegExp(
+    r'^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)*\|?[ \t]*$',
+    multiLine: true);
+final _tableRow = RegExp(r'^[ \t]*\|(.*)\|[ \t]*$', multiLine: true);
+
+/// A Markdown table as words: its separator row goes, and each row reads as
+/// its cells with a dot between them, so no pipes or dashes show.
+String unTable(String raw) => raw.replaceAll(_tableRule, '').replaceAllMapped(
+    _tableRow,
+    (m) => m[1]!
+        .split('|')
+        .map((c) => c.trim())
+        .where((c) => c.isNotEmpty)
+        .join(' · '));
+
+String flattenMarkdown(String raw) => unTable(describeAttachments(raw))
     .replaceAll(_fence, '')
     .replaceAllMapped(_link, (m) => m[1] ?? '')
     .replaceAllMapped(_cutLink, (m) => m[1] ?? '')
@@ -110,7 +125,7 @@ final _lineQuote = RegExp(r'^[ \t]*>[ \t]?', multiLine: true);
 /// Markdown as plain text that keeps its line breaks, for an expanded
 /// notification: list items become bullets and every mark goes.
 String plainMultilineMarkdown(String raw) {
-  final text = describeAttachments(raw)
+  final text = unTable(describeAttachments(raw))
       .replaceAll(_fence, '')
       .replaceAll(_rule, '')
       .replaceAllMapped(_link, (m) => m[1] ?? '')
@@ -164,7 +179,7 @@ List<InlineSpan> _spans(String text, TextStyle style) {
           text: m[1],
           style: TextStyle(
             fontFamily: monoFamily,
-            fontFamilyFallback: const ['GeistMono', 'monospace'],
+            fontFamilyFallback: const ['SnippetCode', 'monospace'],
             fontSize: (style.fontSize ?? 13) * 0.92,
             letterSpacing: 0,
           )));

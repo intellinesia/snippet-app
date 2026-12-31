@@ -56,6 +56,29 @@ void main() {
     }
   }
 
+  testWidgets('no folder yet: a plain prompt to choose one, and no note',
+      (t) async {
+    Future<void> pump(String? folder) async {
+      await t.pumpWidget(_wrap(
+          1,
+          NewSessionDraft(
+              key: ValueKey(folder),
+              client: _Client(),
+              machineLabel: 'Mac mini',
+              folder: folder,
+              layout: NewSessionLayout.phone,
+              onStart: (a, b, c, d) async {})));
+      await t.pump();
+    }
+
+    await pump(null);
+    final choose = t.widget<Text>(find.text('Choose folder')).style!;
+    expect(choose.fontFamily, sans(16).fontFamily);
+    expect(find.text('Starts in this folder.'), findsNothing);
+    await pump('/a/b');
+    expect(find.text('Starts in this folder.'), findsOneWidget);
+  });
+
   testWidgets('keyboard open at 360 x 640 does not overflow', (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(360, 640);

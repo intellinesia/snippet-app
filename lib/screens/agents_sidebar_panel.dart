@@ -12,6 +12,7 @@ import '../chat/agent_cluster.dart';
 import '../crew_status.dart';
 import '../markdown_preview.dart' show describeAttachments;
 import '../models.dart';
+import '../plain_error.dart';
 import 'agent_attention_navigation.dart';
 import '../pins.dart';
 import 'mobile_home/create_agent_phone.dart';
@@ -28,9 +29,10 @@ import 'lead_card.dart';
 import '../pull_refresh.dart';
 import '../message_reactions.dart' show isReactionEvent;
 import '../motion.dart';
-import '../solar_icons.dart';
+import '../snippet_icons.dart';
 import '../swr.dart';
 import '../tap_detector.dart';
+import '../fill_decoration.dart';
 
 /// The agent team, as a sidebar panel — the reference app's "People with
 /// access" slot, holding our agents instead of collaborators.
@@ -76,7 +78,13 @@ class AgentsSidebarPanel extends StatefulWidget {
     this.onOpenSession,
     this.embedded = false,
     this.onAgentCountChanged,
+    this.deskBuilder,
   });
+
+  /// Desktop: draws the rail and list from this panel's agents, groups and
+  /// previews, in place of the panel's own rows.
+  final Widget Function(BuildContext context, AgentsSidebarPanelState panel)?
+      deskBuilder;
 
   /// Desktop: opens a nested live session under the selected agent or group.
   final void Function(SessionInfo session)? onOpenSession;
@@ -315,7 +323,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       toast(context, 'Deleted $name');
       refresh();
     } catch (e) {
-      if (mounted) toast(context, '$e', danger: true);
+      if (mounted) toast(context, thrownText(e), danger: true);
     }
   }
 
@@ -332,7 +340,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   Future<void> openCreateMenu(BuildContext anchor, {bool above = true}) async {
     final pick = await showAnchoredPanel<String>(
       anchor,
-      width: kMobile ? 288 : 260,
+      width: kMobile ? 288 : 280,
       maxHeight: 200,
       above: above,
       alignRight: true,
@@ -347,6 +355,37 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       _groups.refresh();
     }
   }
+
+  /// Groups worth listing, as the daemon sent them.
+  List<GroupSummary> get groups =>
+      visibleGroups(_groups.data ?? const <GroupSummary>[]).toList();
+
+  CoordinationAgent? get leadAgent => _mc;
+  AgentLastMessage? get leadLast => _mcLast;
+
+  void openGroup(GroupSummary g) => _openGroup(g);
+
+  Future<void> groupMenu(GroupSummary g, Offset point,
+          {VoidCallback? onReply}) =>
+      _groupActions(g, point: point, onReply: onReply);
+
+  Future<void> agentMenu(CoordinationAgent a, Offset point,
+          {VoidCallback? onReply, VoidCallback? onShowSessions}) =>
+      showAgentMenu(
+        context,
+        client: widget.client,
+        agent: a,
+        point: point,
+        onReply: onReply,
+        onShowSessions: onShowSessions,
+        pinned: _isPinnedAgent(a),
+        onTogglePin: () =>
+            Pins.instance.toggle(Pins.agent, a.id, host: _pinHost),
+        onDelete: a.isLead ? null : () => _deleteAgent(a),
+        onChanged: refresh,
+      );
+
+  int? pinnedAt(Object item) => _entryPinnedAt(item);
 
   void _openGroup(GroupSummary g) {
     openGroupThread(context, client: widget.client, group: g);
@@ -366,7 +405,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       : Pins.instance
           .pinnedAt(Pins.group, (item as GroupSummary).id, host: _pinHost);
 
-  Future<void> _groupActions(GroupSummary g, {Offset? point}) async {
+  Future<void> _groupActions(GroupSummary g,
+      {Offset? point, VoidCallback? onReply}) async {
     final name = g.title.trim().isEmpty ? 'Group' : g.title.trim();
     final pinned = _isPinnedGroup(g);
     if (kMobile) {
@@ -408,6 +448,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       context,
       point: pos,
       items: [
+        if (onReply != null)
+          appMenuItem(value: 'reply', icon: 'desk-reply', label: 'Reply'),
         appMenuItem(
             value: 'pin',
             icon: pinned ? 'pin-off' : 'pin',
@@ -420,7 +462,9 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
             danger: true),
       ],
     );
-    if (picked == 'pin') {
+    if (picked == 'reply') {
+      onReply?.call();
+    } else if (picked == 'pin') {
       await Pins.instance.toggle(Pins.group, g.id, host: _pinHost);
     } else if (picked == 'delete' && mounted) {
       if (await confirmDeleteGroup(context, widget.client, g)) {
@@ -598,6 +642,8 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
   /// dropped) when no agent reports counts at all.
   @override
   Widget build(BuildContext context) {
+    final desk = widget.deskBuilder;
+    if (desk != null) return desk(context, this);
     final q = effectiveQuery.toLowerCase();
     final mc = widget.lead;
     final onOpenMc = widget.onOpenLead;
@@ -615,9 +661,7 @@ class AgentsSidebarPanelState extends State<AgentsSidebarPanel> {
       return Container(
         color: kMobile ? AppColors.pageBg : Colors.transparent,
         alignment: Alignment.center,
-        child: kMobile
-            ? const AppLoading(label: 'Loading agents')
-            : Spinner(size: 20, color: AppColors.fg3),
+        child: const DeskListSkeleton(),
       );
     }
     if (!widget.embedded && error != null && agents.isEmpty) {
@@ -1323,7 +1367,7 @@ class _CreateMenu extends StatelessWidget {
       );
 
   // Desktop: the same row as appMenuRow, so it reads like every other menu.
-  Widget _row(BuildContext context, String value, String icon, String title,
+  Widget _row(BuildContext context, String value, String title,
           String subtitle) =>
       InkWell(
         key: ValueKey('create-$value'),
@@ -1334,10 +1378,9 @@ class _CreateMenu extends StatelessWidget {
         borderRadius: BorderRadius.circular(R.sm),
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
-          padding: EdgeInsets.symmetric(horizontal: S.s8, vertical: S.of(5)),
+          // With the panel's inset, text starts 16 from the edge.
+          padding: EdgeInsets.symmetric(horizontal: 16 - S.s8, vertical: S.of(5)),
           child: Row(children: [
-            AppIcon(icon, size: 15, color: AppColors.fg3),
-            SizedBox(width: S.of(10)),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1362,9 +1405,9 @@ class _CreateMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => !kMobile
       ? Column(mainAxisSize: MainAxisSize.min, children: [
-          _row(context, 'agent', 'bot', 'New agent',
+          _row(context, 'agent', 'New agent',
               'A specialist with its own model and memory'),
-          _row(context, 'group', 'users', 'New group',
+          _row(context, 'group', 'New group',
               'Several agents in one conversation'),
         ])
       : Column(
@@ -1431,7 +1474,7 @@ class _TeamHero extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: sans(kMobile ? 20 : 16,
-                    weight: FontWeight.w600,
+                    weight: FontWeight.w500,
                     height: 26 / 20,
                     color: AppColors.fg1)),
             Text('Your agent · $word', style: TeamRow.subtitleStyle()),
@@ -1462,7 +1505,7 @@ class _NoAgentsHero extends StatelessWidget {
           SizedBox(height: S.s8),
           Text('No agents yet',
               style: sans(kMobile ? 20 : 16,
-                  weight: FontWeight.w600,
+                  weight: FontWeight.w500,
                   height: 26 / 20,
                   color: AppColors.fg1)),
           Text('Start from one below, or describe your own.',
@@ -1576,19 +1619,19 @@ class _NestedSessionState extends State<_NestedSession> {
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(
+      child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: reduceMotion(context) ? Duration.zero : Motion.quick,
           height: 26,
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: _hover ? AppColors.hoverPlate : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
           ),
           padding: const EdgeInsets.only(left: 36, right: 10),
           child: Row(children: [
-            Icon(SolarIcons.chatText,
+            Icon(SnippetIcons.chatText,
                 key: const ValueKey('nested-session-chat-icon'),
                 size: 12,
                 color: AppColors.fg3),
