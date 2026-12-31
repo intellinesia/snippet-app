@@ -1,3 +1,4 @@
+import '../desk/reader/density.dart' show kQuietPhoneRow, kQuietTapPad;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -266,7 +267,8 @@ class _FoldCardState extends State<FoldCard> {
         duration: desk ? deskFade(context) : Duration.zero,
         clipBehavior: Clip.antiAlias,
         decoration: FillDecoration(
-          color: _fill.fade( (lit || desk && widget.tonal) && !flat ? 1 : 0),
+          color: _fill.fade(
+              (lit || desk && widget.tonal) && !flat && !_quietRow ? 1 : 0),
           borderRadius: radius,
         ),
         foregroundDecoration: FillDecoration(
@@ -350,6 +352,14 @@ class _FoldCardState extends State<FoldCard> {
     );
   }
 
+  /// On the phone, outside a bubble: one of the transcript's quiet lines,
+  /// on their edges and height, with no box, shut or open.
+  bool get _quietRow =>
+      kMobile &&
+      !InBubble.of(context) &&
+      widget.top == null &&
+      !widget.edgeToEdge;
+
   Color get _fill => kMobile ? AppColors.surface2 : Desk.cardFill;
   Color get _quiet => kMobile ? AppColors.fg3 : Desk.readerHeaderText;
 
@@ -365,7 +375,11 @@ class _FoldCardState extends State<FoldCard> {
         : desk
             ? EdgeInsets.fromLTRB(voice || !_hasLead ? side : 41, 2,
                 voice ? side : 40, 16)
-            : const EdgeInsets.fromLTRB(14, 0, 14, 14);
+            : _quietRow
+                // Under the line's words, as a lane's note opens.
+                ? EdgeInsets.fromLTRB(
+                    _hasLead ? widget.leadWidth + 8 : 0, 0, 0, 8)
+                : const EdgeInsets.fromLTRB(14, 0, 14, 14);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -445,8 +459,9 @@ class _FoldCardState extends State<FoldCard> {
     final desk = !kMobile;
     final w = widget;
     final gap = desk ? 9.0 : 8.0;
-    // In a bubble the line starts where the message's text does.
-    final side = InBubble.of(context) ? 0.0 : 12.0;
+    // In a bubble, or as a quiet line on the phone, the line starts where
+    // the message's text does.
+    final side = InBubble.of(context) || _quietRow ? 0.0 : 12.0;
     final voice = w.top != null;
     final size = desk ? 14.0 : 14.5;
     final strong = sans(size, height: 20 / size, color: AppColors.fg1)
@@ -571,8 +586,12 @@ class _FoldCardState extends State<FoldCard> {
     }
 
     final tap = goes ? w.onGo : (arrow ? _toggle : null);
-    final height = voice ? (desk ? 32.0 : 48.0) : (desk ? 40.0 : 48.0);
-    final pad = voice && desk ? 6.0 : 9.0;
+    final height = _quietRow
+        ? kQuietPhoneRow
+        : voice
+            ? (desk ? 32.0 : 48.0)
+            : (desk ? 40.0 : 48.0);
+    final pad = _quietRow ? kQuietTapPad : (voice && desk ? 6.0 : 9.0);
     final spoken = [
       w.name,
       w.kind,

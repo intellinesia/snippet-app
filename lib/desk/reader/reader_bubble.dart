@@ -272,7 +272,7 @@ class ReaderBubble extends StatelessWidget {
       final lineAbove = faced
           ? replyLine(
               spineX: faceLeft + 14,
-              indent: column + (kTightChat ? 12 : 2),
+              indent: kTightChat ? TranscriptGrid.of(context).text : column + 2,
               reach: 4 + 22 + 3)
           : replyLine(spineX: column + 14);
       final row =
@@ -299,8 +299,12 @@ class ReaderBubble extends StatelessWidget {
                   SizedBox(width: box.maxWidth),
                   if (first)
                     Padding(
+                      // The name starts on the text edge, as the words do.
                       padding: kTightChat
-                          ? const EdgeInsets.only(left: 12, bottom: 2)
+                          ? EdgeInsets.only(
+                              left: math.max(0.0,
+                                  TranscriptGrid.of(context).text - column),
+                              bottom: 2)
                           : const EdgeInsets.only(left: 2, bottom: 4),
                       child: Row(children: [
                         Flexible(

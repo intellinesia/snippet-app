@@ -45,7 +45,7 @@ const double kAgentLineWidth = kTightChat ? 700 : 640;
 
 /// At the right of a chat with bubbles: room for a message's round icons
 /// and their count, and for a line's time, beside the agent's rows.
-const double kMarksGutter = 96;
+const double kMarksGutter = 100;
 
 /// Where things sit across the transcript. A chat that shows faces keeps a
 /// column for them at the left; a session or a chat with one agent has no

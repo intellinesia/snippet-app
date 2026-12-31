@@ -47,7 +47,8 @@ class EventLine extends StatelessWidget {
     Theme.of(context);
     // In a bubble the line starts where the message's text does.
     final inBubble = InBubble.of(context);
-    final side = inBubble ? 0.0 : 12.0;
+    // On the phone a quiet line's icon sits at the text edge, as a lane's.
+    final side = inBubble || kMobile ? 0.0 : 12.0;
     // Tight, in the transcript: the size of a tool line, on its grid.
     final grid = kTightChat && !inBubble && !kMobile;
     final lineHeight = MediaQuery.textScalerOf(context).scale(grid ? 18 : 20);
@@ -60,7 +61,12 @@ class EventLine extends StatelessWidget {
             : EdgeInsets.symmetric(horizontal: side, vertical: kMobile ? kQuietTapPad : 3),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
-              width: grid ? 16 : leadWidth,
+              // The phone's quiet lines share one icon box.
+              width: grid
+                  ? 16
+                  : kMobile && !inBubble
+                      ? 20
+                      : leadWidth,
               height: lineHeight,
               child: Center(child: grid ? Transform.scale(scale: 12 / 14, child: lead) : lead)),
           SizedBox(width: grid ? kInlineIconGap : 8),

@@ -32,6 +32,13 @@ ToolStep _bash(String c, {int code = 0}) => ToolStep(
     startMs: 1000,
     endMs: 4000);
 
+ToolStep _step(String tool, Map<String, Object?> args) => ToolStep(
+    tool: tool,
+    args: args,
+    result: const {'status': 'ok', 'data': <String, Object?>{}},
+    startMs: 1000,
+    endMs: 2000);
+
 const double _width = 800;
 
 Widget _rows({required bool plain}) => Column(
@@ -47,7 +54,15 @@ Widget _rows({required bool plain}) => Column(
             lastLine: plain ? (_) => 120 : null,
             trailing: RunTag(
                 key: const ValueKey('marks'),
-                steps: [_bash('make'), _bash('make test', code: 1)],
+                // A wide group: several kinds, a failure and a long count.
+                steps: [
+                  _bash('make test', code: 1),
+                  _step('read', {'path': 'lib/a.dart'}),
+                  _step('grep', {'pattern': 'rows'}),
+                  _step('web_fetch', {'url': 'https://example.com'}),
+                  _step('edit', {'path': 'lib/b.dart'}),
+                  for (var i = 0; i < 10; i++) _bash('make $i'),
+                ],
                 open: false,
                 run: 'marks',
                 onTap: () {}),
@@ -159,6 +174,7 @@ void main() {
 
       // Words: every row's words start on the text edge.
       final words = {
+        'name': find.text('Snippet'),
         'message': find.byKey(const ValueKey('said')),
         'note': find.textContaining('Lead denied', findRichText: true),
         'wake': find.textContaining('Woke on schedule', findRichText: true),
@@ -197,6 +213,16 @@ void main() {
           reason: 'the round icons sit beside the message, not under it');
       expect(said.right - left, lessThanOrEqualTo(right + 0.5),
           reason: 'the message runs past the agent\u2019s right edge');
+      if (!plain) {
+        // A long bubble reaches that edge, however wide its icons beside.
+        final bubble = find
+            .ancestor(
+                of: find.byKey(const ValueKey('said')),
+                matching: find.byType(DecoratedBox))
+            .first;
+        expect(t.getRect(bubble).right - left, closeTo(right, 0.5),
+            reason: 'a long bubble stops short of the edge in $name');
+      }
       debugDefaultTargetPlatformOverride = null;
     });
   }

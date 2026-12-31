@@ -2236,17 +2236,19 @@ class _RunTagState extends State<RunTag>
       const SizedBox(width: kTagPair),
       // The count stays where it is, open or shut: everything between the
       // two messages, or the steps alone when the faces keep their own.
-      Text('$total', style: quiet),
-      if (failed > 0) ...[
-        Text(' · ', style: quiet),
-        // The failure count opens the steps at the first failure.
+      // Something failed: the count turns red, beside the failed kind's red
+      // circle, and opens the steps at the first failure. Short, so the
+      // icons fit their strip beside any bubble.
+      if (failed > 0)
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: kGlassSteps ? () => _tap(atFailure: true) : null,
-          child: Text('$failed failed',
+          child: Text('$total',
+              key: const ValueKey('run-failed-count'),
               style: quiet.copyWith(color: AppColors.danger)),
-        ),
-      ],
+        )
+      else
+        Text('$total', style: quiet),
       if (widget.stopped) ...[
         Text(' · ', style: quiet),
         Text('stopped', style: quiet),

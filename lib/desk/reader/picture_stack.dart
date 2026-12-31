@@ -103,9 +103,6 @@ class _PictureStackState extends State<PictureStack>
   bool _isPlain(StackItem i) =>
       widget.plain != null && _items.every(widget.plain!);
 
-  bool _isPicture(StackItem i) =>
-      widget.picture?.call(i) ?? mediaKindOf(i.path) == MediaKind.image;
-
   void _sized(StackItem item, Size s) {
     if (_sizes[item.path] == s) return;
     // A picture already in memory can say its size outside a frame: ask
@@ -323,13 +320,8 @@ class _PictureStackState extends State<PictureStack>
                   onExit: (_) => setState(() => _hover = false),
                   child: stage,
                 ),
-                if (spread == 0 &&
-                    !_isPlain(_items[_front]) &&
-                    !_isPicture(_items[_front]))
-                  Padding(
-                      padding: EdgeInsets.only(left: lead),
-                      child: _nameLine(box.width)),
-                // Under the front card, in its middle.
+                // No name under the cards: the card shows what it is. Only
+                // the arrows and the count, under the front card, centred.
                 if (_many)
                   Padding(
                     padding: EdgeInsets.only(left: _grid ? 0 : lead),
@@ -341,32 +333,6 @@ class _PictureStackState extends State<PictureStack>
         ),
       );
     });
-  }
-
-  /// The front one's name under it, with its kind and version quiet after.
-  Widget _nameLine(double width) {
-    final item = _items[_front];
-    final meta = widget.meta?.call(item) ?? '';
-    return Padding(
-      // Starts where the preview starts.
-      padding: const EdgeInsets.only(top: 8),
-      child: SizedBox(
-        width: width,
-        child: Text.rich(
-          TextSpan(children: [
-            TextSpan(text: _name(item)),
-            if (meta.isNotEmpty)
-              TextSpan(
-                  text: '  \u00b7  $meta', style: TextStyle(color: Desk.time)),
-          ]),
-          key: const ValueKey('stack-name'),
-          textAlign: TextAlign.start,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: sans(13, height: 18 / 13, color: AppColors.fg2),
-        ),
-      ),
-    );
   }
 
   String _name(StackItem i) =>
