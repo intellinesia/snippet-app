@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/quiet_tile.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/desk/reader/artifact_stack.dart';
 import 'package:snippet/desk/reader/picture_stack.dart';
@@ -140,9 +141,9 @@ void main() {
     final m = _Machine('broken')..brokenPicture = true;
     await t.pumpWidget(_app(m, [_a('shot', 'image')]));
     await _load(t);
-    expect(find.byType(ArtifactPlainCard), findsOneWidget);
+    expect(find.byType(QuietTile), findsOneWidget);
     expect(find.byKey(const ValueKey('stack-name')), findsNothing);
-    expect(t.getSize(find.byType(ArtifactPlainCard)).height,
+    expect(t.getSize(find.byType(QuietTile)).height,
         lessThanOrEqualTo(kStackPlainHeight));
   });
 
@@ -178,11 +179,11 @@ void main() {
     final m = _Machine('page');
     await t.pumpWidget(_app(m, [_a('page', 'html')]));
     await _load(t);
-    expect(find.byType(ArtifactPlainCard), findsOneWidget);
+    expect(find.byType(QuietTile), findsOneWidget);
     expect(find.text('page'), findsOneWidget);
     expect(find.text('Web page \u00b7 v1'), findsOneWidget);
     expect(find.byKey(const ValueKey('stack-name')), findsNothing);
-    expect(t.getSize(find.byType(ArtifactPlainCard)).height,
+    expect(t.getSize(find.byType(QuietTile)).height,
         lessThanOrEqualTo(kStackPlainHeight));
   });
 
@@ -310,7 +311,7 @@ void main() {
         ..stillAfter = null;
       await t.pumpWidget(_app(m, [_a('page', 'html')]));
       await _load(t);
-      expect(find.byType(ArtifactPlainCard), findsOneWidget);
+      expect(find.byType(QuietTile), findsOneWidget);
     });
 
     testWidgets('on the phone, a web page fills the width, with no name',

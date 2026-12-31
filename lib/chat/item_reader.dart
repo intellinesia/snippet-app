@@ -26,6 +26,7 @@ import 'brief_disclosure.dart' show CardMarkdownBody;
 import 'chat_style.dart' show kUserBubbleShare;
 import 'desktop_rich_cards.dart' show DesktopRichButton;
 import 'message_items.dart';
+import 'quiet_tile.dart';
 
 /// The items one message carries, and where to read them.
 class MessageItems {
@@ -741,10 +742,10 @@ class MessageItemTiles extends StatelessWidget {
               child: ConstrainedBox(
                   constraints:
                       BoxConstraints(maxWidth: box.maxWidth * kUserBubbleShare),
-                  child: _column())))
-      : _column();
+                  child: _column(context))))
+      : _column(context);
 
-  Widget _column() => Column(
+  Widget _column(BuildContext context) => Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment:
             end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
@@ -755,10 +756,11 @@ class MessageItemTiles extends StatelessWidget {
             if (_card(item, items) case final card?)
               card
             else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 280),
-                child: _ItemRow(items: items, item: item, tile: true),
-              ),
+              QuietTile(
+                  icon: messageItemIcon(item),
+                  name: messageItemTitle(item),
+                  detail: messageItemKind(item),
+                  onTap: () => unawaited(openMessageItem(context, items, item))),
           ],
         ],
       );
@@ -835,23 +837,17 @@ class MessageItemList extends StatelessWidget {
   }
 }
 
+/// One line of the list in Message info.
 class _ItemRow extends StatelessWidget {
   const _ItemRow(
-      {required this.items,
-      required this.item,
-      this.detail,
-      this.tile = false});
+      {required this.items, required this.item, required this.detail});
   final MessageItems items;
   final MessageItem item;
-  final String? detail;
-  final bool tile;
+  final String detail;
 
   @override
   Widget build(BuildContext context) => Material(
-        // A tint, so it reads as part of a bubble as well as on the page.
-        color: tile
-            ? AppColors.fg1.withValues(alpha: 0.07)
-            : Colors.transparent,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(kMobile ? 16 : 10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -859,8 +855,7 @@ class _ItemRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: tile ? 12 : 4, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
               child: Row(children: [
                 AppIcon(messageItemIcon(item), size: 18, color: AppColors.fg2),
                 const SizedBox(width: 12),
@@ -873,14 +868,11 @@ class _ItemRow extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: sans(kMobile ? 15 : 13, color: AppColors.fg1)),
-                      if ((detail ?? messageItemKind(item)) case final said
-                          when said != messageItemTitle(item))
-                        Text(said, style: sans(12, color: AppColors.fg2)),
+                      Text(detail, style: sans(12, color: AppColors.fg2)),
                     ],
                   ),
                 ),
-                if (!tile)
-                  AppIcon('chevron-right', size: 16, color: AppColors.fg3),
+                AppIcon('chevron-right', size: 16, color: AppColors.fg3),
               ]),
             ),
           ),

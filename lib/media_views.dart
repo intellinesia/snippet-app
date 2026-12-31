@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'chat/desktop_rich_cards.dart';
+import 'chat/quiet_tile.dart';
 import 'desk/desk_lines.dart' show DeskAct;
 import 'desk/reader/reader_header.dart' show ReaderIconButton;
 import 'gesture_physics.dart';
@@ -820,44 +821,12 @@ class FileChip extends StatelessWidget {
         : '';
     final meta = [if (ext.isNotEmpty) ext, if (size.isNotEmpty) size]
         .join(' · ');
-    // Quiet tile: borderless s2 card, name in body ink, meta in fg4.
-    return Material(
-      color: AppColors.surface2,
-      borderRadius: BorderRadius.circular(kCardRadius),
-      child: InkWell(
+    return QuietTile(
+        icon: _iconFor(kind),
+        name: label,
+        detail: meta,
         onTap: tap,
-        borderRadius: BorderRadius.circular(kCardRadius),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 56, maxWidth: 320),
-          padding: const EdgeInsets.fromLTRB(14, 9, 12, 9),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            AppIcon(_iconFor(kind), size: 18, color: AppColors.fg2),
-            const SizedBox(width: 12),
-            Flexible(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(14, height: 20 / 14, color: AppColors.fg1)),
-                  if (meta.isNotEmpty)
-                    Text(meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(12,
-                            height: 16 / 12,
-                            color: AppColors.fg3,
-                            tabular: true)),
-                ],
-              ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 4), trailing!],
-          ]),
-        ),
-      ),
-    );
+        trailing: trailing);
   }
 }
 

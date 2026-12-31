@@ -14,6 +14,7 @@ import 'package:snippet/desk/reader/work_log.dart'
     show RunTag, StepDot, WorkFold, kNoteKind;
 import 'package:snippet/tool_activity.dart' show ToolStep, toolSentence;
 import 'package:snippet/screens/session.dart';
+import 'package:snippet/chat/quiet_tile.dart';
 import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
@@ -332,7 +333,7 @@ void main() {
             matching: find.byKey(const ValueKey('stack-name')));
         final card = find.descendant(
             of: find.byElementPredicate((x) => x == e),
-            matching: find.byType(ArtifactPlainCard));
+            matching: find.byType(QuietTile));
         expect(
             under.evaluate().isNotEmpty && card.evaluate().isNotEmpty, isFalse);
       }
@@ -371,7 +372,7 @@ void main() {
                   (w) => w is AppIcon && w.name == name && w.size <= 14)
               .evaluate()
               .where((e) =>
-                  e.findAncestorWidgetOfExactType<ArtifactPlainCard>() == null)
+                  e.findAncestorWidgetOfExactType<QuietTile>() == null)
               .map((e) => find.byElementPredicate((x) => x == e))
               .first)
           .dx;
