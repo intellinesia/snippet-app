@@ -176,6 +176,8 @@ void main() {
         final menu = t.getRect(find.byType(AppPopoverSurface));
         expect(menu.width, lessThanOrEqualTo(340));
         expect(menu.bottom, lessThanOrEqualTo(t.getRect(indicator).top));
+        // Centred right above the label that opened it.
+        expect(menu.center.dx, closeTo(t.getRect(indicator).center.dx, 1));
         // Each row leads with the question, up to two lines.
         expect(t.getSize(rows.first).height, lessThanOrEqualTo(60));
       }

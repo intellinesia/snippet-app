@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:snippet/desk/reader/density.dart' show kQuietPhoneRow;
 import 'package:snippet/chat/fold_card.dart';
 import 'package:snippet/platform.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
@@ -60,14 +61,14 @@ Future<void> _expectOneLineThenAll(WidgetTester tester) async {
     return;
   }
   expect(find.byType(CardMarkdownBody), findsNothing);
-  expect(tester.getSize(card).height, 48);
+  expect(tester.getSize(card).height, kQuietPhoneRow);
   await tester.tap(card);
   await tester.pumpAndSettle();
   expect(find.textContaining('must be visible'), findsOneWidget);
   expect(tester.getSize(card).height, greaterThan(400));
   await tester.tapAt(tester.getTopLeft(card) + const Offset(60, 20));
   await tester.pumpAndSettle();
-  expect(tester.getSize(card).height, 48);
+  expect(tester.getSize(card).height, kQuietPhoneRow);
 }
 
 void main() {

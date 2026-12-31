@@ -67,9 +67,10 @@ void main() {
     await t.pumpWidget(_app(const _Chat('Done.')));
     expect(find.text('2'), findsOneWidget);
     expect(find.byType(StepDot), findsOneWidget);
-    expect(find.text('1 failed'), findsOneWidget);
+    // A failure turns the count red, so the group stays short.
+    expect(find.byKey(const ValueKey('run-failed-count')), findsOneWidget);
     final words = t.getRect(find.text('Done.'));
-    final tag = t.getRect(find.text('1 failed'));
+    final tag = t.getRect(find.byKey(const ValueKey('run-failed-count')));
     // At the right edge of the transcript, on the message's line.
     expect(tag.right, closeTo(800, 1));
     expect((tag.center.dy - words.center.dy).abs(), lessThan(3));

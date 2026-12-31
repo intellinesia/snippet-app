@@ -75,7 +75,7 @@ void main() {
         faces: false);
     expect(t.widgetList<StepDot>(find.byType(StepDot)).every((d) => d.ringed),
         isTrue);
-    expect(find.text('1 failed'), findsOneWidget);
+    expect(find.byKey(const ValueKey('run-failed-count')), findsOneWidget);
   });
 
   testWidgets('faces and circles: two pairs, one gap between', (t) async {
