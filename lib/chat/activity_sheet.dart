@@ -477,34 +477,56 @@ class _RailGroup extends StatelessWidget {
             Expanded(
               child: Padding(
                 padding: EdgeInsets.only(bottom: last ? 0 : 20),
+                // The title and its line counts take the room left, so the
+                // chevron ends on the same right edge as a single step's.
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Flexible(
-                    child: Text(said.words,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(16, height: 1.35, color: AppColors.fg1)),
+                  Expanded(
+                    child: Row(children: [
+                      Flexible(
+                        child: Text(said.words,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                sans(16, height: 1.35, color: AppColors.fg1)),
+                      ),
+                      if (said.added + said.removed > 0)
+                        Text.rich(
+                            TextSpan(children: [
+                              if (said.added > 0)
+                                TextSpan(
+                                    text: '  +${said.added}',
+                                    style:
+                                        TextStyle(color: AppColors.diffAddFg)),
+                              if (said.removed > 0)
+                                TextSpan(
+                                    text: '  −${said.removed}',
+                                    style:
+                                        TextStyle(color: AppColors.diffDelFg)),
+                            ]),
+                            style: sans(15, height: 1.43, tabular: true)),
+                    ]),
                   ),
-                  if (said.added + said.removed > 0)
-                    Text.rich(
-                        TextSpan(children: [
-                          if (said.added > 0)
-                            TextSpan(
-                                text: '  +${said.added}',
-                                style: TextStyle(color: AppColors.diffAddFg)),
-                          if (said.removed > 0)
-                            TextSpan(
-                                text: '  −${said.removed}',
-                                style: TextStyle(color: AppColors.diffDelFg)),
-                        ]),
-                        style: sans(15, height: 1.43, tabular: true)),
-                  const Spacer(),
-                  Text('${steps.length}',
-                      style: sans(14, height: 1.5, color: AppColors.fg3)),
-                  const SizedBox(width: 6),
+                  // How many, only when the words don't already say it
+                  // ("Read 3 files" is three steps; "Read 1 file" read
+                  // three times still shows 3).
+                  if (int.tryParse(RegExp(r'\d+').firstMatch(said.words)?[0] ??
+                          '') !=
+                      steps.length) ...[
+                    const SizedBox(width: 10),
+                    Text('${steps.length}',
+                        key: const ValueKey('rail-group-count'),
+                        style: sans(14, height: 1.5, color: AppColors.fg3)),
+                    const SizedBox(width: 6),
+                  ] else
+                    const SizedBox(width: 10),
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(top: 3),
                     child: DisclosureChevron(
-                        open: open, down: true, size: 14, color: AppColors.fg3),
+                        key: const ValueKey('rail-group-chevron'),
+                        open: open,
+                        down: true,
+                        size: 16,
+                        color: AppColors.fg3),
                   ),
                 ]),
               ),
@@ -615,6 +637,7 @@ class _RailStep extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(top: 3),
                             child: AppIcon('chevron-right',
+                                key: const ValueKey('rail-step-chevron'),
                                 size: 16, color: AppColors.fg3),
                           ),
                         ]),

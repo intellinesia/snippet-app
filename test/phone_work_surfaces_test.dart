@@ -240,12 +240,112 @@ void main() {
       child: ActivitySheet(batch: batch, scroll: ScrollController()),
     )));
     await tester.pump();
-    // Thirteen reads become one line with their count; the command stays.
-    expect(find.text('13'), findsOneWidget);
+    // Thirteen reads become one line that says how many; the command stays.
+    expect(find.text('Read 13 files'), findsOneWidget);
+    expect(find.text('13'), findsNothing);
     expect(find.text('Read lib/file_0.dart'), findsNothing);
-    await tester.tap(find.text('13'));
+    await tester.tap(find.text('Read 13 files'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Read lib/file_0.dart'), findsOneWidget);
     resetPlatform();
+  });
+
+  group('phone steps panel, right edge', () {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    ToolStep read(String path) => ToolStep(
+          tool: 'read_file',
+          args: {'path': path},
+          result: const {'status': 'ok', 'data': {'content': 'x'}},
+          startMs: now - 100,
+          endMs: now,
+        );
+    ToolStep other(String name) => ToolStep(
+          tool: name,
+          args: const {},
+          result: const {'status': 'ok', 'data': {}},
+          startMs: now - 100,
+          endMs: now,
+        );
+    final failed = ToolStep(
+      tool: 'bash',
+      args: const {'command': 'make it'},
+      result: const {
+        'status': 'error',
+        'error': {'message': 'exit 2'}
+      },
+      startMs: now - 100,
+      endMs: now,
+    );
+    List<ToolStep> run() => [
+          read('a.dart'), read('b.dart'), read('c.dart'),
+          bashStep(),
+          other('mystery_one'), other('mystery_two'),
+          failed,
+          read('d.dart'), read('d.dart'), read('d.dart'),
+          bashStep(),
+          // Enough steps that neighbours of one kind fold.
+          for (var i = 0; i < 6; i++) ...[
+            ToolStep(
+              tool: 'bash',
+              args: {'command': 'echo $i'},
+              result: const {'status': 'ok', 'data': {'exit_code': 0}},
+              startMs: now - 100,
+              endMs: now,
+            ),
+            read('e$i.dart'),
+          ],
+        ];
+
+    for (final scale in [1.0, 1.6]) {
+      testWidgets('every chevron ends on one edge (text x$scale)',
+          (tester) async {
+        usePhone();
+        addTearDown(resetPlatform);
+        final batch = ValueNotifier(ToolBatch(run()));
+        addTearDown(batch.dispose);
+        await tester.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+                body: Center(
+                    child: SizedBox(
+                        width: 393,
+                        height: 900,
+                        child: ActivitySheet(
+                            batch: batch, scroll: ScrollController())))),
+          ),
+        ));
+        await tester.pump();
+        final groups = find.byKey(const ValueKey('rail-group-chevron'));
+        final singles = find.byKey(const ValueKey('rail-step-chevron'));
+        expect(groups, findsAtLeastNWidgets(3));
+        expect(singles, findsWidgets);
+        double right(Element e) =>
+            tester.getRect(find.byElementPredicate((x) => x == e)).right;
+        final edges = {
+          for (final e in [...groups.evaluate(), ...singles.evaluate()])
+            right(e).roundToDouble()
+        };
+        expect(edges, hasLength(1), reason: '$edges');
+        // "Read 3 files" and "2 other steps" say how many; a file read three
+        // times says 1 file, so it shows its 3.
+        expect(find.byKey(const ValueKey('rail-group-count')), findsOneWidget);
+        expect(find.descendant(
+                of: find.byKey(const ValueKey('rail-group-count')),
+                matching: find.text('3')).evaluate().isNotEmpty ||
+            tester.widget<Text>(find.byKey(const ValueKey('rail-group-count'))).data == '3',
+            isTrue);
+
+        // An open group's rows end on the same edge.
+        await tester.tap(find.text('Read 3 files'));
+        await tester.pump(const Duration(milliseconds: 400));
+        final open = {
+          for (final e in singles.evaluate()) right(e).roundToDouble()
+        };
+        expect(open, edges);
+        resetPlatform();
+      });
+    }
   });
 }
