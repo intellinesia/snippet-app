@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +9,7 @@ import 'package:snippet/desk/desk_list.dart' show DeskFilterChip;
 import 'package:snippet/desk/desk_rows.dart';
 import 'package:snippet/desk/desk_seam.dart';
 import 'package:snippet/desk/desk_status_row.dart';
+import 'package:snippet/desk/tasks/task_peek.dart';
 import 'package:snippet/desk/tasks/desk_tasks_page.dart';
 import 'package:snippet/desk/tasks/task_sections.dart';
 import 'package:snippet/mochi.dart' show AgentMochi;
@@ -42,6 +45,36 @@ class _Machine extends DaemonClient {
     ];
   }
 
+  final fetched = <String>[];
+
+  @override
+  Future<TaskItem> getTask(String id) async {
+    fetched.add(id);
+    final status = id.substring(0, id.lastIndexOf('-'));
+    return TaskItem.fromJson({
+      'id': id,
+      'title': '$status task ${id.split('-').last}',
+      'status': status,
+      'description': 'What this task is for.',
+      if (status == 'in_progress')
+        'checklist': {
+          'revision': 1,
+          'items': [
+            for (var i = 0; i < 6; i++)
+              {
+                'id': 's$i',
+                'text': 'Step $i',
+                'status': i < 2
+                    ? 'done'
+                    : i == 2
+                        ? 'in_progress'
+                        : 'pending',
+              },
+          ],
+        },
+    });
+  }
+
   @override
   Future<List<CoordinationAgent>> coordinationAgents() async => [
         CoordinationAgent.fromJson(
@@ -49,12 +82,11 @@ class _Machine extends DaemonClient {
       ];
 
   @override
-  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async =>
-      [];
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [];
 }
 
 Future<void> _open(WidgetTester t, _Machine m,
-    {Map<String, Object> prefs = const {}}) async {
+    {Map<String, Object> prefs = const {}, double width = 340}) async {
   SharedPreferences.setMockInitialValues(prefs);
   DeskTaskFolds.instance.reset();
   debugDefaultTargetPlatformOverride = TargetPlatform.linux;
@@ -66,7 +98,7 @@ Future<void> _open(WidgetTester t, _Machine m,
     home: Material(
       child: Row(children: [
         SizedBox(
-          width: 340,
+          width: width,
           child: ValueListenableBuilder(
             valueListenable: DeskSeam.instance.toolList,
             builder: (c, tool, _) => tool?.list(c) ?? const SizedBox(),
@@ -91,8 +123,8 @@ Future<void> _close(WidgetTester t) async {
   debugDefaultTargetPlatformOverride = null;
 }
 
-Finder _inList(String text) => find.descendant(
-    of: find.byType(DeskListRow), matching: find.text(text));
+Finder _inList(String text) =>
+    find.descendant(of: find.byType(DeskListRow), matching: find.text(text));
 
 Finder _head(DeskTaskSection s) =>
     find.byKey(ValueKey('desk-tasks-head-${s.name}'));
@@ -165,11 +197,13 @@ void main() {
     await _close(t);
   });
 
-  testWidgets('a row: status glyph, time on the title line, a coloured status '
+  testWidgets(
+      'a row: status glyph, time on the title line, a coloured status '
       'and a very small face', (t) async {
     await _open(t, _Machine('row', {'in_progress': 1}));
     final row = find.ancestor(
-        of: find.text('in_progress task 0'), matching: find.byType(DeskListRow));
+        of: find.text('in_progress task 0'),
+        matching: find.byType(DeskListRow));
     expect(
         find.descendant(
             of: row, matching: find.byKey(const ValueKey('glyph-working'))),
@@ -198,7 +232,8 @@ void main() {
     expect(m.asked['done'], [100]);
     // Nothing loads until the end is near.
     final list = find
-        .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+        .descendant(
+            of: find.byType(ListView), matching: find.byType(Scrollable))
         .first;
     expect(find.text('done task 99'), findsNothing);
     await t.scrollUntilVisible(find.text('done task 99'), 600,
@@ -233,6 +268,108 @@ void main() {
     final box = t.widget<AnimatedContainer>(pill).decoration as BoxDecoration;
     final h = t.getSize(pill).height;
     expect((box.borderRadius as BorderRadius).topLeft.x, h / 2);
+    await _close(t);
+  });
+
+  testWidgets(
+      'the page has its title, pills with filter and search, and an '
+      'add row in place of the header plus', (t) async {
+    await _open(t, _Machine('head', {'todo': 1}));
+    expect(find.byKey(const ValueKey('desk-tasks-title')), findsOneWidget);
+    expect(find.text('Tasks'), findsWidgets);
+    // Search is an icon until it is opened.
+    expect(find.byKey(const ValueKey('desk-tasks-search')), findsNothing);
+    final pills = t.getRect(find.byKey(const ValueKey('desk-tasks-all')));
+    final search =
+        t.getRect(find.byKey(const ValueKey('desk-tasks-search-open')));
+    expect(search.center.dy, closeTo(pills.center.dy, 1),
+        reason: 'one row with the pills');
+    await t.tap(find.byKey(const ValueKey('desk-tasks-search-open')));
+    await t.pump();
+    expect(find.byKey(const ValueKey('desk-tasks-search')), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('desk-tasks-search')), 'zzz');
+    await t.pump();
+    expect(_inList('todo task 0'), findsNothing);
+    // Escape closes the field and the search with it.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(find.byKey(const ValueKey('desk-tasks-search')), findsNothing);
+    expect(_inList('todo task 0'), findsOneWidget);
+    // The add row opens a new task, as the plus did.
+    await t.tap(find.byKey(const ValueKey('desk-tasks-add')));
+    await t.pump();
+    expect(find.text('New task'), findsWidgets);
+    await _close(t);
+  });
+
+  testWidgets('the pills stay on one line in the narrowest list', (t) async {
+    await _open(t, _Machine('narrow', {'todo': 1}), width: 312);
+    final all = t.getRect(find.byKey(const ValueKey('desk-tasks-all')));
+    final filter =
+        t.getRect(find.byKey(const ValueKey('desk-tasks-search-open')));
+    expect(all.center.dy, closeTo(filter.center.dy, 1));
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
+  testWidgets(
+      'pointing at a row: its time turns into a menu, and after a '
+      'pause a card beside the list shows the summary and steps', (t) async {
+    final m = _Machine('peek', {'in_progress': 2, 'todo': 1});
+    await _open(t, m);
+    final g = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await g.addPointer(location: const Offset(1000, 800));
+    addTearDown(g.removePointer);
+    final row = _inList('in_progress task 0');
+    await g.moveTo(t.getCenter(row));
+    await t.pump();
+    expect(find.byKey(const ValueKey('desk-task-more-in_progress-0')),
+        findsOneWidget);
+    expect(find.byType(TaskPeekCard), findsNothing, reason: 'waits a moment');
+    await t.pump(const Duration(milliseconds: 700));
+    expect(find.byType(TaskPeekCard), findsOneWidget);
+    expect(find.text('What this task is for.'), findsOneWidget);
+    expect(find.text('2 earlier steps'), findsOneWidget);
+    expect(find.text('Step 2'), findsOneWidget);
+    expect(find.text('1 more step'), findsOneWidget);
+    // The card sits beside the list, never over the row.
+    final card = t.getRect(find.byKey(const ValueKey('task-peek')));
+    expect(card.left, greaterThanOrEqualTo(340));
+    // Moving to the next row moves the card without closing it.
+    await g.moveTo(t.getCenter(_inList('todo task 0')));
+    await t.pump();
+    expect(find.byType(TaskPeekCard), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 50));
+    expect(find.text('todo task 0'), findsNWidgets(2), reason: 'row and card');
+    // No steps: the summary alone.
+    expect(find.textContaining('earlier step'), findsNothing);
+    // Leaving the list puts it away.
+    await g.moveTo(const Offset(1000, 800));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(TaskPeekCard), findsNothing);
+    // The menu opens the row's actions.
+    await g.moveTo(t.getCenter(row));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('desk-task-more-in_progress-0')));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Change status'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets(
+      'reached with Tab a row shows its card too, and Escape puts it '
+      'away', (t) async {
+    await _open(t, _Machine('keys', {'in_progress': 1}));
+    var shown = false;
+    for (var i = 0; i < 20 && !shown; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await t.pump(const Duration(milliseconds: 700));
+      shown = find.byType(TaskPeekCard).evaluate().isNotEmpty;
+    }
+    expect(shown, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(find.byType(TaskPeekCard), findsNothing);
     await _close(t);
   });
 }
