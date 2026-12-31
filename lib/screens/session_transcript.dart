@@ -397,7 +397,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           child: Padding(
               padding: EdgeInsets.only(
                   top: gapTo(_kindOf(item)),
-                  bottom: identical(item, view.items.last) ? 5 : 0),
+                  bottom: 0),
               child: row),
         ));
         before = item;
@@ -420,7 +420,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           child: Padding(
               padding: EdgeInsets.only(
                   top: _deskGap(before, item),
-                  bottom: identical(item, view.items.last) ? 5 : 0),
+                  bottom: 0),
               child: _deskRow(item, events,
                   before: kCompactTools && _quietWork(before) ? said : before)),
         ));
@@ -443,7 +443,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       out.add(KeyedSubtree(
         key: ValueKey(key),
         child: Padding(
-          padding: const EdgeInsets.only(top: kBubbleTurnGap, bottom: 5),
+          padding: const EdgeInsets.only(top: kBubbleTurnGap),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

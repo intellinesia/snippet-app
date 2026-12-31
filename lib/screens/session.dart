@@ -90,6 +90,9 @@ import '../desk/reader/work_log.dart'
         kGridIcon,
         AgentEdge,
         GridPad,
+        kTranscriptSide,
+        kTranscriptTop,
+        kTranscriptEnd,
         TranscriptGrid,
         kInlineIconGap,
         RowKind,
@@ -2593,16 +2596,15 @@ class _SessionScreenState extends State<SessionScreen>
                                                                     child:
                                                                         _transcriptList(
                                                                       padding: EdgeInsets.fromLTRB(
-                                                                          kMobile
-                                                                              ? M
-                                                                                  .gutter
-                                                                              : 24,
-                                                                          _glassHeader
-                                                                              ? _mobileHeaderTopPad(s)
-                                                                              : (_deskHeader ? _deskHeaderHeight + S.s12 : S.s16),
-                                                                          kMobile ? M.gutter : 24,
-                                                                          _glassHeader ? _composerSolidH + (_view.dock != null ? 48 : 0) : (kMobile ? S.s24 : 9)),
-                                                                      itemCount:
+          kMobile ? M.gutter : kTranscriptSide,
+          _glassHeader
+              ? _mobileHeaderTopPad(s)
+              : (kMobile ? S.s16 : kTranscriptTop),
+          kMobile ? M.gutter : kTranscriptSide,
+          _glassHeader
+              ? _composerSolidH + (_view.dock != null ? 48 : 0)
+              : (kMobile ? S.s24 : kTranscriptEnd)),
+      itemCount:
                                                                           timeline
                                                                               .length,
                                                                       findChildIndexCallback:

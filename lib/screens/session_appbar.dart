@@ -1643,8 +1643,6 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   bool get _deskHeader => !kMobile && !widget.readOnly;
 
   // No header row on desktop; the window bar carries status and actions.
-  double get _deskHeaderHeight => 8;
-
   Widget _workspaceChips(HarnessState? s) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [

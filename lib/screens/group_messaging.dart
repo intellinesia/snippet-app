@@ -1,5 +1,7 @@
 import '../error_text.dart';
 import '../desk/reader/picture_stack.dart' show StackItem;
+import '../desk/reader/density.dart'
+    show kTranscriptSide, kTranscriptTop, kTranscriptEnd;
 import '../desk/reader/artifact_stack.dart' show ArtifactStack, PhoneArtifactRow;
 import '../media_views.dart' show openMedia;
 import '../chat/desk_reply_box.dart';
@@ -30,7 +32,6 @@ import '../drafts.dart';
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_bubble.dart';
-import '../desk/reader/reader_post.dart';
 import '../desk/reader/reader_search.dart';
 import '../desktop_pick.dart';
 import '../markdown_preview.dart';
@@ -2228,7 +2229,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   Widget _body({required bool hideChrome}) {
     final topPad = !kMobile
-        ? kReaderGap
+        ? kTranscriptTop
         : hideChrome
             ? 12.0
             : StageBar.height;
@@ -2326,7 +2327,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           padding: kMobile
               ? EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16)
               // With the composer's own 8, the last line ends 22 above it.
-              : EdgeInsets.fromLTRB(24, topPad, 24, 14),
+              : EdgeInsets.fromLTRB(kTranscriptSide, topPad,
+                  kTranscriptSide, kTranscriptEnd),
           itemCount: items.length + offset,
           findChildIndexCallback: (key) => rowIndex[key],
           itemBuilder: (_, raw) {

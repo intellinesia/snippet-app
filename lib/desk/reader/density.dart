@@ -47,6 +47,13 @@ const double kAgentLineWidth = kTightChat ? 700 : 640;
 /// and their count, and for a line's time, beside the agent's rows.
 const double kMarksGutter = 100;
 
+/// The transcript's frame on desktop, the same in sessions, chats with
+/// one agent, groups and channels: its side margins, the room above the
+/// first row, and the room under the last one before the message box.
+const double kTranscriptSide = 24;
+const double kTranscriptTop = 26;
+const double kTranscriptEnd = 14;
+
 /// Where things sit across the transcript. A chat that shows faces keeps a
 /// column for them at the left; a session or a chat with one agent has no
 /// faces, so its messages start at the edge, under the message box's edge.
