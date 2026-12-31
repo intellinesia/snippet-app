@@ -279,6 +279,7 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
               : widget.canvasRef.frameId),
       elId: widget.canvasRef.elId ?? meta?.elId,
       rev: widget.canvasRef.rev ?? meta?.rev,
+      client: widget.daemonClient,
     );
   }
 

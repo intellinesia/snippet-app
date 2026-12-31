@@ -620,7 +620,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               mine: true,
               text: text,
               attachments: attachments,
-              selectable: selectable,
+              // Selecting text would take the taps on words that open an item.
+              selectable: selectable && items.list.isEmpty,
               onLongPress: items.list.isEmpty || !selectable
                   ? null
                   : () => unawaited(_mineActions(text, items)),

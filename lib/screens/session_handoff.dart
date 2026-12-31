@@ -189,21 +189,25 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   }
 
   /// The note [field] with what goes along: a strip over it, a + beside it.
-  Widget _noteBox(Widget field) => ListenableBuilder(
+  /// [frame] draws the box around the button and the field together.
+  Widget _noteBox(Widget field, {Widget Function(Widget row)? frame}) {
+    final row = Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      ItemsPlusButton(_items),
+      const SizedBox(width: 6),
+      Expanded(child: field),
+    ]);
+    return ListenableBuilder(
         listenable: _items,
         builder: (context, _) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_items.isNotEmpty) _items.buildBar(context, input: _note),
-            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              ItemsPlusButton(_items),
-              const SizedBox(width: 6),
-              Expanded(child: field),
-            ]),
+            frame?.call(row) ?? row,
           ],
         ),
       );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -308,25 +312,28 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
           onTap: _busy ? () {} : () => setState(() => _selected = a.id),
         ),
       const SpecLabel('Note for Lead'),
-      Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        constraints: const BoxConstraints(minHeight: 92),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-            color: AppColors.surface2, borderRadius: BorderRadius.circular(10)),
-        child: TextField(
-          controller: _note,
-          minLines: 3,
-          maxLines: 6,
-          style: sans(15, color: AppColors.fg1),
-          cursorColor: AppColors.fg1,
-          decoration: InputDecoration(
-              isDense: true,
-              border: InputBorder.none,
-              hintText: 'Optional',
-              hintStyle: sans(15, color: AppColors.fg3)),
-        ),
-      ),
+      Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _noteBox(
+              TextField(
+                controller: _note,
+                minLines: 3,
+                maxLines: 6,
+                style: sans(15, color: AppColors.fg1),
+                cursorColor: AppColors.fg1,
+                decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Optional',
+                    hintStyle: sans(15, color: AppColors.fg3)),
+              ),
+              frame: (row) => Container(
+                  constraints: const BoxConstraints(minHeight: 92),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                      color: AppColors.surface2,
+                      borderRadius: BorderRadius.circular(10)),
+                  child: row))),
       if (_error != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

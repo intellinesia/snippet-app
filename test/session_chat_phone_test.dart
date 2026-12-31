@@ -144,6 +144,32 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     debugDefaultTargetPlatformOverride = null;
   });
+
+  testWidgets('linked words in your own message open the item',
+      (tester) async {
+    await _pumpSession(tester, {
+      'status': 'idle',
+      'events': [
+        {
+          'kind': 'user_input',
+          'text': 'One row failed. See [how](meta:how).',
+          'message_id': 'm-1',
+          'meta': [
+            {'id': 'how', 'title': 'How I checked', 'md': 'Compared by hand.'},
+          ],
+        },
+      ],
+    });
+    expect(find.text('How I checked'), findsNothing);
+    await tester.tap(find.text('how'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('How I checked'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    debugDefaultTargetPlatformOverride = null;
+  });
 }
 
 class _Socket extends StreamChannelMixin implements WebSocketChannel {

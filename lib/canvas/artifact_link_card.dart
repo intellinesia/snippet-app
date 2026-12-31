@@ -21,7 +21,8 @@ void openArtifactCard(
     BuildContext context, DaemonClient client, ArtifactCard card,
     {int? rev}) {
   if (card.isCanvas) {
-    openCanvas(context, canvasId: card.id, title: card.displayTitle);
+    openCanvas(context,
+        canvasId: card.id, title: card.displayTitle, client: client);
     return;
   }
   final doc = card.documentRef;

@@ -703,7 +703,7 @@ void main() {
 
       await t.tap(find.text('Approve'));
       await t.pump(const Duration(milliseconds: 50));
-      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(seconds: 2));
       final sent = jsonDecode(ch.sent.single as String) as Map;
       expect(sent['kind'], 'approve');
       expect(sent['via'], 'desk');
@@ -796,7 +796,7 @@ void main() {
       await t.pump();
       await t.tap(find.text('Answer Staging'));
       await t.pump(const Duration(milliseconds: 50));
-      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(seconds: 2));
       final sent = jsonDecode(ch.sent.single as String) as Map;
       expect(sent['kind'], 'answer');
       expect(sent['value'],
@@ -996,7 +996,7 @@ void main() {
         matching: find.text('Approve'),
       ));
       await t.pump(const Duration(milliseconds: 50));
-      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(seconds: 2));
 
       final sent = jsonDecode(ch.sent.single as String) as Map;
       expect(sent['kind'], 'approve');
@@ -1194,7 +1194,9 @@ class _WsSink implements WebSocketSink {
   _WsSink(this.ch);
   final _WsChannel ch;
   @override
-  void add(dynamic data) => ch.sent.add(data);
+  void add(dynamic data) {
+    if (data != '{"kind":"ping"}') ch.sent.add(data);
+  }
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

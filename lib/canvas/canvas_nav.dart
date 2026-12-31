@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart' show DaemonClient;
 import '../motion_routes.dart';
 import '../media_views.dart' show DaemonScope;
 import '../panel.dart';
@@ -10,7 +11,8 @@ bool _inShell(BuildContext c) => !kMobile && ShellPanelScope.maybeOf(c) != null;
 
 /// Opens a canvas: a tab in the desktop shell, a full page on phone. Without
 /// [canvasId] it opens the workspace canvas, optionally focusing a frame,
-/// element and revision.
+/// element and revision. Pass [client] where no [DaemonScope] is above, as in
+/// a phone chat.
 void openCanvas(
   BuildContext c, {
   String? canvasId,
@@ -18,8 +20,9 @@ void openCanvas(
   String? frameId,
   String? elId,
   int? rev,
+  DaemonClient? client,
 }) {
-  final daemon = DaemonScope.maybeOf(c) ?? DaemonScope.current;
+  final daemon = client ?? DaemonScope.maybeOf(c) ?? DaemonScope.current;
   Widget screen(VoidCallback? close) => CanvasScreen(
         daemonClient: daemon,
         canvasId: canvasId,

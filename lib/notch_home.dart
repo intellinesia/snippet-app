@@ -132,22 +132,15 @@ class NotchHome {
     if (client == null || target == null) return;
     switch ('${args['action']}') {
       case 'deny':
-        await quickSend(
-            client: client,
-            session: target.session,
-            requestId: target.requestId,
-            action: const QuickDeny(via: 'notification'));
-        _push();
+        await _answer(client, target, const QuickDeny(via: 'notification'));
       case final a when a.startsWith('choice:'):
         final value = a.substring(7);
         final q = target.question;
-        await quickSend(
-            client: client,
-            session: target.session,
-            action: QuickAnswer(
-                q.isEmpty || target.more > 0 ? value : '$q\n→ $value',
+        await _answer(
+            client,
+            target,
+            QuickAnswer(q.isEmpty || target.more > 0 ? value : '$q\n→ $value',
                 via: 'notification'));
-        _push();
       case 'open':
         if (target.payload != null) {
           onNotifTap?.call(target.payload!);
@@ -161,6 +154,31 @@ class NotchHome {
           });
         }
     }
+  }
+
+  /// What was not taken joins the notes, since the pill has nowhere to say so.
+  static Future<void> _answer(
+      DaemonClient client, NotchTarget target, QuickAction action) async {
+    var why = 'Open the session to try again.';
+    final sent = await quickSend(
+        client: client,
+        session: target.session,
+        requestId: action is QuickDeny ? target.requestId : null,
+        action: action,
+        onRefused: (w) => why = w);
+    if (sent) {
+      await _push();
+      return;
+    }
+    await remember(
+        title: 'Answer not sent',
+        subtitle: why,
+        kind: 'error',
+        payload: {
+          'kind': 'error',
+          'url': client.baseUrl,
+          'session': target.session,
+        });
   }
 }
 

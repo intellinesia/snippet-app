@@ -23,6 +23,7 @@ import '../screens/artifact_viewer.dart' show CsvTable;
 import '../theme.dart';
 import '../widgets.dart';
 import 'brief_disclosure.dart' show CardMarkdownBody;
+import 'chat_style.dart' show kUserBubbleShare;
 import 'desktop_rich_cards.dart' show DesktopRichButton;
 import 'message_items.dart';
 
@@ -678,8 +679,14 @@ class _NoteLinks extends StatelessWidget {
 /// already show.
 class MessageItemTiles extends StatelessWidget {
   const MessageItemTiles(
-      {super.key, required this.items, required this.filesShown});
+      {super.key,
+      required this.items,
+      required this.filesShown,
+      this.end = false});
   final MessageItems items;
+
+  /// On the right, no wider than a bubble.
+  final bool end;
 
   /// The message's own attachments already draw its files.
   final bool filesShown;
@@ -691,9 +698,20 @@ class MessageItemTiles extends StatelessWidget {
       ];
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => end
+      ? LayoutBuilder(
+          builder: (_, box) => Align(
+              alignment: Alignment.centerRight,
+              child: ConstrainedBox(
+                  constraints:
+                      BoxConstraints(maxWidth: box.maxWidth * kUserBubbleShare),
+                  child: _column())))
+      : _column();
+
+  Widget _column() => Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment:
+            end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
           for (final (i, item)
               in of(items, filesShown: filesShown).indexed) ...[
@@ -741,7 +759,7 @@ class WithItems extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (this.child != null) ...[words, const SizedBox(height: 8)],
-        MessageItemTiles(items: items, filesShown: filesShown),
+        MessageItemTiles(items: items, filesShown: filesShown, end: end),
       ],
     );
   }
