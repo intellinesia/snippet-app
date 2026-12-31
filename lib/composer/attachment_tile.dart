@@ -114,7 +114,7 @@ class ComposerAttachmentTile extends StatelessWidget {
   final VoidCallback? onRetry;
   bool get _failed => onRetry != null;
 
-  /// The picture itself shows; anything else has an icon.
+  /// Desktop shows the picture itself; anything else is a named chip.
   bool get _shown => isImage && !_failed && !missing;
 
   static const side = 56.0;
@@ -122,8 +122,7 @@ class ComposerAttachmentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!kMobile) return _DesktopTile(tile: this);
-    return Align(
-        alignment: Alignment.topCenter, child: _PhoneTile(tile: this));
+    return _PhoneTile(tile: this);
   }
 
   static String _bytes(int b) => b < 1024
@@ -364,11 +363,11 @@ class _PhoneTile extends StatelessWidget {
             child:
                 Center(child: AppIcon('play', size: 13, color: AppColors.fg1)),
           )
-        : tile.icon != null
-            ? AppIcon(tile.icon!, size: 22, color: AppColors.fg2)
-            : tile.isImage || tile.missing
-                ? AppIcon(tile.missing ? 'file' : 'image',
-                    size: 22, color: AppColors.fg2)
+        : tile.isImage || tile.missing
+            ? AppIcon(tile.missing ? 'file' : 'image',
+                size: 22, color: AppColors.fg2)
+            : tile.icon != null
+                ? AppIcon(tile.icon!, size: 22, color: AppColors.fg2)
                 : FileGlyph(tile.name, size: 24);
     return ColoredBox(
       color: AppColors.surface2,
