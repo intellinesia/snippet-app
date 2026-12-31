@@ -546,14 +546,20 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       for (final a in storedMessageItems(item.meta))
         if (a.attach && !a.isFile) a
     ];
-    final others = files.length - images.length + cards.length;
     final envelope = queuedEnvelopeLabel(text);
+    // Alone, a card gives the row its name, so it is not counted beside it.
+    final named = envelope == null &&
+        text.isEmpty &&
+        files.isEmpty &&
+        cards.isNotEmpty;
+    final others =
+        files.length - images.length + cards.length - (named ? 1 : 0);
     final label = envelope ??
         (text.isNotEmpty
             ? text.replaceAll('\n', ' ')
             : images.isNotEmpty
                 ? (images.length == 1 ? 'Image' : '${images.length} images')
-                : cards.isNotEmpty && files.isEmpty
+                : named
                     ? messageItemTitle(cards.first)
                     : 'Attachment');
     final dpr = MediaQuery.devicePixelRatioOf(context);

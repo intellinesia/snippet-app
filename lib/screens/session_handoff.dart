@@ -191,11 +191,19 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   /// The note [field] with what goes along: a strip over it, a + beside it.
   /// [frame] draws the box around the button and the field together.
   Widget _noteBox(Widget field, {Widget Function(Widget row)? frame}) {
-    final row = Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-      ItemsPlusButton(_items),
-      const SizedBox(width: 6),
-      Expanded(child: field),
-    ]);
+    // In a tall box the + sits under the words, as in a message box.
+    final row = frame != null
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(padding: const EdgeInsets.only(left: 14), child: field),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: ItemsPlusButton(_items)),
+          ])
+        : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            ItemsPlusButton(_items),
+            const SizedBox(width: 6),
+            Expanded(child: field),
+          ]);
     return ListenableBuilder(
         listenable: _items,
         builder: (context, _) => Column(
@@ -311,13 +319,13 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
           leading: AgentMochi(a.id, size: 24),
           onTap: _busy ? () {} : () => setState(() => _selected = a.id),
         ),
-      const SpecLabel('Note for Lead'),
+      SpecLabel('Note for ${_pickedName ?? 'the new owner'}'),
       Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: _noteBox(
               TextField(
                 controller: _note,
-                minLines: 3,
+                minLines: 2,
                 maxLines: 6,
                 style: sans(15, color: AppColors.fg1),
                 cursorColor: AppColors.fg1,
@@ -329,7 +337,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
               ),
               frame: (row) => Container(
                   constraints: const BoxConstraints(minHeight: 92),
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(2, 12, 12, 4),
                   decoration: BoxDecoration(
                       color: AppColors.surface2,
                       borderRadius: BorderRadius.circular(10)),

@@ -7,6 +7,7 @@ import 'markdown_preview.dart';
 import 'tool_surface.dart';
 import 'clock.dart';
 import 'platform.dart' show kMobile;
+import 'chat/message_items.dart' show hasAttachedItem;
 
 /// A saved daemon connection (one `snippet serve` instance).
 class Instance {
@@ -967,7 +968,10 @@ class HarnessState {
       queuedInputs: (j['queued_inputs'] is List)
           ? (j['queued_inputs'] as List)
               .map(QueuedInput.fromJson)
-              .where((item) => item.id.isNotEmpty && item.text.isNotEmpty)
+              // One that is only a note or something from Snippet has no words.
+              .where((item) =>
+                  item.id.isNotEmpty &&
+                  (item.text.isNotEmpty || hasAttachedItem(item.meta)))
               .toList()
           : const [],
       counts: j['counts'] is Map
