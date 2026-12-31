@@ -743,7 +743,7 @@ class DeskFilterChip extends StatelessWidget {
       builder: (context, state) => AnimatedContainer(
         duration: deskFade(context),
         constraints: const BoxConstraints(minHeight: 30),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: FillDecoration(
             color: selected
                 ? Desk.selectedFill

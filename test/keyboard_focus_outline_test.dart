@@ -31,7 +31,9 @@ void main() {
           onTap: node.requestFocus,
           builder: (_, state) {
             lit[name] = state.focus;
-            return SizedBox(width: 80, height: 40, child: Text(name));
+            // Icon-only, so it keeps a tip: one with its words shown has none.
+            return Semantics(
+                label: name, child: const SizedBox(width: 80, height: 40));
           },
         ),
       );
@@ -61,7 +63,7 @@ void main() {
 
   testWidgets('a click takes focus with no outline and no tooltip', (t) async {
     await show(t);
-    await t.tap(find.text('one'));
+    await t.tap(find.bySemanticsLabel('one'));
     await t.pump(const Duration(seconds: 1));
     expect(first.hasFocus, isTrue);
     expect(lit['one'], isFalse);
