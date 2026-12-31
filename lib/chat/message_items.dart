@@ -213,6 +213,34 @@ String messageItemProblem(FormatException error) {
   return 'An item with this message cannot be sent. Remove it and add it again.';
 }
 
+/// The service's item codes in the writer's words; its own name ids and
+/// sources. Null for any other refusal.
+String? messageItemRefusal(Object? code) => switch (code) {
+      'source_unavailable' ||
+      'item_not_saved' =>
+        'An attached file is no longer available. Remove it and add it again.',
+      'items_unsupported' => 'Attachments cannot be sent here.',
+      'invalid_voice_note' => 'This voice note cannot be sent here.',
+      'nothing_visible' ||
+      'too_many_items' ||
+      'missing_item' ||
+      'missing_id' ||
+      'invalid_id' ||
+      'duplicate_id' ||
+      'missing_source' ||
+      'conflicting_sources' ||
+      'invalid_reference' ||
+      'title_too_long' ||
+      'note_too_large' ||
+      'extra_too_large' ||
+      'source_not_shared' ||
+      'invalid_meta' =>
+        messageItemProblem(FormatException('$code')),
+      'circular_items' =>
+        messageItemProblem(const FormatException('item_cycle')),
+      _ => null,
+    };
+
 /// Words in a message that open an item. [start] and [end] cover the whole
 /// link, [label] is the words as written.
 typedef MessageItemLink = ({String id, int start, int end, String label});

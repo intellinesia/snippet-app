@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/session_quick_send.dart' show refusalWords;
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/chat/message_items.dart';
@@ -288,5 +289,17 @@ void main() {
       'A link in your words opens an item that is not here. '
           'Remove the link or add the item.',
     ]);
+  });
+
+  test('a refusal reaches the writer without codes or ids', () {
+    expect(
+        DaemonClient.errorDetail(
+            '{"error":"source_unavailable","message":"upload `ab12` is gone"}'),
+        'An attached file is no longer available. Remove it and add it again.');
+    expect(DaemonClient.errorDetail('{"error":"room is closed"}'),
+        'room is closed');
+    expect(refusalWords('the words link to missing item `item1`', 'missing_item'),
+        isNot(contains('item1')));
+    expect(refusalWords('it is archived'), 'It is archived.');
   });
 }
