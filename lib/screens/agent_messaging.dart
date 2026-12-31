@@ -2359,7 +2359,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               key: bubbleKey,
               mine: mine,
               boxed: card == null,
-              wide: card is ArtifactStack,
+              wide: card is ArtifactStack || card is DeskApprovalCard,
               name: mine ? 'You' : widget.agentName,
               faceId: mine ? null : widget.agentId,
               firstOfRun: head,

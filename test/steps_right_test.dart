@@ -124,6 +124,22 @@ void main() {
     expect(find.textContaining('make test'), findsNothing);
   });
 
+  testWidgets('the glass goes when its chat goes, so it never covers another',
+      variant: mac, (t) async {
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1000, 800);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_app(const _Chat('Done.')));
+    await t.tap(find.text('2'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('make test'), findsOneWidget);
+    // Another chat takes its place under the same window.
+    await t.pumpWidget(_app(const Text('Another chat')));
+    await t.pumpAndSettle();
+    expect(find.text('Another chat'), findsOneWidget);
+    expect(find.textContaining('make test'), findsNothing);
+  });
+
   testWidgets('a failed kind keeps its own circle past the first ones',
       variant: mac, (t) async {
     t.view.devicePixelRatio = 1;
