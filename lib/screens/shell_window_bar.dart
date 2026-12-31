@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../desk/desk_faces.dart' show DeskFaces, DeskWorkingDot;
 import '../desk/desk_rail.dart' show deskFocusRing;
-import '../desk/desk_press.dart';
 import '../desk/desk_tip.dart';
 import '../desk_tokens.dart';
 import '../keyboard_moves.dart';
@@ -227,71 +226,71 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
               if (mark.words case final said?) said,
             ].join(', '),
             child: SizedBox(
-            key: widget.chipKey,
-            height: scaledChrome(context, 30),
-            width: widget.width,
-            // Pill: the active tab is a filled plate, others are bare text.
-            child: Center(
-              child: Container(
-                height: scaledChrome(context, 28),
-                decoration: BoxDecoration(
-                  color: active
-                      ? PaneRow.tabPlate
-                      : (_hover || keyFocus)
-                          ? AppColors.hoverPlate
-                          : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                foregroundDecoration: deskFocusRing(keyRing, 8),
-                padding: const EdgeInsets.only(left: 10),
-                child: Row(children: [
-                  if (lead != null) ...[
-                    SizedBox(
-                        width: scaledChrome(
-                            context, group == null ? 16 : _groupFaceWidth),
-                        child: Center(child: lead)),
-                    const SizedBox(width: 6),
-                  ],
-                  Expanded(
-                    child: ExcludeSemantics(
-                      child: Text(
-                        _label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(13,
-                            weight: active ? W.label : W.body,
-                            color: active ? AppColors.fg1 : AppColors.fg2),
+              key: widget.chipKey,
+              height: scaledChrome(context, 30),
+              width: widget.width,
+              // Pill: the active tab is a filled plate, others are bare text.
+              child: Center(
+                child: Container(
+                  height: scaledChrome(context, 28),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? PaneRow.tabPlate
+                        : (_hover || keyFocus)
+                            ? AppColors.hoverPlate
+                            : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  foregroundDecoration: deskFocusRing(keyRing, 8),
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Row(children: [
+                    if (lead != null) ...[
+                      SizedBox(
+                          width: scaledChrome(
+                              context, group == null ? 16 : _groupFaceWidth),
+                          child: Center(child: lead)),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          _label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(13,
+                              weight: active ? W.label : W.body,
+                              color: active ? AppColors.fg1 : AppColors.fg2),
+                        ),
                       ),
                     ),
-                  ),
-                  if (closable)
-                    Opacity(
-                      opacity: showClose ? 1 : 0,
-                      // Its own node, so the tab's name doesn't absorb it.
-                      child: Semantics(
-                        container: true,
-                        child: IconName(
-                        'Close $_label',
-                        child: TapDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: showClose ? widget.onClose : null,
-                          child: SizedBox(
-                            width: scaledChrome(context, 28),
-                            height: double.infinity,
-                            child: Center(
-                              child:
-                                  AppIcon('x', size: 12, color: AppColors.fg2),
+                    if (closable)
+                      Opacity(
+                        opacity: showClose ? 1 : 0,
+                        // Its own node, so the tab's name doesn't absorb it.
+                        child: Semantics(
+                          container: true,
+                          child: IconName(
+                            'Close $_label',
+                            child: TapDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: showClose ? widget.onClose : null,
+                              child: SizedBox(
+                                width: scaledChrome(context, 28),
+                                height: double.infinity,
+                                child: Center(
+                                  child: AppIcon('x',
+                                      size: 12, color: AppColors.fg2),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      ),
-                    )
-                  else
-                    const SizedBox(width: 10),
-                ]),
+                      )
+                    else
+                      const SizedBox(width: 10),
+                  ]),
+                ),
               ),
-            ),
             ),
           ),
         ),
@@ -366,22 +365,17 @@ class MainTabsStrip extends StatefulWidget {
 }
 
 class _MainTabsStripState extends State<MainTabsStrip> {
-
   /// Right-click on a tab: the native actions for it, at the pointer.
   Future<void> _tabMenu(ShellTab t, Offset point) async {
     final closable = widget.canCloseTab(t);
-    final pick = await showAppMenu<String>(context,
-        point: point,
-        items: [
-          appMenuItem(value: 'open', icon: 'right', label: 'Show tab'),
-          if (closable)
-            appMenuItem(value: 'close', icon: 'x', label: 'Close tab'),
-          if (widget.onCloseOthers != null)
-            appMenuItem(
-                value: 'others', icon: 'layers', label: 'Close other tabs'),
-          if (widget.onCloseAll != null)
-            appMenuItem(value: 'all', icon: 'x', label: 'Close all tabs'),
-        ]);
+    final pick = await showAppMenu<String>(context, point: point, items: [
+      appMenuItem(value: 'open', icon: 'right', label: 'Show tab'),
+      if (closable) appMenuItem(value: 'close', icon: 'x', label: 'Close tab'),
+      if (widget.onCloseOthers != null)
+        appMenuItem(value: 'others', icon: 'layers', label: 'Close other tabs'),
+      if (widget.onCloseAll != null)
+        appMenuItem(value: 'all', icon: 'x', label: 'Close all tabs'),
+    ]);
     switch (pick) {
       case 'open':
         widget.onActivateTab(t);
@@ -397,12 +391,50 @@ class _MainTabsStripState extends State<MainTabsStrip> {
 
   static const _gap = 4.0;
 
-  /// The narrowest a tab gets beside others: its mark and enough of its name
-  /// to read. Past that, tabs go under the arrow.
+  /// The narrowest a tab gets: its mark and enough of its name to read.
+  /// Past that, the row scrolls.
   static const _least = 112.0;
 
-  /// Room the arrow takes for its count beside it.
-  static const _countWidth = 22.0;
+  /// Room kept clear at the row's end, so there is always somewhere to
+  /// double-click for a new session and to drag the window by.
+  static const _keepClear = 48.0;
+
+  /// How far the soft fade at an edge with more tabs past it reaches.
+  static const _fade = 28.0;
+
+  /// While the pointer is over the row, closing tabs doesn't pull the plus
+  /// in from under it: the row keeps its width until the pointer leaves.
+  double? _held;
+  bool _inside = false;
+
+  /// Whether there are tabs past each edge, for the fades.
+  (bool, bool) _edges = (false, false);
+
+  void _readEdges() {
+    if (!mounted || !_scroll.hasClients) return;
+    final at = _scroll.position;
+    if (!at.hasContentDimensions) return;
+    final now = (
+      at.pixels > at.minScrollExtent + 0.5,
+      at.pixels < at.maxScrollExtent - 0.5
+    );
+    if (now != _edges) setState(() => _edges = now);
+  }
+
+  /// A mouse wheel turns up and down; over this row it moves the tabs
+  /// sideways. A trackpad's sideways swipe the row takes as it is.
+  void _wheel(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent || !_scroll.hasClients) return;
+    final d = e.scrollDelta.dx != 0 ? e.scrollDelta.dx : e.scrollDelta.dy;
+    if (d == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+      if (!_scroll.hasClients) return;
+      final at = _scroll.position;
+      final x = (at.pixels + d).clamp(at.minScrollExtent, at.maxScrollExtent);
+      if (x != at.pixels) at.jumpTo(x);
+    });
+  }
+
   final _own = ScrollController();
   ScrollController get _scroll => widget.controller ?? _own;
 
@@ -416,11 +448,13 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_readEdges);
     WidgetsBinding.instance.addPostFrameCallback((_) => _ready = true);
   }
 
   @override
   void dispose() {
+    _scroll.removeListener(_readEdges);
     _own.dispose();
     super.dispose();
   }
@@ -428,6 +462,10 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   @override
   void didUpdateWidget(MainTabsStrip old) {
     super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      (old.controller ?? _own).removeListener(_readEdges);
+      _scroll.addListener(_readEdges);
+    }
     final now = {for (final t in widget.tabs) t.key};
     final before = old.tabs;
     for (var i = 0; i < before.length; i++) {
@@ -436,33 +474,6 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     }
     _leaving.removeWhere((k, _) => now.contains(k));
   }
-
-  /// Every open tab by name, and the ways to close several.
-  Future<void> _openAll(BuildContext anchor) async {
-    final go = await showAppMenu<VoidCallback>(anchor,
-        anchor: anchor,
-        below: true,
-        alignEnd: true,
-        items: [
-          for (final t in widget.tabs)
-            appMenuItem(
-                value: () => widget.onActivateTab(t),
-                label: tabName(t),
-                detail: _markOf(t).words,
-                selected: t == widget.activeTab),
-          if (widget.onCloseOthers != null || widget.onCloseAll != null)
-            const PopupMenuDivider(height: 9),
-          if (widget.onCloseOthers case final close?)
-            appMenuItem(value: close, label: 'Close other tabs'),
-          if (widget.onCloseAll case final close?)
-            appMenuItem(value: close, label: 'Close all tabs'),
-        ]);
-    go?.call();
-  }
-
-  TabMark _markOf(ShellTab t) => tabMark(widget.statusForTab(t),
-      unread: widget.unreadFor?.call(t) ?? false,
-      asks: t.isLead && widget.mcAttentionCount > 0);
 
   Widget _drag(ShellTab t, Widget chip) {
     if (!(widget.draggable?.call(t) ?? false)) return chip;
@@ -487,15 +498,15 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     final extra = tabGroupAgentIds(t) == null ? 0 : _groupFaceWidth - 16;
     // The chip's own room: 10 before, its mark and 6 after it, and the
     // close button, so a name that fits is never cut.
-    final chrome = 10 + scaledChrome(context, 16) + 6 + scaledChrome(context, 28);
-    return (painter.width + chrome + 2 + extra)
-        .clamp(_least, 200.0)
-        .toDouble();
+    final chrome =
+        10 + scaledChrome(context, 16) + 6 + scaledChrome(context, 28);
+    return (painter.width + chrome + 2 + extra).clamp(_least, 200.0).toDouble();
   }
 
-  /// Brings the tab in front into view when it or the room changes.
+  /// Brings the tab in front into view when it or the room changes. Closing
+  /// other tabs leaves the row where it is.
   void _reveal(double from, double to, double room) {
-    final now = (widget.activeTab?.key, widget.tabs.length, room);
+    final now = (widget.activeTab?.key, 0, room);
     if (now == _revealed) return;
     final first = _revealed == null;
     _revealed = now;
@@ -528,69 +539,21 @@ class _MainTabsStripState extends State<MainTabsStrip> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final all = widget.tabs;
-        final natural = {for (final t in all) t.key: _tabWidth(context, t)};
-        final ends = 2 * (scaledChrome(context, 28) + 2);
-        final count = scaledChrome(context, _countWidth);
-        final full = (box.maxWidth - ends).clamp(0.0, double.infinity);
-        // The tab in front always shows in full. The others keep a width
-        // their names can be read at; those that don't fit go under the
-        // arrow at the right, which counts them, so the row never scrolls.
-        final front = all.indexWhere((t) => t == widget.activeTab);
-        final frontW = front < 0
-            ? 0.0
-            : math.min(natural[all[front].key]!, math.max(0.0, full - _gap));
-        double least(ShellTab t) => math.min(natural[t.key]!, _least);
-        final picked = <int>{if (front >= 0) front};
-        var used = front < 0 ? 0.0 : frontW + _gap;
-        for (var pass = 0; pass < 2; pass++) {
-          picked.removeWhere((i) => i != front);
-          used = front < 0 ? 0.0 : frontW + _gap;
-          // A row with tabs left over gives the arrow room for its count.
-          final room = pass == 0 ? full : full - count;
-          for (final (i, t) in all.indexed) {
-            if (i == front) continue;
-            final w = least(t) + _gap;
-            if (used + w > room + 0.5) break;
-            picked.add(i);
-            used += w;
-          }
-          if (picked.length == all.length) break;
-        }
-        final hidden = all.length - picked.length;
-        final room = hidden > 0 ? full - count : full;
-        final tabs = [
-          for (final (i, t) in all.indexed)
-            if (picked.contains(i)) t,
-        ];
-        // What room is left goes back to the shortened names, evenly, as far
-        // as each one's full length.
-        final widths = {
-          for (final t in tabs)
-            t.key: t == widget.activeTab ? frontW : least(t),
-        };
-        var spare = room - used;
-        for (var pass = 0; pass < 4 && spare > 0.5; pass++) {
-          final short = [
-            for (final t in tabs)
-              if (t != widget.activeTab && widths[t.key]! < natural[t.key]! - 0.5)
-                t,
-          ];
-          if (short.isEmpty) break;
-          final give = spare / short.length;
-          for (final t in short) {
-            final w = widths[t.key]!;
-            final next = math.min(natural[t.key]!, w + give);
-            spare -= next - w;
-            widths[t.key] = next;
-          }
-        }
+        final tabs = widget.tabs;
+        // Every open tab shows, each at its own width, and the row scrolls
+        // sideways when they don't all fit.
+        final widths = {for (final t in tabs) t.key: _tabWidth(context, t)};
+        final plus = scaledChrome(context, 28) + 4;
+        final room =
+            (box.maxWidth - plus - _keepClear).clamp(0.0, double.infinity);
         var from = 0.0, to = 0.0, at = 0.0;
         for (final t in tabs) {
           final w = widths[t.key]!;
           if (t == widget.activeTab) (from, to) = (at, at + w);
           at += w + _gap;
         }
+        final length = math.min(at, room);
+        if (_inside) _held = math.max(_held ?? 0, length);
         _reveal(from, to, room);
 
         Widget chip(ShellTab t, {bool leaving = false}) => _TabSlot(
@@ -632,82 +595,75 @@ class _MainTabsStripState extends State<MainTabsStrip> {
           shown.insert(i.clamp(0, shown.length), chip(t, leaving: true));
         }
 
-        return Row(children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: room),
-            child: SingleChildScrollView(
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              child: Row(children: shown),
+        final (fadeLeft, fadeRight) = _edges;
+        final strip = NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _readEdges());
+            return false;
+          },
+          child: Listener(
+            onPointerSignal: _wheel,
+            child: ShaderMask(
+              key: const ValueKey('tab-strip-fade'),
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) {
+                final f = r.width <= 0 ? 0.0 : (_fade / r.width).clamp(0.0, .4);
+                const solid = Color(0xFFFFFFFF), clear = Color(0x00FFFFFF);
+                return LinearGradient(colors: [
+                  fadeLeft ? clear : solid,
+                  solid,
+                  solid,
+                  fadeRight ? clear : solid,
+                ], stops: [
+                  0,
+                  f,
+                  1 - f,
+                  1
+                ]).createShader(r);
+              },
+              child: SingleChildScrollView(
+                key: const ValueKey('tab-strip-scroll'),
+                controller: _scroll,
+                scrollDirection: Axis.horizontal,
+                child: Row(children: shown),
+              ),
             ),
           ),
-          Center(
-            child: IconBtn('plus',
-                size: 28,
-                iconSize: 16,
-                tooltip: 'New session',
-                onTap: widget.onNewSession),
-          ),
-          Expanded(
-            child: GestureDetector(
-              key: const ValueKey('tab-strip-empty-space'),
-              behavior: HitTestBehavior.opaque,
-              onDoubleTap: widget.onNewSession,
-              child: const SizedBox.expand(),
+        );
+
+        return MouseRegion(
+          onEnter: (_) => _inside = true,
+          onExit: (_) {
+            _inside = false;
+            if (_held != null) setState(() => _held = null);
+          },
+          child: Row(children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                  minWidth: math.min(_held ?? 0, room), maxWidth: room),
+              child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: 1,
+                  child: strip),
             ),
-          ),
-          Center(
-            child: Builder(
-              builder: (anchor) => hidden == 0
-                  ? IconBtn('chevron-down',
-                      size: 28,
-                      iconSize: 16,
-                      tooltip: 'All tabs',
-                      onTap: () => _openAll(anchor))
-                  : _MoreTabs(
-                      key: const ValueKey('tab-strip-more'),
-                      count: hidden,
-                      onTap: () => _openAll(anchor)),
+            Center(
+              child: IconBtn('plus',
+                  size: 28,
+                  iconSize: 16,
+                  tooltip: 'New session',
+                  onTap: widget.onNewSession),
             ),
-          ),
-        ]);
+            Expanded(
+              child: GestureDetector(
+                key: const ValueKey('tab-strip-empty-space'),
+                behavior: HitTestBehavior.opaque,
+                onDoubleTap: widget.onNewSession,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ]),
+        );
       });
-}
-
-/// The arrow at the right end when some tabs don't fit: how many are under
-/// it, then the arrow. It opens the list of every tab.
-class _MoreTabs extends StatelessWidget {
-  const _MoreTabs({super.key, required this.count, required this.onTap});
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => DeskTip(
-        title: count == 1 ? '1 more tab' : '$count more tabs',
-        child: DeskPress(
-          onTap: onTap,
-          label: count == 1 ? '1 more tab' : '$count more tabs',
-          builder: (context, state) => Container(
-            height: scaledChrome(context, 28),
-            padding: const EdgeInsets.only(left: 8, right: 6),
-            decoration: BoxDecoration(
-              color: state.lit
-                  ? AppColors.fg1.withValues(alpha: 0.06)
-                  : null,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('$count',
-                  style: sans(12.5,
-                      weight: W.label,
-                      color: AppColors.fg2,
-                      tabular: true)),
-              const SizedBox(width: 3),
-              AppIcon('chevron-down', size: 16, color: AppColors.fg2),
-            ]),
-          ),
-        ),
-      );
 }
 
 /// A tab's slot: grows in when opened, shrinks out when closed.
