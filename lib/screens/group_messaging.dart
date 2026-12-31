@@ -1,5 +1,7 @@
 import '../error_text.dart';
 import '../desk/reader/picture_stack.dart' show StackItem;
+import '../desk/reader/density.dart'
+    show kTranscriptSide, kTranscriptTop, kTranscriptEnd;
 import '../desk/reader/artifact_stack.dart' show ArtifactStack, PhoneArtifactRow;
 import '../media_views.dart' show openMedia;
 import '../chat/desk_reply_box.dart';
@@ -32,7 +34,6 @@ import '../drafts.dart';
 import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_bubble.dart';
-import '../desk/reader/reader_post.dart';
 import '../desk/reader/reader_search.dart';
 import '../desktop_pick.dart';
 import '../markdown_preview.dart';
@@ -2129,44 +2130,16 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     return first;
   }
 
-  static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
   static DateTime? _eventTime(CoordinationEvent e) =>
       DateTime.tryParse(e.createdAt)?.toLocal();
 
-  static (String, String) _dayTimeStamp(DateTime t) {
-    final now = DateTime.now();
-    final days = DateTime(now.year, now.month, now.day)
-        .difference(DateTime(t.year, t.month, t.day))
-        .inDays;
-    final day = !kMobile
-        ? chatDayLabel(t)
-        : switch (days) {
-            0 => 'Today',
-            1 => 'Yesterday',
-            > 1 && < 7 => _weekdays[t.weekday - 1],
-            _ => t.year == now.year
-                ? '${t.day} ${_months[t.month - 1]}'
-                : '${t.day} ${_months[t.month - 1]} ${t.year}',
-          };
-    return (day, wallClock(t));
+  static (String, String, DateTime) _dayTimeStamp(DateTime t) {
+    // The same wording for the day on every screen.
+    final day = phoneDayLabel(t);
+    return (day, wallClock(t), t);
   }
 
   ({
@@ -2250,7 +2223,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   Widget _body({required bool hideChrome}) {
     final topPad = !kMobile
-        ? kReaderGap
+        ? kTranscriptTop
         : hideChrome
             ? 12.0
             : StageBar.height;
@@ -2348,7 +2321,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           padding: kMobile
               ? EdgeInsets.fromLTRB(S.s16, topPad, S.s16, S.s16)
               // With the composer's own 8, the last line ends 22 above it.
-              : EdgeInsets.fromLTRB(24, topPad, 24, 14),
+              : EdgeInsets.fromLTRB(kTranscriptSide, topPad,
+                  kTranscriptSide, kTranscriptEnd),
           itemCount: items.length + offset,
           findChildIndexCallback: (key) => rowIndex[key],
           itemBuilder: (_, raw) {
@@ -2523,7 +2497,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     ThreadItem rowItem, {
     Widget? card,
     required int index,
-    required (String, String)? stamp,
+    required (String, String, DateTime)? stamp,
     List<ReactionGroup> reactions = const [],
     Map<String, CoordinationEvent> byId = const {},
     String? prevId,
@@ -2548,7 +2522,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (stamp != null) _dayDivider(stamp),
+            if (stamp != null) _dayDivider(stamp.$3),
             GroupNotice(
               text: sys,
               handoffBrief: groupHandoffBrief(e),
@@ -2668,7 +2642,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         crossAxisAlignment:
             mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
-          if (stamp != null) _dayDivider(stamp),
+          if (stamp != null) _dayDivider(stamp.$3),
           if (quoteFirst)
             Padding(
               padding: const EdgeInsets.only(top: 2),
@@ -2793,7 +2767,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     CoordinationEvent e, {
     required Widget? card,
     required bool mine,
-    required (String, String)? stamp,
+    required (String, String, DateTime)? stamp,
     required double topGap,
     required bool first,
     required List<ReactionGroup> reactions,
@@ -2823,7 +2797,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (stamp != null) _dayDivider(stamp),
+          if (stamp != null) _dayDivider(stamp.$3),
           MessageBubbleInteractive(
             text: e.body,
             mine: mine,
@@ -2933,14 +2907,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         child: ChatBubble(mine: true, first: first, tail: tail, child: body),
       );
 
-  /// Phone: the day alone, one 12pt line, 16 above and below.
-  Widget _dayDivider((String, String) stamp) => kMobile
-      ? Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Center(
-              child: Text(stamp.$1,
-                  style: sans(12, color: AppColors.fg3, tabular: true))))
-      : ChatDayDivider(stamp.$1);
+  /// The day marker, as in every chat.
+  Widget _dayDivider(DateTime at) => ChatDayLine(at);
 
   // Cards share the bubbles' lane: same avatar column, same width cap.
   Widget _rowFor({
@@ -3027,8 +2995,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               input: _input,
               focus: _inputFocus,
               fieldKey: _inputFieldKey,
+              // "Message" as in every chat; the desktop adds how to address
+              // one agent.
               hint: kMobile
-                  ? 'Reply to $_title'
+                  ? 'Message $_title'
                   : 'Message $_title, @ to address one',
               highlight: dragging,
               quietCapsule: true,

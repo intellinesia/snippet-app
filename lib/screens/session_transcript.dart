@@ -397,7 +397,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           child: Padding(
               padding: EdgeInsets.only(
                   top: gapTo(_kindOf(item)),
-                  bottom: identical(item, view.items.last) ? 5 : 0),
+                  bottom: 0),
               child: row),
         ));
         before = item;
@@ -420,7 +420,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           child: Padding(
               padding: EdgeInsets.only(
                   top: _deskGap(before, item),
-                  bottom: identical(item, view.items.last) ? 5 : 0),
+                  bottom: 0),
               child: _deskRow(item, events,
                   before: kCompactTools && _quietWork(before) ? said : before)),
         ));
@@ -443,7 +443,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       out.add(KeyedSubtree(
         key: ValueKey(key),
         child: Padding(
-          padding: const EdgeInsets.only(top: kBubbleTurnGap, bottom: 5),
+          padding: const EdgeInsets.only(top: kBubbleTurnGap),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -686,7 +686,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           group: group,
         );
       case DayItem day:
-        return ChatDayDivider(chatDayLabel(day.when));
+        return ChatDayLine(day.when);
       case QuestionRecordItem(:final event, :final answer) when kTightChat:
         return _QuestionRecord(event,
             answer: answer,
@@ -1286,7 +1286,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                       messageId: messageId)),
         );
       case DayItem d:
-        return _PhoneDayLine(d.when);
+        return ChatDayLine(d.when);
       case AgentReplyItem(:final text, :final quiet):
         if (quiet) return QuietAside(text: text);
         if (!leadPhone) return Bubble(mine: false, text: text);
@@ -2146,55 +2146,6 @@ String _nearestTime(List<Map<String, dynamic>> events, int idx) {
 }
 
 /// A quiet centred "Today" above the day's first message.
-class _PhoneDayLine extends StatelessWidget {
-  const _PhoneDayLine(this.at);
-  final DateTime at;
-
-  @override
-  Widget build(BuildContext context) {
-    final n = DateTime.now();
-    final days = DateTime(n.year, n.month, n.day)
-        .difference(DateTime(at.year, at.month, at.day))
-        .inDays;
-    const week = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday'
-    ];
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec'
-    ];
-    final day = days == 0
-        ? 'Today'
-        : days == 1
-            ? 'Yesterday'
-            : days < 7
-                ? week[at.weekday - 1]
-                : '${at.day} ${months[at.month - 1]}';
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Center(
-        child: Text(day, style: sans(12, color: AppColors.fg3, tabular: true)),
-      ),
-    );
-  }
-}
-
 /// The live sheet's steps: the dock run while it is in flight, then its last
 /// steps once the turn ends.
 class _LiveBatch implements ValueListenable<ToolBatch> {

@@ -425,7 +425,7 @@ void main() {
       ]),
     );
     expect(find.text('10:00'), findsNothing);
-    expect(find.byType(ChatSystemLine), findsOneWidget);
+    expect(find.byType(ChatDayLine), findsOneWidget);
     // The list is reversed, so build order runs newest first.
     ChatBubble of(String text) => t.widget<ChatBubble>(
         find.ancestor(of: find.text(text), matching: find.byType(ChatBubble)));
