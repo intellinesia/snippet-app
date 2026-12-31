@@ -257,14 +257,19 @@ class _ArtifactStackState extends State<ArtifactStack> {
             client: widget.client,
             items: widget.items,
             plain: _plain,
-            // A picture that shows itself needs no name under it; one that
-            // didn't load keeps its name, as documents and pages do.
+            // A preview that shows its content needs no name under it; one
+            // with nothing to show keeps its name.
             picture: (item) {
               final a = widget.artifacts[item.path];
               if (a == null) return mediaKindOf(item.path) == MediaKind.image;
-              return const {'image', 'svg', 'canvas'}
-                      .contains(effectiveKind(a)) &&
-                  !_noPreview.contains(item.path);
+              return !_plain(item);
+            },
+            // Pictures sit in a light print frame; pages, documents and
+            // videos keep only the thin outline.
+            framed: (item) {
+              final a = widget.artifacts[item.path];
+              if (a == null) return mediaKindOf(item.path) == MediaKind.image;
+              return const {'image', 'svg'}.contains(effectiveKind(a));
             },
             onOpen: (item) {
               final a = widget.artifacts[item.path];
@@ -347,7 +352,6 @@ class _ArtifactCover extends StatefulWidget {
       required this.artifact,
       required this.small,
       required this.onSize,
-      this.onText,
       required this.onLost});
   final DaemonClient client;
   final StackArtifact artifact;
@@ -355,7 +359,6 @@ class _ArtifactCover extends StatefulWidget {
   final ValueChanged<Size> onSize;
 
   /// The text a document, code or table preview shows.
-  final ValueChanged<String>? onText;
 
   /// The preview could not load: the stack shows the small card instead.
   final VoidCallback onLost;
@@ -385,8 +388,6 @@ class _ArtifactCoverState extends State<_ArtifactCover> {
         // The page or the video gives its own shape as it draws.
       } else if (d.url != null) {
         _measure(d.url!);
-      } else if (d.text != null) {
-        widget.onText?.call(d.text!);
       }
     }, onError: (_) {
       if (mounted) widget.onLost();
@@ -540,31 +541,44 @@ class ArtifactTextPreview extends StatelessWidget {
   Widget build(BuildContext context) => ColoredBox(
         key: ValueKey('preview-$kind'),
         color: AppColors.surface2,
-        // A wide table or a long line fades out at the right edge rather
-        // than stopping partway through a letter.
-        child: ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (r) {
-            final fade = small ? 22.0 : 34.0;
-            final from = r.width <= fade ? 0.0 : (r.width - fade) / r.width;
-            return LinearGradient(
-                colors: const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-                stops: [from, 1]).createShader(r);
-          },
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-                small ? 8 : 18, small ? 7 : 14, small ? 8 : 18, small ? 6 : 12),
-            // Ends at the last whole line, so the edge never halves a line.
-            child: LineFitClip(
-              headings: kind == 'csv' || kind == 'code'
-                  ? const {}
-                  : _headingStyles(context),
-              child: switch (kind) {
-                'csv' => _table(),
-                'code' => _lines(
-                    mono(small ? 7 : 11.5, height: 1.5, color: AppColors.fg2)),
-                _ => _document(context),
+        // Shown as a page: it runs on past the tile's foot, which crops it
+        // under a soft fade, and a wide table or line fades at the right.
+        child: ClipRect(
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (r) {
+              final foot = small ? 26.0 : 44.0;
+              final y = r.height <= foot ? 0.0 : (r.height - foot) / r.height;
+              return LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+                  stops: [y, 1]).createShader(r);
+            },
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) {
+                final side = small ? 22.0 : 34.0;
+                final x = r.width <= side ? 0.0 : (r.width - side) / r.width;
+                return LinearGradient(
+                    colors: const [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+                    stops: [x, 1]).createShader(r);
               },
+              child: OverflowBox(
+                alignment: Alignment.topLeft,
+                minHeight: 0,
+                maxHeight: double.infinity,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                      small ? 8 : 18, small ? 7 : 14, small ? 8 : 18, 0),
+                  child: switch (kind) {
+                    'csv' => _table(),
+                    'code' => _lines(mono(small ? 7 : 11.5,
+                        height: 1.5, color: AppColors.fg2)),
+                    _ => _document(context),
+                  },
+                ),
+              ),
             ),
           ),
         ),
@@ -581,16 +595,6 @@ class ArtifactTextPreview extends StatelessWidget {
   /// opens the file.
   TextStyle _head(double big, double little) => sans(small ? little : big,
       height: 1.3, weight: W.label, color: AppColors.fg1);
-
-  Set<TextStyle> _headingStyles(BuildContext context) => {
-        for (final (big, little) in const [
-          (16.0, 9.5),
-          (14.0, 9.0),
-          (13.0, 8.5),
-          (12.5, 8.0)
-        ])
-          _head(big, little)
-      };
 
   Widget _document(BuildContext context) {
     final body = sans(small ? 8 : 12.5, height: 1.45, color: AppColors.fg2);
@@ -828,7 +832,7 @@ class PhoneArtifactRow extends StatefulWidget {
 }
 
 /// The corners of a phone tile.
-const double kPhoneTileRadius = 20;
+const double kPhoneTileRadius = 14;
 
 class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
   final _sizes = <String, Size>{};
@@ -859,47 +863,6 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
         _noPreview.contains(item.path);
   }
 
-  /// Documents whose preview opens with a heading, which shows their name.
-  final _headed = <String>{};
-
-  /// Code and tables show no name of their own, so their tile carries it; a
-  /// document carries it only when its text doesn't open with a heading.
-  bool _needsName(StackItem item) {
-    if (_picture(item) || _plain(item)) return false;
-    final a = widget.artifacts[item.path];
-    if (a?.kind == 'markdown') {
-      final t = _texts[item.path];
-      return t != null && !_headed.contains(item.path);
-    }
-    return true;
-  }
-
-  final _texts = <String, String>{};
-
-  void _read(StackItem item, String text) {
-    if (_texts[item.path] == text) return;
-    final first = text
-        .split('\n')
-        .map((l) => l.trim())
-        .firstWhere((l) => l.isNotEmpty, orElse: () => '');
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      setState(() {
-        _texts[item.path] = text;
-        if (first.startsWith('#')) _headed.add(item.path);
-      });
-    });
-  }
-
-  bool _picture(StackItem item) {
-    final a = widget.artifacts[item.path];
-    if (a == null) return mediaKindOf(item.path) == MediaKind.image;
-    // A canvas's frame shows its own heading, so it needs no name either.
-    // A video keeps its name, since its tile may show only a play button.
-    return const {'image', 'svg', 'canvas'}.contains(effectiveKind(a)) &&
-        !_noPreview.contains(item.path);
-  }
-
   void _lost(StackItem item) {
     if (!_noPreview.add(item.path)) return;
     _soon(this, () => setState(() {}));
@@ -907,9 +870,12 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
 
   void _sized(StackItem item, Size s) {
     if (_sizes[item.path] == s) return;
+    // A picture already in memory can say its size outside a frame: ask
+    // for one, so the card takes its shape at once.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _sizes[item.path] = s);
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _open(StackItem item) {
@@ -961,7 +927,6 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
         artifact: _withKind(a),
         small: small,
         onSize: (s) => _sized(item, s),
-        onText: (t) => _read(item, t),
         onLost: () => _lost(item));
   }
 
@@ -969,7 +934,6 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
   /// for a document, code or table its name in a small label.
   Widget _tile(StackItem item, {required bool small}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final named = _needsName(item);
     return Semantics(
       button: true,
       label: _name(item),
@@ -981,12 +945,13 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
             position: DecorationPosition.foreground,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(kPhoneTileRadius),
+              // A hairline: one pixel of the screen, whatever its density.
               border: Border.all(
-                  color: AppColors.fg1.withValues(alpha: dark ? .12 : .10),
-                  width: 1),
+                  color: AppColors.fg1.withValues(alpha: dark ? .16 : .13),
+                  width: 1 / MediaQuery.devicePixelRatioOf(context)),
             ),
-            // A name, where the preview doesn't show one, sits on its own
-            // strip under the preview, so it never covers the text.
+            // No name over or under the preview: a tile with nothing to
+            // show carries its name on its own card.
             child: Column(children: [
               Expanded(
                 child: Stack(fit: StackFit.expand, children: [
@@ -994,38 +959,6 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
                   ExcludeSemantics(child: _cover(item, small: small)),
                 ]),
               ),
-              if (named)
-                Container(
-                  key: const ValueKey('phone-tile-name'),
-                  height: small ? 24 : 30,
-                  width: double.infinity,
-                  alignment: Alignment.centerLeft,
-                  padding: EdgeInsets.symmetric(horizontal: small ? 10 : 14),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface2,
-                    border: Border(
-                        top: BorderSide(
-                            color: AppColors.fg1
-                                .withValues(alpha: dark ? .08 : .07))),
-                  ),
-                  child: ValueListenableBuilder(
-                    valueListenable: videoLengths,
-                    builder: (context, lengths, _) {
-                      final a = widget.artifacts[item.path];
-                      final length = a != null && effectiveKind(a) == 'video'
-                          ? lengths[a.id]
-                          : null;
-                      return Text(
-                          length == null
-                              ? _name(item)
-                              : '${_name(item)}  \u00b7  ${videoClock(length)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(small ? 10.5 : 12,
-                              height: 1.2, color: AppColors.fg3));
-                    },
-                  ),
-                ),
             ]),
           ),
         ),
@@ -1057,7 +990,7 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
               height: h,
               child: _tile(item, small: false));
         }
-        const gap = 8.0;
+        const gap = 6.5;
         final tileW = ((w - gap * 2) / 2.25).floorToDouble();
         final tileH = (tileW * 1.03).roundToDouble();
         return SizedBox(

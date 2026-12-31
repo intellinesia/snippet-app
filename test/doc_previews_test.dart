@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/desk/reader/artifact_stack.dart';
+import 'package:snippet/desk/reader/picture_stack.dart' show kStackCardWidth;
 import 'package:snippet/desk/reader/preview_fit.dart';
 import 'package:snippet/desk/reader/preview_media.dart';
 import 'package:snippet/markdown_preview.dart';
@@ -76,7 +77,11 @@ Future<void> _done(WidgetTester t) async {
 }
 
 void main() {
-  setUp(resetPdfPages);
+  setUp(() {
+    resetPdfPages();
+    resetVideoStills();
+    videoStill = (_, __) async => null;
+  });
 
   test('a preview cut partway closes its code block and drops a half line', () {
     expect(
@@ -97,8 +102,8 @@ void main() {
   });
 
   testWidgets(
-      'a document preview draws a real table, lists and bold, and '
-      'ends on a whole line', (t) async {
+      'a document preview draws a real table, lists and bold, as a '
+      'page that runs past the foot', (t) async {
     await _pump(
         t,
         const SizedBox(
@@ -108,15 +113,16 @@ void main() {
     expect(find.byType(Table), findsOneWidget);
     expect(find.textContaining('|', findRichText: true), findsNothing);
     expect(find.textContaining('**', findRichText: true), findsNothing);
-    final clip = t.renderObject<RenderLineFitClip>(find.byType(LineFitClip));
-    expect(clip.cut, greaterThan(0));
-    expect(clip.cut, lessThanOrEqualTo(clip.size.height));
+    // Drawn as a page that runs on past the foot, not stopped short.
+    final card = t.getRect(find.byKey(const ValueKey('preview-markdown')));
+    final last = t.getRect(find.text('The design doc', findRichText: true));
+    expect(last.bottom, greaterThan(card.bottom - 20));
     await _done(t);
   });
 
   testWidgets(
-      'a single preview on desktop starts at the text edge, with a '
-      'thin outline and no print border', (t) async {
+      'a single preview on desktop sits in the middle of the column, with a '
+      'thin outline, no print border and no name under it', (t) async {
     final c = _Client({'doc': (kind: 'markdown', entry: 'd.md', text: _doc)});
     final a = _a('doc', 'markdown');
     final item = stackItemOf(a);
@@ -132,13 +138,59 @@ void main() {
         ));
     final card = find.byKey(const ValueKey('preview-markdown'));
     expect(card, findsOneWidget);
-    expect(t.getTopLeft(card).dx, lessThan(2), reason: 'at the left edge');
-    // The name starts where the preview starts.
-    expect(
-        t.getTopLeft(find.byKey(const ValueKey('stack-name'))).dx, lessThan(2));
+    expect(t.getCenter(card).dx, closeTo(350, 2), reason: 'centred');
+    expect(find.byKey(const ValueKey('stack-name')), findsNothing);
     // No light frame padding the preview in.
     final outer = find.ancestor(of: card, matching: find.byType(Padding)).first;
     expect((t.widget<Padding>(outer).padding as EdgeInsets).left, isNot(5));
+    await _done(t);
+  });
+
+  testWidgets('a phone reads a video\'s first frame and its length once, '
+      'and keeps the play tile when it can\'t', (t) async {
+    var asked = 0;
+    late ui.Image frame;
+    await t.runAsync(() async {
+      final r = ui.PictureRecorder();
+      Canvas(r).drawRect(const Rect.fromLTWH(0, 0, 32, 18),
+          Paint()..color = const Color(0xFF3366FF));
+      frame = await r.endRecording().toImage(32, 18);
+    });
+    final png = (await t.runAsync(
+            () => frame.toByteData(format: ui.ImageByteFormat.png)))!
+        .buffer
+        .asUint8List();
+    videoStill = (_, __) async {
+      asked++;
+      return (jpeg: png, length: const Duration(seconds: 83));
+    };
+    addTearDown(() {
+      resetVideoStills();
+      videoStill = (_, __) async => null;
+    });
+    final c = _Client({'v': (kind: 'file', entry: 'demo.mp4', text: '')});
+    final a = _a('v', 'file');
+    final item = stackItemOf(a);
+    Widget row() => SizedBox(
+        width: 380,
+        child: PhoneArtifactRow(
+            client: c,
+            items: [item],
+            artifacts: {item.path: a},
+            onOpenFile: (_) {}));
+    await _pump(t, row(), platform: TargetPlatform.android);
+    expect(find.byKey(const ValueKey('video-still')), findsOneWidget);
+    expect(find.text('1:23'), findsOneWidget);
+    await _done(t);
+    await _pump(t, row(), platform: TargetPlatform.android);
+    expect(asked, 1, reason: 'read once, then kept');
+    await _done(t);
+
+    resetVideoStills();
+    videoStill = (_, __) async => null;
+    await _pump(t, row(), platform: TargetPlatform.android);
+    expect(find.byKey(const ValueKey('video-still')), findsNothing);
+    expect(find.byKey(const ValueKey('video-play')), findsOneWidget);
     await _done(t);
   });
 
@@ -212,45 +264,16 @@ void main() {
           platform: phone ? TargetPlatform.android : TargetPlatform.linux);
       expect(find.byKey(const ValueKey('video-play')), findsOneWidget);
       expect(find.text('File'), findsNothing);
-      // An empty tile still says what it is: its name, as documents do.
-      expect(
-          find.byKey(ValueKey(phone ? 'phone-tile-name' : 'stack-name')),
-          findsOneWidget);
-      // Once its length is known, the caption gives it too.
-      videoLengths.value = {'v': const Duration(seconds: 83)};
-      await t.pump();
-      expect(find.textContaining('1:23', findRichText: true), findsOneWidget);
-      videoLengths.value = {};
+      // A tile showing its content carries no name.
+      expect(find.byKey(const ValueKey('phone-tile-name')), findsNothing);
+      expect(find.byKey(const ValueKey('stack-name')), findsNothing);
       await _done(t);
     });
   }
 
-  testWidgets('a heading with nothing under it in view is left out',
-      (t) async {
-    const text = '# Title\n\nOne short line.\n\n## What to show\n\n'
-        'A paragraph under the heading that will not fit in the box.';
-    await _pump(
-        t,
-        const SizedBox(
-            width: 300,
-            height: 112,
-            child: ArtifactTextPreview(kind: 'markdown', text: text)));
-    final clip = t.renderObject<RenderLineFitClip>(find.byType(LineFitClip));
-    final heading = find.text('What to show', findRichText: true);
-    expect(heading, findsOneWidget);
-    final top = t.getTopLeft(heading).dy -
-        t.getTopLeft(find.byType(LineFitClip)).dy;
-    final bottom = t.getBottomLeft(heading).dy -
-        t.getTopLeft(find.byType(LineFitClip)).dy;
-    expect(bottom, lessThan(clip.size.height),
-        reason: 'the heading itself would fit');
-    expect(clip.cut, lessThanOrEqualTo(top + 0.5),
-        reason: 'the cut ends above the lone heading');
-    expect(clip.cut, greaterThan(0));
-    await _done(t);
-  });
-
-  testWidgets('several previews line up with the text, front and caption',
+  testWidgets(
+      'several previews: one card size, the front one centred, the controls '
+      'centred under it and no name line',
       (t) async {
     final c = _Client({
       'a': (kind: 'markdown', entry: 'a.md', text: _doc),
@@ -270,10 +293,13 @@ void main() {
         ));
     final cards = find.byKey(const ValueKey('preview-markdown'));
     expect(cards, findsNWidgets(2));
-    final lefts = [for (final e in cards.evaluate()) t.getTopLeft(find.byWidget(e.widget)).dx];
-    expect(lefts.reduce((x, y) => x < y ? x : y), lessThan(2));
-    expect(
-        t.getTopLeft(find.byKey(const ValueKey('stack-name'))).dx, lessThan(2));
+    final rects = [for (final e in cards.evaluate()) t.getRect(find.byWidget(e.widget))];
+    final front = rects.reduce((a, b) => a.width >= b.width ? a : b);
+    expect(front.width, closeTo(kStackCardWidth, 1));
+    expect(front.center.dx, closeTo(350, 2));
+    expect(find.byKey(const ValueKey('stack-name')), findsNothing);
+    final count = t.getCenter(find.text('1 of 2'));
+    expect(count.dx, closeTo(front.center.dx, 30));
     await _done(t);
   });
 }

@@ -81,6 +81,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         installCrashLog()
+        VideoStill.register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "snippet/diag").setMethodCallHandler { call, result ->
             if (call.method == "previousExits") {
                 try {

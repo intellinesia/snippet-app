@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:video_player/video_player.dart';
 
@@ -131,13 +133,69 @@ bool isVideoEntry(String entry) =>
     mediaKindOf(entry) == MediaKind.video ||
     const {'webm', 'ogv'}.contains(entry.split('.').last.toLowerCase());
 
-/// Whether this device takes a video's first frame for its tile. A phone
-/// would fetch much of the video to show one frame, so it doesn't; the
-/// desktop players Flutter offers here are the Mac's.
+/// Whether this device plays a video to take its first frame: the Mac's
+/// player. Phones read a still instead (see [videoStill]); Windows and
+/// Linux have no video player here, so they show the play tile.
 bool get videoFramesHere => kMacOS;
 
-/// A video's tile: its first frame where this device takes one, or a quiet
-/// sheet, with a round play button and its length.
+/// A video's first frame as a JPEG, and its length.
+typedef VideoStillShot = ({Uint8List jpeg, Duration length});
+
+/// Videos bigger than this get no frame on a phone: the play tile stays.
+const int kVideoStillMaxBytes = 500 << 20;
+
+const _stillChannel = MethodChannel('snippet/video_still');
+
+/// The phone's own media reader, which asks for byte ranges and so fetches
+/// the file's index and first picture rather than the whole video. Null
+/// where there is none, or when the video is too big or doesn't answer.
+Future<VideoStillShot?> Function(Uri uri, int width) videoStill = _systemStill;
+
+/// Whether this device reads a still for a video's tile.
+bool get videoStillsHere => kMobile;
+
+Future<VideoStillShot?> _systemStill(Uri uri, int width) async {
+  try {
+    final head = await http.head(uri).timeout(const Duration(seconds: 6));
+    final size = int.tryParse(head.headers['content-length'] ?? '');
+    if (head.statusCode >= 400) return null;
+    if (size != null && size > kVideoStillMaxBytes) return null;
+    final got = await _stillChannel.invokeMapMethod<String, Object?>('still', {
+      'url': uri.toString(),
+      'width': width
+    }).timeout(const Duration(seconds: 20));
+    final jpeg = got?['jpeg'];
+    if (jpeg is! Uint8List || jpeg.isEmpty) return null;
+    final ms = got?['ms'];
+    return (
+      jpeg: jpeg,
+      length: Duration(milliseconds: ms is int ? ms : 0),
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Stills read this run, newest last, so a tile seen again reads none.
+final _stills = <String, Future<VideoStillShot?>>{};
+
+Future<VideoStillShot?> _stillOf(Uri uri, int width) {
+  final key = '$uri@$width';
+  final had = _stills.remove(key);
+  final f = had ?? videoStill(uri, width);
+  _stills[key] = f;
+  while (_stills.length > 40) {
+    _stills.remove(_stills.keys.first);
+  }
+  return f;
+}
+
+/// Forgets the stills read so far, for tests.
+@visibleForTesting
+void resetVideoStills() => _stills.clear();
+
+/// A video's tile: its first frame where this device can get one, or a
+/// quiet sheet, with a round play button and its length.
 /// The lengths learned so far, by [VideoCover.lengthKey], so a caption can
 /// say how long a video runs once its first frame has loaded.
 final ValueNotifier<Map<String, Duration>> videoLengths = ValueNotifier({});
@@ -157,7 +215,8 @@ class VideoCover extends StatefulWidget {
       required this.onSize,
       this.small = false,
       this.lengthKey,
-      this.frames});
+      this.frames,
+      this.stills});
   final Uri uri;
 
   /// Where its length is kept in [videoLengths] once known.
@@ -167,6 +226,9 @@ class VideoCover extends StatefulWidget {
 
   /// Overrides [videoFramesHere], for tests.
   final bool? frames;
+
+  /// Overrides [videoStillsHere], for tests.
+  final bool? stills;
 
   @override
   State<VideoCover> createState() => _VideoCoverState();
@@ -181,7 +243,26 @@ class _VideoCoverState extends State<VideoCover> {
     super.initState();
     // A video's usual shape until its own is known.
     widget.onSize(const Size(1280, 720));
-    if (widget.frames ?? videoFramesHere) unawaited(_open());
+    if (widget.frames ?? videoFramesHere) {
+      unawaited(_open());
+    } else if (widget.stills ?? videoStillsHere) {
+      unawaited(_readStill());
+    }
+  }
+
+  Uint8List? _still;
+
+  Future<void> _readStill() async {
+    final shot = await _stillOf(widget.uri, widget.small ? 360 : 720);
+    if (!mounted || shot == null) return;
+    setState(() {
+      _still = shot.jpeg;
+      if (shot.length > Duration.zero) _length = shot.length;
+    });
+    final key = widget.lengthKey;
+    if (key != null && shot.length > Duration.zero) {
+      videoLengths.value = {...videoLengths.value, key: shot.length};
+    }
   }
 
   Future<void> _open() async {
@@ -218,8 +299,15 @@ class _VideoCoverState extends State<VideoCover> {
     final vc = _vc;
     final ready = vc != null && vc.value.isInitialized;
     final small = widget.small;
+    final still = _still;
     return Stack(fit: StackFit.expand, children: [
-      ColoredBox(color: ready ? Colors.black : AppColors.surface2),
+      ColoredBox(
+          color: ready || still != null ? Colors.black : AppColors.surface2),
+      if (still != null)
+        Image.memory(still,
+            key: const ValueKey('video-still'),
+            fit: BoxFit.cover,
+            gaplessPlayback: true),
       if (ready)
         FittedBox(
           fit: BoxFit.cover,
