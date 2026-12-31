@@ -210,11 +210,28 @@ void main() {
       expect(find.bySemanticsLabel('Transcript C, agent chat'), findsOneWidget);
     });
 
-    testWidgets('a document keeps its name in a small label', (t) async {
+    testWidgets('a document whose preview shows its title has no label',
+        (t) async {
       await t.pumpWidget(phone(_Machine('p2'), [_a('notes', 'markdown')]));
       await settleImages(t);
-      expect(find.byKey(const ValueKey('phone-tile-name')), findsOneWidget);
       expect(find.text('Release notes'), findsOneWidget);
+      expect(find.byKey(const ValueKey('phone-tile-name')), findsNothing);
+    });
+
+    testWidgets('code and tables carry a small name, clear of their text',
+        (t) async {
+      for (final (name, kind) in const [('redact', 'code'), ('runs', 'csv')]) {
+        await t.pumpWidget(phone(_Machine('p2$name'), [_a(name, kind)]));
+        await settleImages(t);
+        final label = find.byKey(const ValueKey('phone-tile-name'));
+        expect(label, findsOneWidget, reason: kind);
+        final strip = t.getRect(label);
+        expect(strip.height, lessThanOrEqualTo(30));
+        // The preview sits wholly above the name.
+        final cover = t.getRect(find.byWidgetPredicate(
+            (w) => '${w.runtimeType}' == '_ArtifactCover'));
+        expect(cover.bottom, lessThanOrEqualTo(strip.top + 0.5), reason: kind);
+      }
     });
 
     testWidgets('a web page with no picture is its icon and name', (t) async {

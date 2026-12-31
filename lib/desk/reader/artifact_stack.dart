@@ -154,11 +154,15 @@ class _ArtifactCover extends StatefulWidget {
       required this.artifact,
       required this.small,
       required this.onSize,
+      this.onText,
       required this.onLost});
   final DaemonClient client;
   final StackArtifact artifact;
   final bool small;
   final ValueChanged<Size> onSize;
+
+  /// The text a document, code or table preview shows.
+  final ValueChanged<String>? onText;
 
   /// The preview could not load: the stack shows the small card instead.
   final VoidCallback onLost;
@@ -186,6 +190,8 @@ class _ArtifactCoverState extends State<_ArtifactCover> {
         widget.onLost();
       } else if (d.url != null) {
         _measure(d.url!);
+      } else if (d.text != null) {
+        widget.onText?.call(d.text!);
       }
     }, onError: (_) {
       if (mounted) widget.onLost();
@@ -509,6 +515,38 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
     return !_withPreview.contains(a.kind) || _noPreview.contains(item.path);
   }
 
+  /// Documents whose preview opens with a heading, which shows their name.
+  final _headed = <String>{};
+
+  /// Code and tables show no name of their own, so their tile carries it; a
+  /// document carries it only when its text doesn't open with a heading.
+  bool _needsName(StackItem item) {
+    if (_picture(item) || _plain(item)) return false;
+    final a = widget.artifacts[item.path];
+    if (a?.kind == 'markdown') {
+      final t = _texts[item.path];
+      return t != null && !_headed.contains(item.path);
+    }
+    return true;
+  }
+
+  final _texts = <String, String>{};
+
+  void _read(StackItem item, String text) {
+    if (_texts[item.path] == text) return;
+    final first = text
+        .split('\n')
+        .map((l) => l.trim())
+        .firstWhere((l) => l.isNotEmpty, orElse: () => '');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() {
+        _texts[item.path] = text;
+        if (first.startsWith('#')) _headed.add(item.path);
+      });
+    });
+  }
+
   bool _picture(StackItem item) {
     final a = widget.artifacts[item.path];
     if (a == null) return mediaKindOf(item.path) == MediaKind.image;
@@ -575,6 +613,7 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
         artifact: a,
         small: small,
         onSize: (s) => _sized(item, s),
+        onText: (t) => _read(item, t),
         onLost: () => _lost(item));
   }
 
@@ -582,7 +621,7 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
   /// for a document, code or table its name in a small label.
   Widget _tile(StackItem item, {required bool small}) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final named = !_picture(item) && !_plain(item);
+    final named = _needsName(item);
     return Semantics(
       button: true,
       label: _name(item),
@@ -598,56 +637,34 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
                   color: AppColors.fg1.withValues(alpha: dark ? .12 : .10),
                   width: 1),
             ),
-            child: Stack(fit: StackFit.expand, children: [
-              ColoredBox(color: AppColors.surface2),
-              ExcludeSemantics(child: _cover(item, small: small)),
-              // The preview fades out under the name, so no words show
-              // beside it.
+            // A name, where the preview doesn't show one, sits on its own
+            // strip under the preview, so it never covers the text.
+            child: Column(children: [
+              Expanded(
+                child: Stack(fit: StackFit.expand, children: [
+                  ColoredBox(color: AppColors.surface2),
+                  ExcludeSemantics(child: _cover(item, small: small)),
+                ]),
+              ),
               if (named)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 52,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          stops: const [0, .55],
-                          colors: [
-                            AppColors.surface2.withValues(alpha: 0),
-                            AppColors.surface2,
-                          ],
-                        ),
-                      ),
-                    ),
+                Container(
+                  key: const ValueKey('phone-tile-name'),
+                  height: small ? 24 : 30,
+                  width: double.infinity,
+                  alignment: Alignment.centerLeft,
+                  padding: EdgeInsets.symmetric(horizontal: small ? 10 : 14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface2,
+                    border: Border(
+                        top: BorderSide(
+                            color: AppColors.fg1
+                                .withValues(alpha: dark ? .08 : .07))),
                   ),
-                ),
-              if (named)
-                Positioned(
-                  left: 10,
-                  bottom: 10,
-                  right: 10,
-                  child: Align(
-                    alignment: Alignment.bottomLeft,
-                    child: Container(
-                      key: const ValueKey('phone-tile-name'),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface1,
-                        borderRadius: BorderRadius.circular(8),
-
-                      ),
-                      child: Text(_name(item),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: sans(12,
-                              height: 16 / 12, color: AppColors.fg2)),
-                    ),
-                  ),
+                  child: Text(_name(item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(small ? 10.5 : 12,
+                          height: 1.2, color: AppColors.fg3)),
                 ),
             ]),
           ),
