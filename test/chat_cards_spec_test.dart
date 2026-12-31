@@ -37,7 +37,7 @@ void main() {
                     {'path': 'lib/c.dart', 'add': 10, 'del': 2},
                     {'path': 'lib/d.dart', 'add': 10, 'del': 2},
                   ]
-                }, onReview: () {}),
+                }),
               ]),
             ),
           ),

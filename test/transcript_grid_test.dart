@@ -113,12 +113,9 @@ void main() {
       expect(f, findsWidgets, reason: icon);
       expect(cx(f), kGridIcon, reason: '$icon icon off the icon line');
     }
-    // Open, a changed file's icon sits on the icon line and its name on the
-    // text line, under "1 file changed".
-    await t.tap(find.textContaining('changed'));
-    await t.pumpAndSettle();
-    expect(cx(find.byType(FileGlyph)), kGridIcon, reason: 'file icon');
-    expect(x(find.text('lib/a.dart')), kGridText, reason: 'file name');
+    // A changed file sits under "1 file changed", its name on the text line.
+    expect(x(find.textContaining('a.dart', findRichText: true)), kGridText,
+        reason: 'file name');
     final command = find.text('git push');
     expect(x(command), greaterThanOrEqualTo(kGridText), reason: 'command box');
     debugDefaultTargetPlatformOverride = null;

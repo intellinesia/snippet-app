@@ -19,11 +19,18 @@ extension _RailPages on _SessionRailState {
     _takeFocus();
   }
 
-  bool get _deeper => _file != null || (_page != null && _under);
+  bool get _turnFileOpen =>
+      _page == 'turn' && sessionRailTurn.value?.file != null;
+
+  bool get _deeper =>
+      _file != null || _turnFileOpen || (_page != null && _under);
 
   void _back() {
     if (_file != null) {
       _set(() => _file = null);
+    } else if (_turnFileOpen) {
+      final t = sessionRailTurn.value!;
+      sessionRailTurn.value = (event: t.event, file: null);
     } else if (_deeper) {
       _go(null);
     } else {
@@ -76,11 +83,19 @@ extension _RailPages on _SessionRailState {
         'memory' => 'Memory',
         'changes' => 'Changes',
         'files' => 'Files',
+        'turn' => 'Files changed',
         _ => null,
       };
 
   Widget _head() {
-    final title = _file?.name ?? (_page == null ? null : _tabLabel(_page!));
+    final turn = _page == 'turn' ? sessionRailTurn.value : null;
+    final title = _file?.name ??
+        turn?.file?.name ??
+        (turn != null
+            ? turnChangesTitle(turn.event)
+            : _page == null
+                ? null
+                : _tabLabel(_page!));
     return PanelTitleBar(
       title: title ?? 'Overview',
       onBack: _deeper || widget.floating ? _back : null,
@@ -165,6 +180,7 @@ extension _RailPages on _SessionRailState {
 
   /// Changes, Files and Memory scroll themselves and carry their own insets.
   Widget _pageBody() => switch (_page) {
+        'turn' => _turnPage(),
         'memory' => DeskMemoryView(
             client: widget.client,
             sessionId: widget.sessionId,
@@ -214,6 +230,60 @@ extension _RailPages on _SessionRailState {
             ),
           ),
       };
+
+  /// One turn's files, and a file's changes one level under them.
+  Widget _turnPage() {
+    final t = sessionRailTurn.value;
+    if (t == null) return _empty('Nothing to show.');
+    final f = t.file;
+    if (f == null) {
+      return TurnChangesList(
+        key: const ValueKey('rail-turn'),
+        event: t.event,
+        onOpenFile: (file) {
+          sessionRailTurn.value = (event: t.event, file: file);
+          _takeFocus();
+        },
+      );
+    }
+    final from = t.event['from']?.toString() ?? '';
+    final to = t.event['to']?.toString() ?? '';
+    if (from.isEmpty || to.isEmpty) {
+      // An older service keeps no snapshots: show the file as it is now.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(kPanelBleed, 8, kPanelBleed, 0),
+        child: DeskLineNote(
+          f.status == 'deleted'
+              ? '${f.name} was deleted in this turn.'
+              : 'The computer keeps no copy of this turn\u2019s changes.',
+          side: 0,
+          action: f.status == 'deleted' || widget.onOpenFile == null
+              ? null
+              : DeskAct('Open file',
+                  onTap: () => widget.onOpenFile!(_fullPath(f.path), f.name)),
+        ),
+      );
+    }
+    return GitFileDiffView(
+      key: ValueKey('rail-turn-${f.path}'),
+      client: widget.client,
+      sessionId: widget.sessionId,
+      file: f.path,
+      staged: false,
+      untracked: false,
+      embedded: true,
+      nameInHeader: false,
+      load: () => widget.client.turnDiff(widget.sessionId,
+          from: from, to: to, path: f.path, old: f.from),
+    );
+  }
+
+  String _fullPath(String rel) {
+    final ws = (widget.state?.workspace ?? '').trim();
+    return rel.startsWith('/') || ws.isEmpty
+        ? rel
+        : '${ws.endsWith('/') ? ws : '$ws/'}$rel';
+  }
 
   String _titleOr(String other) {
     final t = (widget.state?.title ?? '').trim();

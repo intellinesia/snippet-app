@@ -822,6 +822,44 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
     show();
   }
 
+  /// Desktop: a turn's changes in the side panel beside the chat, docked or
+  /// over the chat in a narrow window; [file] opens one a level deeper.
+  /// Where the panel isn't offered, as for Lead, they open in a panel of
+  /// their own.
+  void _openTurnPanel(Map<String, dynamic> event, TurnFileChange? file) {
+    final offered = !widget.readOnly &&
+        !_isLead &&
+        _inboxAgentId(widget.sessionId) == null;
+    if (!offered) {
+      presentScreen<void>(context,
+          style: PanelStyle.drawer,
+          maxWidth: 560,
+          builder: (ctx, close) => Material(
+                color: AppColors.surface1,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  PanelTitleBar(title: turnChangesTitle(event), onClose: close),
+                  Expanded(
+                    child: TurnChangesList(
+                      event: event,
+                      onOpenFile: (f) => openTurnFileChange(ctx,
+                          client: widget.client,
+                          session: widget.sessionId,
+                          event: event,
+                          file: f,
+                          onOpenFile: _openChangedFile),
+                    ),
+                  ),
+                ]),
+              ));
+      return;
+    }
+    sessionRailTurn.value = (event: event, file: file);
+    sessionRailOpener = FocusManager.instance.primaryFocus;
+    sessionRailPageRequest.value = 'turn';
+    if (sessionRailCollapsed.value) setSessionRailCollapsed(false);
+    sessionRailFloating.value = true;
+  }
+
   void _openWakes() {
     final name = _title.trim().isEmpty ? widget.sessionId : _title.trim();
     if (!kMobile) {
