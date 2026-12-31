@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
-import 'package:snippet/desk/reader/agent_notes.dart' show NoteTag;
+import 'package:snippet/desk/reader/agent_notes.dart' show FaceDot, NoteTag;
 import 'package:snippet/desk/reader/density.dart';
-import 'package:snippet/desk/reader/work_log.dart' show RunTag, WorkFold;
+import 'package:snippet/desk/reader/work_log.dart'
+    show RunTag, StepDot, WorkFold, kNoteKind;
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
@@ -160,6 +161,19 @@ void main() {
       expect(find.byType(WorkFold), findsOneWidget);
       expect(find.text('Running flutter build'), findsOneWidget);
       expect(t.widget<WorkFold>(find.byType(WorkFold)).notes, hasLength(2));
+
+      // A chat with one agent shows no faces: its messages with other
+      // agents are the chat bubble's circle, in one count with the steps.
+      expect(find.byType(FaceDot), findsNothing);
+      expect(
+          find.descendant(
+              of: find.byType(WorkFold),
+              matching: find.byWidgetPredicate(
+                  (w) => w is StepDot && w.icon == kNoteKind)),
+          findsOneWidget);
+      expect(
+          find.descendant(of: find.byType(WorkFold), matching: find.text('3')),
+          findsOneWidget);
 
       // The notes' icons on one line and their words on another, with the
       // messages' words.

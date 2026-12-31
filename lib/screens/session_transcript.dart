@@ -367,11 +367,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         ),
         child,
       ]),
-      Positioned(
-        left: kGridIcon - 14,
-        top: 18 + 2 + 10 - 14,
-        child: AgentMochi(face, size: 28, tile: false),
-      ),
+      if (ChatFaces.of(context))
+        Positioned(
+          left: kGridIcon - 14,
+          top: 18 + 2 + 10 - 14,
+          child: AgentMochi(face, size: 28, tile: false),
+        ),
     ]);
   }
 
@@ -711,7 +712,20 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         notes.add((steps.length, n));
       }
     }
-    if (runs.isEmpty) return _noteTag([for (final (_, n) in notes) n]);
+    // With faces, messages alone keep their own tag of faces; without, they
+    // are circles like the steps, on the same tag.
+    if (runs.isEmpty && ChatFaces.of(context)) {
+      return _noteTag([for (final (_, n) in notes) n]);
+    }
+    if (runs.isEmpty) {
+      return RunTag(
+          key: ValueKey('group-${group.first.key}'),
+          steps: const [],
+          notes: notes,
+          open: false,
+          run: group.first.key,
+          onTap: () {});
+    }
     if (notes.isEmpty && runs.length == 1) {
       return _runTag(runs.single, stopped: runs.single.stopped);
     }
@@ -1005,7 +1019,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               builder: (_, names) => SignalRow(
                 icon: 'send',
                 tone: SignalTone.accent,
-                leading: by.isEmpty
+                leading: by.isEmpty || !ChatFaces.of(context)
                     ? null
                     : AgentMochi(by.replaceFirst('agent:', ''), size: 20),
                 text: '**${agentDisplayName(by, names)}** dispatched '

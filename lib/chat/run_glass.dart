@@ -8,13 +8,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../api.dart' show DaemonClient;
+import 'chat_faces.dart';
 import '../menu_widgets.dart' show AppSheetSurface;
 import '../morph_sheet.dart' show showSpringSheet;
 import '../tool_sheet.dart' show ToolBatch;
 import 'activity_sheet.dart' show SheetTitleBar, showActivitySheet;
 import '../chat/signal_row.dart' show agentDisplayName, agentNames;
 import '../desk/reader/agent_notes.dart' show AgentNote, FaceDot;
-import '../desk/reader/work_log.dart' show StepDot, runKinds;
+import '../desk/reader/work_log.dart' show StepDot, runKinds, kNoteKind;
 import '../desk_tokens.dart' show Desk;
 import '../mochi.dart';
 import '../tap_detector.dart';
@@ -99,7 +100,11 @@ class _PhoneRunTagState extends State<PhoneRunTag> {
             '${allOut ? 'to' : 'with'} ${who.map(_name).join(', ')}',
         onTap: () => _show(notes: true),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          SizedBox(
+          // A chat with one agent shows no faces: the chat bubble's circle.
+          if (!ChatFaces.of(context))
+            const StepDot(kNoteKind)
+          else
+            SizedBox(
               width: FaceDot.size + (shown.length - 1) * _step,
               height: FaceDot.size,
               child: Stack(clipBehavior: Clip.none, children: [
@@ -129,18 +134,18 @@ class _PhoneRunTagState extends State<PhoneRunTag> {
         onTap: () => _show(notes: false),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           SizedBox(
-              width: StepDot.size + (n - 1) * _step + (more > 0 ? 8 : 0),
-              height: StepDot.size,
-              child: Stack(clipBehavior: Clip.none, children: [
-                if (more > 0)
-                  Positioned(left: dots.length * _step, child: _More(more)),
-                for (var i = dots.length - 1; i >= 0; i--)
-                  Positioned(
-                      left: i * _step,
-                      child: StepDot(dots[i].kind,
-                          failed: dots[i].failed, ringed: true)),
-              ]),
-            ),
+            width: StepDot.size + (n - 1) * _step + (more > 0 ? 8 : 0),
+            height: StepDot.size,
+            child: Stack(clipBehavior: Clip.none, children: [
+              if (more > 0)
+                Positioned(left: dots.length * _step, child: _More(more)),
+              for (var i = dots.length - 1; i >= 0; i--)
+                Positioned(
+                    left: i * _step,
+                    child: StepDot(dots[i].kind,
+                        failed: dots[i].failed, ringed: true)),
+            ]),
+          ),
           const SizedBox(width: 8),
           Text('${steps.length}', style: quiet),
         ]),
@@ -151,8 +156,7 @@ class _PhoneRunTagState extends State<PhoneRunTag> {
           height: widget.height,
           key: const ValueKey('run-failed'),
           label: '$failed failed, opens the first failure',
-          onTap: () => _show(
-              notes: false, at: steps.indexWhere(_failed)),
+          onTap: () => _show(notes: false, at: steps.indexWhere(_failed)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Text('· ', style: quiet),
             Text('$failed failed',
@@ -256,38 +260,41 @@ Future<void> showNotesSheet(BuildContext context,
   final title = notes.every((n) => n.outbound)
       ? 'To ${who.map(_name).join(' and ')}'
       : 'With ${who.map(_name).join(' and ')}';
+  final faces = ChatFaces.of(context);
   return showSpringSheet<void>(context, builder: (ctx, scroll) {
     final h = math.min(MediaQuery.of(ctx).size.height * 0.78, 640.0);
-    return Material(
-      type: MaterialType.transparency,
-      child: AppSheetSurface(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: h),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SheetTitleBar(
-                title: title,
-                leadingIcon: 'x',
-                leadingLabel: 'Close',
-                onLeading: () => Navigator.of(ctx).maybePop(),
+    return ChatFaces(
+        show: faces,
+        child: Material(
+          type: MaterialType.transparency,
+          child: AppSheetSurface(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: h),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SheetTitleBar(
+                    title: title,
+                    leadingIcon: 'x',
+                    leadingLabel: 'Close',
+                    onLeading: () => Navigator.of(ctx).maybePop(),
+                  ),
+                  Flexible(
+                    child: ListView(
+                      key: const ValueKey('notes-sheet'),
+                      controller: scroll,
+                      shrinkWrap: true,
+                      padding: EdgeInsets.fromLTRB(
+                          6, 4, 6, 16 + MediaQuery.of(ctx).padding.bottom),
+                      children: [for (final n in notes) _NoteBubble(n)],
+                    ),
+                  ),
+                ],
               ),
-              Flexible(
-                child: ListView(
-                  key: const ValueKey('notes-sheet'),
-                  controller: scroll,
-                  shrinkWrap: true,
-                  padding: EdgeInsets.fromLTRB(
-                      6, 4, 6, 16 + MediaQuery.of(ctx).padding.bottom),
-                  children: [for (final n in notes) _NoteBubble(n)],
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
+        ));
   });
 }
 
@@ -305,7 +312,8 @@ class _NoteBubble extends StatelessWidget {
             .withValues(alpha: note.outbound ? .06 : (Desk.light ? .07 : .09)),
         borderRadius: BorderRadius.circular(18),
       ),
-      child: Text(note.body, style: sans(15, height: 1.4, color: AppColors.fg1)),
+      child:
+          Text(note.body, style: sans(15, height: 1.4, color: AppColors.fg1)),
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(note.outbound ? 48 : 10, 6, 10, 6),
@@ -315,11 +323,13 @@ class _NoteBubble extends StatelessWidget {
         children: [
           Padding(
             padding: EdgeInsets.only(
-                left: note.outbound ? 0 : 36, right: 4, bottom: 4),
+                left: note.outbound || !ChatFaces.of(context) ? 0 : 36,
+                right: 4,
+                bottom: 4),
             child: Text(note.outbound ? 'To $name' : name,
                 style: sans(12.5, color: AppColors.fg3)),
           ),
-          if (note.outbound)
+          if (note.outbound || !ChatFaces.of(context))
             bubble
           else
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -332,7 +342,6 @@ class _NoteBubble extends StatelessWidget {
     );
   }
 }
-
 
 /// How wide [PhoneRunTag] draws, so a message can leave it room.
 double phoneRunTagWidth(BuildContext context,
@@ -353,8 +362,12 @@ double phoneRunTagWidth(BuildContext context,
   if (steps.isNotEmpty) {
     final kinds = runKinds(steps).length;
     final n = kinds > 4 ? 4 : kinds;
-    var part = 6 + StepDot.size + (n - 1) * _step + (kinds > 4 ? 8 : 0) +
-        8 + text('${steps.length}');
+    var part = 6 +
+        StepDot.size +
+        (n - 1) * _step +
+        (kinds > 4 ? 8 : 0) +
+        8 +
+        text('${steps.length}');
     if (w > 0) w += 2;
     w += math.max(part, 44);
     final failed = steps.where(_failed).length;

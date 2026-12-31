@@ -1,3 +1,4 @@
+import '../chat/chat_faces.dart';
 import '../error_text.dart';
 import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
@@ -1643,7 +1644,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     // Containers — no Material ancestor — while a TextField and the icon buttons
     // here require one.
     final hideChrome = _noChrome;
-    return ValueListenableBuilder<Map<String, String>>(
+    // A chat with one agent: its transcript shows no faces.
+    return ChatFaces(show: false, child: ValueListenableBuilder<Map<String, String>>(
       valueListenable: agentCharacters,
       builder: (_, __, child) => ChatAgentScope(
         agentColor: agentTintFor(widget.agentId) ?? AppColors.accent,
@@ -1690,7 +1692,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 ),
                 hideChrome),
       )),
-    );
+    ));
   }
 
   Widget _jump(double right, double bottom) => Positioned(

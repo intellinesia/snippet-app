@@ -1,3 +1,4 @@
+import '../../chat/chat_faces.dart';
 import 'density.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -226,7 +227,7 @@ class ReaderBubble extends StatelessWidget {
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
             width: faceColumn,
-            child: first
+            child: first && ChatFaces.of(context)
                 ? Padding(
                     // Centred on the bubble's first line.
                     padding: EdgeInsets.only(
