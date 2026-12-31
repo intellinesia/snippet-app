@@ -1173,10 +1173,19 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return SystemRow(
             step: s.step, reasoning: s.reasoning, time: formatEventTime(s.at));
       case TurnChangesItem(:final event):
+        void openChange(TurnFileChange f) => openTurnFileChange(context,
+            client: widget.client,
+            session: widget.sessionId,
+            event: event,
+            file: f,
+            onOpenFile: _openChangedFile);
         return TurnChangesCard(
           event: event,
           onOpenFile: _openChangedFile,
           onReview: () => _performMacAction('file_changes'),
+          onOpenChange: openChange,
+          onOpenAll: () =>
+              openTurnChanges(context, event: event, onOpenFile: openChange),
         );
       case PresentedFilesItem(:final files) when _stacked(files):
         // What the agent showed, as one stack in the middle of the chat:

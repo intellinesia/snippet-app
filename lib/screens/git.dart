@@ -1360,6 +1360,10 @@ class GitFileDiffView extends StatefulWidget {
   final bool untracked;
   final bool embedded;
 
+  /// Where the patch comes from instead of the folder's git diff, as for a
+  /// turn's changes between two snapshots.
+  final Future<String> Function()? load;
+
   const GitFileDiffView({
     super.key,
     required this.client,
@@ -1368,6 +1372,7 @@ class GitFileDiffView extends StatefulWidget {
     required this.staged,
     required this.untracked,
     this.embedded = false,
+    this.load,
   });
 
   @override
@@ -1390,12 +1395,15 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
 
   Future<void> _load() async {
     try {
-      final p = await widget.client.gitDiff(
-        widget.sessionId,
-        file: widget.file,
-        staged: widget.staged,
-        untracked: widget.untracked,
-      );
+      final load = widget.load;
+      final p = load != null
+          ? await load()
+          : await widget.client.gitDiff(
+              widget.sessionId,
+              file: widget.file,
+              staged: widget.staged,
+              untracked: widget.untracked,
+            );
       if (!mounted) return;
       final parsed = _parseDiff(p);
       setState(() {
@@ -1585,7 +1593,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         Expanded(
           child: EmptyState(
             icon: 'alert-triangle',
-            title: 'Diff failed',
+            title: widget.load != null ? 'Changes not available' : 'Diff failed',
             body: _error!,
           ),
         )
@@ -1650,10 +1658,15 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
               .style
               .merge(codeMono(12, height: 1.4))),
       textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
     )..layout();
     final width = painter.width;
     painter.dispose();
-    return width + (kMobile ? _gutterWidth + 40 : (_gutterWidth + 14) * 2 + 32);
+    // A little room past the measure: the rows inherit their page's text
+    // style, which this state's context sits above.
+    return width +
+        16 +
+        (kMobile ? _gutterWidth + 40 : (_gutterWidth + 14) * 2 + 32);
   }
 
   double _measureGutter() {

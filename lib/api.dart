@@ -1439,6 +1439,28 @@ class DaemonClient {
     return d['patch'] as String? ?? '';
   }
 
+  /// GET /session/turn-diff: one file's changes over a turn, between the
+  /// snapshots its turn_changes event names.
+  Future<String> turnDiff(String session,
+      {required String from,
+      required String to,
+      required String path,
+      String? old}) async {
+    final r = await _get(_uri('/session/turn-diff', {
+      'session': session,
+      'from': from,
+      'to': to,
+      'path': path,
+      if (old != null && old.isNotEmpty) 'old': old,
+    }));
+    if (r.statusCode == 404) {
+      throw 'The computer no longer keeps these changes. Open the file to see it as it is now.';
+    }
+    if (r.statusCode != 200) throw errorDetail(r.body);
+    return (jsonDecode(r.body) as Map<String, dynamic>)['diff'] as String? ??
+        '';
+  }
+
   /// Recent commits on the current branch, newest first.
   Future<List<GitCommit>> gitLog(String session, {int limit = 30}) async {
     final d = await _gitGet('log', {'session': session, 'limit': '$limit'});

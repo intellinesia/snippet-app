@@ -71,10 +71,10 @@ void main() {
     resetPlatform();
   });
 
-  testWidgets(
-      'phone turn changes offer the review only once open',
+  testWidgets('phone turn changes: a few files sit under one quiet line',
       (tester) async {
     usePhone();
+    final opened = <String>[];
     await tester.pumpWidget(wrap(TurnChangesCard(
       event: const {
         'total_files': 2,
@@ -82,30 +82,56 @@ void main() {
         'del': 3,
         'files': [
           {'path': 'lib/a.dart', 'add': 10, 'del': 2},
-          {'path': 'lib/b.dart', 'add': 2, 'del': 1},
+          {'path': 'lib/b.dart', 'add': 2, 'del': 1, 'status': 'added'},
         ],
       },
-      onReview: () {},
+      onOpenChange: (f) => opened.add(f.path),
+      onOpenAll: () => opened.add('all'),
     )));
     await tester.pump();
 
     expect(find.text('2 files changed'), findsOneWidget);
     expect(find.text('Review changes'), findsNothing);
-    await tester.tap(find.text('2 files changed'));
-    await tester.pump();
-    // Name over its folder.
-    expect(find.text('a.dart'), findsOneWidget);
-    expect(find.text('lib'), findsNWidgets(2));
-    expect(find.text('Review changes'), findsOneWidget);
+    // No box around it, on the transcript like the work lines.
     expect(
-        tester
-            .getSize(find
-                .ancestor(
-                    of: find.text('Review changes'),
-                    matching: find.byType(Container))
-                .first)
-            .height,
-        closeTo(36, 1));
+        find.descendant(
+            of: find.byKey(const ValueKey('turn-changes-line')),
+            matching: find.byWidgetPredicate((w) =>
+                w is Container && w.decoration is BoxDecoration)),
+        findsNothing);
+    expect(find.textContaining('a.dart', findRichText: true), findsOneWidget);
+    expect(find.textContaining('new file', findRichText: true), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('turn-change-lib/b.dart')));
+    await tester.tap(find.text('2 files changed'));
+    expect(opened, ['lib/b.dart'], reason: 'the line opens nothing for a few files');
+    resetPlatform();
+  });
+
+  testWidgets('phone turn changes: many files open their own page',
+      (tester) async {
+    usePhone();
+    var all = 0;
+    await tester.pumpWidget(wrap(TurnChangesCard(
+      event: {
+        'total_files': 910,
+        'add': 96603,
+        'del': 38037,
+        'files': [
+          for (var i = 0; i < 12; i++)
+            {'path': 'lib/f$i.dart', 'add': 100 - i, 'del': i},
+        ],
+      },
+      onOpenAll: () => all++,
+    )));
+    await tester.pump();
+    expect(find.text('910 files changed'), findsOneWidget);
+    expect(find.text('+96,603'), findsOneWidget);
+    expect(find.text('\u221238,037'), findsOneWidget);
+    expect(find.textContaining('f0.dart', findRichText: true), findsNothing);
+    expect(tester.getSize(find.byKey(const ValueKey('turn-changes-line'))).height,
+        lessThan(50), reason: 'one line, however many files');
+    await tester.tap(find.text('910 files changed'));
+    expect(all, 1);
     resetPlatform();
   });
 

@@ -132,6 +132,7 @@ import '../wire_frames.dart';
 import '../session_disk_cache.dart';
 import '../plain_text.dart';
 import '../turn_changes_card.dart';
+import 'turn_changes_page.dart';
 import 'artifact_viewer.dart';
 import 'tasks/task_common.dart' show openTaskDetail;
 import 'session_rail.dart';

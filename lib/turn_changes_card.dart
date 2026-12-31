@@ -2,12 +2,12 @@ import 'desk/reader/density.dart';
 import 'package:flutter/material.dart';
 
 import 'file_icons.dart';
-import 'mobile_kit/tokens.dart';
 import 'platform.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'chat/fold_card.dart';
 import 'tap_detector.dart';
+import 'screens/turn_changes_page.dart';
 
 /// End-of-turn summary of what the turn changed on disk. One line until
 /// tapped; each file opens, and the footer opens every change.
@@ -17,10 +17,18 @@ class TurnChangesCard extends StatefulWidget {
     required this.event,
     this.onOpenFile,
     this.onReview,
+    this.onOpenChange,
+    this.onOpenAll,
   });
 
   final Map<String, dynamic> event;
   final void Function(String path)? onOpenFile;
+
+  /// Phone: one file's changes over the turn.
+  final void Function(TurnFileChange file)? onOpenChange;
+
+  /// Phone: the whole list, on its own page.
+  final VoidCallback? onOpenAll;
 
   /// Opens the whole changes view (the Review changes button).
   final VoidCallback? onReview;
@@ -219,211 +227,112 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
     if (!kMobile) {
       return _desktop(context, files: files, total: total, hidden: hidden);
     }
-    // v19 TC-09: the collapsed entry is the row itself. Opening it reveals
-    // per-file rows; there is no full-width review CTA on phone.
+    return _phone(context, total: total);
+  }
+
+  /// Up to this many files show under the line, each a tap from its changes;
+  /// more open on their own page.
+  static const _inline = 3;
+
+  /// Phone: one quiet line on the transcript's grid, like the work lines
+  /// around it, with no box. A few files sit under it; more open a page.
+  Widget _phone(BuildContext context, {required int total}) {
+    final e = widget.event;
     final status = _status;
     final reverting = status == 'reverting';
     final reverted = status == 'reverted';
+    final files = turnChangeFiles(e);
+    final count = '${groupDigits(total)} ${total == 1 ? 'file' : 'files'}';
     final title = reverting
-        ? 'Reverting $total ${total == 1 ? 'file' : 'files'}'
+        ? 'Reverting $count'
         : reverted
-            ? 'Reverted $total ${total == 1 ? 'file' : 'files'}'
-            : '$total ${total == 1 ? 'file' : 'files'} changed';
-    final names = files.take(2).map((f) => f.path.split('/').last).join(', ');
-    final more = total - (files.length < 2 ? files.length : 2);
-    final fileLine = [names, if (more > 0) 'and $more more']
-        .where((x) => x.isNotEmpty)
-        .join(' ');
-    final hair = Container(
-        height: 0.5,
-        margin: const EdgeInsets.only(left: 52),
-        color: MK.hairline);
-
-    Widget action(String label, VoidCallback? onTap) {
-      return TapDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          child: Container(
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.surface3,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(label,
-                style: sans(14, weight: W.label, color: AppColors.fg1)),
-          ),
+            ? 'Reverted $count'
+            : '$count changed';
+    final few = total <= _inline && files.length == total;
+    final opens = !few && !reverting;
+    final line = Row(children: [
+      SizedBox(
+        width: 15,
+        child: Center(
+          child: reverting
+              ? Spinner(size: 13, color: AppColors.fg3)
+              : AppIcon(reverted ? 'undo' : 'file-diff',
+                  size: 15, color: AppColors.fg3),
         ),
-      );
-    }
-
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: S.s6),
-      child: Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          // The phone transcript sits on surface1, so the card steps up one.
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.circular(kCardRadius),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          CardRowPress(
-              expanded: _open,
-              onTap: () => setState(() => _open = !_open),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 64),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
-                  child: Row(children: [
-                    SizedBox(
-                      width: 24,
-                      child: Center(
-                        child: reverting
-                            ? Spinner(size: 16, color: AppColors.fg2)
-                            : AppIcon(reverted ? 'check' : 'file-diff',
-                                size: 20, color: AppColors.fg2),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(15.5,
-                                  weight: W.label, color: AppColors.fg1)),
-                          if (fileLine.isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(fileLine,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: sans(13, color: AppColors.fg3)),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    _Delta(_n(e['add']), _n(e['del']), size: 13.5, tint: true),
-                    const SizedBox(width: 10),
-                    DisclosureChevron(
-                        open: _open,
-                        down: true,
-                        size: 16,
-                        color: AppColors.fg3),
-                  ]),
-                ),
-              ),
-          ),
-          Reveal(
-            show: _open,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(height: 0.5, color: MK.hairline),
-                for (var i = 0; i < files.length; i++) ...[
-                  if (i > 0) hair,
-                  _PhoneFileRow(
-                    path: files[i].path,
-                    add: files[i].add,
-                    del: files[i].del,
-                    onTap: widget.onOpenFile == null
-                        ? null
-                        : () => widget.onOpenFile!(files[i].path),
-                  ),
-                ],
-                if (hidden > 0) ...[
-                  hair,
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(52, 0, 16, 0),
-                    child: SizedBox(
-                      height: 44,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                            '$hidden more ${hidden == 1 ? 'file' : 'files'}',
-                            style: sans(13, color: AppColors.fg3)),
-                      ),
-                    ),
-                  ),
-                ],
-                Container(height: 0.5, color: MK.hairline),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
-                  child: Row(children: [
-                    if (reverting)
-                      Text('Reverting', style: sans(13, color: AppColors.fg2))
-                    else if (reverted)
-                      Text('Reverted', style: sans(13, color: AppColors.fg3)),
-                    const Spacer(),
-                    if (!reverting) action('Review changes', widget.onReview),
-                  ]),
-                ),
-              ],
-            ),
-          ),
-        ]),
       ),
-    );
-  }
-}
-
-/// One changed file on phone: name over its folder, deltas trailing.
-class _PhoneFileRow extends StatelessWidget {
-  const _PhoneFileRow(
-      {required this.path, required this.add, required this.del, this.onTap});
-  final String path;
-  final int add;
-  final int del;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final cut = path.lastIndexOf('/');
-    final name = cut < 0 ? path : path.substring(cut + 1);
-    final dir = cut <= 0 ? '' : path.substring(0, cut);
-    return TapDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
-          child: Row(children: [
-            SizedBox(
-                width: 24, child: Center(child: FileGlyph(name, size: 18))),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: mono(13.5, color: AppColors.fg1)),
-                  if (dir.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(dir,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: mono(11.5, color: AppColors.fg3)),
-                  ],
-                ],
-              ),
+      const SizedBox(width: 8),
+      Flexible(
+        child: Text(title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: sans(13.5, height: 18 / 13.5, color: AppColors.fg2)),
+      ),
+      const SizedBox(width: 8),
+      if (!reverted) TurnDelta(_n(e['add']), _n(e['del']), size: 13),
+      if (opens) ...[
+        const SizedBox(width: 4),
+        AppIcon('chevron-right', size: 13, color: AppColors.fg3),
+      ],
+    ]);
+    return Padding(
+      key: const ValueKey('turn-changes-line'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TapDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: opens ? widget.onOpenAll : null,
+            child: ConstrainedBox(
+              // A thumb-sized target around the 18pt line.
+              constraints: const BoxConstraints(minHeight: 32),
+              child: Align(alignment: Alignment.centerLeft, child: line),
             ),
-            const SizedBox(width: 12),
-            _Delta(add, del, size: 13, tint: true),
-          ]),
-        ),
+          ),
+          if (few)
+            for (final f in files)
+              TapDetector(
+                key: ValueKey('turn-change-${f.path}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onOpenChange == null
+                    ? null
+                    : () => widget.onOpenChange!(f),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 32),
+                  child: Padding(
+                    // Under the line's words, as a detail sits.
+                    padding: const EdgeInsets.only(left: 23),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(
+                                text: f.name,
+                                style: sans(13.5,
+                                    color: f.status == 'deleted'
+                                        ? AppColors.fg3
+                                        : AppColors.fg1)),
+                            if (turnFileNote(f) case final note?)
+                              TextSpan(
+                                  text: '  ${note.toLowerCase()}',
+                                  style: sans(12.5, color: AppColors.fg3))
+                            else if (f.folder.isNotEmpty)
+                              TextSpan(
+                                  text: '  ${f.folder}',
+                                  style: sans(12.5, color: AppColors.fg3)),
+                          ]),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      TurnDelta(f.add, f.del, size: 12.5),
+                    ]),
+                  ),
+                ),
+              ),
+        ],
       ),
     );
   }
