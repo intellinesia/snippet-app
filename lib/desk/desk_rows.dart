@@ -23,6 +23,7 @@ import 'desk_rail.dart' show deskFocusRing;
 import 'desk_seam.dart';
 import 'desk_status_row.dart';
 import 'desk_tip.dart';
+import '../fill_decoration.dart';
 
 const double _radius = 11;
 
@@ -177,7 +178,7 @@ class _DeskMoreButtonState extends State<DeskMoreButton> {
             constraints: const BoxConstraints(minHeight: 30),
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: AppColors.fg1.withValues(
                     alpha: !on
                         ? 0.03
@@ -220,17 +221,21 @@ class DeskRaised extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedContainer(
         duration: deskFade(context),
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-            color: edge ?? fill,
+        // One fill, drawn once: a see-through hover drawn on two layers was
+        // twice as strong, and an edge under a fading fill showed through it.
+        decoration: FillDecoration(
+            color: fill,
             borderRadius: BorderRadius.circular(radius),
             boxShadow: shadow),
         foregroundDecoration: deskFocusRing(focus ?? false, radius),
-        padding: const EdgeInsets.only(top: 1),
-        child: AnimatedContainer(
-          duration: deskFade(context),
-          decoration: BoxDecoration(
-              color: fill, borderRadius: BorderRadius.circular(radius)),
-          child: const SizedBox.expand(),
+        // The edge: a line along the top, inside the rounded corners.
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: AnimatedContainer(
+            duration: deskFade(context),
+            height: 1,
+            decoration: FillDecoration(color: edge ?? fill.fade(0)),
+          ),
         ),
       );
 }
@@ -411,8 +416,8 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
           if (!renaming)
             Positioned.fill(
               child: DeskPress(
-                label: widget.spoken ??
-                    deskItemSpoken(item, draft: widget.draft),
+                label:
+                    widget.spoken ?? deskItemSpoken(item, draft: widget.draft),
                 selected: picking ? widget.checked : selected,
                 focusNode: widget.focusNode,
                 onTap: widget.onOpen,
@@ -424,7 +429,7 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
                       : widget.checked ?? false
                           ? Desk.hoverFill
                           // Clear, so the row above keeps its shadow.
-                          : Desk.hoverFill.fade( 0),
+                          : Desk.hoverFill.fade(0),
                   edge: selected ? Desk.rowSelectedEdge : null,
                   shadow: selected ? Desk.rowSelectedShadow : const [],
                   focus: state.focus,
@@ -438,35 +443,31 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 46),
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      10,
-                      _calm ? 7 : 5,
-                      lit ? 16 + 34.0 * buttons.length : 10,
-                      _calm ? 7 : 5),
+                  padding: EdgeInsets.fromLTRB(10, _calm ? 7 : 5,
+                      lit ? 16 + 34.0 * buttons.length : 10, _calm ? 7 : 5),
                   child: Row(
-                      crossAxisAlignment:
-                          largeDesktopText(context) || _calm
-                              ? CrossAxisAlignment.start
-                              : CrossAxisAlignment.center,
+                      crossAxisAlignment: largeDesktopText(context) || _calm
+                          ? CrossAxisAlignment.start
+                          : CrossAxisAlignment.center,
                       children: [
-                    if (picking) ...[
-                      _onTitle(context, _Check(widget.checked!), _calm),
-                      const SizedBox(width: 10),
-                    ],
-                    if (widget.lead case final lead?) ...[
-                      _onTitle(context, lead, true),
-                      const SizedBox(width: 10),
-                    ] else if (widget.mark != null) ...[
-                      // The title starts at the left edge, in line with the
-                      // day headings; the agent and model are on the line
-                      // under it.
-                    ] else ...[
-                      _levelWithTitle(
-                          context, widget.face ?? _face(context, item)),
-                      const SizedBox(width: 11),
-                    ],
-                    Expanded(child: text),
-                  ]),
+                        if (picking) ...[
+                          _onTitle(context, _Check(widget.checked!), _calm),
+                          const SizedBox(width: 10),
+                        ],
+                        if (widget.lead case final lead?) ...[
+                          _onTitle(context, lead, true),
+                          const SizedBox(width: 10),
+                        ] else if (widget.mark != null) ...[
+                          // The title starts at the left edge, in line with the
+                          // day headings; the agent and model are on the line
+                          // under it.
+                        ] else ...[
+                          _levelWithTitle(
+                              context, widget.face ?? _face(context, item)),
+                          const SizedBox(width: 11),
+                        ],
+                        Expanded(child: text),
+                      ]),
                 ),
               ),
             ),
@@ -498,8 +499,7 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
     return Text(age,
         key: const ValueKey('row-time'),
         style: unread
-            ? deskRowSecond(
-                selected ? Desk.onSelected : Desk.listTitleStrong,
+            ? deskRowSecond(selected ? Desk.onSelected : Desk.listTitleStrong,
                 strong: true)
             : deskRowSecond(
                 selected ? Desk.rowSelectedSecond : Desk.secondText));
@@ -523,8 +523,11 @@ class _DeskListRowState extends State<DeskListRow> with KeyFocusMark {
           DeskStatusInk.working,
           deskRepo(item)
         ),
-      DeskItem(limit: final limit?) =>
-        ('Paused', DeskStatusInk.needs, deskLimitText(limit)),
+      DeskItem(limit: final limit?) => (
+          'Paused',
+          DeskStatusInk.needs,
+          deskLimitText(limit)
+        ),
       DeskItem(settled: true) => ('Settled', color, item.preview),
       _ => (
           '',
@@ -725,7 +728,7 @@ class _Check extends StatelessWidget {
         width: 16,
         height: 16,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
+        decoration: FillDecoration(
           color: on ? AppColors.accentFill : Colors.transparent,
           borderRadius: BorderRadius.circular(4),
           border: Border.all(
@@ -873,7 +876,8 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
     final ask = item.ask!;
     final renaming = widget.renameField != null;
     final selected = widget.selected;
-    final age = deskRowSecond(selected ? Desk.rowSelectedSecond : Desk.secondText);
+    final age =
+        deskRowSecond(selected ? Desk.rowSelectedSecond : Desk.secondText);
     final approval = ask.approval;
     final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -918,7 +922,7 @@ class _DeskNeedsCardState extends State<DeskNeedsCard> {
                 ? Desk.rowSelected
                 : state.hover
                     ? Desk.hoverFill
-                    : Desk.hoverFill.fade( 0),
+                    : Desk.hoverFill.fade(0),
             edge: selected ? Desk.rowSelectedEdge : null,
             shadow: selected ? Desk.rowSelectedShadow : const [],
             focus: state.focus,
@@ -1029,8 +1033,7 @@ class DeskCardButton extends StatelessWidget {
                         : Desk.denyFill,
                 borderRadius: BorderRadius.circular(Desk.buttonRadius(32))),
             foregroundDecoration: deskFocusRing(
-                    state.focus, Desk.buttonRadius(32),
-                    outside: primary) ??
+                    state.focus, Desk.buttonRadius(32), outside: primary) ??
                 Desk.buttonOutline(
                     Desk.buttonRadius(32), onTap != null && !primary),
             child: Center(
@@ -1049,7 +1052,6 @@ class DeskCardButton extends StatelessWidget {
         ),
       );
 }
-
 
 /// A session under its agent in Agents: one compact line on a branch of a thin
 /// tree that runs down from the agent's face.
@@ -1127,9 +1129,8 @@ class _DeskBranchRowState extends State<DeskBranchRow> {
                     overflow: TextOverflow.ellipsis,
                     style: sans(13.5,
                         height: 18 / 13.5,
-                        weight: item.working || item.ask != null
-                            ? W.label
-                            : null,
+                        weight:
+                            item.working || item.ask != null ? W.label : null,
                         color: ink)),
                 ask: item.ask);
     final facts = item == null
@@ -1167,7 +1168,7 @@ class _DeskBranchRowState extends State<DeskBranchRow> {
                       ? Desk.rowSelected
                       : state.hover
                           ? Desk.hoverFill
-                          : Desk.hoverFill.fade( 0),
+                          : Desk.hoverFill.fade(0),
                   edge: selected ? Desk.rowSelectedEdge : null,
                   shadow: const [],
                   focus: state.focus,

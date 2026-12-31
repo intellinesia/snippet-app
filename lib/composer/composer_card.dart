@@ -4,6 +4,7 @@ import '../desk/desk_tip.dart';
 import '../tap_detector.dart' show HitArea;
 
 import '../platform.dart';
+import '../fill_decoration.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'composer_pill.dart';
@@ -443,7 +444,7 @@ class ComposerSendButton extends StatelessWidget {
                 curve: Motion.enter,
                 width: face,
                 height: face,
-                decoration: ShapeDecoration(color: fill, shape: shape),
+                decoration: FillShapeDecoration(color: fill, shape: shape),
                 child: Center(
                   child: AnimatedSwitcher(
                     duration: Motion.fast,

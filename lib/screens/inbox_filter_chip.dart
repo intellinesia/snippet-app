@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../tap_detector.dart';
 import '../theme.dart';
+import '../fill_decoration.dart';
 
 /// A quiet filter tab with its count, for the Artifacts page header.
 class InboxFilterChip extends StatefulWidget {
@@ -41,7 +42,7 @@ class _InboxFilterChipState extends State<InboxFilterChip> {
             height: 26,
             padding: const EdgeInsets.symmetric(horizontal: 9),
             alignment: Alignment.center,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: on
                   ? AppColors.surface3
                   : _hover

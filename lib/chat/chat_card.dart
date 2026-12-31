@@ -7,6 +7,7 @@ import '../widgets.dart';
 import '../tap_detector.dart';
 import '../mochi.dart' show AgentMochi;
 import 'grouped_card.dart' show cardInk;
+import '../fill_decoration.dart';
 
 /// The asking agent's colour for a card's primary button and selections.
 class ChatCardAccent extends InheritedWidget {
@@ -472,7 +473,7 @@ class ChatCardOption extends StatelessWidget {
             duration: Motion.quick,
             width: 20,
             height: 20,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               color: selected ? accent : Colors.transparent,
               borderRadius: BorderRadius.circular(R.sm),
               border: Border.all(
@@ -488,7 +489,7 @@ class ChatCardOption extends StatelessWidget {
             duration: Motion.quick,
             width: 20,
             height: 20,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
               shape: BoxShape.circle,
               border: Border.all(
                   color: selected ? accent : AppColors.lineStrong,

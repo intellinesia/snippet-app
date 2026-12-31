@@ -32,6 +32,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'editor.dart';
 import '../mobile_kit/controls.dart' show MkSegments;
+import '../fill_decoration.dart';
 
 /// The surface a phone can show. `onOpenFile` opens the file as a shell TAB,
 /// which is a desktop concept: the phone shell renders `_activeTab`, and a file
@@ -306,7 +307,7 @@ class _FileViewerState extends State<FileViewer> {
           alignment: kMobile ? null : Alignment.center,
           padding: EdgeInsets.symmetric(
               horizontal: S.of(10), vertical: kMobile ? S.s4 : 0),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
             color: on
                 ? (kMobile ? AppColors.surface2 : PaneRow.plate)
                 : Colors.transparent,

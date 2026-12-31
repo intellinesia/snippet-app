@@ -31,6 +31,7 @@ import '../desk_status_row.dart';
 import '../desk_tip.dart';
 import '../reader/reader_header.dart';
 import 'task_sections.dart';
+import '../../fill_decoration.dart';
 
 /// A task another screen asked the Tasks page to show.
 typedef DeskTaskRequest = ({String url, String id, bool full});
@@ -712,7 +713,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             duration: deskFade(context),
             width: 30,
             height: 30,
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: _filtered
                     ? Desk.selectedFill
                     : state.hover

@@ -10,6 +10,7 @@ import '../desk_press.dart';
 import '../desk_rail.dart' show deskFocusRing;
 import '../reader/reader_header.dart' show ReaderHeader, ReaderIconButton;
 import '../reader/reader_markdown.dart' show readerStrong;
+import '../../fill_decoration.dart';
 
 /// Text starts this far inside the panel.
 const double kPanelSide = 16;
@@ -510,7 +511,7 @@ class DeskPanelFill extends StatelessWidget {
   Widget build(BuildContext context) => Stack(children: [
         AnimatedContainer(
           duration: deskFade(context),
-          decoration: BoxDecoration(
+          decoration: FillDecoration(
               color: hover || focus ? Desk.hoverFill : AppColors.surface1,
               borderRadius: BorderRadius.circular(6)),
           child: child,
@@ -664,7 +665,7 @@ class DeskPanelSwitch extends StatelessWidget {
       height: scaledChrome(context, 22),
       padding: EdgeInsets.all(scaledChrome(context, 4) - 1),
       alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-      decoration: BoxDecoration(
+      decoration: FillDecoration(
         color: value ? AppColors.accent : Desk.secondaryFill,
         borderRadius: BorderRadius.circular(scaledChrome(context, 11)),
         border:

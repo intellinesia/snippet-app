@@ -14,6 +14,7 @@ import '../desk_rail.dart' show deskFocusRing;
 import '../desk_seam.dart';
 import '../desk_tip.dart';
 import 'reader_markdown.dart' show readerStrong;
+import '../../fill_decoration.dart';
 
 /// Marks the main reader, whose tabs are in the window's strip.
 class ReaderInStrip extends InheritedWidget {
@@ -382,7 +383,7 @@ class _ReaderPressableState extends State<ReaderPressable>
             duration: reduceMotion(context)
                 ? Duration.zero
                 : const Duration(milliseconds: 100),
-            decoration: BoxDecoration(
+            decoration: FillDecoration(
                 color: on && _hover
                     ? widget.hoverFill ??
                         (quiet != null

@@ -8,6 +8,7 @@ import '../platform.dart' show kMobile;
 import '../tap_detector.dart' show TapDetector;
 import '../theme.dart';
 import '../widgets.dart' show AppIcon;
+import '../fill_decoration.dart';
 
 /// The reply's context, one quiet line above the bubble on phone:
 /// a bent arrow and the start of the message it answers. No box,
@@ -486,7 +487,7 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
                             duration: const Duration(milliseconds: 140),
                             width: 34,
                             height: 34,
-                            decoration: BoxDecoration(
+                            decoration: FillDecoration(
                               color: canSend
                                   ? AppColors.fg1
                                   : AppColors.surface3,
