@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -1386,12 +1388,21 @@ class GitFileDiffView extends StatefulWidget {
 }
 
 class _GitFileDiffViewState extends State<GitFileDiffView> {
+  bool _copied = false;
+  Timer? _copiedTimer;
+
   String? _patch;
   String? _error;
   bool _loading = true;
   List<_DiffLineData> _parsedLines = const [];
   int _additions = 0;
   int _deletions = 0;
+
+  @override
+  void dispose() {
+    _copiedTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -1619,9 +1630,16 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
               ),
             if (_patch != null && _patch!.isNotEmpty)
               MkActionCluster(actions: [
-                MkAction('clipboard', 'Copy diff', () {
+                // The app's copy icon; a tick only just after copying.
+                MkAction(_copied ? 'check' : 'copy',
+                    _copied ? 'Copied' : 'Copy diff', () {
                   Clipboard.setData(ClipboardData(text: _patch!));
                   toast(context, 'Diff copied');
+                  setState(() => _copied = true);
+                  _copiedTimer?.cancel();
+                  _copiedTimer = Timer(const Duration(milliseconds: 1500), () {
+                    if (mounted) setState(() => _copied = false);
+                  });
                 }),
               ])
             else
@@ -1633,7 +1651,8 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
                 if (parentDir != null)
                   Padding(
                     key: const ValueKey('diff-folder'),
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 6),
+                    // On the code's own left edge.
+                    padding: EdgeInsets.fromLTRB(S.s12, 16, S.s12, 6),
                     child: Text(parentDir,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

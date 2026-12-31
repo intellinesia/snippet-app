@@ -133,7 +133,7 @@ void main() {
         file: 'lib/chat/lane_lines.dart',
         staged: false,
         untracked: false,
-        load: () async => '@@ -1,2 +1,3 @@\n line\n-old\n+new\n+more\n',
+        load: () async => '@@ -1,2 +1,3 @@ class LaneLines\n line\n-old\n+new\n+more\n',
       ),
     ));
     await t.pumpAndSettle();
@@ -142,9 +142,19 @@ void main() {
     final copy = t.getRect(find.bySemanticsLabel('Copy diff').first);
     expect(copy.center.dy, closeTo(title.center.dy, 1));
     expect(find.byKey(const ValueKey('diff-totals')), findsOneWidget);
-    expect(find.text('lib/chat'), findsOneWidget, reason: 'its folder on top');
+    // Its folder on top, on the code's left edge.
+    final folder = t.getRect(find.text('lib/chat'));
+    final code = t.getRect(
+        find.textContaining('class LaneLines', findRichText: true).first);
+    expect(folder.left, closeTo(code.left, 0.5));
+    // The copy icon at rest; a tick only just after copying.
+    expect(find.bySemanticsLabel('Copied'), findsNothing);
     await t.tap(find.bySemanticsLabel('Copy diff').first);
     await t.pump();
+    expect(find.bySemanticsLabel('Copied'), findsWidgets);
+    await t.pump(const Duration(seconds: 2));
+    expect(find.bySemanticsLabel('Copied'), findsNothing);
+    expect(find.bySemanticsLabel('Copy diff'), findsWidgets);
     expect(t.takeException(), isNull);
   }, variant: _phone);
 }
