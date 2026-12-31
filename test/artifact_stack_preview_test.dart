@@ -22,15 +22,28 @@ class _Machine extends DaemonClient {
   Completer<void>? hold;
   bool brokenPicture = false;
 
+  /// The server takes stills of web pages; the still is ready after this
+  /// many lists (null: never).
+  bool stills = false;
+  int? stillAfter = 0;
+  int lists = 0;
+
   @override
   Future<List<ArtifactInfo>> artifacts(String session) async {
     await hold?.future;
+    lists++;
+    final ready = stillAfter != null && lists > stillAfter!;
     ArtifactInfo a(String id, String kind) => ArtifactInfo.fromJson({
           'id': id,
           'kind': kind,
           'title': id,
           'versions': [
-            {'n': 1, 'url': '/artifact-file/$id/1'}
+            {
+              'n': 1,
+              'url': '/artifact-file/$id/1',
+              if (stills && kind == 'html')
+                'still_url': ready ? '/a-still/1/s/$id/v1' : null,
+            }
           ],
         });
     return [
@@ -264,6 +277,70 @@ void main() {
       final scroll = t.state<ScrollableState>(find.descendant(
           of: row, matching: find.byType(Scrollable)));
       expect(scroll.position.pixels, greaterThan(100));
+    });
+  });
+
+  group('web page picture', () {
+    setUp(() => kStillWaits = const [Duration(milliseconds: 40)]);
+
+    testWidgets('a web page with a picture shows it, on desktop', variant: mac,
+        (t) async {
+      final m = _Machine('still1')..stills = true;
+      await t.pumpWidget(_app(m, [_a('page', 'html')]));
+      await _load(t);
+      expect(find.byKey(const ValueKey('preview-image')), findsOneWidget);
+      expect(find.byType(ArtifactPlainCard), findsNothing);
+    });
+
+    testWidgets('a new web page\'s picture is waited for', variant: mac,
+        (t) async {
+      final m = _Machine('still2')
+        ..stills = true
+        ..stillAfter = 1;
+      await t.pumpWidget(_app(m, [_a('page', 'html')]));
+      await _load(t);
+      expect(m.lists, greaterThanOrEqualTo(2));
+      expect(find.byKey(const ValueKey('preview-image')), findsOneWidget);
+    });
+
+    testWidgets('a picture that never comes leaves the icon and name',
+        variant: mac, (t) async {
+      final m = _Machine('still3')
+        ..stills = true
+        ..stillAfter = null;
+      await t.pumpWidget(_app(m, [_a('page', 'html')]));
+      await _load(t);
+      expect(find.byType(ArtifactPlainCard), findsOneWidget);
+    });
+
+    testWidgets('on the phone, a web page fills the width with its name',
+        (t) async {
+      final m = _Machine('still4')..stills = true;
+      final page = _a('page', 'html');
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 340,
+              child: PhoneArtifactRow(
+                client: m,
+                items: [stackItemOf(page)],
+                artifacts: {stackItemOf(page).path: page},
+                onOpenFile: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ));
+      for (var i = 0; i < 8; i++) {
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 30));
+      }
+      expect(find.byKey(const ValueKey('phone-one')), findsOneWidget);
+      expect(find.byKey(const ValueKey('phone-tile-name')), findsOneWidget);
     });
   });
 }

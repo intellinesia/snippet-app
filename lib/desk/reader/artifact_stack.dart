@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../api.dart';
+import '../../models.dart' show ArtifactVersion;
 import '../../screens/artifact_viewer.dart'
     show artifactIcon, artifactKindLabel, openArtifact;
 import '../../theme.dart';
@@ -19,6 +20,14 @@ typedef StackArtifact = ({
 });
 
 const _prefix = 'artifact:';
+
+/// How long to wait, one after another, for a new web page's picture.
+@visibleForTesting
+List<Duration> kStillWaits = const [
+  Duration(seconds: 2),
+  Duration(seconds: 3),
+  Duration(seconds: 4),
+];
 
 /// The stack's item for an artifact: a path no file has, which only the
 /// artifact cover reads.
@@ -57,7 +66,7 @@ class ArtifactStack extends StatefulWidget {
 /// Kinds that give a real preview without running anything: a picture, or
 /// text drawn as text. A web page would need its scripts run, or a still
 /// made by the service, so it is a small card with its name.
-const _withPreview = {'image', 'svg', 'markdown', 'code', 'csv'};
+const _withPreview = {'image', 'svg', 'markdown', 'code', 'csv', 'html'};
 
 /// Artifacts whose preview could not load, kept for the session.
 final _noPreview = <String>{};
@@ -228,11 +237,28 @@ class _ArtifactCoverState extends State<_ArtifactCover> {
     final v = info?.version(_a.version) ?? info?.latest;
     if (v == null) return null;
     if (_a.kind == 'image' || _a.kind == 'svg') return (url: v.url, text: null);
+    if (_a.kind == 'html') return _still(v);
     final text = await widget.client.artifactText(v.url);
     return (
       url: null,
       text: text.length > 2400 ? text.substring(0, 2400) : text
     );
+  }
+
+  /// A web page shows the picture the server took of it. The first look at a
+  /// new page starts that picture, so wait a few seconds for it; with an
+  /// older server, or when it doesn't come, the page keeps its icon and name.
+  Future<({String? url, String? text})?> _still(ArtifactVersion v) async {
+    if (v.stillUrl != null) return (url: v.stillUrl, text: null);
+    if (!v.stillsOffered) return null;
+    for (final wait in kStillWaits) {
+      await Future<void>.delayed(wait);
+      final all = await widget.client.artifacts(_a.session);
+      final info = all.where((x) => x.id == _a.id).firstOrNull;
+      final again = info?.version(_a.version) ?? info?.latest;
+      if (again?.stillUrl != null) return (url: again!.stillUrl, text: null);
+    }
+    return null;
   }
 
   @override
@@ -687,10 +713,9 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
                 child: _tile(item, small: false));
           }
           // A picture at its own shape; a text preview as a page.
+          // A web page's picture has the browser window's shape.
           final s = _sizes[item.path];
-          final ratio = _picture(item)
-              ? (s == null || s.isEmpty ? 4 / 3 : s.width / s.height)
-              : 4 / 3;
+          final ratio = s == null || s.isEmpty ? 4 / 3 : s.width / s.height;
           final h = (w / ratio).clamp(120.0, w * 1.25);
           return SizedBox(
               key: const ValueKey('phone-one'),
