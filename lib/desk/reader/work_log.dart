@@ -691,7 +691,7 @@ class _Line extends StatelessWidget {
               ]);
     // Large text gives the subject the full width and puts the facts under it.
     final below = scaler.scale(10) > 14;
-    return Padding(
+    return GridPad(
       padding: kTightChat
           ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1)
           : c
@@ -1486,7 +1486,7 @@ class _WorkFoldState extends State<WorkFold> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: Padding(
+          child: GridPad(
             padding: EdgeInsets.fromLTRB(kTightChat ? TranscriptGrid.of(context).iconLeft : 0,
                 kCompactTools ? 1 : 4, 0, kCompactTools ? 1 : 4),
             child: Row(children: [
@@ -1594,7 +1594,7 @@ class _WorkFoldState extends State<WorkFold> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: kGlassSteps ? _openLive : null,
-          child: Padding(
+          child: GridPad(
             // The ring starts where a message's words start, and the words
             // follow at the line's usual icon gap.
             padding: EdgeInsets.fromLTRB(
@@ -1741,7 +1741,7 @@ class GridNote extends StatelessWidget {
   final String? icon;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => GridPad(
         padding: EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(

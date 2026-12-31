@@ -293,9 +293,11 @@ class _PictureStackState extends State<PictureStack>
       // A preview sits in the middle of the column, one or several, with
       // the others fanned out behind it; small cards with no preview line
       // up with the text.
+      // Centred on the chat column, not on the room left after a face.
+      final shift = StackOffset.of(context);
       final lead = _items.every(_isPlain)
           ? 0.0
-          : math.max(0.0, (c.maxWidth - box.width) / 2);
+          : math.max(0.0, (c.maxWidth - shift - box.width) / 2);
       final stage = SizedBox(
         width: c.maxWidth,
         height: h,
@@ -816,4 +818,17 @@ class _PicState extends State<_Pic> {
       errorBuilder: (_, __, ___) => ColoredBox(color: Desk.cardFill),
     );
   }
+}
+
+/// How far a preview's box starts in from the chat column's left edge, as
+/// after a face, so a stack can still centre its front card on the column.
+class StackOffset extends InheritedWidget {
+  const StackOffset({super.key, required this.left, required super.child});
+  final double left;
+
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StackOffset>()?.left ?? 0;
+
+  @override
+  bool updateShouldNotify(StackOffset old) => old.left != left;
 }

@@ -14,6 +14,7 @@ import '../../theme.dart';
 import '../desk_press.dart';
 import '../desk_rail.dart' show deskFocusRing;
 import 'reader_markdown.dart' show readerStrong;
+import 'picture_stack.dart' show StackOffset;
 
 /// Above a message: from another sender, and from the same one.
 /// Between two speakers: a clear step more than inside one run.
@@ -24,7 +25,7 @@ const double kBubbleRunGap = kGapSmall;
 const double kBubbleWorkGap = kGapMedium;
 
 /// An agent's bubble never gets wider, so its lines stay readable.
-const double kAgentBubbleWidth = kTightChat ? 700 : 640;
+const double kAgentBubbleWidth = kAgentLineWidth;
 
 /// Who wrote what follows, shown where the speaker changes.
 class ReaderSpeaker extends StatelessWidget {
@@ -83,7 +84,11 @@ class ReaderBubble extends StatelessWidget {
     this.trailing,
     this.below,
     this.lastLine,
+    this.wide = false,
   });
+
+  /// A preview: the whole row, so it can centre on the chat column.
+  final bool wide;
 
   /// For text with no bubble: how wide its last line runs at a width, so
   /// [trailing] can sit beside that line when it leaves room. Infinite when
@@ -219,6 +224,8 @@ class ReaderBubble extends StatelessWidget {
                     left: mine ? 0 : 8, right: mine ? 8 : 0, bottom: 4),
                 child: Text(about, style: quiet),
               );
+    // How far this row's box starts in from the column: after a face.
+    final inset = faceId != null && !mine ? faceColumnOf(context) : 0.0;
     Widget Function(BoxConstraints) line = (BoxConstraints box) => Row(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -229,9 +236,19 @@ class ReaderBubble extends StatelessWidget {
                 constraints: BoxConstraints(
                     maxWidth: mine
                         ? box.maxWidth * .8
-                        : boxed
-                            ? math.min(box.maxWidth, kAgentBubbleWidth)
-                            : box.maxWidth),
+                        : kTightChat && !wide
+                            // Ends on the agent's right edge, the round
+                            // icons' strip beyond it.
+                            ? math.max(
+                                0.0,
+                                math.min(
+                                    kAgentBubbleWidth,
+                                    AgentEdge.rightOf(
+                                            context, box.maxWidth + inset) -
+                                        inset))
+                            : boxed
+                                ? math.min(box.maxWidth, kAgentBubbleWidth)
+                                : box.maxWidth),
                 child: bubble,
               ),
             ),
@@ -299,7 +316,9 @@ class ReaderBubble extends StatelessWidget {
                           ],
                       ]),
                     ),
-                  decorate?.call(line(box)) ?? line(box),
+                  StackOffset(
+                      left: column,
+                      child: decorate?.call(line(box)) ?? line(box)),
                   if (footer != null)
                     Padding(
                         padding: const EdgeInsets.only(top: 8), child: footer),
@@ -494,9 +513,16 @@ class _RenderBeside extends RenderBox
   void performLayout() {
     final line = firstChild!, side = childAfter(line)!;
     final width = constraints.maxWidth;
-    line.layout(constraints.loosen(), parentUsesSize: true);
     side.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
     final tail = lastLine;
+    // A bubble gives way to the icons, so they always sit beside it, in one
+    // place, and never add a row under it. Plain text runs to the edge.
+    line.layout(
+        tail == null
+            ? BoxConstraints(
+                maxWidth: math.max(0.0, width - 16 - side.size.width))
+            : constraints.loosen(),
+        parentUsesSize: true);
     final (:beside, :plain) = tail == null
         ? (beside: line.size.width + 16 + side.size.width <= width, plain: false)
         // Plain text: beside its last line when that line leaves room, as

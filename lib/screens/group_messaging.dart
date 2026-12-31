@@ -2687,6 +2687,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 builder: (_, __, bubbleKey) => _rowFor(
                   card: card,
                   mine: mine,
+                  trailing: marks == null || mine
+                      ? null
+                      : PhoneRunTag(
+                          key: ValueKey('marks-${e.eventId}'),
+                          steps: marks,
+                          client: widget.client),
                   child: _dimIf(
                       notSent,
                       MessageLiftSlot(
@@ -2696,14 +2702,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                       )),
                 ),
               )),
-          if (marks != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: PhoneRunTag(
-                  key: ValueKey('marks-${e.eventId}'),
-                  steps: marks,
-                  client: widget.client),
-            ),
           // Variant C drops read ticks; only an in-flight send shows.
           if (mine && receiptSending)
             const Padding(
@@ -2819,6 +2817,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 key: bubbleKey,
                 mine: mine,
                 boxed: card == null,
+                wide: card is ArtifactStack,
                 faceId: mine ? null : e.actorId,
                 firstOfRun: first,
                 time: _eventTime(e) == null ? null : wallClock(_eventTime(e)!),
@@ -2918,13 +2917,17 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     required Widget? card,
     required bool mine,
     required Widget child,
+    Widget? trailing,
   }) =>
       !mine
           ? Padding(
               padding: EdgeInsets.only(left: GroupPostHeader.indent),
               // Variant C: the agent's bubble lane, capped like the DM's.
-              child:
-                  ChatBubbleRow(mine: false, fill: card != null, child: child))
+              child: ChatBubbleRow(
+                  mine: false,
+                  fill: card != null,
+                  trailing: trailing,
+                  child: child))
           : ChatBubbleRow(mine: true, fill: card != null, child: child);
 
   Widget _wideCap(Widget child) => kMobile ? child : ChatMeasure(child: child);

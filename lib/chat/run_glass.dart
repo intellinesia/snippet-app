@@ -14,8 +14,8 @@ import '../morph_sheet.dart' show showSpringSheet;
 import '../tool_sheet.dart' show ToolBatch;
 import 'activity_sheet.dart' show SheetTitleBar, showActivitySheet;
 import '../chat/signal_row.dart' show agentDisplayName, agentNames;
-import '../desk/reader/agent_notes.dart' show AgentNote, FaceDot;
-import '../desk/reader/work_log.dart' show StepDot, runKinds, kNoteKind;
+import '../desk/reader/agent_notes.dart' show AgentNote;
+import '../desk/reader/work_log.dart' show StepDot, runKinds;
 import '../desk_tokens.dart' show Desk;
 import '../mochi.dart';
 import '../tap_detector.dart';
@@ -70,7 +70,8 @@ class _PhoneRunTagState extends State<PhoneRunTag> {
       if (client != null) {
         await showActivitySheet(context,
             client: client,
-            batch: ValueNotifier<ToolBatch>(ToolBatch(widget.steps)),
+            batch: ValueNotifier<ToolBatch>(
+                ToolBatch(phoneMarkSteps(widget.steps, widget.notes))),
             initial: at,
             took: widget.took,
             onOpenFile: widget.onOpenFile);
@@ -81,44 +82,12 @@ class _PhoneRunTagState extends State<PhoneRunTag> {
 
   @override
   Widget build(BuildContext context) {
-    final steps = widget.steps;
-    final notes = widget.notes;
+    // One cluster per message: notes with other agents are rows like the
+    // tools, so the icons share one size and one count.
+    final steps = phoneMarkSteps(widget.steps, widget.notes);
     final failed = steps.where(_failed).length;
     final quiet = sans(13, height: 18 / 13, color: Desk.time, tabular: true);
     final out = <Widget>[];
-    if (notes.isNotEmpty) {
-      final who = <String>[];
-      for (final n in notes) {
-        if (!who.contains(n.agentId)) who.add(n.agentId);
-      }
-      final shown = who.take(3).toList();
-      final allOut = notes.every((n) => n.outbound);
-      out.add(_Target(
-        height: widget.height,
-        key: const ValueKey('run-faces'),
-        label: '${notes.length} ${notes.length == 1 ? 'message' : 'messages'} '
-            '${allOut ? 'to' : 'with'} ${who.map(_name).join(', ')}',
-        onTap: () => _show(notes: true),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          // A chat with one agent shows no faces: the chat bubble's circle.
-          if (!ChatFaces.of(context))
-            const StepDot(kNoteKind)
-          else
-            SizedBox(
-              width: FaceDot.size + (shown.length - 1) * _step,
-              height: FaceDot.size,
-              child: Stack(clipBehavior: Clip.none, children: [
-                for (var i = shown.length - 1; i >= 0; i--)
-                  Positioned(
-                      left: i * _step,
-                      child: FaceDot(shown[i], ringed: true, out: allOut)),
-              ]),
-            ),
-          const SizedBox(width: 6),
-          Text('${notes.length}', style: quiet),
-        ]),
-      ));
-    }
     if (steps.isNotEmpty) {
       final kinds = runKinds(steps);
       final more = kinds.length > 4 ? kinds.length - 3 : 0;
@@ -354,11 +323,7 @@ double phoneRunTagWidth(BuildContext context,
         ..layout())
       .width;
   var w = 0.0;
-  if (notes.isNotEmpty) {
-    final who = {for (final n in notes) n.agentId}.length.clamp(1, 3);
-    w += 6 + FaceDot.size + (who - 1) * _step + 6 + text('${notes.length}');
-    w = math.max(w, 44);
-  }
+  steps = phoneMarkSteps(steps, notes);
   if (steps.isNotEmpty) {
     final kinds = runKinds(steps).length;
     final n = kinds > 4 ? 4 : kinds;
@@ -433,3 +398,14 @@ class PhoneMarkedReply extends StatelessWidget {
         );
       });
 }
+
+/// A message's marks on the phone, as one list in order: its notes with
+/// other agents, then its steps.
+List<ToolStep> phoneMarkSteps(List<ToolStep> steps, List<AgentNote> notes) => [
+      for (final n in notes)
+        quietStep(
+            'message',
+            '${n.outbound ? 'To ${_name(n.agentId)}' : _name(n.agentId)}: '
+                '${n.body.trim().split('\n').first}'),
+      ...steps,
+    ];

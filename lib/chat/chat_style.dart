@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import '../clock.dart' show wallClock;
@@ -522,10 +523,15 @@ class ChatBubbleRow extends StatelessWidget {
     this.avatar,
     this.avatarSlot = false,
     this.fill = false,
+    this.trailing,
   });
 
   final bool mine;
   final Widget child;
+
+  /// An agent's round icons: at the lane's right edge, beside the bubble's
+  /// last line when the bubble leaves room, else just under it.
+  final Widget? trailing;
 
   /// Take the whole bubble lane, for cards, so they match a full bubble's width.
   final bool fill;
@@ -561,6 +567,8 @@ class ChatBubbleRow extends StatelessWidget {
           return Align(alignment: Alignment.centerRight, child: bubble);
         }
         if (!avatarSlot && avatar == null) {
+          final side = trailing;
+          if (side != null) return MarksBeside(line: bubble, trailing: side);
           return Align(alignment: Alignment.centerLeft, child: bubble);
         }
         return Row(
@@ -955,11 +963,15 @@ List<({bool first, bool last})> chatRuns<T>(
   required String Function(T) sender,
   required DateTime? Function(T) at,
   bool Function(T)? breaks,
+
+  /// Time apart that starts a new run; null keeps one speaker's messages in
+  /// one run however long between them.
+  Duration? gap = const Duration(minutes: 5),
 }) {
-  const gap = Duration(minutes: 5);
   bool joins(int a, int b) {
     if (breaks != null && (breaks(items[a]) || breaks(items[b]))) return false;
     if (sender(items[a]) != sender(items[b])) return false;
+    if (gap == null) return true;
     final ta = at(items[a]);
     final tb = at(items[b]);
     if (ta == null || tb == null) return true;
@@ -1000,4 +1012,55 @@ class PhoneBubbleWidth extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A bubble with its round icons at the right edge: level with the bubble's
+/// last line when there is room beside it, else just under it at the right.
+/// The same one place in DMs, groups and channels.
+class MarksBeside extends MultiChildRenderObjectWidget {
+  MarksBeside({super.key, required Widget line, required Widget trailing})
+      : super(children: [line, trailing]);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMarksBeside();
+}
+
+class _MarksData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderMarksBeside extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _MarksData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _MarksData> {
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _MarksData) child.parentData = _MarksData();
+  }
+
+  @override
+  void performLayout() {
+    final line = firstChild!, side = childAfter(line)!;
+    final width = constraints.maxWidth;
+    line.layout(constraints.loosen(), parentUsesSize: true);
+    side.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
+    (line.parentData! as _MarksData).offset = Offset.zero;
+    final sd = side.parentData! as _MarksData;
+    if (line.size.width + 8 + side.size.width <= width) {
+      // Centred on the bubble's last line of text.
+      final y = math.max(0.0, line.size.height - 19 - side.size.height / 2);
+      sd.offset = Offset(width - side.size.width, y);
+      size = constraints.constrain(Size(width, line.size.height));
+    } else {
+      sd.offset = Offset(width - side.size.width, line.size.height + 2);
+      size = constraints.constrain(
+          Size(width, line.size.height + 2 + side.size.height));
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }

@@ -53,7 +53,7 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
     final rowHeight = kTightChat ? 20.0 : 28.0;
     Widget line(bool lit) => SizedBox(
           height: rowHeight,
-          child: Padding(
+          child: GridPad(
             padding: kTightChat
                 ? EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft)
                 : const EdgeInsets.fromLTRB(12, 0, 8, 0),

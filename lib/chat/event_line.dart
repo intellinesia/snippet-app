@@ -54,7 +54,7 @@ class EventLine extends StatelessWidget {
     final tap = onTap;
     Widget row = ConstrainedBox(
       constraints: BoxConstraints(minHeight: grid ? 20 : (kMobile ? kQuietPhoneRow : 26)),
-      child: Padding(
+      child: GridPad(
         padding: grid
             ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1)
             : EdgeInsets.symmetric(horizontal: side, vertical: kMobile ? kQuietTapPad : 3),

@@ -961,7 +961,7 @@ class QuestionBarState extends State<QuestionBar> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Padding(
+          GridPad(
             padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
@@ -1240,7 +1240,7 @@ class QuestionBarState extends State<QuestionBar> {
                   style: sans(12.5, height: 18 / 12.5, color: AppColors.fg3)),
             ),
           const SizedBox(height: 4),
-          Padding(
+          GridPad(
             padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(
