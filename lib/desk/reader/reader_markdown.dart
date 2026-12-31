@@ -13,8 +13,7 @@ TextStyle readerStrong(double size, {double? height, double? spacing}) =>
         .copyWith(fontWeight: FontWeight.w500);
 
 /// Reading text on desktop: 15.5 on a 25 line, or 15 on 20 in a [bubble].
-TextStyle readerBody(
-    {Color? color, FontWeight? weight, bool bubble = false}) {
+TextStyle readerBody({Color? color, FontWeight? weight, bool bubble = false}) {
   final size = bubble ? 15.0 : 15.5;
   return sans(size,
       height: (bubble ? 20 : 25) / size,

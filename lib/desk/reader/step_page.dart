@@ -11,7 +11,13 @@ import '../../widgets.dart';
 import '../desk_search_field.dart';
 import 'reader_header.dart' show ReaderIconButton;
 import 'work_log.dart'
-    show RunningClock, WorkState, isFailureLine, stepOutput, stepTook, workState;
+    show
+        RunningClock,
+        WorkState,
+        isFailureLine,
+        stepOutput,
+        stepTook,
+        workState;
 
 /// A step as the transcript last saw it. [live] is false once nothing can
 /// still finish it. [attached] drops when its row is gone, and with it any
@@ -119,8 +125,7 @@ class _StepPageState extends State<StepPage> {
     return n;
   }
 
-  int _longestLine() =>
-      _lines.fold(0, (n, l) => math.max(n, _columns(l.text)));
+  int _longestLine() => _lines.fold(0, (n, l) => math.max(n, _columns(l.text)));
 
   void _setFind(String find) {
     setState(() => _find = find);
@@ -151,14 +156,15 @@ class _StepPageState extends State<StepPage> {
             maxWidth: 34,
             minHeight: 34,
             maxHeight: 34,
-            child: ReaderIconButton('copy',
-                tooltip: 'Copy the error output',
+            child: ReaderIconButton('copy', tooltip: 'Copy the error output',
                 onTap: () {
-                  Clipboard.setData(ClipboardData(
-                      text: [for (final e in _lines) if (e.error) e.text]
-                          .join('\n')));
-                  toast(context, 'Copied');
-                }),
+              Clipboard.setData(ClipboardData(
+                  text: [
+                for (final e in _lines)
+                  if (e.error) e.text
+              ].join('\n')));
+              toast(context, 'Copied');
+            }),
           ),
         ),
       ]),
@@ -171,9 +177,8 @@ class _StepPageState extends State<StepPage> {
         text: TextSpan(
             text: '0',
             // As [Text] draws it, inherited letter spacing included.
-            style: DefaultTextStyle.of(context)
-                .style
-                .merge(_mono(AppColors.fg2))),
+            style:
+                DefaultTextStyle.of(context).style.merge(_mono(AppColors.fg2))),
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(context))
       ..layout();
@@ -262,8 +267,8 @@ class _StepPageState extends State<StepPage> {
 
   /// What is missing from the top of an output, said plainly.
   String _missing() {
-    final saved = outputSavedPath(_step) ??
-        _step.data?['saved_output_path']?.toString();
+    final saved =
+        outputSavedPath(_step) ?? _step.data?['saved_output_path']?.toString();
     final total = _step.data?['total_lines'];
     final have = stepOutput(_step).length;
     return [
@@ -277,9 +282,7 @@ class _StepPageState extends State<StepPage> {
     final find = _find.trim().toLowerCase();
     final found = find.isEmpty
         ? _lines
-        : _lines
-            .where((l) => l.text.toLowerCase().contains(find))
-            .toList();
+        : _lines.where((l) => l.text.toLowerCase().contains(find)).toList();
     final from = find.isEmpty ? _from : 0;
     if (found.isEmpty) {
       return Center(
@@ -392,8 +395,8 @@ class _StepPageState extends State<StepPage> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          ReaderIconButton('copy',
-                              tooltip: 'Copy the command', onTap: () {
+                          ReaderIconButton('copy', tooltip: 'Copy the command',
+                              onTap: () {
                             Clipboard.setData(ClipboardData(text: command));
                             toast(context, 'Copied');
                           }),

@@ -155,8 +155,12 @@ void main() {
       _a('runs', 'csv'),
     ]));
     await _load(t);
-    expect(find.text('Release notes'), findsOneWidget);
-    expect(find.text('•  Faster sidebar'), findsOneWidget);
+    expect(find.textContaining('Release notes', findRichText: true),
+        findsOneWidget);
+    // A real list item, with no mark left in its words.
+    expect(find.textContaining('Faster sidebar', findRichText: true),
+        findsOneWidget);
+    expect(find.textContaining('- Faster', findRichText: true), findsNothing);
     await t.tap(find.byTooltip('Next'));
     await t.pumpAndSettle();
     await _load(t);

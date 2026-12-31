@@ -453,8 +453,8 @@ class _RenderBeside extends RenderBox
       // Under the bubble, with room above and below so the line never sits
       // squeezed between two bubbles.
       sd.offset = Offset(width - side.size.width, line.size.height + 6);
-      size = constraints.constrain(
-          Size(width, line.size.height + 6 + side.size.height + 4));
+      size = constraints
+          .constrain(Size(width, line.size.height + 6 + side.size.height + 4));
     }
   }
 

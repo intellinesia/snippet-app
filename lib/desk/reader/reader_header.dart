@@ -246,11 +246,12 @@ class ReaderTextButton extends StatelessWidget {
       radius: Desk.buttonRadius(28),
       fill: fill,
       outlined: !primary,
-      hoverFill: primary
-          ? AppColors.accent.withValues(alpha: 0.88)
-          : Desk.raisedHover,
+      hoverFill:
+          primary ? AppColors.accent.withValues(alpha: 0.88) : Desk.raisedHover,
       child: Stack(children: [
-        if (primary) Positioned.fill(child: ReaderPrimaryEdge(radius: Desk.buttonRadius(28))),
+        if (primary)
+          Positioned.fill(
+              child: ReaderPrimaryEdge(radius: Desk.buttonRadius(28))),
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 28),
           child: Padding(

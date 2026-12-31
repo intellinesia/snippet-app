@@ -233,8 +233,7 @@ class _NoteTagState extends State<NoteTag> with OneLit {
                                   Positioned(
                                     left: i * (FaceDot.size - 4),
                                     child: FaceDot(shown[i],
-                                        ringed: true,
-                                        out: allOut),
+                                        ringed: true, out: allOut),
                                   ),
                               ]),
                             )
@@ -243,8 +242,7 @@ class _NoteTagState extends State<NoteTag> with OneLit {
                               if (i > 0) const SizedBox(width: 3),
                               KeyedSubtree(
                                 key: m.dots.putIfAbsent(id, GlobalKey.new),
-                                child: FaceDot(id,
-                                    out: allOut),
+                                child: FaceDot(id, out: allOut),
                               ),
                             ],
                           if (who.length > shown.length) ...[
