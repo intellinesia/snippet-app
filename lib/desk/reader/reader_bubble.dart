@@ -1,3 +1,4 @@
+import '../../chat/reply_focus.dart' show ReplyContextLine;
 import '../../chat/chat_faces.dart';
 import 'density.dart';
 import 'dart:async';
@@ -166,10 +167,26 @@ class ReaderBubble extends StatelessWidget {
     final about = note ?? '';
     final quiet = sans(12, height: 16 / 12, color: Desk.time);
     final answered = quote;
-    // Your answer: what it answers stands above your bubble, on its own.
-    final above =
-        mine && boxed && answered is ReaderQuote ? answered.standing() : null;
-    final body = answered == null || above != null
+    // A reply's quote is one quiet line above the message, its line rising
+    // from the face, or into the bubble's top, as on the phone.
+    final asLine = answered is ReaderQuote;
+    ReplyContextLine? replyLine({double? spineX, double? indent, double? reach}) {
+      if (answered is! ReaderQuote) return null;
+      final gone = answered.text == 'Original message deleted';
+      return ReplyContextLine(
+        text: answered.text,
+        author: answered.author,
+        deleted: gone,
+        mine: mine,
+        onTap: answered.onTap,
+        spineX: spineX ?? (boxed ? 14 : 6),
+        indent: indent,
+        reach: reach ?? (boxed ? 9 : 3),
+      );
+    }
+
+    final above = asLine ? replyLine() : null;
+    final body = answered == null || asLine
         ? child
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -230,11 +247,18 @@ class ReaderBubble extends StatelessWidget {
     }
     final first = firstOfRun && !bare;
     if (face != null && !mine) {
-      return Semantics(
-        container: true,
-        explicitChildNodes: true,
-        label: name,
-        child: _withBelow(
+      final faceLeft = kTightChat ? kGridIcon - 14 : 0.0;
+      final column = faceColumnOf(context);
+      final faced = first && ChatFaces.of(context);
+      // Over the face: the line rises from the face's centre and the words
+      // start where the name does.
+      final lineAbove = faced
+          ? replyLine(
+              spineX: faceLeft + 14,
+              indent: column + (kTightChat ? 12 : 2),
+              reach: 4 + 22 + 3)
+          : replyLine(spineX: column + 14);
+      final row =
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
             width: faceColumnOf(context),
@@ -283,7 +307,18 @@ class ReaderBubble extends StatelessWidget {
               ),
             ),
           ),
-        ])),
+        ]);
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: name,
+        child: _withBelow(lineAbove == null
+            ? row
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [lineAbove, row],
+              )),
       );
     }
     return Semantics(
@@ -301,12 +336,9 @@ class ReaderBubble extends StatelessWidget {
             if (speaker != null)
               ReaderSpeaker(id: speaker, name: name, notes: [about]),
             if (above != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: box.maxWidth * .8),
-                    child: above),
-              ),
+              ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: box.maxWidth * .8),
+                  child: above),
             decorate?.call(line(box)) ?? line(box),
             if (footer != null)
               Padding(padding: const EdgeInsets.only(top: 8), child: footer),

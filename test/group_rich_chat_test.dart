@@ -1101,8 +1101,13 @@ void main() {
 
       expect(
           find.descendant(
-              of: find.byType(ReaderQuote),
+              of: find.byType(ReplyContextLine),
               matching: find.text('Can someone check CI?')),
+          findsOneWidget);
+      // Only the quoted words show; who wrote them is read out.
+      expect(find.textContaining('You:'), findsNothing);
+      expect(
+          find.bySemanticsLabel('In reply to You: Can someone check CI?'),
           findsOneWidget);
       expect(find.text('Original message unavailable'), findsOneWidget);
       expect(bubbleFor(tester, 'On it, CI is green').onReply, isNotNull);
