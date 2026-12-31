@@ -2687,6 +2687,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 builder: (_, __, bubbleKey) => _rowFor(
                   card: card,
                   mine: mine,
+                  trailingText: e.body,
                   trailing: marks == null || mine
                       ? null
                       : PhoneRunTag(
@@ -2918,6 +2919,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     required bool mine,
     required Widget child,
     Widget? trailing,
+    String? trailingText,
   }) =>
       !mine
           ? Padding(
@@ -2927,6 +2929,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                   mine: false,
                   fill: card != null,
                   trailing: trailing,
+                  trailingText: trailingText,
                   child: child))
           : ChatBubbleRow(mine: true, fill: card != null, child: child);
 

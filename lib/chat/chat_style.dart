@@ -524,6 +524,7 @@ class ChatBubbleRow extends StatelessWidget {
     this.avatarSlot = false,
     this.fill = false,
     this.trailing,
+    this.trailingText,
   });
 
   final bool mine;
@@ -532,6 +533,10 @@ class ChatBubbleRow extends StatelessWidget {
   /// An agent's round icons: at the lane's right edge, beside the bubble's
   /// last line when the bubble leaves room, else just under it.
   final Widget? trailing;
+
+  /// The bubble's plain text, when it hugs it, so [trailing] knows how wide
+  /// the bubble draws.
+  final String? trailingText;
 
   /// Take the whole bubble lane, for cards, so they match a full bubble's width.
   final bool fill;
@@ -568,7 +573,28 @@ class ChatBubbleRow extends StatelessWidget {
         }
         if (!avatarSlot && avatar == null) {
           final side = trailing;
-          if (side != null) return MarksBeside(line: bubble, trailing: side);
+          if (side != null) {
+            final hug = trailingText == null ? null : chatHugText(trailingText!);
+            final scaler = MediaQuery.textScalerOf(context);
+            final prose = chatText(mine: false, context: context);
+            return MarksBeside(
+              line: bubble,
+              trailing: side,
+              // A bubble that hugs one line of text draws that wide; one
+              // that wraps fills its lane.
+              drawn: hug == null
+                  ? null
+                  : (max) {
+                      final p = TextPainter(
+                        text: TextSpan(text: hug, style: prose),
+                        textDirection: TextDirection.ltr,
+                        textScaler: scaler,
+                      )..layout(maxWidth: math.max(0.0, max - 28));
+                      return math.min(max, p.width + 28);
+                    },
+              lane: max,
+            );
+          }
           return Align(alignment: Alignment.centerLeft, child: bubble);
         }
         return Row(
@@ -1018,11 +1044,32 @@ class PhoneBubbleWidth extends StatelessWidget {
 /// last line when there is room beside it, else just under it at the right.
 /// The same one place in DMs, groups and channels.
 class MarksBeside extends MultiChildRenderObjectWidget {
-  MarksBeside({super.key, required Widget line, required Widget trailing})
+  MarksBeside(
+      {super.key,
+      required Widget line,
+      required Widget trailing,
+      this.drawn,
+      this.lane})
       : super(children: [line, trailing]);
 
+  /// How wide the bubble draws in a lane [lane] wide, when the line's own
+  /// box runs wider than what you see.
+  final double Function(double lane)? drawn;
+  final double? lane;
+
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderMarksBeside();
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMarksBeside()
+        ..drawn = drawn
+        ..lane = lane;
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMarksBeside r) {
+    r
+      ..drawn = drawn
+      ..lane = lane
+      ..markNeedsLayout();
+  }
 }
 
 class _MarksData extends ContainerBoxParentData<RenderBox> {}
@@ -1031,6 +1078,9 @@ class _RenderMarksBeside extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _MarksData>,
         RenderBoxContainerDefaultsMixin<RenderBox, _MarksData> {
+  double Function(double lane)? drawn;
+  double? lane;
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! _MarksData) child.parentData = _MarksData();
@@ -1044,7 +1094,10 @@ class _RenderMarksBeside extends RenderBox
     side.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
     (line.parentData! as _MarksData).offset = Offset.zero;
     final sd = side.parentData! as _MarksData;
-    if (line.size.width + 8 + side.size.width <= width) {
+    final shown = drawn == null || lane == null
+        ? line.size.width
+        : math.min(line.size.width, drawn!(lane!));
+    if (shown + 8 + side.size.width <= width) {
       // Centred on the bubble's last line of text.
       final y = math.max(0.0, line.size.height - 19 - side.size.height / 2);
       sd.offset = Offset(width - side.size.width, y);
