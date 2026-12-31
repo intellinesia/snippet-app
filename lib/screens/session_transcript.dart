@@ -757,8 +757,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                   selection: TextSelection.collapsed(offset: all.length));
               _inputFocus.requestFocus();
             },
-            builder: (_, __, bubbleKey) => _deskMessage(
+            builder: (_, __, bubbleKey) => MessageLiftSlot(
               key: bubbleKey,
+              child: _deskMessage(
               text: text,
               mine: mine,
               attachments: attachments,
@@ -770,6 +771,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               steps: steps,
               notes: notes,
               group: group,
+            ),
             ),
           )),
     );

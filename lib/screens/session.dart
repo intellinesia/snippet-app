@@ -143,7 +143,7 @@ import 'session_actions_page.dart';
 import '../share_inbound.dart';
 import '../session_seen.dart';
 import '../message_reactions.dart'
-    show MessageBubbleInteractive, MessageSelectionArea;
+    show MessageLiftSlot, MessageBubbleInteractive, MessageSelectionArea;
 import '../widgets.dart';
 import '../wire_frames.dart';
 import '../session_disk_cache.dart';

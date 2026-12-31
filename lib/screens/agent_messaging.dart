@@ -2502,6 +2502,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             : stripHarnessEnvelopes(
                 e.payload['body'] is String ? e.payload['body'] as String : ''))
         : null;
+    // The reply box shows the bare bubble; the lifted copy draws exactly
+    // what sits in the message's lift slot, its quote and reactions too.
     Widget focusBubble(BuildContext _) {
       if (card != null) return card;
       return _messageContent(
@@ -2538,10 +2540,29 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 delivery: receiptDelivery,
                 acceptedAt: at,
               ),
-      focusBuilder: focusBubble,
+      focusBuilder: (ctx) => card != null
+          ? card
+          : _withTapback(
+              _messageContent(
+                item,
+                mine: mine,
+                quote: quotedLine,
+                wrapText: (child) => ChatBubble(
+                    mine: mine,
+                    tail: tail,
+                    first: head,
+                    hug: mine
+                        ? null
+                        : child is ChatPieceText
+                            ? chatHugText(child.text)
+                            : hugBody,
+                    child: child),
+              ),
+              chips,
+              mine: mine),
       builder: (_, __, bubbleKey) {
         if (card != null) {
-          final keyedCard = KeyedSubtree(key: bubbleKey, child: card);
+          final keyedCard = MessageLiftSlot(key: bubbleKey, child: card);
           final cappedCard = card is DeskApprovalCard ||
                   card is DecidedCard ||
                   card is AgentQuestionsCard
@@ -2568,10 +2589,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _withTapback(
-                  KeyedSubtree(
-                    key: bubbleKey,
-                    child: _messageContent(
+                MessageLiftSlot(
+                  key: bubbleKey,
+                  child: _withTapback(
+                    _messageContent(
                       item,
                       mine: false,
                       quote: quotedLine,
@@ -2584,9 +2605,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                               : hugBody,
                           child: child),
                     ),
+                    chips,
+                    mine: false,
                   ),
-                  chips,
-                  mine: false,
                 ),
                 if (marks != null)
                   Padding(
@@ -2608,19 +2629,19 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             children: [
               _dimIf(
                   notSent,
-                  _withTapback(
-                    KeyedSubtree(
-                      key: bubbleKey,
-                      child: _messageContent(
+                  MessageLiftSlot(
+                    key: bubbleKey,
+                    child: _withTapback(
+                      _messageContent(
                         item,
                         mine: mine,
                         quote: quotedLine,
                         wrapText: (child) => ChatBubble(
                             mine: mine, tail: tail, first: head, child: child),
                       ),
+                      chips,
+                      mine: mine,
                     ),
-                    chips,
-                    mine: mine,
                   )),
               // Variant C drops read ticks; only an in-flight send shows.
               if (receiptSending)

@@ -2706,16 +2706,19 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                   event: e,
                   agentName: _agentName,
                 ),
-                focusBuilder: (_) => buildContent(withQuote: false),
+                // The lifted copy draws exactly what sits in the lift slot.
+                focusBuilder: (_) =>
+                    _withTapback(buildContent(), e, reactions, mine: mine),
                 builder: (_, __, bubbleKey) => _rowFor(
                   card: card,
                   mine: mine,
-                  child: _dimIf(notSent, _withTapback(
-                    KeyedSubtree(key: bubbleKey, child: buildContent()),
-                    e,
-                    reactions,
-                    mine: mine,
-                  )),
+                  child: _dimIf(
+                      notSent,
+                      MessageLiftSlot(
+                        key: bubbleKey,
+                        child: _withTapback(buildContent(), e, reactions,
+                            mine: mine),
+                      )),
                 ),
               )),
           if (marks != null)

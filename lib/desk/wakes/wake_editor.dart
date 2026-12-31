@@ -24,8 +24,16 @@ class WakeEditor extends StatefulWidget {
     required this.model,
     this.wake,
     this.title = '',
+    this.owner,
+    this.dialog = false,
     required this.onDone,
   });
+
+  /// Who a new wake is for, when it starts from an agent.
+  final String? owner;
+
+  /// Desktop: drawn as a dialog over the page, not in the reader's place.
+  final bool dialog;
 
   final WakesModel model;
   final WakeSchedule? wake;
@@ -41,7 +49,7 @@ class WakeEditor extends StatefulWidget {
 }
 
 class _WakeEditorState extends State<WakeEditor> {
-  late String _owner = widget.wake?.owner ?? 'lead';
+  late String _owner = widget.wake?.owner ?? widget.owner ?? 'lead';
   late WakeWhen _when = WakeWhen.parse(
       widget.wake?.editableSchedule ?? 'weekdays 09:00');
   late final _name = TextEditingController();
@@ -88,6 +96,12 @@ class _WakeEditorState extends State<WakeEditor> {
       c.addListener(() => setState(() {}));
     }
     _loadTargets();
+    // A dialog starts in its first field.
+    if (widget.dialog) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _nodes[_new ? 'name' : 'when']?.requestFocus();
+      });
+    }
   }
 
   final _touched = <String>{};
@@ -372,6 +386,8 @@ class _WakeEditorState extends State<WakeEditor> {
       hint: hint,
       unit: unit,
       long: long,
+      // In a dialog, Enter in a one-line field saves, as its button does.
+      onSubmit: widget.dialog && !long ? _save : null,
       box: (child, ring) => _box(child: child, ring: ring),
       onChanged: () {
         if (id != null) _touched.add(id);
@@ -431,55 +447,12 @@ class _WakeEditorState extends State<WakeEditor> {
     final own = _ownQuiet;
     final agents = widget.model.agents ?? const <CoordinationAgent>[];
     final name = widget.title;
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _leave},
-      child: FocusTraversalGroup(
-        child: Column(
-          key: const Key('wake-editor'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ReaderHeader(
-              leading: [
-                ReaderIconButton('back',
-                    key: const Key('wake-edit-back'),
-                    iconSize: 17,
-                    tooltip: 'Back to the wake',
-                    onTap: _leave),
-              ],
-              title: _new
-                  ? 'New wake'
-                  : name.isEmpty
-                      ? 'Edit wake'
-                      : 'Edit ${_lower(name)}',
-              actions: [
-                DeskAct(_saving ? 'Saving' : 'Save',
-                    key: const Key('wake-save'),
-                    primary: true,
-                    onTap: _saving ? null : _save),
-              ],
-            ),
-            if (_refused case final reason?)
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 736),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: DeskLineNote(reason,
-                        leading: AppIcon('alert-circle',
-                            size: 15, color: AppColors.danger),
-                        action: DeskAct('Retry', onTap: _save)),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 704),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+    final title = _new
+        ? 'New wake'
+        : name.isEmpty
+            ? 'Edit wake'
+            : 'Edit ${_lower(name)}';
+    final fields = <Widget>[
                         const DeskFactLabel('Agent'),
                         _drop(
                             'Agent',
@@ -613,7 +586,57 @@ class _WakeEditorState extends State<WakeEditor> {
                                   node: _nodes['target'])),
                           _under('target'),
                         ],
-                      ],
+    ];
+    final refused = switch (_refused) {
+      final reason? => Semantics(
+          liveRegion: true,
+          child: DeskLineNote(reason,
+              leading:
+                  AppIcon('alert-circle', size: 15, color: AppColors.danger),
+              action: DeskAct('Retry', onTap: _save)),
+        ),
+      null => null,
+    };
+    if (widget.dialog) return _dialog(title, fields, refused);
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _leave},
+      child: FocusTraversalGroup(
+        child: Column(
+          key: const Key('wake-editor'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ReaderHeader(
+              leading: [
+                ReaderIconButton('back',
+                    key: const Key('wake-edit-back'),
+                    iconSize: 17,
+                    tooltip: 'Back to the wake',
+                    onTap: _leave),
+              ],
+              title: title,
+              actions: [
+                DeskAct(_saving ? 'Saving' : 'Save',
+                    key: const Key('wake-save'),
+                    primary: true,
+                    onTap: _saving ? null : _save),
+              ],
+            ),
+            if (refused != null)
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 736),
+                  child: refused,
+                ),
+              ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 704),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: fields,
                     ),
                   ),
                 ),
@@ -624,6 +647,78 @@ class _WakeEditorState extends State<WakeEditor> {
       ),
     );
   }
+
+  /// Desktop: the same fields in a dialog over the page. Escape, a click
+  /// outside and Cancel all ask first when something was typed.
+  Widget _dialog(String title, List<Widget> fields, Widget? refused) =>
+      CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): _leave},
+        // Its own focus scope: when the pressed Save turns off while it
+        // saves, focus falls back here, so Escape still reaches the dialog.
+        child: FocusScope(
+          autofocus: true,
+          child: DeskDialog(
+          label: title,
+          onOutside: _leave,
+          maxWidth: 560,
+          child: FocusTraversalGroup(
+            child: Column(
+              key: const Key('wake-editor'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 2),
+                  child: Semantics(
+                    header: true,
+                    child: Text(title,
+                        key: const Key('wake-dialog-title'),
+                        style: sans(16,
+                            height: 22 / 16,
+                            weight: W.label,
+                            color: AppColors.fg1)),
+                  ),
+                ),
+                // Always in the column, so the fields under it keep their
+                // place, and the keyboard its field, when a save is refused.
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  child: refused ?? const SizedBox.shrink(),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: fields,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 20),
+                  child: Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 16,
+                    runSpacing: 10,
+                    children: [
+                      DeskAct('Cancel',
+                          key: const Key('wake-cancel'), onTap: _leave),
+                      DeskAct(
+                          _saving
+                              ? (_new ? 'Creating' : 'Saving')
+                              : (_new ? 'Create wake' : 'Save'),
+                          key: const Key('wake-save'),
+                          primary: true,
+                          onTap: _saving ? null : _save),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        ),
+      );
 
   /// "Morning report" inside a title, but "CSV check" and "Lead" as they are.
   static String _lower(String name) =>
@@ -644,7 +739,9 @@ class _Field extends StatefulWidget {
     this.hint,
     this.unit,
     this.long = false,
+    this.onSubmit,
   });
+  final VoidCallback? onSubmit;
   final TextEditingController controller;
   final FocusNode? focusNode;
   final String label;
@@ -671,6 +768,7 @@ class _FieldState extends State<_Field> {
       minLines: w.long ? 2 : 1,
       maxLines: w.long ? null : 1,
       onChanged: (_) => w.onChanged(),
+      onSubmitted: w.onSubmit == null ? null : (_) => w.onSubmit!(),
       cursorColor: AppColors.accent,
       style: deskLineText(),
       decoration: InputDecoration(
