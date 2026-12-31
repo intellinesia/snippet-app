@@ -229,7 +229,6 @@ void main() {
   _on('each item in the strip has one state, and files start attached',
       TargetPlatform.linux, (t) async {
     final tray = ComposerAttachmentController(
-        takesItems: true,
         client: _Daemon(),
         onToast: (_, {danger = false}) {})
       ..restore([
@@ -341,7 +340,7 @@ void main() {
     _on('a note without a title goes out under its first words, ${platform.name}',
         platform, (t) async {
       final items = ComposerAttachmentController(
-          client: _Daemon(), onToast: (_, {danger = false}) {}, takesItems: true);
+          client: _Daemon(), onToast: (_, {danger = false}) {});
       await t.pumpWidget(MaterialApp(
           theme: buildAppTheme(),
           home: Scaffold(
@@ -368,7 +367,7 @@ void main() {
         platform, (t) async {
       final daemon = _Daemon()..cards = const SocketException('down');
       final items = ComposerAttachmentController(
-          client: daemon, onToast: (_, {danger = false}) {}, takesItems: true);
+          client: daemon, onToast: (_, {danger = false}) {});
       await t.pumpWidget(MaterialApp(
           theme: buildAppTheme(),
           home: Scaffold(

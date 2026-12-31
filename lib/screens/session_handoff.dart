@@ -99,7 +99,6 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
     onToast: (m, {bool danger = false}) {
       if (mounted) toast(context, m, danger: danger);
     },
-    takesItems: true,
   );
   List<CoordinationAgent> _agents = const [];
   String? _selected;

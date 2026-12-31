@@ -1147,7 +1147,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   late final ComposerAttachmentController _attachments =
       ComposerAttachmentController(
-        takesItems: true,
     client: widget.client,
     onToast: (msg, {bool danger = false}) {
       if (mounted) toast(context, msg, danger: danger);

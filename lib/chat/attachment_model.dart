@@ -1,7 +1,7 @@
 import 'message_items.dart';
 
-/// A file a message carries: the daemon's `attachments` entry, or the same
-/// shape read back from a marker line in an older body. Up to eight items per message.
+/// What a message carries: an item on its way out, or a file read back from
+/// the daemon's `attachments` entry or a marker line in the body.
 class MessageAttachment {
   const MessageAttachment({
     required this.path,
@@ -17,18 +17,6 @@ class MessageAttachment {
   final MessageItem? item;
   final String path;
   bool get isVisibleFile => path.isNotEmpty && (item?.attach ?? true);
-
-  /// A file on its way out where the service takes no items yet.
-  factory MessageAttachment.local(String path,
-      {String? name, bool voiceNote = false}) {
-    final shown = (name ?? '').trim();
-    return MessageAttachment(
-      path: path,
-      name: shown.isEmpty ? attachmentBaseName(path) : shown,
-      kind: attachmentKindOf(shown.isEmpty ? path : shown),
-      voiceNote: voiceNote,
-    );
-  }
 
   /// An item on its way out. [path] is where the app itself previews a file.
   factory MessageAttachment.of(MessageItem item,
@@ -89,21 +77,14 @@ class MessageAttachment {
         if (fromJson(j) case final a?) a,
   ];
 
-  /// The send shape: a `meta` entry for an item, otherwise `{path, name?}`,
-  /// name only when the stored file differs.
-  Map<String, dynamic> toSend() => item != null
-      ? {
-          // The service works out kind and size, and refuses both.
-          ...item!.toJson()
-            ..remove('kind')
-            ..remove('size'),
-          if (voiceNote) 'voice_note': true,
-        }
-      : {
-          'path': path,
-          if (voiceNote && isAudio) 'voice_note': true,
-          if (name.isNotEmpty && name != attachmentBaseName(path)) 'name': name,
-        };
+  /// The send shape: one `meta` entry.
+  Map<String, dynamic> toSend() => {
+        // The service works out kind and size, and refuses both.
+        ...item!.toJson()
+          ..remove('kind')
+          ..remove('size'),
+        if (voiceNote) 'voice_note': true,
+      };
 
   /// The read shape, used for optimistic local rows before the daemon echoes.
   Map<String, Object> toJson() => {
@@ -201,12 +182,10 @@ MessageItem uploadItem(String id, String ref, String name,
         ref: ref,
         attach: attach);
 
-/// The request field [files] travel in. One send never carries both.
-Map<String, dynamic> sentAttachments(List<MessageAttachment> files) =>
-    files.isEmpty
+/// The request field [items] travel in.
+Map<String, dynamic> sentAttachments(List<MessageAttachment> items) =>
+    items.isEmpty
         ? const {}
         : {
-            files.first.item != null ? 'meta' : 'attachments': [
-              for (final a in files) a.toSend()
-            ]
+            'meta': [for (final a in items) a.toSend()]
           };

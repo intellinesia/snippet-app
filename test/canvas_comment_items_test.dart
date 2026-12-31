@@ -51,8 +51,7 @@ final _pin = CanvasPin.fromJson({
 ComposerAttachmentController _items(DaemonClient client) =>
     ComposerAttachmentController(
         client: client,
-        onToast: (_, {bool danger = false}) {},
-        takesItems: true);
+        onToast: (_, {bool danger = false}) {});
 
 void main() {
   test('a reply carries its items and key beside the words', () async {

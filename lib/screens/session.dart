@@ -910,7 +910,6 @@ class _SessionScreenState extends State<SessionScreen>
         onToast: (m, {bool danger = false}) {
           if (mounted) toast(context, m, danger: danger);
         },
-        takesItems: true,
       )
         ..draftKey = _draftKey
         ..addListener(_attachmentsChanged);

@@ -53,7 +53,8 @@ class DeskComposerPlusButton extends StatelessWidget {
     this.newSession = true,
   });
 
-  /// What goes with the message. Off where a chat takes files only.
+  /// What goes with the message. Off in a new session, which starts with
+  /// files only.
   final ComposerAttachmentController? items;
 
   /// Offers New session; off where the page already starts one.

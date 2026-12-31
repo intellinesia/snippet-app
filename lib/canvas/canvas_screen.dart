@@ -159,8 +159,7 @@ class _CanvasScreenState extends State<CanvasScreen>
                     client: daemon,
                     onToast: (message, {bool danger = false}) {
                       if (mounted) _showToast(message);
-                    },
-                    takesItems: true));
+                    }));
       });
 
   void _dropDraft(String id) => _drafts.remove(id)?.items?.clear();

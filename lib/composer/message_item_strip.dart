@@ -149,7 +149,7 @@ class MessageItemStrip extends StatefulWidget {
       this.onInsertText});
   final ComposerAttachmentController attachments;
 
-  /// The words that can open an item. Off where the chat takes files only.
+  /// The words that can open an item.
   final TextEditingController? input;
   final void Function(String text)? onInsertText;
 
@@ -258,7 +258,7 @@ class _MessageItemStripState extends State<MessageItemStrip> {
       imageProvider: remote == null ? null : _all.client.imageProvider(remote),
       icon: item == null ? null : messageItemIcon(item),
       detail: item == null ? null : messageItemKind(item),
-      state: !_all.takesItems || pasted != null || a.voiceNote || a.failed
+      state: pasted != null || a.voiceNote || a.failed
           ? null
           : _StateButton(
               name: a.name,
@@ -287,11 +287,8 @@ class _MessageItemStripState extends State<MessageItemStrip> {
   Widget? _hint(Set<String> linked) {
     final wanted = _all.items.where((a) => a.itemId == _linking).firstOrNull;
     if (wanted == null) {
-      final hidden = _all.takesItems &&
-          _all.items.any((a) =>
-              a.pastedText == null &&
-              !a.failed &&
-              _state(a, linked) == 'Hidden');
+      final hidden = _all.items.any((a) =>
+          a.pastedText == null && !a.failed && _state(a, linked) == 'Hidden');
       return hidden
           ? _say('Hidden is not private. Anyone in this chat can open it.')
           : null;

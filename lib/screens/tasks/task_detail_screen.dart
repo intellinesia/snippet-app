@@ -135,7 +135,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool _postingNote = false;
   late final ComposerAttachmentController _attachments =
       ComposerAttachmentController(
-    takesItems: true,
     client: widget.client,
     onToast: (msg, {bool danger = false}) {
       if (mounted) toast(context, msg, danger: danger);

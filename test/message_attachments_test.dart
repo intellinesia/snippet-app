@@ -41,7 +41,6 @@ _Fixture _fixture() {
   final daemon = _UploadDaemon();
   final toasts = <_Toast>[];
   final tray = ComposerAttachmentController(
-    takesItems: true,
     client: daemon,
     onToast: (message, {danger = false}) =>
         toasts.add((message: message, danger: danger)),
@@ -96,7 +95,6 @@ void main() {
 
     test('recorded take keeps its origin through draft, send and reply preview; a picked M4A does not', () async {
       final tray = ComposerAttachmentController(
-        takesItems: true,
         client: DaemonClient('https://daemon.invalid', 'test'),
         onToast: (message, {danger = false}) {},
       );

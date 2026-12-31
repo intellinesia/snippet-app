@@ -16,7 +16,6 @@ import '../drafts.dart';
 import '../media_views.dart' show pastedTextBlock;
 import '../plain_error.dart';
 import '../platform.dart';
-import '../screens/artifacts_screen.dart' show openArtifactsList;
 import '../widgets.dart';
 import 'attachment_preview.dart';
 import 'attachment_tile.dart';
@@ -152,12 +151,7 @@ class ComposerAttachmentController extends ChangeNotifier {
     required this.client,
     required this.onToast,
     this.pickFilesOverride,
-    this.takesItems = false,
   });
-
-  /// Whether the service takes items here. Elsewhere files travel as before
-  /// and the plus button offers nothing it would lose.
-  final bool takesItems;
 
   DaemonClient client;
   final void Function(String message, {bool danger}) onToast;
@@ -279,8 +273,7 @@ class ComposerAttachmentController extends ChangeNotifier {
       await pickFiles();
       return;
     }
-    final choice = await showAttachMenu(context,
-        anchor: anchor ?? context, items: takesItems);
+    final choice = await showAttachMenu(context, anchor: anchor ?? context);
     if (!context.mounted) return;
     await pickAttachChoice(context, choice);
   }
@@ -298,8 +291,6 @@ class ComposerAttachmentController extends ChangeNotifier {
         await _pickPhotos(context);
       case 'files':
         await pickFiles();
-      case 'artifacts':
-        openArtifactsList(context);
     }
   }
 
@@ -440,7 +431,7 @@ class ComposerAttachmentController extends ChangeNotifier {
           ? await upload(bytes, a.name)
           : await client.uploadMessageFile(bytes,
               name: a.name, onProgress: (sent) => a.progress.value = sent);
-      if (takesItems && file.ref == null) {
+      if (file.ref == null) {
         throw SaidError('Update Snippet on this machine to send files.');
       }
     } catch (e) {
@@ -526,10 +517,7 @@ class ComposerAttachmentController extends ChangeNotifier {
         uploadRef: d.uploadRef,
         // A file saved before uploads had a name has to be uploaded again.
         failed: d.failed ||
-            takesItems &&
-                item == null &&
-                d.uploadRef == null &&
-                d.pastedText == null,
+            item == null && d.uploadRef == null && d.pastedText == null,
         readBytes: local != null
             ? () => File(local).readAsBytes()
             : remote != null
@@ -584,17 +572,12 @@ class ComposerAttachmentController extends ChangeNotifier {
     final linked = {for (final link in messageItemLinks(body)) link.id};
     return [
       for (final a in items)
-        if (a.pastedText != null)
-          ...const <MessageAttachment>[]
-        else if (takesItems) ...[
-          if (a.item != null || a.uploadRef != null)
-            MessageAttachment.of(
-                a.messageItem(attach: a.attach && !linked.contains(a.itemId)),
-                path: a.remotePath,
-                name: a.name,
-                voiceNote: a.voiceNote)
-        ] else if (a.remotePath case final path?)
-          MessageAttachment.local(path, name: a.name, voiceNote: a.voiceNote),
+        if (a.item != null || a.uploadRef != null)
+          MessageAttachment.of(
+              a.messageItem(attach: a.attach && !linked.contains(a.itemId)),
+              path: a.remotePath,
+              name: a.name,
+              voiceNote: a.voiceNote),
     ];
   }
 
@@ -609,7 +592,7 @@ class ComposerAttachmentController extends ChangeNotifier {
       return false;
     }
     try {
-      if (takesItems && !(optional && items.isEmpty)) {
+      if (!(optional && items.isEmpty)) {
         validateMessageItems(body, [for (final a in outgoing(body)) a.item!]);
       }
       return true;
@@ -746,13 +729,11 @@ Future<T?> guardedPick<T>(BuildContext context, Future<T> Function() pick,
 }
 
 /// The phone attach menu: the Quiet anchored menu opening up from the
-/// composer's "+". [items] offers a note or something from Snippet, where the
-/// service takes them. [extra] adds a section (the session's voice, canvas and
-/// schedule actions). Artifacts sits last where From Snippet is not offered.
+/// composer's "+". [extra] adds a section (the session's voice, canvas and
+/// schedule actions).
 Future<String?> showAttachMenu(
   BuildContext context, {
   required BuildContext anchor,
-  bool items = false,
   List<AnchoredMenuItem<String>> extra = const [],
 }) {
   tapHaptic();
@@ -763,27 +744,19 @@ Future<String?> showAttachMenu(
     alignEnd: false,
     sections: [
       AnchoredMenuSection(items: [
-        if (items)
-          const AnchoredMenuItem(
-              value: 'note',
-              label: 'Write a note',
-              icon: 'edit',
-              chevron: true),
+        const AnchoredMenuItem(
+            value: 'note', label: 'Write a note', icon: 'edit', chevron: true),
         const AnchoredMenuItem(
             value: 'photos', label: 'Photos', icon: 'image', chevron: true),
         const AnchoredMenuItem(
             value: 'camera', label: 'Camera', icon: 'camera', chevron: true),
-        AnchoredMenuItem(
-            value: 'files',
-            label: items ? 'Choose files' : 'Files',
-            icon: 'file',
+        const AnchoredMenuItem(
+            value: 'files', label: 'Choose files', icon: 'file', chevron: true),
+        const AnchoredMenuItem(
+            value: 'snippet',
+            label: 'From Snippet',
+            icon: 'artifacts',
             chevron: true),
-        if (items)
-          const AnchoredMenuItem(
-              value: 'snippet',
-              label: 'From Snippet',
-              icon: 'artifacts',
-              chevron: true),
       ]),
       if (extra.isNotEmpty)
         AnchoredMenuSection(items: [
@@ -798,14 +771,6 @@ Future<String?> showAttachMenu(
               enabled: e.enabled,
               chevron: true,
             ),
-        ]),
-      if (!items)
-        const AnchoredMenuSection(items: [
-          AnchoredMenuItem(
-              value: 'artifacts',
-              label: 'Artifacts',
-              icon: 'artifacts',
-              chevron: true),
         ]),
     ],
   );

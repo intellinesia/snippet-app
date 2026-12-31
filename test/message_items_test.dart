@@ -22,7 +22,6 @@ Matcher _refuses(String reason) => throwsA(isA<FormatException>()
 
 ComposerAttachmentController _tray([List<String>? toasts]) {
   final tray = ComposerAttachmentController(
-    takesItems: true,
       client: DaemonClient('https://daemon.invalid', 'test'),
       onToast: (message, {danger = false}) => toasts?.add(message));
   addTearDown(tray.dispose);
