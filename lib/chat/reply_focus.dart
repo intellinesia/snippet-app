@@ -58,9 +58,15 @@ class ReplyContextLine extends StatelessWidget {
     final line = deleted ? 'Original message deleted' : text;
     final scaler = MediaQuery.textScalerOf(context);
     final lineH = scaler.scale(_lineH);
-    // The curve: one quarter circle, as round as the room allows.
-    final radius = math.min(12.0, lineH / 2 + reach - 2);
-    final start = indent ?? spineX + radius + 6;
+    // The curve: one quarter circle, as round as the room allows. Where the
+    // words start further along, as over a face, the bend takes all the
+    // width between the face's centre and the words.
+    final room = lineH / 2 + reach - 2;
+    final across = indent;
+    final radius = across == null
+        ? math.min(12.0, room)
+        : math.max(2.0, math.min(across - 4 - spineX, room));
+    final start = across ?? spineX + radius + 6;
     final spine = CustomPaint(
         size: Size(start - 4, lineH),
         painter: ReplySpinePainter(AppColors.border2,
