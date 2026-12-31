@@ -30,12 +30,37 @@ class CanvasLinkCard extends StatefulWidget {
     required this.canvasRef,
     this.client,
     this.daemonClient,
-  });
+  })  : asCover = false,
+        onSize = null,
+        onLost = null,
+        fit = BoxFit.cover;
+
+  /// The frame alone, filling the box it is given: the front of a stack or
+  /// a phone tile, the same way any other shared thing shows. It still
+  /// follows a live link's new revisions.
+  const CanvasLinkCard.cover({
+    super.key,
+    required this.title,
+    required this.canvasRef,
+    this.client,
+    this.daemonClient,
+    this.onSize,
+    this.onLost,
+    this.fit = BoxFit.cover,
+  }) : asCover = true;
 
   final String title;
   final CanvasRef canvasRef;
   final CanvasCardClient? client;
   final DaemonClient? daemonClient;
+  final bool asCover;
+
+  /// The frame's own size, once known, so the card takes its shape.
+  final ValueChanged<Size>? onSize;
+
+  /// The frame can't be shown (missing, unreachable, or its picture failed).
+  final VoidCallback? onLost;
+  final BoxFit fit;
 
   @override
   State<CanvasLinkCard> createState() => _CanvasLinkCardState();
@@ -282,9 +307,81 @@ class _CanvasLinkCardState extends State<CanvasLinkCard>
     );
   }
 
+  bool _lostSaid = false;
+  Size? _sizeSaid;
+
+  Widget _buildCover() {
+    final lost = _phase == _CardPhase.unavailable ||
+        _phase == _CardPhase.unreachable ||
+        _imageFailed ||
+        (_phase == _CardPhase.ready && (_meta?.thumbUrl ?? '').isEmpty);
+    if (lost) {
+      if (!_lostSaid) {
+        _lostSaid = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onLost?.call();
+        });
+      }
+      return ColoredBox(color: AppColors.surface2);
+    }
+    final meta = _meta;
+    final client = _client;
+    if (_phase == _CardPhase.loading || meta == null || client == null) {
+      return ColoredBox(
+        color: AppColors.surface2,
+        child: Center(child: Spinner(size: 16, color: AppColors.fg3)),
+      );
+    }
+    final provider = client.imageProvider(meta.thumbUrl, rev: _effectiveRev);
+    return Semantics(
+      image: true,
+      label: _displayTitle,
+      child: ColoredBox(
+        color: AppColors.surface2,
+        child: Stack(fit: StackFit.expand, children: [
+          // Kept in the tree only to hear the picture's size and failures.
+          Offstage(
+            child: _CanvasThumbImage(
+              provider: provider,
+              onDecodedSize: (size) {
+                if (_sizeSaid == size) return;
+                _sizeSaid = size;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) widget.onSize?.call(size);
+                });
+              },
+              onError: () {
+                if (!mounted || _imageFailed) return;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && !_imageFailed) {
+                    setState(() => _imageFailed = true);
+                  }
+                });
+              },
+            ),
+          ),
+          // A tall frame shows its top, where its heading is, and a narrow
+          // tile its left, where its words start.
+          Image(
+            key: const ValueKey('canvas-cover-image'),
+            image: provider,
+            fit: widget.fit,
+            alignment: Alignment.topLeft,
+            gaplessPlayback: true,
+            frameBuilder: (context, child, frame, sync) => sync || frame != null
+                ? child
+                : Center(child: Spinner(size: 16, color: AppColors.fg3)),
+            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+          ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     Theme.of(context);
+    if (widget.asCover) return _buildCover();
     // A missing or unreachable canvas stays a one-line chip, never a big card.
     if (_phase == _CardPhase.unavailable || _phase == _CardPhase.unreachable) {
       return Align(
