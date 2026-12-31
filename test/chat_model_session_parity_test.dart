@@ -447,13 +447,15 @@ void main() {
       // Desktop: artifacts and pictures shown one after another are one
       // stack on the first one's row.
       bool part(int i) {
-        if (phone || !kStepsRight || i < 0) return false;
+        if ((!phone && !kStepsRight) || i < 0) return false;
         final it = view.items[i];
-        return it is ArtifactItem ||
-            (it is PresentedFilesItem &&
-                it.files.isNotEmpty &&
-                (it.files.length > 1 ||
-                    mediaKindOf(it.files.first.path) == MediaKind.image));
+        if (it is ArtifactItem) return true;
+        if (it is! PresentedFilesItem || it.files.isEmpty) return false;
+        // The phone takes pictures only; desktop takes several files too.
+        return phone
+            ? it.files.every((f) => mediaKindOf(f.path) == MediaKind.image)
+            : it.files.length > 1 ||
+                mediaKindOf(it.files.first.path) == MediaKind.image;
       }
 
       bool beside(int i) =>
@@ -493,7 +495,10 @@ void main() {
             names.contains(phone ? 'PhoneRunTag' : 'NoteTag')) {
           continue;
         }
-        if (names.contains('ArtifactStack')) continue;
+        if (names.contains('ArtifactStack') ||
+            names.contains('PhoneArtifactRow')) {
+          continue;
+        }
         expect(names.intersection(_widgetsFor(item, phone: phone)), isNotEmpty,
             reason: '${item.key} (${item.runtimeType}) rendered as none of '
                 '${_widgetsFor(item, phone: phone)}');

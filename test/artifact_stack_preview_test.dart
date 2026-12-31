@@ -168,4 +168,85 @@ void main() {
     expect(t.getSize(find.byType(ArtifactPlainCard)).height,
         lessThanOrEqualTo(kStackPlainHeight));
   });
+
+  group('phone', () {
+    Widget phone(DaemonClient m, List<StackArtifact> list, {double w = 340}) =>
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: w,
+                child: PhoneArtifactRow(
+                  client: m,
+                  items: [for (final a in list) stackItemOf(a)],
+                  artifacts: {for (final a in list) stackItemOf(a).path: a},
+                  onOpenFile: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+    Future<void> settleImages(WidgetTester t) async {
+      for (var i = 0; i < 6; i++) {
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 30));
+      }
+    }
+
+    testWidgets('one picture fills the width at its own shape, with no name',
+        (t) async {
+      await t.pumpWidget(phone(_Machine('p1'), [_a('shot', 'image')]));
+      await settleImages(t);
+      final box = t.getSize(find.byKey(const ValueKey('phone-one')));
+      expect(box.width, 340);
+      // The picture is 800 by 400.
+      expect(box.height, closeTo(170, 1));
+      expect(find.text('Transcript C, agent chat'), findsNothing);
+      expect(find.byKey(const ValueKey('phone-tile-name')), findsNothing);
+      expect(find.bySemanticsLabel('Transcript C, agent chat'), findsOneWidget);
+    });
+
+    testWidgets('a document keeps its name in a small label', (t) async {
+      await t.pumpWidget(phone(_Machine('p2'), [_a('notes', 'markdown')]));
+      await settleImages(t);
+      expect(find.byKey(const ValueKey('phone-tile-name')), findsOneWidget);
+      expect(find.text('Release notes'), findsOneWidget);
+    });
+
+    testWidgets('a web page with no picture is its icon and name', (t) async {
+      await t.pumpWidget(phone(_Machine('p3'), [_a('page', 'html')]));
+      await settleImages(t);
+      expect(find.byKey(const ValueKey('phone-one-plain')), findsOneWidget);
+      expect(find.byKey(const ValueKey('plain-name')), findsOneWidget);
+    });
+
+    testWidgets('several are one row you swipe, the next one peeking',
+        (t) async {
+      await t.pumpWidget(phone(_Machine('p4'), [
+        _a('shot', 'image'),
+        _a('notes', 'markdown'),
+        _a('runs', 'csv'),
+        _a('page', 'html'),
+      ]));
+      await settleImages(t);
+      final row = find.byKey(const ValueKey('phone-row'));
+      expect(row, findsOneWidget);
+      final list = t.widget<ListView>(
+          find.descendant(of: row, matching: find.byType(ListView)));
+      expect(list.scrollDirection, Axis.horizontal);
+      // Two tiles and part of a third fit.
+      final first = t.getRect(find.bySemanticsLabel('Transcript C, agent chat'));
+      expect(first.width, greaterThan(340 / 2.5));
+      expect(first.width, lessThan(340 / 2));
+      await t.drag(row, const Offset(-300, 0));
+      await t.pumpAndSettle();
+      final scroll = t.state<ScrollableState>(find.descendant(
+          of: row, matching: find.byType(Scrollable)));
+      expect(scroll.position.pixels, greaterThan(100));
+    });
+  });
 }

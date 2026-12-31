@@ -5,7 +5,7 @@ import '../../screens/artifact_viewer.dart'
     show artifactIcon, artifactKindLabel, openArtifact;
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../../media_views.dart' show MediaKind, mediaKindOf;
+import '../../media_views.dart' show MediaKind, baseName, mediaKindOf;
 import 'picture_stack.dart';
 
 /// An artifact an agent shared, as the stack needs it.
@@ -471,4 +471,269 @@ class ArtifactPlainCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The phone's way to show what an agent shared: one picture or artifact
+/// fills the message width with large rounded corners and a thin outline;
+/// several sit in one row of rounded tiles you swipe sideways, the next one
+/// peeking in at the edge. No frame and no name under a picture. A document,
+/// code or table keeps its name in a small label on the tile; something with
+/// no preview is its icon and name.
+class PhoneArtifactRow extends StatefulWidget {
+  const PhoneArtifactRow({
+    super.key,
+    required this.client,
+    required this.items,
+    required this.artifacts,
+    required this.onOpenFile,
+  });
+
+  final DaemonClient client;
+  final List<StackItem> items;
+  final Map<String, StackArtifact> artifacts;
+  final void Function(StackItem item) onOpenFile;
+
+  @override
+  State<PhoneArtifactRow> createState() => _PhoneArtifactRowState();
+}
+
+/// The corners of a phone tile.
+const double kPhoneTileRadius = 20;
+
+class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
+  final _sizes = <String, Size>{};
+
+  bool _plain(StackItem item) {
+    final a = widget.artifacts[item.path];
+    if (a == null) return mediaKindOf(item.path) != MediaKind.image;
+    return !_withPreview.contains(a.kind) || _noPreview.contains(item.path);
+  }
+
+  bool _picture(StackItem item) {
+    final a = widget.artifacts[item.path];
+    if (a == null) return mediaKindOf(item.path) == MediaKind.image;
+    return (a.kind == 'image' || a.kind == 'svg') &&
+        !_noPreview.contains(item.path);
+  }
+
+  void _lost(StackItem item) {
+    if (!_noPreview.add(item.path)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _sized(StackItem item, Size s) {
+    if (_sizes[item.path] == s) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _sizes[item.path] = s);
+    });
+  }
+
+  void _open(StackItem item) {
+    final a = widget.artifacts[item.path];
+    if (a == null) return widget.onOpenFile(item);
+    openArtifact(context,
+        client: widget.client,
+        session: a.session,
+        id: a.id,
+        version: a.version);
+  }
+
+  String _name(StackItem item) =>
+      widget.artifacts[item.path]?.title ??
+      (item.caption.trim().isNotEmpty ? item.caption.trim() : baseName(item.path));
+
+  Widget _cover(StackItem item, {required bool small}) {
+    final a = widget.artifacts[item.path];
+    if (a == null) {
+      if (mediaKindOf(item.path) == MediaKind.image) {
+        return Image(
+          image: widget.client.imageProvider(item.path),
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          frameBuilder: (context, child, frame, sync) {
+            if (frame != null || sync) return child;
+            return _loading();
+          },
+          errorBuilder: (_, __, ___) => _PhonePlain(
+              icon: 'image', name: _name(item), kind: 'Picture'),
+        );
+      }
+      return _PhonePlain(icon: 'file', name: _name(item), kind: 'File');
+    }
+    if (_plain(item)) {
+      return _PhonePlain(
+          icon: artifactIcon(a.kind),
+          name: a.title,
+          kind: '${artifactKindLabel(a.kind)} \u00b7 v${a.version}');
+    }
+    return _ArtifactCover(
+        key: ValueKey('phone cover ${item.path}'),
+        client: widget.client,
+        artifact: a,
+        small: small,
+        onSize: (s) => _sized(item, s),
+        onLost: () => _lost(item));
+  }
+
+  /// A tile: the preview with large rounded corners and a thin outline, and
+  /// for a document, code or table its name in a small label.
+  Widget _tile(StackItem item, {required bool small}) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final named = !_picture(item) && !_plain(item);
+    return Semantics(
+      button: true,
+      label: _name(item),
+      child: GestureDetector(
+        onTap: () => _open(item),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(kPhoneTileRadius),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(kPhoneTileRadius),
+              border: Border.all(
+                  color: AppColors.fg1.withValues(alpha: dark ? .12 : .10),
+                  width: 1),
+            ),
+            child: Stack(fit: StackFit.expand, children: [
+              ColoredBox(color: AppColors.surface2),
+              ExcludeSemantics(child: _cover(item, small: small)),
+              // The preview fades out under the name, so no words show
+              // beside it.
+              if (named)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 52,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: const [0, .55],
+                          colors: [
+                            AppColors.surface2.withValues(alpha: 0),
+                            AppColors.surface2,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (named)
+                Positioned(
+                  left: 10,
+                  bottom: 10,
+                  right: 10,
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: Container(
+                      key: const ValueKey('phone-tile-name'),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface1,
+                        borderRadius: BorderRadius.circular(8),
+
+                      ),
+                      child: Text(_name(item),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: sans(12,
+                              height: 16 / 12, color: AppColors.fg2)),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        final items = widget.items;
+        if (items.length == 1) {
+          final item = items.first;
+          if (_plain(item)) {
+            return SizedBox(
+                key: const ValueKey('phone-one-plain'),
+                width: w,
+                height: 64,
+                child: _tile(item, small: false));
+          }
+          // A picture at its own shape; a text preview as a page.
+          final s = _sizes[item.path];
+          final ratio = _picture(item)
+              ? (s == null || s.isEmpty ? 4 / 3 : s.width / s.height)
+              : 4 / 3;
+          final h = (w / ratio).clamp(120.0, w * 1.25);
+          return SizedBox(
+              key: const ValueKey('phone-one'),
+              width: w,
+              height: h,
+              child: _tile(item, small: false));
+        }
+        const gap = 8.0;
+        final tileW = ((w - gap * 2) / 2.25).floorToDouble();
+        final tileH = (tileW * 1.03).roundToDouble();
+        return SizedBox(
+          key: const ValueKey('phone-row'),
+          height: tileH,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: items.length,
+            separatorBuilder: (_, __) => const SizedBox(width: gap),
+            itemBuilder: (_, i) => SizedBox(
+                width: tileW,
+                height: tileH,
+                child: _tile(items[i], small: true)),
+          ),
+        );
+      });
+}
+
+/// A phone tile with no preview: its icon, name and kind.
+class _PhonePlain extends StatelessWidget {
+  const _PhonePlain(
+      {required this.icon, required this.name, required this.kind});
+  final String icon;
+  final String name;
+  final String kind;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: AppColors.surface2,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(children: [
+            AppIcon(icon, size: 18, color: AppColors.fg2),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name,
+                      key: const ValueKey('plain-name'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(14, height: 1.3, color: AppColors.fg1)),
+                  Text(kind,
+                      maxLines: 1,
+                      style: sans(12, height: 1.35, color: AppColors.fg3)),
+                ],
+              ),
+            ),
+          ]),
+        ),
+      );
 }

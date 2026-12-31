@@ -1,5 +1,6 @@
 import '../error_text.dart';
-import '../desk/reader/artifact_stack.dart' show ArtifactStack;
+import '../desk/reader/picture_stack.dart' show StackItem;
+import '../desk/reader/artifact_stack.dart' show ArtifactStack, PhoneArtifactRow;
 import '../media_views.dart' show openMedia;
 import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
@@ -2187,19 +2188,32 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           if (artifactStackPart(e, e.actorId) case final p?) p
       ];
       if (parts.isEmpty) continue;
-      cards[stack.first] = ArtifactStack(
-        key: ValueKey('stack-${stack.first.eventId}'),
-        client: widget.client,
-        items: [for (final p in parts) p.item],
-        artifacts: {
-          for (final p in parts)
-            if (p.artifact != null) p.item.path: p.artifact!
-        },
-        onOpenFile: (f) => openMedia(context, widget.client, f.path, gallery: [
-          for (final p in parts)
-            if (p.artifact == null) p.item.path
-        ]),
-      );
+      final items = [for (final p in parts) p.item];
+      final artifacts = {
+        for (final p in parts)
+          if (p.artifact != null) p.item.path: p.artifact!
+      };
+      void openFile(StackItem f) =>
+          openMedia(context, widget.client, f.path, gallery: [
+            for (final p in parts)
+              if (p.artifact == null) p.item.path
+          ]);
+      // The phone: one row of rounded tiles to swipe, or one that fills the
+      // message width.
+      cards[stack.first] = kMobile
+          ? PhoneArtifactRow(
+              key: ValueKey('stack-${stack.first.eventId}'),
+              client: widget.client,
+              items: items,
+              artifacts: artifacts,
+              onOpenFile: openFile)
+          : ArtifactStack(
+              key: ValueKey('stack-${stack.first.eventId}'),
+              client: widget.client,
+              items: items,
+              artifacts: artifacts,
+              onOpenFile: openFile,
+            );
       for (final e in stack.skip(1)) {
         cards[e] = const SizedBox.shrink(key: ValueKey('settled'));
       }

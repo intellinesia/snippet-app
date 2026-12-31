@@ -102,9 +102,10 @@ ThreadView classifyThread(List<CoordinationEvent> events, ThreadCtx ctx) {
                 forwarded: ForwardedQuote.of(e),
                 choices: eventChoices(e)));
   }
-  // Desktop: artifacts sent one after another in one run become one stack.
+  // Artifacts sent one after another in one run become one stack on
+  // desktop and one row of tiles on the phone.
   final stacks = <String, List<CoordinationEvent>>{};
-  if (ctx.desktop) {
+  {
     String? head;
     for (var i = 0; i < items.length; i++) {
       final it = items[i];

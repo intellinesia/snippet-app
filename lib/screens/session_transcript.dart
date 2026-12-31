@@ -156,12 +156,15 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     }
     // Desktop: artifacts and pictures shown one after another are one stack,
     // on the first one's row, in the order they came.
+    // Phone: the same runs, as one row of rounded tiles to swipe, or one
+    // that fills the message width.
     final stackAt = <String, List<TranscriptItem>>{};
-    if (!kMobile && kStepsRight) {
+    if (kMobile || kStepsRight) {
       List<TranscriptItem>? run;
       for (final item in view.items) {
         final part = item is ArtifactItem ||
-            (item is PresentedFilesItem && _stacked(item.files));
+            (item is PresentedFilesItem &&
+                (kMobile ? _allPictures(item.files) : _stacked(item.files)));
         if (!part) {
           run = null;
           continue;
@@ -453,6 +456,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   /// Pictures, or several things shown at once, go in a stack; one file
   /// that is not a picture keeps its quiet row.
+  bool _allPictures(List<({String path, String caption})> files) =>
+      files.isNotEmpty &&
+      files.every((f) => mediaKindOf(f.path) == MediaKind.image);
+
   bool _stacked(List<({String path, String caption})> files) =>
       !kMobile &&
       kStepsRight &&
@@ -820,6 +827,20 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       for (final i in items)
         if (!artifacts.containsKey(i.path)) i.path
     ];
+    if (kMobile) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: S.s6),
+        child: PhoneBubbleWidth(
+          child: PhoneArtifactRow(
+            client: widget.client,
+            items: items,
+            artifacts: artifacts,
+            onOpenFile: (f) =>
+                openMedia(context, widget.client, f.path, gallery: files),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(kGridText, 10, 0, 10),
       child: Center(

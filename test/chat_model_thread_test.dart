@@ -329,10 +329,10 @@ void main() {
     expect(view.stacks[lone.eventId], [lone]);
     expect(view.inStack(a[1]), isTrue);
     expect(view.inStack(text), isFalse);
-    // The phone keeps its cards.
+    // The phone groups them the same way, as one row of tiles.
     final phone = classifyThread([...a],
         const ThreadCtx(surface: ThreadSurface.dm, desktop: false));
-    expect(phone.stacks, isEmpty);
+    expect(phone.stacks[a.first.eventId], a);
   });
 
   test('in a group, one agent\'s artifacts sent as separate messages are one '
