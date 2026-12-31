@@ -1,4 +1,6 @@
 import '../error_text.dart';
+import '../desk/reader/artifact_stack.dart' show ArtifactStack;
+import '../media_views.dart' show openMedia;
 import '../chat/desk_reply_box.dart';
 import '../desk_prefs.dart' show ChatMeasure;
 import '../connection_strip.dart';
@@ -62,7 +64,7 @@ import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_card.dart' show AgentRowShell, LitTile, TeamRow, agentRowTime;
 import '../chat/decided_card.dart' show DecidedCard;
-import 'agent_thread_cards.dart' show agentThreadEventCard;
+import 'agent_thread_cards.dart' show agentThreadEventCard, artifactStackPart;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
 import '../chat/unsend.dart';
@@ -2175,6 +2177,32 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         continue;
       }
       if (card != null) cards[item.event] = card;
+    }
+    // Desktop: artifacts one agent sent one after another, in separate
+    // messages, show as one stack on the first one's row, as in a chat with
+    // one agent; the rest leave no row.
+    for (final stack in view.stacks.values) {
+      final parts = [
+        for (final e in stack)
+          if (artifactStackPart(e, e.actorId) case final p?) p
+      ];
+      if (parts.isEmpty) continue;
+      cards[stack.first] = ArtifactStack(
+        key: ValueKey('stack-${stack.first.eventId}'),
+        client: widget.client,
+        items: [for (final p in parts) p.item],
+        artifacts: {
+          for (final p in parts)
+            if (p.artifact != null) p.item.path: p.artifact!
+        },
+        onOpenFile: (f) => openMedia(context, widget.client, f.path, gallery: [
+          for (final p in parts)
+            if (p.artifact == null) p.item.path
+        ]),
+      );
+      for (final e in stack.skip(1)) {
+        cards[e] = const SizedBox.shrink(key: ValueKey('settled'));
+      }
     }
     return _threadDerived = (source: _events, view: view, cards: cards);
   }

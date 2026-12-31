@@ -334,4 +334,21 @@ void main() {
         const ThreadCtx(surface: ThreadSurface.dm, desktop: false));
     expect(phone.stacks, isEmpty);
   });
+
+  test('in a group, one agent\'s artifacts sent as separate messages are one '
+      'stack under one name, time and face', () {
+    final a = [
+      for (final (i, k) in ['image', 'markdown', 'html'].indexed)
+        _ev({
+          'body': '',
+          'artifact': {'id': 'g$i', 'title': 'G$i', 'kind': k, 'version': 1}
+        }, eventType: 'group_message', actorId: 'sashy', minute: 13)
+    ];
+    final text = _ev({'body': 'Please pick one.'},
+        eventType: 'group_message', actorId: 'sashy', minute: 14);
+    final view = classifyThread([...a, text],
+        const ThreadCtx(surface: ThreadSurface.group, desktop: true));
+    expect([for (final i in view.items) i.first], [true, false, false, false]);
+    expect(view.stacks[a.first.eventId], a);
+  });
 }
