@@ -1997,16 +1997,16 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             }
             final rowId = _rowIdFor(ev);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
-            final isStamp = item.dayBreak || item.gapBefore;
             // A task update names its task itself, so it needs no origin
             // note and stays in the agent's run.
             final origin =
                 _hasTaskOrigin(ev) && !(item is ThreadCard && item.namesTask);
-            final first = item.first || isStamp || origin;
+            // The face and name come back when someone else speaks or the
+            // day changes, not after a quiet while.
+            final first = item.first || item.dayBreak || origin;
             final last = item.last ||
                 (at + 1 < n &&
                     (items[at + 1].dayBreak ||
-                        items[at + 1].gapBefore ||
                         (_hasTaskOrigin(items[at + 1].event) &&
                             !(items[at + 1] is ThreadCard &&
                                 (items[at + 1] as ThreadCard).namesTask))));
@@ -2313,6 +2313,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         : card is DeskApprovalCard ||
                 card is DecidedCard ||
                 card is AgentQuestionsCard ||
+                card is ArtifactStack ||
                 (item is ThreadCard && item.taskUpdate)
             ? card
             : ConstrainedBox(
@@ -2355,6 +2356,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               key: bubbleKey,
               mine: mine,
               boxed: card == null,
+              wide: card is ArtifactStack,
               name: mine ? 'You' : widget.agentName,
               faceId: mine ? null : widget.agentId,
               firstOfRun: head,
@@ -2586,6 +2588,13 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           // left bubble and the title bar names the peer.
           return ChatBubbleRow(
             mine: false,
+            trailingText: e.body,
+            trailing: marks == null
+                ? null
+                : PhoneRunTag(
+                    key: ValueKey('marks-${e.eventId}'),
+                    steps: marks,
+                    client: widget.client),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -2609,14 +2618,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                     mine: false,
                   ),
                 ),
-                if (marks != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: PhoneRunTag(
-                        key: ValueKey('marks-${e.eventId}'),
-                        steps: marks,
-                        client: widget.client),
-                  ),
               ],
             ),
           );
@@ -2871,8 +2872,25 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   Future<void> _showChatQuestion(BuildContext anchor) async {
     final questions = _chatQuestions;
     if (questions.isEmpty) return;
-    String? preview(AgentAttentionItem ask) =>
-        _events.where((e) => e.eventId == ask.eventId).firstOrNull?.body;
+    CoordinationEvent? eventOf(AgentAttentionItem ask) =>
+        _events.where((e) => e.eventId == ask.eventId).firstOrNull;
+    // Each row leads with the question itself; when it was asked is the
+    // quiet line under it.
+    String words(AgentAttentionItem ask) {
+      final e = eventOf(ask);
+      final q = e?.payload['question'];
+      final asked = q is Map ? '${q['question'] ?? q['title'] ?? ''}'.trim() : '';
+      final text = asked.isNotEmpty
+          ? asked
+          : hideAttachmentMarkers(e?.body ?? '').trim();
+      final one = text.replaceAll(RegExp(r'\s+'), ' ');
+      return one.isEmpty ? ask.label : one;
+    }
+
+    String? when(AgentAttentionItem ask) {
+      final at = eventOf(ask) == null ? null : _eventTime(eventOf(ask)!);
+      return at == null ? null : wallClock(at);
+    }
 
     final AgentAttentionItem? item;
     if (questions.length == 1) {
@@ -2881,15 +2899,16 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       item = await showAppMenu<AgentAttentionItem>(
         context,
         anchor: anchor,
-        alignEnd: true,
+        alignCentre: true,
         items: [
           appMenuHeading<AgentAttentionItem>('Open questions'),
-          for (final (index, ask) in questions.indexed)
+          for (final ask in questions)
             appMenuRow<AgentAttentionItem>(
               value: ask,
-              icon: 'message',
-              label: 'Question ${index + 1}',
-              description: preview(ask),
+              icon: null,
+              labelLines: 2,
+              label: words(ask),
+              description: when(ask),
             ),
         ],
       );
@@ -2901,10 +2920,10 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           builder: (sheet) => MkGroup(
             flush: true,
             children: [
-              for (final (index, ask) in questions.indexed)
+              for (final ask in questions)
                 MkGroupRow(
-                  label: 'Question ${index + 1}',
-                  subtitle: preview(ask),
+                  label: words(ask),
+                  subtitle: when(ask),
                   onTap: () => Navigator.of(sheet).pop(ask),
                 ),
             ],
@@ -2977,7 +2996,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
               onRetry: widget.client.deviceEvents.retryNow),
           if (_chatQuestions.isNotEmpty)
             Align(
-              alignment: Alignment.centerRight,
+              alignment: Alignment.center,
               child: Builder(
                 builder: (anchor) => TextAction(
                   _chatQuestions.length == 1

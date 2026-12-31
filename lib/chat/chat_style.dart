@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:markdown/markdown.dart' as md;
 
 import 'message_items.dart' show visibleMessageWords;
@@ -523,10 +524,20 @@ class ChatBubbleRow extends StatelessWidget {
     this.avatar,
     this.avatarSlot = false,
     this.fill = false,
+    this.trailing,
+    this.trailingText,
   });
 
   final bool mine;
   final Widget child;
+
+  /// An agent's round icons: at the lane's right edge, beside the bubble's
+  /// last line when the bubble leaves room, else just under it.
+  final Widget? trailing;
+
+  /// The bubble's plain text, when it hugs it, so [trailing] knows how wide
+  /// the bubble draws.
+  final String? trailingText;
 
   /// Take the whole bubble lane, for cards, so they match a full bubble's width.
   final bool fill;
@@ -562,6 +573,29 @@ class ChatBubbleRow extends StatelessWidget {
           return Align(alignment: Alignment.centerRight, child: bubble);
         }
         if (!avatarSlot && avatar == null) {
+          final side = trailing;
+          if (side != null) {
+            final hug = trailingText == null ? null : chatHugText(trailingText!);
+            final scaler = MediaQuery.textScalerOf(context);
+            final prose = chatText(mine: false, context: context);
+            return MarksBeside(
+              line: bubble,
+              trailing: side,
+              // A bubble that hugs one line of text draws that wide; one
+              // that wraps fills its lane.
+              drawn: hug == null
+                  ? null
+                  : (max) {
+                      final p = TextPainter(
+                        text: TextSpan(text: hug, style: prose),
+                        textDirection: TextDirection.ltr,
+                        textScaler: scaler,
+                      )..layout(maxWidth: math.max(0.0, max - 28));
+                      return math.min(max, p.width + 28);
+                    },
+              lane: max,
+            );
+          }
           return Align(alignment: Alignment.centerLeft, child: bubble);
         }
         return Row(
@@ -958,11 +992,15 @@ List<({bool first, bool last})> chatRuns<T>(
   required String Function(T) sender,
   required DateTime? Function(T) at,
   bool Function(T)? breaks,
+
+  /// Time apart that starts a new run; null keeps one speaker's messages in
+  /// one run however long between them.
+  Duration? gap = const Duration(minutes: 5),
 }) {
-  const gap = Duration(minutes: 5);
   bool joins(int a, int b) {
     if (breaks != null && (breaks(items[a]) || breaks(items[b]))) return false;
     if (sender(items[a]) != sender(items[b])) return false;
+    if (gap == null) return true;
     final ta = at(items[a]);
     final tb = at(items[b]);
     if (ta == null || tb == null) return true;
@@ -1003,4 +1041,85 @@ class PhoneBubbleWidth extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A bubble with its round icons at the right edge: level with the bubble's
+/// last line when there is room beside it, else just under it at the right.
+/// The same one place in DMs, groups and channels.
+class MarksBeside extends MultiChildRenderObjectWidget {
+  MarksBeside(
+      {super.key,
+      required Widget line,
+      required Widget trailing,
+      this.drawn,
+      this.lane})
+      : super(children: [line, trailing]);
+
+  /// How wide the bubble draws in a lane [lane] wide, when the line's own
+  /// box runs wider than what you see.
+  final double Function(double lane)? drawn;
+  final double? lane;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMarksBeside()
+        ..drawn = drawn
+        ..lane = lane;
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMarksBeside r) {
+    r
+      ..drawn = drawn
+      ..lane = lane
+      ..markNeedsLayout();
+  }
+}
+
+class _MarksData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderMarksBeside extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _MarksData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _MarksData> {
+  double Function(double lane)? drawn;
+  double? lane;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _MarksData) child.parentData = _MarksData();
+  }
+
+  @override
+  void performLayout() {
+    final line = firstChild!, side = childAfter(line)!;
+    final width = constraints.maxWidth;
+    line.layout(constraints.loosen(), parentUsesSize: true);
+    side.layout(BoxConstraints(maxWidth: width), parentUsesSize: true);
+    (line.parentData! as _MarksData).offset = Offset.zero;
+    final sd = side.parentData! as _MarksData;
+    final shown = drawn == null || lane == null
+        ? line.size.width
+        : math.min(line.size.width, drawn!(lane!));
+    // What the icons draw, though their row may fill the lane at the right.
+    final tag = math.min(side.size.width,
+        side.getMaxIntrinsicWidth(side.size.height));
+    if (shown + 8 + tag <= width) {
+      // Centred on the bubble's last line of text.
+      final y = math.max(0.0, line.size.height - 19 - side.size.height / 2);
+      sd.offset = Offset(width - side.size.width, y);
+      size = constraints.constrain(Size(width, line.size.height));
+    } else {
+      sd.offset = Offset(width - side.size.width, line.size.height + 2);
+      size = constraints.constrain(
+          Size(width, line.size.height + 2 + side.size.height));
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }

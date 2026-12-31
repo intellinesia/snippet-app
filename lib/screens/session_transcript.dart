@@ -387,6 +387,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             steps: ledTo[item.key],
             notes: notesAt[item.key],
             group: groupAt[item.key]);
+        // An agent's rows that are not bubbles end where its bubbles do.
+        if (item is! UserTurnItem && item is! DayItem && item is! AgentReplyItem) {
+          row = AgentEdge(child: row);
+        }
         if (leads) row = _agentLead(row, at: eventTime(events[item.index]));
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
