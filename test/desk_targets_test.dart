@@ -112,7 +112,7 @@ void main() {
         _big);
   });
 
-  desktop('tabs, their close buttons and the overflow menu', (t) async {
+  desktop('tabs and their close buttons', (t) async {
     final client = DaemonClient('http://127.0.0.1:9', 't');
     final tabs = [
       for (var i = 0; i < 12; i++)
@@ -141,15 +141,10 @@ void main() {
         ));
     await t.pumpAndSettle();
     expect(smallTargets(t), isEmpty);
-    // Tabs that don't fit go under the arrow, which counts them.
-    final more = find.byKey(const ValueKey('tab-strip-more'));
-    expect(hitReach(t, tapBox(t, more)), _big);
-
-    await t.tap(more);
-    await t.pumpAndSettle();
+    // Every tab shows in the row, which scrolls; each close is a full target.
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
-    await mouse.moveTo(t.getCenter(find.text('Session 9').last));
+    await mouse.moveTo(t.getCenter(find.text('Session 1').last));
     await t.pumpAndSettle();
     expect(smallTargets(t), isEmpty);
     await mouse.removePointer();

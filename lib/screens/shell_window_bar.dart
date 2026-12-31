@@ -406,6 +406,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   /// in from under it: the row keeps its width until the pointer leaves.
   double? _held;
   bool _inside = false;
+  double _length = 0;
 
   /// Whether there are tabs past each edge, for the fades.
   (bool, bool) _edges = (false, false);
@@ -424,16 +425,19 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   /// A mouse wheel turns up and down; over this row it moves the tabs
   /// sideways. A trackpad's sideways swipe the row takes as it is.
   void _wheel(PointerSignalEvent e) {
+    // A sideways scroll the row takes itself; an up-and-down one it turns.
     if (e is! PointerScrollEvent || !_scroll.hasClients) return;
-    final d = e.scrollDelta.dx != 0 ? e.scrollDelta.dx : e.scrollDelta.dy;
-    if (d == 0) return;
-    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
-      if (!_scroll.hasClients) return;
-      final at = _scroll.position;
-      final x = (at.pixels + d).clamp(at.minScrollExtent, at.maxScrollExtent);
-      if (x != at.pixels) at.jumpTo(x);
-    });
+    if (e.scrollDelta.dx != 0 || e.scrollDelta.dy == 0) return;
+    final at = _scroll.position;
+    final x = (at.pixels + e.scrollDelta.dy)
+        .clamp(at.minScrollExtent, at.maxScrollExtent);
+    _byHand = true;
+    if (x != at.pixels) at.jumpTo(x);
   }
+
+  /// Set once the row is scrolled by hand, so bringing a tab into view
+  /// stops pulling it back.
+  bool _byHand = false;
 
   final _own = ScrollController();
   ScrollController get _scroll => widget.controller ?? _own;
@@ -510,6 +514,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     if (now == _revealed) return;
     final first = _revealed == null;
     _revealed = now;
+    _byHand = false;
     void bring({required bool again}) {
       if (!mounted || !_scroll.hasClients) return;
       final at = _scroll.position;
@@ -527,7 +532,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     // A new tab grows in, so the row is short of its full length on the
     // first frame: keep it in view on each frame while it grows.
     void each(int left) {
-      if (!mounted || _revealed != now) return;
+      if (!mounted || _revealed != now || _byHand) return;
       bring(again: left < 24);
       if (left > 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) => each(left - 1));
@@ -553,6 +558,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
           at += w + _gap;
         }
         final length = math.min(at, room);
+        _length = length;
         if (_inside) _held = math.max(_held ?? 0, length);
         _reveal(from, to, room);
 
@@ -601,38 +607,49 @@ class _MainTabsStripState extends State<MainTabsStrip> {
             WidgetsBinding.instance.addPostFrameCallback((_) => _readEdges());
             return false;
           },
-          child: Listener(
-            onPointerSignal: _wheel,
-            child: ShaderMask(
-              key: const ValueKey('tab-strip-fade'),
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (r) {
-                final f = r.width <= 0 ? 0.0 : (_fade / r.width).clamp(0.0, .4);
-                const solid = Color(0xFFFFFFFF), clear = Color(0x00FFFFFF);
-                return LinearGradient(colors: [
-                  fadeLeft ? clear : solid,
-                  solid,
-                  solid,
-                  fadeRight ? clear : solid,
-                ], stops: [
-                  0,
-                  f,
-                  1 - f,
-                  1
-                ]).createShader(r);
-              },
-              child: SingleChildScrollView(
-                key: const ValueKey('tab-strip-scroll'),
-                controller: _scroll,
-                scrollDirection: Axis.horizontal,
-                child: Row(children: shown),
+          child: NotificationListener<ScrollStartNotification>(
+            onNotification: (n) {
+              // A swipe or drag by hand.
+              if (n.dragDetails != null) _byHand = true;
+              return false;
+            },
+            child: Listener(
+              onPointerSignal: _wheel,
+              child: ShaderMask(
+                key: const ValueKey('tab-strip-fade'),
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (r) {
+                  final f =
+                      r.width <= 0 ? 0.0 : (_fade / r.width).clamp(0.0, .4);
+                  const solid = Color(0xFFFFFFFF), clear = Color(0x00FFFFFF);
+                  return LinearGradient(colors: [
+                    fadeLeft ? clear : solid,
+                    solid,
+                    solid,
+                    fadeRight ? clear : solid,
+                  ], stops: [
+                    0,
+                    f,
+                    1 - f,
+                    1
+                  ]).createShader(r);
+                },
+                child: SingleChildScrollView(
+                  key: const ValueKey('tab-strip-scroll'),
+                  controller: _scroll,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: shown),
+                ),
               ),
             ),
           ),
         );
 
         return MouseRegion(
-          onEnter: (_) => _inside = true,
+          onEnter: (_) {
+            _inside = true;
+            _held = math.max(_held ?? 0, _length);
+          },
           onExit: (_) {
             _inside = false;
             if (_held != null) setState(() => _held = null);
