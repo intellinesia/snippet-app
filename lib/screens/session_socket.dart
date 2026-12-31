@@ -103,11 +103,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
   /// and a message goes back to the box.
   void _applyRefused(Map<String, dynamic> j) {
     final nonce = j['nonce'];
-    final said = redactToken('${j['error'] ?? ''}'.trim());
-    final why = said.isEmpty
-        ? 'Try again.'
-        : '${said[0].toUpperCase()}${said.substring(1)}'
-            '${RegExp(r'[.!?]$').hasMatch(said) ? '' : '.'}';
+    final why = refusalWords(j['error']);
     if (nonce != null && _pendingDecision?['nonce'] == nonce) {
       _decisionLost("Your answer wasn't taken. $why", refused: true);
       return;

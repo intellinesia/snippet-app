@@ -1438,7 +1438,7 @@ class AgentLastMessage {
       );
     }
     final raw = '${j['text'] ?? ''}';
-    final text = describeAttachments(raw, field: j['attachments']).trim();
+    final text = messageLine(raw, attachments: j['attachments'], meta: j['meta']);
     if (text.isEmpty) return null;
     return AgentLastMessage(
       text: text,
@@ -1880,7 +1880,8 @@ class GroupSummary {
   static String? _groupPreview(Object? m) {
     if (m is! Map) return null;
     final body = flattenMarkdown(
-        describeAttachments('${m['body'] ?? ''}', field: m['attachments']));
+        messageLine('${m['body'] ?? ''}',
+            attachments: m['attachments'], meta: m['meta']));
     if (body.isEmpty) return null;
     final from = m['from_kind'] == 'human' ? 'You' : '${m['from_id'] ?? ''}';
     return from.isEmpty ? body : '$from: $body';

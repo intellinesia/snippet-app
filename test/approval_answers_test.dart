@@ -230,6 +230,7 @@ void main() {
     await t.pump(const Duration(seconds: 2));
     await t.pump(const Duration(seconds: 3));
     await t.pump(const Duration(seconds: 6));
+    await t.pump(const Duration(seconds: 6));
     expect(await approve, isFalse);
     expect(_answers.of('s', 'r1')!.failed, isTrue);
 
@@ -239,6 +240,7 @@ void main() {
     expect(await send(const QuickDeny()), isFalse);
     await t.pump(const Duration(milliseconds: 50));
     client.waitingOn = 'r2';
+    await t.pump(const Duration(seconds: 2));
     await t.pump(const Duration(milliseconds: 400));
     expect(await approve, isTrue);
     expect(await again, isTrue);
@@ -345,7 +347,9 @@ class _Sink implements WebSocketSink {
   _Sink(this.socket);
   final _Socket socket;
   @override
-  void add(dynamic data) => socket.sent.add('$data');
+  void add(dynamic data) {
+    if (data != '{"kind":"ping"}') socket.sent.add('$data');
+  }
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

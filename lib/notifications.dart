@@ -532,10 +532,12 @@ Future<bool> routeNotificationAction(
     final choices = answerChoices(attn);
     final i = int.tryParse(actionId.substring(_actionAnswerPrefix.length));
     if (i == null || i >= choices.length) return false;
-    return quickSendForPayload(
+    return _sendOrSay(
         data,
+        payload,
         QuickAnswer(answerText(attn, choiceAnswer(choices[i])),
-            via: 'notification'));
+            via: 'notification'),
+        '');
   }
   final QuickAction? action = switch (actionId) {
     _actionApprove => const QuickApprove(via: 'notification'),
@@ -545,7 +547,29 @@ Future<bool> routeNotificationAction(
         : QuickReply(text, via: 'notification'),
     _ => null,
   };
-  return action == null ? false : quickSendForPayload(data, action);
+  return action == null
+      ? false
+      : _sendOrSay(data, payload, action, actionId == _actionReply ? text : '');
+}
+
+/// Sends from an alert. What was not taken takes the alert's place, words and
+/// all, since the alert itself has nowhere to say so.
+Future<bool> _sendOrSay(Map<String, dynamic> data, String payload,
+    QuickAction action, String words) async {
+  var why = 'Open the session to try again.';
+  if (await quickSendForPayload(data, action, onRefused: (w) => why = w)) {
+    return true;
+  }
+  final title = words.isEmpty ? 'Answer not sent' : 'Reply not sent';
+  try {
+    await notifySessionEvent(
+        title: title,
+        body: words.isEmpty ? why : '$why You wrote: $words',
+        payload: payload,
+        kind: 'error',
+        notificationId: sessionNotificationId(_machineOf(data), title));
+  } catch (_) {}
+  return false;
 }
 
 bool _isQuickActionId(String? id) =>
@@ -623,12 +647,12 @@ void notificationBackgroundResponse(NotificationResponse response) async {
     }
     return;
   }
+  final plugin = FlutterLocalNotificationsPlugin();
+  await plugin.initialize(settings: _mobileInitSettings);
   if (await routeNotificationAction(
       actionId: response.actionId,
       input: response.input,
       payload: response.payload)) {
-    final plugin = FlutterLocalNotificationsPlugin();
-    await plugin.initialize(settings: _mobileInitSettings);
     if (response.id != null) await plugin.cancel(id: response.id!);
   }
 }

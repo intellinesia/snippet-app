@@ -659,7 +659,7 @@ void main() {
 
       await tester.tap(find.text('Approve'));
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 2));
 
       final sent = jsonDecode(ch.sent.single as String) as Map;
       expect(sent['kind'], 'approve');
@@ -768,7 +768,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Answer Production'));
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 2));
 
       expect(wsUri?.queryParameters['session'], 'sess-q-1');
       final sent = jsonDecode(ch.sent.single as String) as Map;
@@ -1111,7 +1111,9 @@ class _FakeWsSink implements WebSocketSink {
   final _FakeWsChannel ch;
 
   @override
-  void add(dynamic data) => ch.sent.add(data);
+  void add(dynamic data) {
+    if (data != '{"kind":"ping"}') ch.sent.add(data);
+  }
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

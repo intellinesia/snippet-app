@@ -1,6 +1,7 @@
 import '../plain_error.dart';
 import '../chat/desk_reply_box.dart';
 import '../app_popover.dart' show DeskGlass;
+import '../session_quick_send.dart' show refusalWords;
 import '../snippet_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart'
