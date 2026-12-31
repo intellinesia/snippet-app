@@ -227,7 +227,7 @@ void main() {
     expect(find.text('Attached'), findsOneWidget);
   });
 
-  _on('each item in the strip has one state, and files start attached',
+  _on('each item in the strip has one state, and starts attached',
       TargetPlatform.linux, (t) async {
     final tray = ComposerAttachmentController(
         client: _Daemon(),
@@ -253,6 +253,11 @@ void main() {
         find.bySemanticsLabel('costs.csv: Attached. Change how it shows');
     expect(find.text('Attached'), findsNothing);
     expect(attached, findsOneWidget);
+    expect(find.text('Hidden'), findsNothing);
+    expect(tray.outgoing().map((a) => a.toSend()['attach']), [true, true]);
+    tray.items.last.attach = false;
+    tray.changed();
+    await t.pump();
     expect(find.text('Hidden'), findsOneWidget);
     Future<void> choose(String from, String to) async {
       await t.tap(from == 'Attached' ? attached : find.text(from).first);
