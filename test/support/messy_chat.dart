@@ -209,9 +209,19 @@ List<Map<String, dynamic>> messyChat() => [
         'text':
             'The redaction fix is in, and 49 of 50 test runs passed on the first try. The one that failed now passes.'
       }),
+      // Agents' check marks on what they read, delivered to this session as
+      // reactions: notes to the agent, never lines in the chat.
+      _ev('user_input', {
+        'text':
+            '<reaction from="agent:cadence" emoji="check" to_message="evt-41"><note>Acknowledgment only; it does not answer a question or authorize action.</note></reaction>'
+      }),
       _ev('agent_message', {
         'agent_id': 'docs',
         'body': 'I added #373 to the release notes under Security.'
+      }),
+      _ev('user_input', {
+        'text':
+            '<reaction from="agent:snippet" emoji="check" to_message="evt-42"><note>Acknowledgment only; it does not answer a question or authorize action.</note></reaction>'
       }),
       _ev('agent_message', {
         'agent_id': 'acra',

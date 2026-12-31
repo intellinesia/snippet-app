@@ -10,6 +10,7 @@ import '../../notification_text.dart'
 import '../../screens/lead/lead_state.dart';
 import '../../screens/session_coordination_cards.dart' show LaneNote;
 import '../../platform.dart' show kMobile;
+import '../system_notice.dart' show SystemNotice, isHiddenNotice;
 import '../../tool_activity.dart';
 import 'envelopes.dart';
 import 'session_view.dart';
@@ -742,6 +743,10 @@ TranscriptItem? _envelopeItem(
     // composer instead), a watch's new lines (the reply that follows says
     // what mattered), and the background voice notes.
     case EnvelopeKind.wakeNote || EnvelopeKind.watch:
+      return null;
+    // An agent's reaction sent to another agent: a note to that agent, with
+    // nothing for the person. It leaves no line, gap or count behind.
+    case EnvelopeKind.systemNotice when isHiddenNotice(parsed as SystemNotice):
       return null;
     case EnvelopeKind.ambientResume ||
           EnvelopeKind.ambientAlert ||

@@ -151,6 +151,11 @@ void main() {
             reason: 'two lines of work stacked at ${lines[i].top}');
       }
 
+      // Agents' reactions leave no line: the notes on both sides of them
+      // stay one group.
+      expect(find.textContaining('reacted'), findsNothing);
+      expect(find.textContaining('agent:cadence'), findsNothing);
+
       // The live run is one line, in readable words.
       expect(find.byType(WorkFold), findsOneWidget);
       expect(find.text('Running flutter build'), findsOneWidget);
