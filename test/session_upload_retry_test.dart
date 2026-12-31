@@ -15,6 +15,7 @@ import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/session_rail.dart'
     show sessionRailCollapsed, sessionRailFloating;
 import 'package:snippet/theme.dart';
+import 'package:snippet/toast.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -179,6 +180,50 @@ dynamic _sessionState(WidgetTester tester) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final how in ['queue', 'steer']) {
+    testWidgets('a refused message goes back to the box, files too ($how)',
+        (tester) async {
+      resetToastsForTest();
+      final id = 'refused-$how';
+      Drafts.instance.save(
+          _key(id),
+          const Draft(text: 'Read this', attachments: [
+            DraftAttachment(name: 'a.txt', remotePath: '/uploads/a.txt'),
+          ]),
+          now: true);
+      final socket =
+          await _pumpSession(tester, client: _UploadDaemon(), sessionId: id);
+      socket.pushRunning(id);
+      await tester.pump();
+      final composer = tester.widget<ChatComposer>(find.byType(ChatComposer));
+      how == 'queue' ? composer.onSend() : composer.onSteer!();
+      await tester.pump();
+      final sent = _chatFrames(socket).single;
+      expect(composer.input.text, isEmpty);
+      final refusal = jsonEncode({
+        'wire': 'refused',
+        'input': sent['kind'],
+        'nonce': sent['nonce'],
+        'error': 'session workspace is unavailable',
+      });
+      socket.controller.add(refusal);
+      await tester.pump();
+      await tester.pump();
+      expect(composer.input.text, 'Read this');
+      expect(_sessionState(tester).debugFileAttachmentCount, 1);
+      expect(find.text('Not sent. Session workspace is unavailable.'),
+          findsOneWidget);
+
+      // Said twice, put back once.
+      socket.controller.add(refusal);
+      await tester.pump();
+      await tester.pump();
+      expect(composer.input.text, 'Read this');
+      await tester.pump(const Duration(seconds: 6));
+      await _disposeSession(tester);
+    });
+  }
 
   testWidgets(
       'a restored failed upload retries from its local file and then sends',

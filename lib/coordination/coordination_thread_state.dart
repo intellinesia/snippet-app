@@ -45,8 +45,10 @@ class CoordinationThreadState extends ChangeNotifier {
       }
       if (frame['kind'] != 'coordination_event') return;
       try {
-        final event = CoordinationEvent.fromJson(
-            frame['event'] as Map<String, dynamic>);
+        final raw = frame['event'] as Map<String, dynamic>;
+        // A delivery receipt reuses the message's id but carries no words.
+        if (raw['payload'] is! Map) return;
+        final event = CoordinationEvent.fromJson(raw);
         if (event.threadId != threadId) return;
         _merge([event], advanceReplayCursor: false);
         notifyListeners();

@@ -129,6 +129,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         _send({'kind': 'queue', 'value': item, 'nonce': nonce, ...wire});
         final steerNonce = _nextNonce();
         _trackPending(msg, steerNonce);
+        _optimisticQueuedNonce[item.id] = nonce;
+        _steering[item.id] = steerNonce;
         _send({'kind': 'steer_queued', 'value': item.id, 'nonce': steerNonce});
       } else if (running) {
         // Hold on the daemon so TUI/app/desktop all see the same queue.
@@ -379,9 +381,16 @@ extension _SessionScreenComposerExt on _SessionScreenState {
           'A message carries up to $maxMessageAttachments.');
       return;
     }
-    _putBackText(_queuedText(item.text));
+    _putBackMessage(item.text);
+    _cancelQueued(id);
+    _inputFocus.requestFocus();
+  }
+
+  /// Puts a message that did not go back in the box, files and all.
+  void _putBackMessage(String message) {
+    _putBackText(_queuedText(message));
     _attachments.addAll([
-      for (final f in files)
+      for (final f in parseAttachmentMarkers(message))
         _Attachment.fromDraft(DraftAttachment(
             name: f.name,
             isImage: f.isImage,
@@ -389,8 +398,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
             voiceNote: f.voiceNote,
             remotePath: f.path)),
     ]);
-    _cancelQueued(id);
-    _inputFocus.requestFocus();
   }
 
   void _steerAllQueued() {
@@ -401,6 +408,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         _queueHidden.add(item.id);
         _optimisticQueued.removeWhere((queued) => queued.id == item.id);
         _trackPending(item.text, nonce);
+        _steering[item.id] = nonce;
       });
       _send({'kind': 'steer_queued', 'value': item.id, 'nonce': nonce});
     }
@@ -420,6 +428,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       _queueHidden.add(item.id);
       _optimisticQueued.removeWhere((queued) => queued.id == item.id);
       _trackPending(item.text, nonce);
+      _steering[item.id] = nonce;
     });
     _send({'kind': 'steer_queued', 'value': item.id, 'nonce': nonce});
     _armAckWatchdog();

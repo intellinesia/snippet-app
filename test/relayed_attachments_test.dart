@@ -34,6 +34,8 @@ class _RoomDaemon extends ChecklistDaemon {
   final posts = <(String, List<MessageAttachment>)>[];
   var failNext = false;
   var attempts = 0;
+  final keys = <String?>[];
+  final sentTo = <List<String>>[];
   Completer<void>? beforePost;
   final uploads = <String>[];
   @override
@@ -53,6 +55,8 @@ class _RoomDaemon extends ChecklistDaemon {
       List<String> to = const [],
       List<MessageAttachment> attachments = const []}) async {
     attempts++;
+    keys.add(idempotencyKey);
+    sentTo.add(to);
     await beforePost?.future;
     if (failNext) {
       failNext = false;
@@ -204,7 +208,7 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('Attach files'));
+    await t.tap(find.text('Choose files'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Q4 report.pdf'), findsWidgets);
@@ -220,8 +224,12 @@ void main() {
     final (body, files) = c.posts.single;
     expect(body, 'see this');
     expect(files.map((a) => a.toSend()), [
-      {'path': '/tmp/uploads/0a1b.pdf', 'name': 'Q4 report.pdf'},
-      {'path': '/tmp/uploads/upload-2.pdf', 'name': 'appendix.pdf'},
+      for (final (id, title) in [
+        ('0a1b', 'Q4 report.pdf'),
+        ('upload-2', 'appendix.pdf')
+      ])
+        allOf(containsPair('ref', 'upload:$id.pdf'),
+            containsPair('title', title), containsPair('attach', true)),
     ]);
     // The room renders the sent files as chips with their original names.
     expect(find.text('Q4 report.pdf'), findsOneWidget);
@@ -254,7 +262,7 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('Attach files'));
+    await t.tap(find.text('Choose files'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     await t.enterText(
@@ -278,6 +286,58 @@ void main() {
     await t.pump();
     await t.pump();
     expect(c.posts.single.$2.single.path, '/tmp/uploads/0a1b.pdf');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  _on('an unanswered task note keeps its key and reader after a restart',
+      TargetPlatform.linux, (t) async {
+    final c = _RoomDaemon()..failNext = true;
+    SharedPreferences.setMockInitialValues({});
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1100, 750);
+    addTearDown(t.view.reset);
+    Future<void> open() async {
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: Scaffold(
+            body: TaskDetailScreen(client: c, taskId: 't1', pane: true)),
+      ));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+    }
+
+    final send =
+        find.byWidgetPredicate((w) => w is AppIcon && w.name == 'arrow-up');
+    await open();
+    await t.tap(find.byTooltip('Add'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Write a note'), findsOneWidget);
+    expect(find.text('From Snippet'), findsOneWidget);
+    await t.tap(find.text('Lead').last);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.enterText(find.byType(TextField), 'only for Lead');
+    await t.pump();
+    await t.tap(send);
+    await t.pump();
+    await t.pump();
+    expect(c.posts, isEmpty);
+
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump(const Duration(seconds: 5));
+    await open();
+    expect(find.text('only for Lead'), findsOneWidget);
+    await t.tap(send);
+    await t.pump();
+    await t.pump();
+    expect(c.posts, hasLength(1));
+    expect(c.sentTo, [
+      ['lead'],
+      ['lead']
+    ]);
+    expect(c.keys.first, isNotNull);
+    expect(c.keys.toSet(), hasLength(1));
     await t.pump(const Duration(seconds: 5));
   });
 }

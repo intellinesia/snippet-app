@@ -616,6 +616,9 @@ class _SessionScreenState extends State<SessionScreen>
   final List<QueuedInput> _optimisticQueued = [];
   final Map<String, int> _optimisticQueuedBase = {};
   final Map<String, String> _optimisticQueuedNonce = {};
+
+  /// Held messages pulled into the turn: queue id to the nonce that did it.
+  final Map<String, String> _steering = {};
   // Queue IDs hidden after a local cancel/steer until the daemon confirms them.
   final Set<String> _queueHidden = {};
   // Messages sent to the daemon but not yet echoed back as events — shown
@@ -1089,6 +1092,38 @@ class _SessionScreenState extends State<SessionScreen>
         questionTakesComposer(q);
   }
 
+  /// The answer on its way was not taken; the request can be answered again.
+  void _decisionLost(String why, {bool refused = false}) {
+    _decisionTimer?.cancel();
+    _decisionGiveUp?.cancel();
+    if (_state?.status != 'waiting_for_input') return;
+    final lost = _pendingDecision!;
+    final request = pendingApprovalRequest(_state!.events);
+    setState(() => _pendingDecision = null);
+    if (!kMobile &&
+        _state!.pendingQuestion == null &&
+        lost['kind'] != 'answer') {
+      // The card says so itself, beside Retry.
+      if (request != null && _answersCurrent(lost)) {
+        setState(() => _failedApproval =
+            (request: approvalKey(request), kind: '${lost['kind']}'));
+        if (_sharedAnswer case final shared?) {
+          _sharedAnswer = null;
+          ApprovalAnswers.instance.finish(shared, arrived: false);
+        }
+      }
+      if (refused) toast(context, why, danger: true);
+      return;
+    }
+    final question = _state!.pendingQuestion;
+    if (question != null && lost['kind'] == 'answer') {
+      setState(() => _failedAnswer = jsonEncode(question));
+      // The desktop card says so itself, beside Retry.
+      if (!kMobile && !refused) return;
+    }
+    toast(context, why, danger: true);
+  }
+
   void _sendDecision(Map<String, dynamic> m) {
     final k = m['kind'];
     final outbound = Map<String, dynamic>.from(m);
@@ -1116,32 +1151,7 @@ class _SessionScreenState extends State<SessionScreen>
       _decisionGiveUp?.cancel();
       _decisionGiveUp = Timer(const Duration(seconds: 15), () {
         if (!mounted || _closed || _pendingDecision == null) return;
-        if (_state?.status != 'waiting_for_input') return;
-        final lost = _pendingDecision!;
-        final request = pendingApprovalRequest(_state!.events);
-        setState(() => _pendingDecision = null);
-        if (!kMobile &&
-            _state!.pendingQuestion == null &&
-            lost['kind'] != 'answer') {
-          // The card says so itself, beside Retry.
-          if (request != null && _answersCurrent(lost)) {
-            setState(() => _failedApproval =
-                (request: approvalKey(request), kind: '${lost['kind']}'));
-            if (_sharedAnswer case final shared?) {
-              _sharedAnswer = null;
-              ApprovalAnswers.instance.finish(shared, arrived: false);
-            }
-          }
-          return;
-        }
-        final question = _state!.pendingQuestion;
-        if (question != null && lost['kind'] == 'answer') {
-          setState(() => _failedAnswer = jsonEncode(question));
-          // The desktop card says so itself, beside Retry.
-          if (!kMobile) return;
-        }
-        toast(context, "That didn't reach the session. Try again.",
-            danger: true);
+        _decisionLost("That didn't reach the session. Try again.");
       });
       _decisionTimer?.cancel();
       _decisionTimer = Timer(const Duration(seconds: 6), () {

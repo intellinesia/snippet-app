@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import '../../error_text.dart';
+import '../../composer/message_item_strip.dart' show MessageItemInput;
 import '../../desk/approval_card.dart' show DeskNeedsButton;
 import '../../desk/reader/density.dart' show kGridIcon, kGridText, kTightChat;
 import '../../composer/desk_plus_menu.dart' show DeskRoundPlus;
@@ -14,7 +17,8 @@ import '../../chat/open_cards.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
-import '../../chat/message_body.dart' show ChatMessageBody;
+import '../../chat/message_body.dart'
+    show ChatMessageBody, ChatMessageWithAttachments;
 import '../../composer/chat_composer.dart';
 import '../../composer/thread_composer_kit.dart';
 import '../../composer/voice_note.dart';
@@ -127,10 +131,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool busy = false;
 
   CoordinationThreadState? room;
-  final _composer = TextEditingController();
+  final _composer = MessageItemInput();
   bool _postingNote = false;
   late final ComposerAttachmentController _attachments =
       ComposerAttachmentController(
+    takesItems: true,
     client: widget.client,
     onToast: (msg, {bool danger = false}) {
       if (mounted) toast(context, msg, danger: danger);
@@ -143,6 +148,20 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   void _update(VoidCallback change) => setState(change);
+
+  String _noteSignature(String? to) {
+    final body = _attachments.bodyWith(_composer.text);
+    return jsonEncode(
+        [to, body, for (final a in _attachments.outgoing(body)) a.toSend()]);
+  }
+
+  /// An unsettled note goes back to whoever it was for, under the same key.
+  void _restoreRecipient() {
+    final held = Drafts.instance.attemptSignature(_kit.draftKey);
+    if (held == null) return;
+    final to = (jsonDecode(held) as List).first as String?;
+    if (_noteSignature(to) == held) addressee = to;
+  }
 
   // Desktop only.
   final _scroll = ScrollController();
@@ -200,8 +219,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
     if (!kMobile) {
       session = widget.sessions[widget.seed?.sessionId];
-      _kit.start();
     }
+    _kit.start();
+    _restoreRecipient();
     _load();
   }
 
@@ -224,10 +244,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     _taskUpdates.dispose();
     room?.removeListener(_onRoomChanged);
     room?.dispose();
-    if (!kMobile) {
-      _kit.dispose();
-      _voice.dispose();
-    }
+    _kit.dispose();
+    _voice.dispose();
     _scroll.dispose();
     _noteFocus.dispose();
     _composer.dispose();
@@ -586,7 +604,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return Align(
       alignment: Alignment.centerLeft,
       child: InkWell(
-        onTap: _pickAddressee,
+        onTap: _postingNote ? null : _pickAddressee,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 40),
           child: Padding(
@@ -801,22 +819,35 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
     if (!_attachments.checkSendable()) return;
     final body = _attachments.bodyWith(text);
-    final files = _attachments.outgoing();
-    // Keep the draft intact until it is accepted. A second submit must not
-    // clear or restore attachments from the first outstanding send.
-    setState(() => _postingNote = true);
+    if (!_attachments.checkMessage(body)) return;
+    final files = _attachments.outgoing(body);
     final to = addressee;
+    final draftKey = _kit.draftKey;
+    final sentFiles = _attachments.readyDrafts().map((d) => d.id).join('|');
+    final signature = _noteSignature(to);
+    // Saved before it goes, so a lost answer or a restart cannot post it twice.
+    final key = Drafts.instance.attempt(draftKey, signature) ??
+        'task-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}';
+    Drafts.instance.keepAttempt(draftKey, signature, key);
+    setState(() => _postingNote = true);
     final sent = await room.send(
       to: to == null ? const [] : [to],
       actorKind: 'human',
       actorId: 'local',
       body: body,
       attachments: files,
-      // Stable per attempt so a retried send cannot double-post.
-      idempotencyKey:
-          'task-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}',
+      idempotencyKey: key,
     );
-    if (!mounted) return;
+    if (sent != null) Drafts.instance.settleAttempt(draftKey);
+    if (!mounted) {
+      final left = Drafts.instance.of(draftKey);
+      if (sent != null &&
+          left?.text == typed &&
+          left!.attachments.map((d) => d.id).join('|') == sentFiles) {
+        Drafts.instance.save(draftKey, const Draft(), now: true);
+      }
+      return;
+    }
     setState(() => _postingNote = false);
     if (sent == null) {
       if (room.error != null) toast(context, room.error!, danger: true);
@@ -1262,6 +1293,37 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           itemBuilder: (_, i) {
             final e = events[i];
             final mine = e.actorKind == 'human';
+            if (e.payload['meta'] case List(isNotEmpty: true)) {
+              final verdict = _verdictLine(e);
+              final message = ChatMessageWithAttachments(
+                client: widget.client,
+                body: verdict ?? e.body,
+                mine: mine,
+                attachments: e.payload['attachments'],
+                meta: e.payload['meta'],
+                eventId: e.eventId,
+                wrapText: mine ? (text) => _noteBubble(e, text) : null,
+              );
+              return Padding(
+                padding: EdgeInsets.only(
+                    left: mine ? S.of(48) : 0, bottom: S.of(mine ? 14 : 18)),
+                child: Column(
+                    crossAxisAlignment: mine
+                        ? CrossAxisAlignment.end
+                        : CrossAxisAlignment.start,
+                    children: [
+                      if (!mine && verdict == null) ...[
+                        Row(children: [
+                          AgentMochi(_speakerId(e), size: 18),
+                          SizedBox(width: S.s8),
+                          _speaker(e, 13)
+                        ]),
+                        SizedBox(height: S.s6),
+                      ],
+                      message,
+                    ]),
+              );
+            }
             final raw = e.payload['body']?.toString() ?? '';
             final body = hideAttachmentMarkers(raw).trim();
             final field = e.payload['attachments'];
@@ -1311,20 +1373,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 padding: EdgeInsets.only(left: S.of(48), bottom: S.of(14)),
                 child: Align(
                   alignment: Alignment.centerRight,
-                  child: withMedia(Container(
-                    padding: EdgeInsets.fromLTRB(
-                        S.of(15), S.of(10), S.of(15), S.of(11)),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface2,
-                      borderRadius: BorderRadius.only(
-                        topLeft: Radius.circular(R.of(20)),
-                        topRight: Radius.circular(R.of(20)),
-                        bottomLeft: Radius.circular(R.of(20)),
-                        bottomRight: Radius.circular(R.sm),
-                      ),
-                    ),
-                    child: _addressed(e, md),
-                  )),
+                  child: withMedia(_noteBubble(e, md)),
                 ),
               );
             }
@@ -1349,9 +1398,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ];
   }
 
+  Widget _noteBubble(CoordinationEvent e, Widget child) => Container(
+        padding: EdgeInsets.fromLTRB(S.of(15), S.of(10), S.of(15), S.of(11)),
+        decoration: BoxDecoration(
+          color: AppColors.surface2,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(R.of(20)),
+            topRight: Radius.circular(R.of(20)),
+            bottomLeft: Radius.circular(R.of(20)),
+            bottomRight: Radius.circular(R.sm),
+          ),
+        ),
+        child: _addressed(e, child),
+      );
+
   Widget _attachButton() => Builder(
         builder: (anchor) => ComposerIconButton('plus',
-            tooltip: 'Attach', target: 36, onTap: () {
+            tooltip: 'Attach', target: 48, onTap: () {
           if (!_postingNote) {
             unawaited(_attachments.pickFromSheet(context, anchor: anchor));
           }
@@ -1368,7 +1431,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               IgnorePointer(
                 ignoring: _postingNote,
                 child: _attachments.buildBar(context,
-                    onInsertText: _kit.putBackText),
+                    input: _composer, onInsertText: _kit.putBackText),
               ),
               row,
             ]);

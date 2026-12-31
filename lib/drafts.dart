@@ -195,6 +195,9 @@ class Drafts extends ChangeNotifier {
     return held?.$1 == signature ? held!.$2 : null;
   }
 
+  /// What [key]'s unsettled send held, as it was signed.
+  String? attemptSignature(String key) => _attempts[key]?.$1;
+
   void settleAttempt(String key) {
     if (_attempts.remove(key) == null) return;
     unawaited(SharedPreferences.getInstance()

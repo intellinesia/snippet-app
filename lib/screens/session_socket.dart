@@ -99,6 +99,67 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     );
   }
 
+  /// The service did not take an input. What was waiting on it stops waiting,
+  /// and a message goes back to the box.
+  void _applyRefused(Map<String, dynamic> j) {
+    final nonce = j['nonce'];
+    final said = redactToken('${j['error'] ?? ''}'.trim());
+    final why = said.isEmpty
+        ? 'Try again.'
+        : '${said[0].toUpperCase()}${said.substring(1)}'
+            '${RegExp(r'[.!?]$').hasMatch(said) ? '' : '.'}';
+    if (nonce != null && _pendingDecision?['nonce'] == nonce) {
+      _decisionLost("Your answer wasn't taken. $why", refused: true);
+      return;
+    }
+    switch (j['input']) {
+      case 'user_message':
+        final at = _pendingNonce.indexOf('$nonce');
+        // A second refusal of a message already put back.
+        if (at < 0) return;
+        final text = _pending[at];
+        _setState(() => _removePendingAt(at));
+        _putBackMessage(text);
+      case 'queue':
+        final id = _optimisticQueuedNonce.entries
+            .where((e) => e.value == nonce)
+            .firstOrNull
+            ?.key;
+        if (id == null) return;
+        final held = _optimisticQueued.where((q) => q.id == id).firstOrNull;
+        final at = _pendingNonce.indexOf(_steering[id] ?? '');
+        final text = held?.text ?? (at < 0 ? null : _pending[at]);
+        _setState(() {
+          _optimisticQueued.remove(held);
+          _optimisticQueuedBase.remove(id);
+          _optimisticQueuedNonce.remove(id);
+          _steering.remove(id);
+          _removePendingAt(at);
+        });
+        if (text == null) return;
+        _putBackMessage(text);
+      case 'steer_queued':
+        final at = _pendingNonce.indexOf('$nonce');
+        if (at < 0) return;
+        // It still waits its turn on the machine.
+        _setState(() {
+          _removePendingAt(at);
+          _queueHidden.removeWhere((id) => _steering[id] == nonce);
+          _steering.removeWhere((_, n) => n == nonce);
+        });
+      case 'unqueue' || 'drop_queued':
+        _setState(() =>
+            _queueHidden.removeWhere((id) => !_steering.containsKey(id)));
+    }
+    _armAckWatchdog();
+    toast(
+        context,
+        j['input'] == 'user_message' || j['input'] == 'queue'
+            ? 'Not sent. $why'
+            : why,
+        danger: true);
+  }
+
   void _applyFrame(WebSocketChannel ch, Object? decoded) {
     try {
       if (decoded is! Map) return;
@@ -145,6 +206,10 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       }
       if (wire == 'term') {
         _applyTermFrame(j);
+        return;
+      }
+      if (wire == 'refused') {
+        _applyRefused(j);
         return;
       }
       if (wire == 'stream') {
@@ -234,6 +299,7 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       _queueHidden.removeWhere((id) =>
           !next.queuedInputs.any((item) => item.id == id) &&
           !_optimisticQueued.any((item) => item.id == id));
+      _steering.removeWhere((_, n) => !_pendingNonce.contains(n));
       // Held messages live on the daemon (`queued_inputs`) and flush there
       // when the run lands on idle. Clients only display / enqueue / cancel.
       // A pending approval/answer is acknowledged the moment the run leaves
