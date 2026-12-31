@@ -272,6 +272,7 @@ extension _RailPages on _SessionRailState {
       staged: false,
       untracked: false,
       embedded: true,
+      nameInHeader: false,
       load: () => widget.client.turnDiff(widget.sessionId,
           from: from, to: to, path: f.path, old: f.from),
     );

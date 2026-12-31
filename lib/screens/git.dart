@@ -1364,6 +1364,10 @@ class GitFileDiffView extends StatefulWidget {
   /// turn's changes between two snapshots.
   final Future<String> Function()? load;
 
+  /// Desktop: the header names the file. Off under a title that already
+  /// does, where the header keeps the folder, the counts and Copy.
+  final bool nameInHeader;
+
   const GitFileDiffView({
     super.key,
     required this.client,
@@ -1373,6 +1377,7 @@ class GitFileDiffView extends StatefulWidget {
     required this.untracked,
     this.embedded = false,
     this.load,
+    this.nameInHeader = true,
   });
 
   @override
@@ -1444,11 +1449,13 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         oldLine = int.parse(match.group(1)!);
         newLine = int.parse(match.group(2)!);
         final context = match.group(3)!.trim();
-        if (!kMobile || inHunk || context.isNotEmpty) {
+        // Only the code's context reads, as on the phone: a band between
+        // hunks, never the raw @@ range.
+        if (inHunk || context.isNotEmpty) {
           result.add(_DiffLineData(
             oldLine: null,
             newLine: null,
-            text: kMobile ? context : raw,
+            text: context,
             type: _DiffLineType.hunk,
           ));
         }
@@ -1520,10 +1527,10 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         Expanded(
           child: Text.rich(
             TextSpan(children: [
-              TextSpan(text: name),
+              if (widget.nameInHeader) TextSpan(text: name),
               if ((parentDir ?? '').isNotEmpty)
                 TextSpan(
-                    text: '  $parentDir',
+                    text: widget.nameInHeader ? '  $parentDir' : parentDir,
                     style: sans(12, color: AppColors.fg3)),
             ]),
             maxLines: 1,
@@ -1699,7 +1706,7 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
         padding: const EdgeInsets.only(left: 12),
         alignment: Alignment.centerLeft,
         color: AppColors.tint1,
-        child: Text(line.text,
+        child: Text(line.text.isEmpty ? '\u22ef' : line.text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style:
@@ -1731,22 +1738,20 @@ class _GitFileDiffViewState extends State<GitFileDiffView> {
 
     Color? bg;
     Color fg = AppColors.fg2;
-    Color gutterFg = kMobile ? AppColors.fg3 : AppColors.diffGutter;
+    // Line numbers in fg3, tinted on changed lines: the theme's gutter colour
+    // is a border's, too faint to read in dark.
+    Color gutterFg = AppColors.fg3;
     String sign = ' ';
 
     if (isAdd) {
       bg = AppColors.diffAddBg;
       fg = AppColors.diffAddFg;
-      gutterFg = kMobile
-          ? AppColors.diffAddFg.withValues(alpha: 0.6)
-          : AppColors.diffGutter;
+      gutterFg = AppColors.diffAddFg.withValues(alpha: 0.6);
       sign = '+';
     } else if (isDel) {
       bg = AppColors.diffDelBg;
       fg = AppColors.diffDelFg;
-      gutterFg = kMobile
-          ? AppColors.diffDelFg.withValues(alpha: 0.6)
-          : AppColors.diffGutter;
+      gutterFg = AppColors.diffDelFg.withValues(alpha: 0.6);
       sign = '-';
     }
 
