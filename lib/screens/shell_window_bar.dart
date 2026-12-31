@@ -393,7 +393,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
 
   /// The narrowest a tab gets: its mark and enough of its name to read.
   /// Past that, the row scrolls.
-  static const _least = 112.0;
+  static const _least = 84.0;
 
   /// Room kept clear at the row's end, so there is always somewhere to
   /// double-click for a new session and to drag the window by.
