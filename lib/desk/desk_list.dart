@@ -659,7 +659,7 @@ class _DeskSearchState extends State<DeskSearch> {
       );
 }
 
-/// The square button beside the search.
+/// The small square button at the end of a list's top row: New, Refresh.
 class DeskNew extends StatelessWidget {
   const DeskNew(
       {super.key, required this.onTap, this.label = 'New', this.icon = 'plus'});
@@ -677,7 +677,9 @@ class DeskNew extends StatelessWidget {
           onTap: () => onTap(context),
           builder: (context, state) => AnimatedContainer(
             duration: deskFade(context),
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            // 28 square with a 15 point glyph: the size of the page's other
+            // small buttons, centred on the title's line.
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
             decoration: FillDecoration(
                 // No fill at rest: on the glass a solid square read as a patch.
                 color: state.hover
@@ -685,12 +687,12 @@ class DeskNew extends StatelessWidget {
                         : (Desk.glass
                             ? Colors.transparent
                             : AppColors.windowChrome),
-                borderRadius: BorderRadius.circular(10)),
-            foregroundDecoration: deskFocusRing(state.focus, 10),
+                borderRadius: BorderRadius.circular(8)),
+            foregroundDecoration: deskFocusRing(state.focus, 8),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
-              child: AppIcon(icon, size: 19, color: Desk.listText),
+              child: AppIcon(icon, size: 15, color: Desk.listText),
             ),
           ),
         ),
