@@ -112,7 +112,8 @@ void main() {
       (t) async {
     await big(t);
     await t.pumpWidget(_app(run(1000)));
-    await t.tap(find.text('10 failed'));
+    // The red count opens the steps at the first failure.
+    await t.tap(find.byKey(const ValueKey('run-failed-count')));
     await t.pumpAndSettle();
     final glass = t.getRect(find.bySemanticsLabel('Steps'));
     final fail = t.getRect(find.textContaining('t60.dart'));

@@ -74,7 +74,8 @@ PopupMenuItem<T> appMenuItem<T>({
 /// menus, where the choice needs explaining rather than just naming.
 PopupMenuItem<T> appMenuRow<T>({
   required T value,
-  String icon = 'sparkles',
+  String? icon = 'sparkles',
+  int labelLines = 1,
   Widget? leading,
   required String label,
   String? description,
@@ -105,11 +106,12 @@ PopupMenuItem<T> appMenuRow<T>({
   return AppMenuItem<T>(
     value: value,
     enabled: enabled,
-    height: height ?? (description != null ? 40 : 30),
+    height: height ?? (description != null ? 40 : 30) + (labelLines - 1) * 20,
     padding: EdgeInsets.zero,
     searchText: '$label ${description ?? ''}',
     child: AppPopoverRowBody(
       label: label,
+      labelLines: labelLines,
       icon: leading == null ? icon : null,
       leading: leading,
       detail: description,
@@ -558,6 +560,9 @@ Future<T?> showAppMenu<T>(
   /// actions, say — where a left-aligned popover would open away from the button
   /// it belongs to.
   bool alignEnd = false,
+
+  /// Centre the popover on the anchor, for a centred label.
+  bool alignCentre = false,
   double? sheetHeightFactor,
 
   /// Overrides the outlined default, for menus drawn as a bare stepped surface.
@@ -688,6 +693,7 @@ Future<T?> showAppMenu<T>(
         vertical: vertical,
         below: below || point != null,
         alignEnd: alignEnd,
+        alignCentre: alignCentre && point == null,
       ),
     ),
   );

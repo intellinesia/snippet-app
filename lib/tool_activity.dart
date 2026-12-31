@@ -258,6 +258,7 @@ String quietStepIcon(String tool) => switch (tool.substring(
         tool.startsWith(kQuietStepPrefix) ? kQuietStepPrefix.length : 0)) {
       'lane' => 'layers',
       'switch' => 'repeat',
+      'message' => 'message',
       _ => 'info',
     };
 

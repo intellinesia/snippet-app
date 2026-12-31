@@ -8,6 +8,7 @@ import '../canvas_ask_card.dart' show CanvasAskCard;
 import '../chat_style.dart' show chatRuns;
 import '../choices.dart' show eventChoices;
 import '../../open_threads/open_thread.dart' show chaseItems;
+import '../group_notice.dart' show groupHandoffBrief;
 import 'thread_item.dart';
 
 export 'thread_item.dart';
@@ -48,8 +49,26 @@ ThreadView classifyThread(List<CoordinationEvent> events, ThreadCtx ctx) {
     for (final e in events)
       if (_visible(e, card: cards.containsKey(e), system: system)) e
   ];
-  final runs = chatRuns<CoordinationEvent>(
-    visible,
+  // A quiet line after an agent's message (a join, a restart, a turn
+  // passed) folds into that message's marks, so it does not end the run.
+  final quiet = <CoordinationEvent>{};
+  {
+    var host = false;
+    DateTime? last;
+    for (final e in visible) {
+      final at = _at(e);
+      final newDay = at != null && last != null && !_sameDay(last, at);
+      if (at != null) last = at;
+      if (system(e) != null) {
+        if (host && !newDay && groupHandoffBrief(e) == null) quiet.add(e);
+        continue;
+      }
+      host = e.actorKind != 'human' && !cards.containsKey(e);
+    }
+  }
+  final said = [for (final e in visible) if (!quiet.contains(e)) e];
+  final saidRuns = chatRuns<CoordinationEvent>(
+    said,
     sender: group
         ? (e) => e.actorKind == 'human' ? 'human' : e.actorId
         : (e) => '${e.actorKind}/${e.actorId}',
@@ -63,7 +82,16 @@ ThreadView classifyThread(List<CoordinationEvent> events, ThreadCtx ctx) {
             cards[e] != ThreadCardKind.audio &&
             !isTaskUpdateKind(cards[e])) ||
         eventChoices(e).isNotEmpty,
+    // One speaker's messages are one run until someone else speaks or the
+    // day changes, however long between them.
+    gap: null,
   );
+  final runOf = <CoordinationEvent, ({bool first, bool last})>{
+    for (var i = 0; i < said.length; i++) said[i]: saidRuns[i]
+  };
+  final runs = [
+    for (final e in visible) runOf[e] ?? (first: false, last: false)
+  ];
   final items = <ThreadItem>[];
   DateTime? prevAt;
   for (var i = 0; i < visible.length; i++) {

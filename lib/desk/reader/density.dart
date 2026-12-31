@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../chat/chat_faces.dart';
@@ -37,6 +40,13 @@ const bool kStepsRight = kTightChat && _tools != 'tight' && _tools != 'smallest'
 /// transcript starts with one: lane notes, model switches, the live line.
 const double kInlineIconGap = 8;
 
+/// An agent's line of text never runs wider, so it stays readable.
+const double kAgentLineWidth = kTightChat ? 700 : 640;
+
+/// At the right of a chat with bubbles: room for a message's round icons
+/// and their count, and for a line's time, beside the agent's rows.
+const double kMarksGutter = 100;
+
 /// Where things sit across the transcript. A chat that shows faces keeps a
 /// column for them at the left; a session or a chat with one agent has no
 /// faces, so its messages start at the edge, under the message box's edge.
@@ -48,6 +58,9 @@ class TranscriptGrid {
     required this.card,
   });
 
+  // In every grid a line's words start where a message's words do, and its
+  // icon sits just before them, in the margin: one text edge for every row.
+
   /// With faces: the old column, and icons just before the words.
   static const faces = TranscriptGrid._(
       bubbleLeft: kGridText - 12,
@@ -55,15 +68,15 @@ class TranscriptGrid {
       iconLeft: kGridText - kInlineIconGap - 16,
       card: kGridText);
 
-  /// No faces: a bubble starts at the edge, its words 12 in; an icon starts
-  /// where those words do.
-  static const flat =
-      TranscriptGrid._(bubbleLeft: 0, text: 12, iconLeft: 12, card: 0);
+  /// No faces: a bubble starts at the edge, its words 12 in; an icon hangs
+  /// just before those words, over the bubble's edge.
+  static const flat = TranscriptGrid._(
+      bubbleLeft: 0, text: 12, iconLeft: 12 - kInlineIconGap - 16, card: 0);
 
-  /// A session: the agent writes plain text with no bubble, so its words,
-  /// and every line's icon, start at the edge.
-  static const plain =
-      TranscriptGrid._(bubbleLeft: 0, text: 0, iconLeft: 0, card: 0);
+  /// A session: the agent writes plain text with no bubble, so its words
+  /// start at the edge and a line's icon hangs in the margin before them.
+  static const plain = TranscriptGrid._(
+      bubbleLeft: 0, text: 0, iconLeft: -kInlineIconGap - 16, card: 0);
 
   /// Where a bubble's fill starts.
   final double bubbleLeft;
@@ -85,6 +98,14 @@ class TranscriptGrid {
 
   /// The centre of a line's icon.
   double get icon => iconLeft + 8;
+
+  /// Where an agent's rows end in a row [width] wide: its bubbles, notes,
+  /// asks and lanes. A chat with bubbles keeps [kMarksGutter] at the right
+  /// for the round icons and times; a session's plain text runs to the edge,
+  /// its icons beside its last line.
+  double right(double width) => identical(this, plain)
+      ? width
+      : math.max(0, math.min(bubbleLeft + kAgentLineWidth, width - kMarksGutter));
 
   static TranscriptGrid of(BuildContext context) =>
       !kTightChat || ChatFaces.of(context)
@@ -153,4 +174,130 @@ double rowGap(RowKind? before, RowKind kind) {
   if ((before == RowKind.you) != (kind == RowKind.you)) return kGapLarge;
   if (before == RowKind.quiet && kind == RowKind.quiet) return kGapSmall;
   return kGapMedium;
+}
+
+/// Like [Padding], but its left may be negative: the child then hangs out
+/// past its own left edge, so a line's icon can sit in the margin before the
+/// transcript's text edge while its words start on it.
+class GridPad extends SingleChildRenderObjectWidget {
+  const GridPad({super.key, required this.padding, super.child});
+  final EdgeInsets padding;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGridPad(padding);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderGridPad r) =>
+      r.padding = padding;
+}
+
+class _RenderGridPad extends RenderProxyBox {
+  _RenderGridPad(this._padding);
+  EdgeInsets _padding;
+  set padding(EdgeInsets v) {
+    if (v == _padding) return;
+    _padding = v;
+    markNeedsLayout();
+  }
+
+  Offset get _at => Offset(_padding.left, _padding.top);
+
+  @override
+  void performLayout() {
+    final c = constraints;
+    final h = _padding.horizontal, v = _padding.vertical;
+    final kid = child;
+    if (kid == null) {
+      size = c.constrain(Size(math.max(0, h), math.max(0, v)));
+      return;
+    }
+    kid.layout(
+        BoxConstraints(
+          minWidth: math.max(0, c.minWidth - h),
+          maxWidth: c.hasBoundedWidth ? math.max(0, c.maxWidth - h) : double.infinity,
+          minHeight: math.max(0, c.minHeight - v),
+          maxHeight: c.hasBoundedHeight ? math.max(0, c.maxHeight - v) : double.infinity,
+        ),
+        parentUsesSize: true);
+    size = c.constrain(Size(math.max(0, kid.size.width + h),
+        math.max(0, kid.size.height + v)));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child != null) context.paintChild(child!, offset + _at);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.translate(_at.dx, _at.dy);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final kid = child;
+    if (kid == null) return false;
+    return result.addWithPaintOffset(
+        offset: _at,
+        position: position,
+        hitTest: (r, p) => kid.hitTest(r, position: p));
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints c) {
+    final h = _padding.horizontal, v = _padding.vertical;
+    final kid = child;
+    if (kid == null) return c.constrain(Size(math.max(0, h), math.max(0, v)));
+    final s = kid.getDryLayout(BoxConstraints(
+      maxWidth: c.hasBoundedWidth ? math.max(0, c.maxWidth - h) : double.infinity,
+      maxHeight: c.hasBoundedHeight ? math.max(0, c.maxHeight - v) : double.infinity,
+    ));
+    return c.constrain(Size(math.max(0, s.width + h), math.max(0, s.height + v)));
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) =>
+      math.max(0, (child?.getMinIntrinsicWidth(height) ?? 0) + _padding.horizontal);
+  @override
+  double computeMaxIntrinsicWidth(double height) =>
+      math.max(0, (child?.getMaxIntrinsicWidth(height) ?? 0) + _padding.horizontal);
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      (child?.getMinIntrinsicHeight(width) ?? 0) + _padding.vertical;
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      (child?.getMaxIntrinsicHeight(width) ?? 0) + _padding.vertical;
+}
+
+/// An agent's row that is not a bubble (a note, an ask, a lane, a file)
+/// ends on the same right edge as the agent's bubbles: [TranscriptGrid.right].
+class AgentEdge extends StatelessWidget {
+  const AgentEdge({super.key, required this.child});
+  final Widget child;
+
+  /// Where an agent's rows end in a row [width] wide, here.
+  static double rightOf(BuildContext context, double width) =>
+      context.dependOnInheritedWidgetOfExactType<_AgentEdged>() != null
+          ? width
+          : TranscriptGrid.of(context).right(width);
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.dependOnInheritedWidgetOfExactType<_AgentEdged>() != null) {
+      return child;
+    }
+    return LayoutBuilder(builder: (context, box) {
+      final w = box.maxWidth;
+      final cut = w.isFinite ? w - TranscriptGrid.of(context).right(w) : 0.0;
+      return Padding(
+          padding: EdgeInsets.only(right: math.max(0, cut)),
+          child: _AgentEdged(child: child));
+    });
+  }
+}
+
+class _AgentEdged extends InheritedWidget {
+  const _AgentEdged({required super.child});
+  @override
+  bool updateShouldNotify(_AgentEdged old) => false;
 }

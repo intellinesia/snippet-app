@@ -67,9 +67,13 @@ void main() {
     await t.pumpWidget(_app(const _Chat('Done.')));
     expect(find.text('2'), findsOneWidget);
     expect(find.byType(StepDot), findsOneWidget);
-    expect(find.text('1 failed'), findsOneWidget);
+    // A failure turns the count red, so the group stays short.
+    expect(find.byKey(const ValueKey('run-failed-count')), findsOneWidget);
+    // Its hover text, and what a screen reader says, give how many failed.
+    expect(find.byTooltip('2 steps, 1 failed'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('1 failed')), findsWidgets);
     final words = t.getRect(find.text('Done.'));
-    final tag = t.getRect(find.text('1 failed'));
+    final tag = t.getRect(find.byKey(const ValueKey('run-failed-count')));
     // At the right edge of the transcript, on the message's line.
     expect(tag.right, closeTo(800, 1));
     expect((tag.center.dy - words.center.dy).abs(), lessThan(3));
@@ -77,7 +81,7 @@ void main() {
     expect(find.text('Snippet'), findsNothing);
   });
 
-  testWidgets('a long message keeps its wrap and puts the tag under it',
+  testWidgets('a long bubble gives way, so the tag stays beside it',
       variant: mac, (t) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = const Size(1000, 800);
@@ -94,8 +98,9 @@ void main() {
     await t.pumpWidget(_app(_ChatLong(long)));
     final words = t.getRect(find.text(long));
     final tag = t.getRect(find.text('2'));
-    expect(t.getSize(find.text(long)), alone);
-    expect(tag.top, greaterThanOrEqualTo(words.bottom));
+    // One place for the tag: beside the message, never a row under it.
+    expect(t.getSize(find.text(long)).width, lessThanOrEqualTo(alone.width));
+    expect(tag.top, lessThan(words.bottom));
   });
 
   testWidgets('a click grows the steps into glass; Esc shrinks it back',

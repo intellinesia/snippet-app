@@ -178,7 +178,7 @@ class _ChurningStatusState extends State<_ChurningStatus> {
       // Tight: on the transcript's grid. In a session the agent is the only
       // one there, so a quiet mark stands in for its face.
       final bare = kStepsRight && widget.agentId != 'lead';
-      return Padding(
+      return GridPad(
         padding: kTightChat
             ? EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft, top: 1, bottom: 1)
             : const EdgeInsets.only(top: 2, bottom: 6),

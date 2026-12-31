@@ -136,11 +136,14 @@ class _LaneNoteLineState extends State<LaneNoteLine> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: toggle,
-          child: Container(
+          // The focus ring sits 2 outside the icon; the icon may hang in the
+          // margin before the text edge.
+          child: GridPad(
+            padding: EdgeInsets.only(left: left - 2),
+            child: Container(
             constraints: BoxConstraints(minHeight: kMobile ? kQuietPhoneRow : 20),
             // The focus ring sits 2 outside the icon, room allowing.
-            margin: EdgeInsets.only(left: left < 2 ? 0 : left - 2),
-            padding: EdgeInsets.only(left: left < 2 ? left : 2, right: 2),
+            padding: const EdgeInsets.only(left: 2, right: 2),
             alignment: Alignment.centerLeft,
             decoration: _focus
                 ? BoxDecoration(
@@ -148,6 +151,7 @@ class _LaneNoteLineState extends State<LaneNoteLine> {
                     border: Border.all(color: AppColors.accent, width: 1.5))
                 : null,
             child: line,
+          ),
           ),
         ),
       ),
@@ -277,10 +281,11 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: toggle,
-              child: Container(
+              child: GridPad(
+                padding: EdgeInsets.only(left: left - 2),
+                child: Container(
                 constraints: BoxConstraints(minHeight: kMobile ? kQuietPhoneRow : 20),
-                margin: EdgeInsets.only(left: left < 2 ? 0 : left - 2),
-                padding: EdgeInsets.only(left: left < 2 ? left : 2, right: 2),
+                padding: const EdgeInsets.only(left: 2, right: 2),
                 alignment: Alignment.centerLeft,
                 decoration: _focus
                     ? BoxDecoration(
@@ -307,6 +312,7 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
                       size: 12,
                       color: lit ? AppColors.fg1 : AppColors.fg3),
                 ]),
+              ),
               ),
             ),
           ),

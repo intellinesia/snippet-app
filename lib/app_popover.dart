@@ -189,9 +189,13 @@ class AppPopoverRowBody extends StatelessWidget {
     this.danger = false,
     this.selected = false,
     this.disabled = false,
+    this.labelLines = 1,
   });
 
   final String label;
+
+  /// Lines the label may take, as a question's words in a list of them.
+  final int labelLines;
   final String? icon;
   final Widget? leading;
   final String? detail;
@@ -239,7 +243,7 @@ class AppPopoverRowBody extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  maxLines: 1,
+                  maxLines: labelLines,
                   overflow: TextOverflow.ellipsis,
                   style: sans(
                     13,
@@ -296,7 +300,11 @@ class AppPopoverAnchor {
     required this.vertical,
     this.below = false,
     this.alignEnd = false,
+    this.alignCentre = false,
   });
+
+  /// Centred on the control, as a list opened from a centred label.
+  final bool alignCentre;
 
   /// Horizontal reference, in overlay coordinates.
   final Rect control;
@@ -321,9 +329,11 @@ Offset popoverPosition(AppPopoverAnchor anchor, Size size, Size child,
   final y = below
       ? anchor.vertical.bottom + gap
       : anchor.vertical.top - gap - child.height;
-  final x = anchor.alignEnd
-      ? anchor.control.right - child.width
-      : anchor.control.left;
+  final x = anchor.alignCentre
+      ? anchor.control.center.dx - child.width / 2
+      : anchor.alignEnd
+          ? anchor.control.right - child.width
+          : anchor.control.left;
   return Offset(
     x.clamp(edge, size.width - child.width - edge),
     y.clamp(edge, size.height - child.height - edge),
@@ -420,6 +430,7 @@ Future<T?> showAnchoredPopover<T>(
                 vertical: anchor.vertical.shift(-inset.topLeft),
                 below: anchor.below,
                 alignEnd: anchor.alignEnd,
+                alignCentre: anchor.alignCentre,
               ),
               minWidth,
               maxWidth),
@@ -437,7 +448,9 @@ Future<T?> showAnchoredPopover<T>(
         opacity: curve,
         child: ScaleTransition(
           scale: Tween(begin: 0.97, end: 1.0).animate(curve),
-          alignment: anchor.below
+          alignment: anchor.alignCentre
+              ? (anchor.below ? Alignment.topCenter : Alignment.bottomCenter)
+              : anchor.below
               ? (anchor.alignEnd ? Alignment.topRight : Alignment.topLeft)
               : (anchor.alignEnd
                     ? Alignment.bottomRight

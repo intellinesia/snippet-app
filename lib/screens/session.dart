@@ -88,6 +88,8 @@ import '../desk/reader/work_log.dart'
         kGridIconLeft,
         kGridIconGap,
         kGridIcon,
+        AgentEdge,
+        GridPad,
         TranscriptGrid,
         kInlineIconGap,
         RowKind,

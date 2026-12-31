@@ -365,7 +365,7 @@ class _ApprovalCardState extends State<ApprovalCard>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(
+              GridPad(
                 padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
                 child: Row(children: [
                   SizedBox(
