@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/artifact_stack.dart' show PhoneArtifactRow;
 import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/chat/inline_refs.dart' show MentionPill;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,7 +20,6 @@ import 'package:snippet/motion.dart' show TabShown;
 import 'package:snippet/mochi.dart';
 import 'package:snippet/screens/agent_questions_card.dart';
 import 'package:snippet/screens/agent_thread_cards.dart';
-import 'package:snippet/screens/artifact_viewer.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/chat/chat_style.dart';
@@ -932,7 +932,7 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
-    testWidgets('artifact payload renders ArtifactRow without a bubble',
+    testWidgets('artifact payload renders the phone artifact row without a bubble',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       tester.view.physicalSize = const Size(390, 844) * 3;
@@ -978,7 +978,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
 
-      expect(find.byType(ArtifactRow), findsOneWidget);
+      // The phone shows an agent's artifacts as one row of tiles, or one at
+      // full width; a web page with no picture is its icon and name.
+      expect(find.byType(PhoneArtifactRow), findsOneWidget);
       expect(find.byType(ChatBubble), findsNothing);
       expect(
         find.descendant(

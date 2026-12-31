@@ -4,13 +4,13 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/artifact_stack.dart' show PhoneArtifactRow;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:snippet/chat/fold_card.dart';
 import 'package:snippet/api.dart';
-import 'package:snippet/chat/grouped_card.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/media_views.dart';
 import 'package:snippet/models.dart';
@@ -216,7 +216,7 @@ void main() {
   });
 
   testWidgets(
-      'artifact payload renders presented-file card title and opens viewer',
+      'artifact payload shows as a phone tile and opens the viewer',
       (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     const info = ArtifactInfo(
@@ -251,10 +251,10 @@ void main() {
       artifacts: const [info],
     );
 
-    expect(find.byType(GroupedCardHeader), findsOneWidget);
-    expect(find.byType(ArtifactRow), findsOneWidget);
+    // The phone shows it as one tile at full width, the document's name in
+    // a small label on it.
+    expect(find.byType(PhoneArtifactRow), findsOneWidget);
     expect(find.text('Harness Map'), findsOneWidget);
-    expect(find.textContaining('Document · v2'), findsOneWidget);
     expect(find.byType(ChatBubble), findsNothing);
 
     await t.tap(find.text('Harness Map'));
