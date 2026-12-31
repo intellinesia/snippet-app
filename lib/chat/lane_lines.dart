@@ -235,9 +235,16 @@ class _TextLinkState extends State<TextLink> {
 /// line's own words.
 class LaneNotesFold extends StatefulWidget {
   const LaneNotesFold(
-      {super.key, required this.summary, this.failed = 0, required this.lines});
+      {super.key,
+      required this.summary,
+      this.failed = 0,
+      this.centred = false,
+      required this.lines});
   final String summary;
   final int failed;
+
+  /// In a chat, where its quiet lines sit in the middle, so does the fold.
+  final bool centred;
   final List<Widget> lines;
 
   @override
@@ -252,14 +259,15 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
   @override
   Widget build(BuildContext context) {
     final g = TranscriptGrid.of(context);
-    final size = kMobile ? 14.0 : 13.0;
+    // In a chat, the fold speaks as quietly as the lines it holds.
+    final size = widget.centred ? (kMobile ? 13.0 : 12.0) : (kMobile ? 14.0 : 13.0);
     final style = sans(size, height: (kMobile ? 20 : 18) / size);
     final lit = _hover || _focus;
     final text = widget.summary;
     final failed = widget.failed > 0 ? '${widget.failed} failed' : '';
     final spoken = failed.isEmpty ? text : '$text, $failed';
     void toggle() => setState(() => _open = !_open);
-    final left = kMobile ? 0.0 : g.iconLeft;
+    final left = widget.centred ? 0.0 : (kMobile ? 0.0 : g.iconLeft);
     return Column(
       key: const ValueKey('lane-fold'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -285,7 +293,9 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
                 constraints: BoxConstraints(minHeight: kMobile ? kQuietPhoneRow : 20),
                 margin: EdgeInsets.only(left: left < 2 ? 0 : left - 2),
                 padding: EdgeInsets.only(left: left < 2 ? left : 2, right: 2),
-                alignment: Alignment.centerLeft,
+                alignment: widget.centred
+                    ? Alignment.center
+                    : Alignment.centerLeft,
                 decoration: _focus
                     ? BoxDecoration(
                         borderRadius: BorderRadius.circular(6),
@@ -434,4 +444,25 @@ class _FoldToolsLineState extends State<FoldToolsLine> {
       ),
     );
   }
+}
+
+/// Where two or more quiet rows stand one after another: the first one's
+/// index, and the indexes of all of them. A row where [breaks] holds, such
+/// as the first of a new day, starts a run of its own.
+Map<int, List<int>> quietRuns(int count, bool Function(int i) quiet,
+    {bool Function(int i)? breaks}) {
+  final runs = <int, List<int>>{};
+  List<int>? run;
+  for (var i = 0; i < count; i++) {
+    if (!quiet(i)) {
+      run = null;
+      continue;
+    }
+    if (run == null || (breaks?.call(i) ?? false)) {
+      run = runs[i] = [];
+    }
+    run.add(i);
+  }
+  runs.removeWhere((_, r) => r.length < 2);
+  return runs;
 }

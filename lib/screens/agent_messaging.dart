@@ -36,6 +36,7 @@ import '../chat/stage_header.dart';
 import '../chat/chat_style.dart';
 import '../chat/message_body.dart';
 import '../chat/reply_focus.dart';
+import '../chat/lane_lines.dart' show LaneNotesFold, quietRuns;
 import '../chat/message_info.dart';
 import '../chat/group_notice.dart';
 import '../chat/model/classify_thread.dart';
@@ -1928,6 +1929,14 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       for (var at = 0; at < n; at++)
         ValueKey(_rowIdFor(items[at].event)): n - at,
     };
+    // Quiet lines one after another fold into one line.
+    final quiet = quietRuns(
+        n,
+        (k) =>
+            items[k] is ThreadSystemLine &&
+            groupHandoffBrief(items[k].event) == null,
+        breaks: (k) => items[k].dayBreak);
+    final foldedIn = {for (final r in quiet.values) ...r.skip(1)};
     // Seen shows once, under your newest message, when the agent read it.
     _seenEventId = null;
     for (var at = n - 1; at >= 0; at--) {
@@ -1961,6 +1970,11 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             final at = n - i;
             final item = items[at];
             final ev = item.event;
+            if (foldedIn.contains(at)) {
+              return KeyedSubtree(
+                  key: ValueKey(_rowIdFor(ev)),
+                  child: const SizedBox.shrink());
+            }
             if (cards[ev]?.key == const ValueKey('settled')) {
               return const SizedBox.shrink();
             }
@@ -1984,7 +1998,12 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 : !kMobile
                     ? (first ? kBubbleTurnGap : kBubbleRunGap)
                     : (first ? ChatColors.groupGap : ChatColors.runGap);
-            final message = _messageRow(
+            final folded = quiet[at];
+            final message = folded != null
+                ? _systemFold([
+                    for (final k in folded) items[k] as ThreadSystemLine
+                  ], showStamp: item.dayBreak)
+                : _messageRow(
               item,
               card: cards[ev],
               byId: byId,
@@ -2201,6 +2220,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           names: [widget.agentName],
         ),
       ),
+    );
+  }
+
+  Widget _systemFold(List<ThreadSystemLine> lines, {required bool showStamp}) {
+    final at = _eventTime(lines.first.event);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showStamp && at != null) _stampLine(at),
+        LaneNotesFold(
+          summary: '${lines.length} updates',
+          centred: true,
+          lines: [for (final l in lines) _systemRow(l, showStamp: false)],
+        ),
+      ],
     );
   }
 

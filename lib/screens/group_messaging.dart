@@ -36,6 +36,7 @@ import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
 import '../chat/reply_focus.dart';
+import '../chat/lane_lines.dart' show LaneNotesFold, quietRuns;
 import '../chat/message_info.dart';
 import '../chat/model/classify_thread.dart';
 import '../envelope.dart' show stripHarnessEnvelopes;
@@ -2308,6 +2309,18 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       for (var i = 0; i < items.length; i++)
         ValueKey(_rowIdFor(items[i].event)): items.length - 1 - i + offset,
     };
+    // Quiet lines one after another fold into one line, on its own day.
+    final quiet = quietRuns(
+        items.length,
+        (k) =>
+            items[k] is ThreadSystemLine &&
+            groupHandoffBrief(items[k].event) == null,
+        breaks: (k) {
+          final a = k > 0 ? _eventTime(items[k - 1].event) : null;
+          final b = _eventTime(items[k].event);
+          return a != null && b != null && !_sameDay(a, b);
+        });
+    final foldedIn = {for (final r in quiet.values) ...r.skip(1)};
     // Reversed so the thread opens at its newest post with no jump.
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
@@ -2332,6 +2345,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             if (cards[e]?.key == const ValueKey('settled')) {
               return const SizedBox.shrink();
             }
+            if (foldedIn.contains(i)) {
+              return KeyedSubtree(
+                  key: ValueKey(_rowIdFor(e)), child: const SizedBox.shrink());
+            }
             final rowId = _rowIdFor(e);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final at = _eventTime(e);
@@ -2343,9 +2360,13 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 _unreadDividerSequence != null &&
                 _unreadDividerSequence! > 0 &&
                 e.sequence == _unreadDividerSequence;
+            final folded = quiet[i];
             final item = _wideCap(CardJump(
               jump: _jumpTo(e.eventId),
-              child: _item(
+              child: folded != null
+                  ? _systemFold([for (final k in folded) items[k]],
+                      index: i, stamp: stamp)
+                  : _item(
                 rowItem,
                 card: cards[e],
                 index: i,
@@ -2486,6 +2507,30 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               onReact: (name) => unawaited(_sendReaction(e, name)),
               child: bubble,
             );
+
+  Widget _systemFold(List<ThreadItem> lines,
+      {required int index, required (String, String)? stamp}) {
+    final topGap = index == 0
+        ? 0.0
+        : kMobile
+            ? ChatColors.groupGap
+            : kBubbleTurnGap;
+    return Padding(
+      padding: EdgeInsets.only(top: topGap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (stamp != null) _dayDivider(stamp),
+          LaneNotesFold(
+            summary: '${lines.length} updates',
+            centred: true,
+            lines: [for (final l in lines) _item(l, index: 0, stamp: null)],
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _item(
     ThreadItem rowItem, {
