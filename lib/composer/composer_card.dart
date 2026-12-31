@@ -126,6 +126,8 @@ class _ComposerCardState extends State<ComposerCard> {
     final pill = ComposerPillSurface(
       highlight: highlight,
       quiet: _w.quiet,
+      // Phone attachments scroll sideways; they end at the card's inside edge.
+      clip: kMobile && _w.files != null,
       child: _grow(LayoutBuilder(
         builder: (context, box) => ValueListenableBuilder<TextEditingValue>(
           valueListenable: text ?? ValueNotifier(TextEditingValue.empty),

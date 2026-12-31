@@ -310,28 +310,27 @@ class _PhoneTile extends StatelessWidget {
                     alignment: Alignment.topRight,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(0, 10, 10, 0),
-                      // Over a picture the X is dark glass with a white
-                      // cross; on a plain tile it takes the theme's ink.
+                      // A white round X with a dark cross on every tile, in
+                      // both themes; a faint ring keeps it apart from white.
                       child: Container(
                         width: 22,
                         height: 22,
                         decoration: BoxDecoration(
-                          color: picture != null
-                              ? Colors.black.withValues(alpha: 0.6)
-                              : AppColors.fg1,
+                          color: Colors.white,
                           shape: BoxShape.circle,
-                          border: picture != null
-                              ? Border.all(
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                  width: 1.25)
-                              : null,
+                          border: Border.all(
+                              color: Colors.black.withValues(alpha: 0.14),
+                              width: 0.75),
+                          boxShadow: [
+                            BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.18),
+                                blurRadius: 3,
+                                offset: const Offset(0, 1)),
+                          ],
                         ),
-                        child: Center(
-                          child: AppIcon('x',
-                              size: 11,
-                              color: picture != null
-                                  ? Colors.white
-                                  : AppColors.pageCanvas),
+                        child: const Center(
+                          child:
+                              AppIcon('x', size: 11, color: Color(0xFF1A1A1C)),
                         ),
                       ),
                     ),
