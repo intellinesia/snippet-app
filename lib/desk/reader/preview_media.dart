@@ -138,14 +138,30 @@ bool get videoFramesHere => kMacOS;
 
 /// A video's tile: its first frame where this device takes one, or a quiet
 /// sheet, with a round play button and its length.
+/// The lengths learned so far, by [VideoCover.lengthKey], so a caption can
+/// say how long a video runs once its first frame has loaded.
+final ValueNotifier<Map<String, Duration>> videoLengths = ValueNotifier({});
+
+/// A video's length as a clock: 0:42, 12:05 or 1:02:09.
+String videoClock(Duration d) {
+  final s = d.inSeconds;
+  final h = s ~/ 3600, m = (s % 3600) ~/ 60, sec = s % 60;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${two(m)}:${two(sec)}' : '$m:${two(sec)}';
+}
+
 class VideoCover extends StatefulWidget {
   const VideoCover(
       {super.key,
       required this.uri,
       required this.onSize,
       this.small = false,
+      this.lengthKey,
       this.frames});
   final Uri uri;
+
+  /// Where its length is kept in [videoLengths] once known.
+  final String? lengthKey;
   final ValueChanged<Size> onSize;
   final bool small;
 
@@ -177,6 +193,11 @@ class _VideoCoverState extends State<VideoCover> {
       final s = vc.value.size;
       if (!s.isEmpty) widget.onSize(s);
       setState(() => _length = vc.value.duration);
+      final key = widget.lengthKey;
+      final d = vc.value.duration;
+      if (key != null && d > Duration.zero && videoLengths.value[key] != d) {
+        videoLengths.value = {...videoLengths.value, key: d};
+      }
     } catch (_) {
       // No frame: the sheet with its play button stays.
       if (mounted) setState(() => _vc = null);
@@ -190,12 +211,7 @@ class _VideoCoverState extends State<VideoCover> {
     super.dispose();
   }
 
-  static String clock(Duration d) {
-    final s = d.inSeconds;
-    final h = s ~/ 3600, m = (s % 3600) ~/ 60, sec = s % 60;
-    String two(int n) => n.toString().padLeft(2, '0');
-    return h > 0 ? '$h:${two(m)}:${two(sec)}' : '$m:${two(sec)}';
-  }
+  static String clock(Duration d) => videoClock(d);
 
   @override
   Widget build(BuildContext context) {

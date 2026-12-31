@@ -1,5 +1,4 @@
-import 'dart:math' as math;
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
@@ -9,15 +8,47 @@ import 'package:flutter/widgets.dart';
 ///
 /// The child is laid out with its own height, as tall as it likes; only the
 /// part above the cut is painted.
+///
+/// A heading drawn in one of [headings] is never the last thing shown: when
+/// none of what follows it fits, the cut moves up above it.
 class LineFitClip extends SingleChildRenderObjectWidget {
-  const LineFitClip({super.key, super.child});
+  const LineFitClip({super.key, this.headings = const {}, super.child});
+
+  final Set<TextStyle> headings;
 
   @override
   RenderLineFitClip createRenderObject(BuildContext context) =>
-      RenderLineFitClip();
+      RenderLineFitClip()..headings = headings;
+
+  @override
+  void updateRenderObject(
+          BuildContext context, RenderLineFitClip renderObject) =>
+      renderObject.headings = headings;
 }
 
 class RenderLineFitClip extends RenderProxyBox {
+  Set<TextStyle> _headings = const {};
+  set headings(Set<TextStyle> v) {
+    if (setEquals(v, _headings)) return;
+    _headings = v;
+    markNeedsPaint();
+  }
+
+  bool _isHeading(RenderParagraph o) {
+    if (_headings.isEmpty) return false;
+    var found = false;
+    o.text.visitChildren((span) {
+      if (span is TextSpan &&
+          span.style != null &&
+          _headings.contains(span.style)) {
+        found = true;
+        return false;
+      }
+      return true;
+    });
+    return found;
+  }
+
   /// Where the painted part ends, in this box.
   double _cut = 0;
 
@@ -33,9 +64,11 @@ class RenderLineFitClip extends RenderProxyBox {
         c.maxHeight.isFinite ? c.maxHeight : child!.size.height));
   }
 
-  /// The bottom of the lowest line that ends inside [height].
+  /// The bottom of the lowest line that ends inside [height], moved up
+  /// above a heading that would be left with nothing under it.
   double _lastWholeLine(double height) {
-    var best = 0.0;
+    // Every line and leaf: its bottom, and the top of a heading it is in.
+    final ends = <({double bottom, double? headingTop})>[];
     void visit(RenderObject o) {
       if (o is RenderParagraph) {
         if (!o.hasSize) return;
@@ -45,10 +78,15 @@ class RenderLineFitClip extends RenderProxyBox {
             ? const <TextBox>[]
             : o.getBoxesForSelection(
                 TextSelection(baseOffset: 0, extentOffset: text.length));
+        final top = _isHeading(o)
+            ? MatrixUtils.transformPoint(at, Offset.zero).dy
+            : null;
         // Lines: the fragments of one line share a bottom.
         for (final b in boxes) {
-          final bottom = MatrixUtils.transformPoint(at, Offset(0, b.bottom)).dy;
-          if (bottom <= height + 0.5) best = math.max(best, bottom);
+          ends.add((
+            bottom: MatrixUtils.transformPoint(at, Offset(0, b.bottom)).dy,
+            headingTop: top
+          ));
         }
         return;
       }
@@ -60,14 +98,29 @@ class RenderLineFitClip extends RenderProxyBox {
       if (leaf && o is RenderBox && o.hasSize) {
         // A rule, a picture or an empty cell: whole, or not at all.
         final at = o.getTransformTo(this);
-        final bottom =
-            MatrixUtils.transformPoint(at, Offset(0, o.size.height)).dy;
-        if (bottom <= height + 0.5) best = math.max(best, bottom);
+        ends.add((
+          bottom: MatrixUtils.transformPoint(at, Offset(0, o.size.height)).dy,
+          headingTop: null
+        ));
       }
     }
 
     visit(child!);
-    return best;
+    var limit = height + 0.5;
+    for (var tries = 0; tries < 6; tries++) {
+      ({double bottom, double? headingTop})? last;
+      for (final e in ends) {
+        if (e.bottom <= limit && (last == null || e.bottom > last.bottom)) {
+          last = e;
+        }
+      }
+      if (last == null) return 0;
+      final top = last.headingTop;
+      // Something below the heading fits: keep it. Otherwise end above it.
+      if (top == null || top <= 0.5) return last.bottom;
+      limit = top - 0.01;
+    }
+    return 0;
   }
 
   @override

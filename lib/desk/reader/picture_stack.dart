@@ -291,7 +291,7 @@ class _PictureStackState extends State<PictureStack>
                 if (spread == 0 &&
                     !_isPlain(_items[_front]) &&
                     !_isPicture(_items[_front]))
-                  _nameLine(c.maxWidth - (_many ? 16 : 0)),
+                  _nameLine(c.maxWidth),
                 if (_many) _controls(),
               ]),
         ),
@@ -305,7 +305,7 @@ class _PictureStackState extends State<PictureStack>
     final meta = widget.meta?.call(item) ?? '';
     return Padding(
       // Starts where the preview starts.
-      padding: EdgeInsets.only(top: 8, left: _many ? 16 : 0),
+      padding: const EdgeInsets.only(top: 8),
       child: SizedBox(
         width: width,
         child: Text.rich(
@@ -331,7 +331,7 @@ class _PictureStackState extends State<PictureStack>
   /// Where card [slot] sits in the stack: 0 in front, 1 and 2 behind, 3
   /// hidden behind those.
   ({Offset at, double turn, double scale, double fade}) _slot(double s) {
-    const at = [Offset.zero, Offset(24, 6), Offset(-16, 12), Offset(0, 16)];
+    const at = [Offset.zero, Offset(24, 6), Offset(6, 12), Offset(0, 16)];
     const turn = [0.0, .045, -.035, 0.0];
     const scale = [1.0, .965, .945, .93];
     const fade = [1.0, 1.0, 1.0, 0.0];
@@ -351,9 +351,9 @@ class _PictureStackState extends State<PictureStack>
     final t = Curves.easeInOutCubic.transform(_flip?.value ?? 0);
     final show = math.min(n, 4);
     final out = <(double z, Widget w)>[];
-    // At the message text's left edge. With several, the one behind that
-    // leans left still starts at the edge.
-    final left = n > 1 ? 16.0 : 0.0;
+    // At the message text's left edge, one or several: the ones behind
+    // peek out to the right and below.
+    const left = 0.0;
     const gridLeft = 0.0;
     final g = Curves.easeOutCubic.transform(spread);
     for (var k = 0; k < (spread > 0 ? n : show); k++) {
@@ -444,7 +444,11 @@ class _PictureStackState extends State<PictureStack>
     final frame = dark
         ? Color.lerp(const Color(0xFFB7B9BF), const Color(0xFF4A4C52), far)!
         : Color.lerp(const Color(0xFFF7F7F8), const Color(0xFFCDCFD4), far)!;
-    final dim = Colors.black.withValues(alpha: (dark ? .5 : .18) * far);
+    // The ones behind are dimmed well down, so a bright page there doesn't
+    // outshine the one in front.
+    final back = depth.clamp(0.0, 1.0), further = (depth - 1).clamp(0.0, 1.0);
+    final dim = (dark ? AppColors.pageCanvas : Colors.white).withValues(
+        alpha: (dark ? .62 : .5) * back + (dark ? .18 : .2) * further);
     final own = widget.cover?.call(item, small, (s) => _sized(item, s));
     final framed = _framed && !_isPlain(item);
     final pic = own ??
@@ -485,7 +489,7 @@ class _PictureStackState extends State<PictureStack>
         ),
       ),
     );
-    if (far > 0) {
+    if (depth > 0) {
       card = DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(color: dim, borderRadius: radius),
@@ -535,7 +539,7 @@ class _PictureStackState extends State<PictureStack>
             {bool on = false}) =>
         DeskTipButton(icon: icon, tip: tip, onTap: onTap, on: on);
     return Padding(
-      padding: const EdgeInsets.only(top: 10, left: 16),
+      padding: const EdgeInsets.only(top: 10),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         button('chevron-left', 'Previous', _grid ? null : () => _go(-1)),
         const SizedBox(width: 10),
