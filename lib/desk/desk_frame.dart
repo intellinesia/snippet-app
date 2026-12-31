@@ -243,6 +243,12 @@ class _DeskFrameState extends State<DeskFrame>
         final top = lifted
             ? math.max(0.0, kMacLightsCentre - row / 2)
             : kDeskReaderInset;
+        // The card starts level with the face strip, under the header row;
+        // the row's lower edge has no line, so it may reach past the card's
+        // top.
+        final cardTop = lifted
+            ? math.max(top, kDeskHeaderHeight + (row - kDeskLiftedRow) / 2)
+            : top;
         final clear = lifted && !MacOSSystem.fullScreen.value
             ? math.max(0.0, kMacLightsRight + kMacLightsGap - left)
             : 0.0;
@@ -250,7 +256,7 @@ class _DeskFrameState extends State<DeskFrame>
           // A floating list obscures part of the reader while open.
           reader: Rect.fromLTRB(
               narrow && widget.listOver ? rail + list : left,
-              lifted ? top + row : top,
+              cardTop,
               box.maxWidth - kDeskReaderInset,
               box.maxHeight - kDeskReaderInset),
           listShown: docked || (narrow && widget.listOver),
@@ -274,7 +280,7 @@ class _DeskFrameState extends State<DeskFrame>
                           lifted: lifted,
                           clear: clear,
                           child: DeskReaderSurface(
-                              lift: lifted ? row : 0,
+                              lift: cardTop - top,
                               child: DeskRegion(DeskPlace.reader,
                                   child: widget.reader)))),
                 ),

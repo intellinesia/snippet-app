@@ -185,11 +185,11 @@ void main() {
     ));
     await tester.pump();
     expect(heights, isNotEmpty);
-    expect(heights.last, 52);
+    expect(heights.last, kMacLightsCentre * 2);
 
     TextSize.instance.bigger();
     await tester.pump();
-    expect(heights, [52.0]);
+    expect(heights, [kMacLightsCentre * 2]);
     messenger.setMockMethodCallHandler(MacOSSystem.channel, null);
     debugDefaultTargetPlatformOverride = null;
     TextSize.instance.reset();
