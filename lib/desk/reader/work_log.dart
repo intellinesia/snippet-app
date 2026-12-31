@@ -2240,12 +2240,18 @@ class _RunTagState extends State<RunTag>
       // circle, and opens the steps at the first failure. Short, so the
       // icons fit their strip beside any bubble.
       if (failed > 0)
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: kGlassSteps ? () => _tap(atFailure: true) : null,
-          child: Text('$total',
-              key: const ValueKey('run-failed-count'),
-              style: quiet.copyWith(color: AppColors.danger)),
+        // Says how many failed, so a red "3" never reads as three failures.
+        Tooltip(
+          message: '$total ${total == 1 ? 'step' : 'steps'}, $failed failed',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: kGlassSteps ? () => _tap(atFailure: true) : null,
+            child: Text('$total',
+                key: const ValueKey('run-failed-count'),
+                semanticsLabel:
+                    '$total ${total == 1 ? 'step' : 'steps'}, $failed failed',
+                style: quiet.copyWith(color: AppColors.danger)),
+          ),
         )
       else
         Text('$total', style: quiet),

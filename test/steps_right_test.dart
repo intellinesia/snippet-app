@@ -69,6 +69,9 @@ void main() {
     expect(find.byType(StepDot), findsOneWidget);
     // A failure turns the count red, so the group stays short.
     expect(find.byKey(const ValueKey('run-failed-count')), findsOneWidget);
+    // Its hover text, and what a screen reader says, give how many failed.
+    expect(find.byTooltip('2 steps, 1 failed'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('1 failed')), findsWidgets);
     final words = t.getRect(find.text('Done.'));
     final tag = t.getRect(find.byKey(const ValueKey('run-failed-count')));
     // At the right edge of the transcript, on the message's line.
