@@ -1,12 +1,17 @@
 import '../plain_error.dart';
 import '../chat/desk_reply_box.dart';
 import '../app_popover.dart' show DeskGlass;
+import '../session_quick_send.dart' show refusalWords;
 import '../snippet_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart'
     show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
 import '../composer/composer_attachments.dart'
-    show ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
+    show ComposerAttachmentController, PickedAttachment, showAttachMenu, guardedPick;
+import '../composer/message_item_strip.dart' show MessageItemInput;
+import '../chat/item_reader.dart' show MessageItemList, MessageItems, WithItems, messageItemTitle;
+import '../chat/message_info.dart' show showSessionMessageItems;
+import '../chat/message_items.dart';
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/chat_style.dart'
     show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
@@ -43,7 +48,8 @@ import '../chat/send_flight.dart';
 import '../chat/shared_artifact_line.dart';
 import '../chat/activity_sheet.dart';
 import '../chat/anchored_scroll.dart';
-import '../chat/message_body.dart' show ChatMessageWithAttachments;
+import '../chat/message_body.dart'
+    show ChatMessageWithAttachments, chatMessageHasTextContent;
 import '../clock.dart' show wallClock;
 import '../chat/message_enter.dart';
 
@@ -143,7 +149,7 @@ import '../message_reactions.dart'
 import '../widgets.dart';
 import '../wire_frames.dart';
 import '../session_disk_cache.dart';
-import '../plain_text.dart';
+import '../open_threads/open_thread.dart' show RequestKeys;
 import '../turn_changes_card.dart';
 import 'turn_changes_page.dart';
 import 'artifact_viewer.dart';
@@ -153,8 +159,6 @@ import 'pull_requests.dart';
 import 'workspace_popovers.dart';
 import '../github_models.dart';
 import 'presented_file_card.dart';
-import '../composer/attachment_preview.dart';
-import '../composer/attachment_tile.dart';
 import '../composer/chat_composer.dart';
 import '../composer/composer_card.dart';
 import '../composer/pin_card.dart';
@@ -410,6 +414,57 @@ int _userEchoCount(List<Map<String, dynamic>> events) => events
 
 String _normEchoText(String s) => s.trim().replaceAll(RegExp(r'\s+'), ' ');
 
+Set<String> _itemIds(Object? meta) =>
+    {for (final item in storedMessageItems(meta)) item.id};
+
+/// What a message and its echo have in common. The service names each stored
+/// file itself, so markers are left out.
+String _echoKey(String text, Object? meta) => [
+      _normEchoText([
+        ...splitPastedBlocks(text).$1,
+        hideAttachmentMarkers(text),
+      ].join(' ')),
+      ..._itemIds(meta),
+    ].join('\n');
+
+/// A message on its way to the service. Sent again after a reconnect it is the
+/// same words, items and nonce, so one that did arrive is dropped.
+class _Outgoing {
+  _Outgoing(this.shown,
+      {required this.nonce,
+      this.items = const {},
+      this.draft,
+      this.steers = false});
+
+  /// As it reads until the service answers.
+  final QueuedInput shown;
+
+  /// The request field its items travel in.
+  final Map<String, dynamic> items;
+
+  /// What was in the message box; null when it was queued elsewhere.
+  final Draft? draft;
+  final String nonce;
+
+  /// Pulls the queued message [shown] into the turn instead of sending it.
+  final bool steers;
+
+  /// The user turns on show when it was sent: more than these hold its echo.
+  int echoes = 0;
+
+  Map<String, dynamic> get frame => steers
+      ? {'kind': 'steer_queued', 'value': shown.id, 'nonce': nonce}
+      : {
+          'kind': 'user_message',
+          'value': shown.text,
+          'nonce': nonce,
+          ...items,
+        };
+
+  Map<String, dynamic> get queueFrame =>
+      {'kind': 'queue', 'value': shown, 'nonce': nonce, ...items};
+}
+
 String? _inboxAgentId(String sessionId) => agentIdFromInboxSessionId(sessionId);
 
 class _SessionScreenState extends State<SessionScreen>
@@ -570,7 +625,7 @@ class _SessionScreenState extends State<SessionScreen>
   int _mentionIndex = 0;
   bool _mentionLoading = false;
 
-  final _input = TextEditingController();
+  final _input = MessageItemInput();
   final _inputFocus = FocusNode();
   final _scroll = AnchoredScrollController();
   final _runMotion = <String, RunMotion>{};
@@ -588,30 +643,35 @@ class _SessionScreenState extends State<SessionScreen>
       _modelLabel = model ?? _modelLabel;
       _modelProvider = provider ?? _modelProvider;
       if (file != null) {
-        _attachments.add(_Attachment(name: file, isImage: false, isAudio: false)
-          ..uploading = false);
+        _attachments.debugSeed(file);
       }
     });
   }
 
   @visibleForTesting
-  Future<void> debugIngestFiles(List<File> files, {bool voiceNote = false}) =>
-      _ingest([
-        for (final f in files)
-          (
-            name: f.uri.pathSegments.isEmpty
-                ? f.path.split(Platform.pathSeparator).last
-                : f.uri.pathSegments.last,
-            localPath: f.path,
-            readBytes: f.readAsBytes,
-          )
-      ], voiceNote: voiceNote);
+  Future<void> debugIngestFiles(List<File> files,
+      {bool voiceNote = false}) async {
+    if (voiceNote) {
+      for (final f in files) {
+        await _attachVoiceTake(await f.readAsBytes(), f.uri.pathSegments.last);
+      }
+      return;
+    }
+    await _ingest([
+      for (final f in files)
+        (
+          name: f.uri.pathSegments.last,
+          localPath: f.path,
+          readBytes: f.readAsBytes,
+        )
+    ]);
+  }
 
   @visibleForTesting
   void debugSeedVoiceTake(Uint8List bytes) => _voice.debugSeedTake(bytes);
 
   @visibleForTesting
-  int get debugFileAttachmentCount => _fileAttachmentCount;
+  int get debugFileAttachmentCount => _attachments.fileCount;
 
   late final VoiceNoteController _voice = VoiceNoteController(
     client: widget.client,
@@ -626,20 +686,21 @@ class _SessionScreenState extends State<SessionScreen>
   // parks them until the in-flight step ends). Shown immediately so the
   // composer doesn't sit empty for a whole tool call.
   final List<QueuedInput> _optimisticQueued = [];
-  final Map<String, int> _optimisticQueuedBase = {};
-  final Map<String, String> _optimisticQueuedNonce = {};
+
+  /// Messages this screen queued, by queue id, until they leave the queue.
+  final Map<String, _Outgoing> _queuedSends = {};
+
+  /// Fetching what goes with a queued message, to edit it.
+  bool _openingQueued = false;
+  final _handoffKeys = RequestKeys();
+
+  /// Held messages pulled into the turn: queue id to the nonce that did it.
+  final Map<String, String> _steering = {};
   // Queue IDs hidden after a local cancel/steer until the daemon confirms them.
   final Set<String> _queueHidden = {};
   // Messages sent to the daemon but not yet echoed back as events — shown
   // optimistically (faint) so they don't vanish during the round-trip.
-  final List<String> _pending = [];
-  // Nonce per pending message for dedup: _pendingNonce[i] is the nonce for _pending[i].
-  // On reconnect resend, the same nonce is reused so the server drops duplicates.
-  final List<String> _pendingNonce = [];
-  // user_input/steer count observed when each pending item was enqueued. Lets us
-  // retire by "echoes advanced past this baseline" even when a snapshot arrives
-  // with the same total as the previous local frame (no delta edge).
-  final List<int> _pendingEchoBaseline = [];
+  final List<_Outgoing> _pending = [];
   // Monotonic counter for unique nonce IDs.
   int _nonceCounter = 0;
   String _nextNonce() =>
@@ -651,11 +712,20 @@ class _SessionScreenState extends State<SessionScreen>
 
   /// The faint bubble for a message not yet echoed. Its text flies in from the
   /// input at the moment of sending; the echoed bubble then replaces it.
-  Widget _pendingBubble(String text) => kMobile
+  Widget _pendingBubble(QueuedInput sent) => kMobile
       ? SendFlightTarget(
-          child: Bubble(
-              mine: true, text: text, selectable: false, client: widget.client))
-      : _deskMessage(text: text, mine: true, sending: true);
+          child: _phoneMine(sent.text,
+              attachments: sent.attachments,
+              meta: sent.meta,
+              messageId: sent.messageId,
+              selectable: false))
+      : _deskMessage(
+          text: sent.text,
+          mine: true,
+          sending: true,
+          attachments: sent.attachments,
+          meta: sent.meta,
+          messageId: sent.messageId);
 
   final Map<String, GlobalKey> _postKeys = {};
 
@@ -673,35 +743,12 @@ class _SessionScreenState extends State<SessionScreen>
       if (mounted) setState(() => _transcriptDirty = true);
     });
 
-  void _trackPending(String msg, String nonce) {
+  void _trackPending(_Outgoing sent) {
     SendFlight.arm(_inputFieldKey);
     // Sending into a brand-new empty chat should still animate the first row.
     _rowsSeeded = true;
     _transcriptOpen = true;
-    _pending.add(msg);
-    _pendingNonce.add(nonce);
-    _pendingEchoBaseline
-        .add(_userEchoCount(_state?.events ?? const <Map<String, dynamic>>[]));
-  }
-
-  void _clearPendingAll() {
-    _pending.clear();
-    _pendingNonce.clear();
-    _pendingEchoBaseline.clear();
-  }
-
-  void _popPendingFront() {
-    if (_pending.isEmpty) return;
-    _pending.removeAt(0);
-    if (_pendingNonce.isNotEmpty) _pendingNonce.removeAt(0);
-    if (_pendingEchoBaseline.isNotEmpty) _pendingEchoBaseline.removeAt(0);
-  }
-
-  void _removePendingAt(int i) {
-    if (i < 0 || i >= _pending.length) return;
-    _pending.removeAt(i);
-    if (i < _pendingNonce.length) _pendingNonce.removeAt(i);
-    if (i < _pendingEchoBaseline.length) _pendingEchoBaseline.removeAt(i);
+    _pending.add(sent..echoes = _userEchoCount(_state?.events ?? const []));
   }
 
   /// Drop optimistic bubbles that the authoritative event log already contains.
@@ -714,63 +761,39 @@ class _SessionScreenState extends State<SessionScreen>
         .where((e) => e['kind'] == 'user_input' || e['kind'] == 'steer')
         .toList();
     _optimisticQueued.removeWhere((item) {
-      final base = _optimisticQueuedBase[item.id] ?? 0;
+      final base = _queuedSends[item.id]?.echoes ?? 0;
       final want = _normEchoText(item.text);
-      final delivered = echoes.skip(base > echoes.length ? 0 : base).any((e) {
+      final ids = _itemIds(item.meta);
+      return echoes.skip(base > echoes.length ? 0 : base).any((e) {
         final t = e['text'];
-        return t is String && _normEchoText(t).contains(want);
+        if (t is! String) return false;
+        return want.isEmpty
+            ? ids.isNotEmpty && _itemIds(e['meta']).containsAll(ids)
+            : _normEchoText(t).contains(want);
       });
-      if (delivered) {
-        _optimisticQueuedBase.remove(item.id);
-        _optimisticQueuedNonce.remove(item.id);
-      }
-      return delivered;
     });
   }
 
   void _retirePendingAlreadyEchoed(List<Map<String, dynamic>> events) {
     if (_pending.isEmpty) return;
-    Iterable<String> attachmentPaths(String text) =>
-        parseAttachmentMarkers(text).map((a) => a.path);
-    final echoed = <String>{};
-    final echoedAttachments = <String>{};
-    for (final e in events) {
-      final kind = e['kind'];
-      if (kind != 'user_input' && kind != 'steer') continue;
-      final t = e['text'];
-      if (t is String && t.trim().isNotEmpty) {
-        echoed.add(_normEchoText(t));
-        for (final path in attachmentPaths(t)) {
-          echoedAttachments.add(path);
-        }
-      }
-    }
-    if (echoed.isEmpty) return;
-    bool attachmentEchoed(String pending) {
-      final paths = attachmentPaths(pending).toList();
-      return paths.isNotEmpty && paths.every(echoedAttachments.contains);
-    }
-
-    var i = 0;
-    while (i < _pending.length) {
-      final norm = _normEchoText(_pending[i]);
-      if (echoed.contains(norm) || attachmentEchoed(_pending[i])) {
-        _skipNextUserEnter.add(norm);
-        _removePendingAt(i);
-      } else {
-        i++;
-      }
-    }
+    final echoed = {
+      for (final e in events)
+        if (e['kind'] == 'user_input' || e['kind'] == 'steer')
+          _echoKey('${e['text'] ?? ''}', e['meta']),
+    };
+    _pending.removeWhere((sent) {
+      final key = _echoKey(sent.shown.text, sent.shown.meta);
+      if (!echoed.contains(key)) return false;
+      _skipNextUserEnter.add(key);
+      return true;
+    });
   }
 
   /// Retire FIFO items whose baseline echo count has been surpassed.
   void _retirePendingByBaseline(int nextEchoes) {
-    while (_pending.isNotEmpty) {
-      final base =
-          _pendingEchoBaseline.isNotEmpty ? _pendingEchoBaseline.first : -1;
-      if (nextEchoes <= base) break;
-      _skipNextUserEnter.add(_normEchoText(_pending.first));
-      _popPendingFront();
+    while (_pending.isNotEmpty && nextEchoes > _pending.first.echoes) {
+      final sent = _pending.removeAt(0).shown;
+      _skipNextUserEnter.add(_echoKey(sent.text, sent.meta));
     }
   }
 
@@ -794,10 +817,7 @@ class _SessionScreenState extends State<SessionScreen>
   /// path-backed failed uploads (uploads still in flight follow on their own).
   Draft _currentDraft() => Draft(
         text: _input.text,
-        attachments: [
-          for (final a in _attachments)
-            if (a.savedInDraft) a.toDraft()
-        ],
+        attachments: _attachments.readyDrafts(),
       );
 
   void _saveDraft() {
@@ -809,10 +829,7 @@ class _SessionScreenState extends State<SessionScreen>
   /// that belongs in the draft differs from what was last saved.
   String _savedAttachmentIds = '';
   void _syncDraftAttachments() {
-    final ids = _attachments
-        .where((a) => a.savedInDraft)
-        .map((a) => a.toDraft().id)
-        .join('|');
+    final ids = _attachments.readyDrafts().map((d) => d.id).join('|');
     if (ids == _savedAttachmentIds) return;
     _savedAttachmentIds = ids;
     WidgetsBinding.instance.addPostFrameCallback((_) => _saveDraft());
@@ -830,17 +847,9 @@ class _SessionScreenState extends State<SessionScreen>
       _restoringInput = false;
       _lastInput = draft.text;
     }
-    if (_attachments.isEmpty && draft.attachments.isNotEmpty) {
-      for (final d in draft.attachments) {
-        final a = _Attachment.fromDraft(d);
-        if (a.failed && !a.missing) _armAttachmentRetry(a);
-        _attachments.add(a);
-      }
-    }
-    _savedAttachmentIds = _attachments
-        .where((a) => a.savedInDraft)
-        .map((a) => a.toDraft().id)
-        .join('|');
+    if (_attachments.isEmpty) _attachments.restore(draft.attachments);
+    _savedAttachmentIds =
+        _attachments.readyDrafts().map((d) => d.id).join('|');
   }
 
   void _interceptBigPaste() {
@@ -880,7 +889,7 @@ class _SessionScreenState extends State<SessionScreen>
     _restoringInput = false;
     _lastInput = prev;
     if (inserted.length <= _pasteFileChars) {
-      setState(() => _attachments.add(_Attachment.pasted(inserted)));
+      _attachments.addPasted(inserted, 'Pasted text');
       return;
     }
     final name = 'paste-${++_pasteN}.txt';
@@ -894,19 +903,28 @@ class _SessionScreenState extends State<SessionScreen>
     _toast('Long paste attached as a file ($lines lines)');
   }
 
-  // Pending attachments (images + files, up to 8): each uploads to the daemon
-  // and is referenced in the next message. Images → view_image, files → bash.
-  final List<_Attachment> _attachments = [];
-  int _attachmentGeneration = 0;
-  bool get _anyUploading => _attachments.any((a) => a.uploading);
+  /// What goes with the next message: files, notes and things from Snippet.
+  late ComposerAttachmentController _attachments = _newAttachments();
 
-  /// Distinguishes a user removal from the list clear on a session switch: a
-  /// late upload for the former is dropped, while the latter joins its draft.
-  void _removeAttachment(_Attachment? a) {
-    if (a == null) return;
-    a.removed = true;
-    _attachments.remove(a);
+  ComposerAttachmentController _newAttachments() =>
+      ComposerAttachmentController(
+        client: widget.client,
+        onToast: (m, {bool danger = false}) {
+          if (mounted) toast(context, m, danger: danger);
+        },
+      )
+        ..draftKey = _draftKey
+        ..addListener(_attachmentsChanged);
+
+  void _attachmentsChanged() {
+    if (mounted && !_closed) setState(() {});
   }
+
+  /// Uploads still running finish into the draft of the session [key] names.
+  void _leaveAttachments(String key) => _attachments
+    ..removeListener(_attachmentsChanged)
+    ..beginBackgroundUploads(key)
+    ..dispose();
 
   final Map<String, bool> _toolRunOpen = {};
 
@@ -1101,6 +1119,38 @@ class _SessionScreenState extends State<SessionScreen>
         questionTakesComposer(q);
   }
 
+  /// The answer on its way was not taken; the request can be answered again.
+  void _decisionLost(String why, {bool refused = false}) {
+    _decisionTimer?.cancel();
+    _decisionGiveUp?.cancel();
+    if (_state?.status != 'waiting_for_input') return;
+    final lost = _pendingDecision!;
+    final request = pendingApprovalRequest(_state!.events);
+    setState(() => _pendingDecision = null);
+    if (!kMobile &&
+        _state!.pendingQuestion == null &&
+        lost['kind'] != 'answer') {
+      // The card says so itself, beside Retry.
+      if (request != null && _answersCurrent(lost)) {
+        setState(() => _failedApproval =
+            (request: approvalKey(request), kind: '${lost['kind']}'));
+        if (_sharedAnswer case final shared?) {
+          _sharedAnswer = null;
+          ApprovalAnswers.instance.finish(shared, arrived: false);
+        }
+      }
+      if (refused) toast(context, why, danger: true);
+      return;
+    }
+    final question = _state!.pendingQuestion;
+    if (question != null && lost['kind'] == 'answer') {
+      setState(() => _failedAnswer = jsonEncode(question));
+      // The desktop card says so itself, beside Retry.
+      if (!kMobile && !refused) return;
+    }
+    toast(context, why, danger: true);
+  }
+
   void _sendDecision(Map<String, dynamic> m) {
     final k = m['kind'];
     final outbound = Map<String, dynamic>.from(m);
@@ -1128,32 +1178,7 @@ class _SessionScreenState extends State<SessionScreen>
       _decisionGiveUp?.cancel();
       _decisionGiveUp = Timer(const Duration(seconds: 15), () {
         if (!mounted || _closed || _pendingDecision == null) return;
-        if (_state?.status != 'waiting_for_input') return;
-        final lost = _pendingDecision!;
-        final request = pendingApprovalRequest(_state!.events);
-        setState(() => _pendingDecision = null);
-        if (!kMobile &&
-            _state!.pendingQuestion == null &&
-            lost['kind'] != 'answer') {
-          // The card says so itself, beside Retry.
-          if (request != null && _answersCurrent(lost)) {
-            setState(() => _failedApproval =
-                (request: approvalKey(request), kind: '${lost['kind']}'));
-            if (_sharedAnswer case final shared?) {
-              _sharedAnswer = null;
-              ApprovalAnswers.instance.finish(shared, arrived: false);
-            }
-          }
-          return;
-        }
-        final question = _state!.pendingQuestion;
-        if (question != null && lost['kind'] == 'answer') {
-          setState(() => _failedAnswer = jsonEncode(question));
-          // The desktop card says so itself, beside Retry.
-          if (!kMobile) return;
-        }
-        toast(context, "That didn't reach the session. Try again.",
-            danger: true);
+        _decisionLost("That didn't reach the session. Try again.");
       });
       _decisionTimer?.cancel();
       _decisionTimer = Timer(const Duration(seconds: 6), () {
@@ -1756,6 +1781,7 @@ class _SessionScreenState extends State<SessionScreen>
     final sameSession = oldWidget.sessionId == widget.sessionId &&
         oldWidget.client.baseUrl == widget.client.baseUrl;
     if (sameSession && !identical(oldWidget.client, widget.client)) {
+      _attachments.client = widget.client;
       _startAgentEvents();
     }
     if (_isLead && _title != 'Lead') {
@@ -1786,16 +1812,14 @@ class _SessionScreenState extends State<SessionScreen>
       _title = _isLead ? 'Lead' : widget.title;
       // PageView normally keys each session, but a parent may reuse this State
       // while switching tabs. Never carry composer/upload state across sessions.
-      // Invalidate completions from an upload started by the previous session.
-      _attachmentGeneration++;
-      if (mounted) {
-        setState(() => _attachments.clear());
-      } else {
-        _attachments.clear();
-      }
+      _leaveAttachments(
+          Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId));
+      _attachments = _newAttachments();
       _optimisticQueued.clear();
+      _queuedSends.clear();
+      _steering.clear();
       _queueHidden.clear();
-      _clearPendingAll();
+      _pending.clear();
       _agentEvents.clear();
       _openToolRows.clear();
       _toolRunOpen.clear();
@@ -2072,6 +2096,7 @@ class _SessionScreenState extends State<SessionScreen>
     _input.removeListener(_interceptBigPaste);
     _input.removeListener(_saveDraft);
     Drafts.instance.save(_draftKey, _currentDraft(), now: true);
+    _leaveAttachments(_draftKey);
     _voice.keepInDraft(_draftKey);
     // Tool batches are not disposed: the desktop side pane can still be
     // showing one after this screen goes, and they hold no resources.
@@ -2505,12 +2530,12 @@ class _SessionScreenState extends State<SessionScreen>
                                                                         pi++)
                                                                       Opacity(
                                                                           key: ValueKey(
-                                                                              'pending-$pi-${_pending[pi].hashCode}'),
+                                                                              'pending-$pi-${_pending[pi].nonce}'),
                                                                           opacity:
                                                                               kMobile ? 0.5 : 1,
                                                                           child: Padding(
                                                                               padding: EdgeInsets.only(top: kMobile ? 0 : kBubbleTurnGap - 5, bottom: S.s12),
-                                                                              child: _pendingBubble(_pending[pi]))),
+                                                                              child: _pendingBubble(_pending[pi].shown))),
                                                                     _LiveStreamRow(
                                                                       key: const ValueKey(
                                                                           'live-stream-row'),

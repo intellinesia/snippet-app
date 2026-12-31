@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../chat/message_items.dart' show visibleMessageWords;
 import '../../desk_tokens.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -20,7 +21,7 @@ List<String> searchHits(Iterable<(String, String)> rows, String query) {
 /// The words of a message a reader can see: text and voice transcripts, not
 /// the markers its attachments are stored as.
 String searchText(String body) => [
-      hideAttachmentMarkers(body),
+      visibleMessageWords(hideAttachmentMarkers(body)),
       for (final t in audioTranscriptItems(body)) t.text,
     ].join('\n');
 

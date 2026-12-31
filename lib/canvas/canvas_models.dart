@@ -1,3 +1,6 @@
+import '../chat/item_reader.dart' show messageItemTitle;
+import '../chat/message_items.dart'
+    show storedMessageItems, visibleMessageWords;
 import 'dart:ui' show Offset, Rect;
 
 import '../models.dart' show agentIdTitle;
@@ -146,13 +149,32 @@ String parseCanvasAuthor(Object? raw, {String fallback = 'Agent'}) {
 /// One message of a pin's thread; the first is the pin's own text.
 class CanvasComment {
   const CanvasComment(
-      {required this.kind, required this.author, required this.text, this.at});
+      {required this.kind,
+      required this.author,
+      required this.text,
+      this.at,
+      this.messageId,
+      this.meta});
 
   /// Who wrote it: user, agent or guest.
   final String kind;
   final String author;
   final String text;
   final DateTime? at;
+
+  /// The items that came with it, and the id they are read back with.
+  final String? messageId;
+  final Object? meta;
+
+  /// [text] as read, or what is attached when there are no words.
+  String get words {
+    final said = visibleMessageWords(text);
+    if (said.trim().isNotEmpty || meta == null) return said;
+    return [
+      for (final item in storedMessageItems(meta))
+        if (item.attach) messageItemTitle(item)
+    ].join(', ');
+  }
 
   bool get byUser => kind == 'user';
   bool get byAgent => kind == 'agent';
@@ -166,6 +188,8 @@ class CanvasComment {
       author: kind == 'agent' ? agentIdTitle(name) : name,
       text: '${json['text'] ?? ''}',
       at: _parseTimestamp(json['ts']),
+      messageId: json['message_id']?.toString(),
+      meta: json['meta'],
     );
   }
 }
@@ -225,6 +249,10 @@ class CanvasPin {
   final List<CanvasChoice> options;
 
   bool get isResolved => status == 'resolved';
+
+  /// The first comment as read.
+  String get words =>
+      comments.isEmpty ? visibleMessageWords(text) : comments.first.words;
 
   CanvasPin copyWith({
     String? text,

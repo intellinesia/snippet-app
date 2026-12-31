@@ -9,16 +9,22 @@ class AttachmentField extends InheritedWidget {
       focus != oldWidget.focus;
 }
 
+/// Every chip in the row, a picture included, so the remove buttons line up.
+const _chipHeight = 32.0;
+
 final _targets = Expando<_DesktopTileState>();
 void focusFailedAttachment(Object file) => _targets[file]?.reveal(retry: true);
 
-/// Clips the scrolling row just past the 4px a focus ring reaches outside it.
+/// Clips the scrolling row just past the 4px a focus ring reaches outside it,
+/// and at the row itself on a side that fades.
 class _RingClip extends CustomClipper<Rect> {
-  const _RingClip();
+  const _RingClip(this.left, this.right);
+  final bool left, right;
   @override
-  Rect getClip(Size size) => (Offset.zero & size).inflate(4);
+  Rect getClip(Size size) => Rect.fromLTRB(
+      left ? 0 : -4, -4, size.width + (right ? 0 : 4), size.height + 4);
   @override
-  bool shouldReclip(_RingClip old) => false;
+  bool shouldReclip(_RingClip old) => left != old.left || right != old.right;
 }
 
 class _AttachmentStrip extends StatefulWidget {
@@ -34,7 +40,6 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
   double get scale => math.max(1, MediaQuery.textScalerOf(context).scale(1));
   List<ComposerAttachmentTile> get files =>
       widget.tiles.whereType<ComposerAttachmentTile>().toList();
-  bool get images => files.any((t) => t._shown);
 
   @override
   void initState() {
@@ -106,8 +111,30 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
     }
   }
 
+  /// Fades the files out before an arrow, so none is read through it.
+  Widget _faded(Widget row) => ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (box) {
+          final clear = math.min(.5, 36 * scale / math.max(1, box.width));
+          final full = math.min(.5, 60 * scale / math.max(1, box.width));
+          const seen = Colors.white, gone = Color(0x00ffffff);
+          return LinearGradient(
+            colors: [
+              left ? gone : seen,
+              left ? gone : seen,
+              seen,
+              seen,
+              right ? gone : seen,
+              right ? gone : seen,
+            ],
+            stops: [0, clear, full, 1 - full, 1 - clear, 1],
+          ).createShader(box);
+        },
+        child: row,
+      );
+
   Widget edge(bool forward) => Positioned(
-        top: ((images ? 56 : 32) - 28) * scale / 2,
+        top: (_chipHeight - 28) * scale / 2,
         left: forward ? null : 6,
         right: forward ? 6 : null,
         child: DeskPress(
@@ -135,8 +162,8 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
             policy: WidgetOrderTraversalPolicy(),
             child: Stack(clipBehavior: Clip.none, children: [
               ClipRect(
-                  clipper: const _RingClip(),
-                  child: ScrollConfiguration(
+                  clipper: _RingClip(left, right),
+                  child: _faded(ScrollConfiguration(
                       behavior: ScrollConfiguration.of(context)
                           .copyWith(scrollbars: false),
                       child: SingleChildScrollView(
@@ -157,7 +184,7 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
                                   t,
                               ]
                             ]),
-                      ))),
+                      )))),
               if (left) edge(false),
               if (right) edge(true),
             ]));
@@ -266,7 +293,7 @@ class _DesktopTileState extends State<_DesktopTile> {
   double get scale =>
       math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
 
-  Widget _open(Widget child, double radius, {bool outside = false}) => DeskTip(
+  Widget _open(Widget child, double radius) => DeskTip(
       title: t.name,
       below: true,
       child: _spoken((said) => DeskPress(
@@ -275,7 +302,7 @@ class _DesktopTileState extends State<_DesktopTile> {
           onTap: () => t.onOpen?.call(),
           builder: (_, state) => Container(
               foregroundDecoration:
-                  deskFocusRing(state.focus, radius, outside: outside),
+                  deskFocusRing(state.focus, radius),
               child: child))));
 
   Widget _say(String text, VoidCallback onTap,
@@ -295,49 +322,14 @@ class _DesktopTileState extends State<_DesktopTile> {
                       color:
                           state.hover ? AppColors.fg1 : Desk.listText))));
 
-  Widget _image() {
-    final side = 56 * scale;
-    return Stack(children: [
-      _open(
-          Container(
-              width: side,
-              height: side,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                  color: Desk.secondaryFill,
-                  borderRadius: BorderRadius.circular(8)),
-              child: Opacity(
-                  opacity: t.uploading ? .4 : 1,
-                  child: DesktopAttachmentContent(tile: t))),
-          8,
-          outside: true),
-      if (t.progress case final p? when t.uploading)
-        Positioned(left: 4, right: 4, bottom: 4, child: _UploadLine(p)),
-      Positioned(
-          right: 0,
-          top: 0,
-          child: DeskPress(
-              label: 'Remove ${t.name}',
-              onTap: remove,
-              builder: (_, state) => SizedBox.square(
-                  dimension: 28 * scale,
-                  child: Center(
-                      child: Container(
-                          width: 18 * scale,
-                          height: 18 * scale,
-                          decoration: BoxDecoration(
-                              // Has to read over any picture.
-                              color: const Color(0xff1d1d21),
-                              borderRadius: BorderRadius.circular(5),
-                              border: Border.all(
-                                  color: Colors.white.withValues(
-                                      alpha: state.lit ? 1 : .35),
-                                  width: state.lit ? 2 : 1)),
-                          alignment: Alignment.center,
-                          child: const AppIcon('x',
-                              size: 11, color: Color(0xfffefefe))))))),
-    ]);
-  }
+  Widget _thumb() => Opacity(
+      opacity: t.uploading ? .4 : 1,
+      child: Container(
+          width: 24 * scale,
+          height: 24 * scale,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(5)),
+          child: DesktopAttachmentContent(tile: t)));
 
   Widget _file() {
     final bad = t._failed || t.missing;
@@ -345,20 +337,23 @@ class _DesktopTileState extends State<_DesktopTile> {
         height: 20 / 13, weight: FontWeight.w500, color: Desk.listText);
     final putBack = t.onPutBack;
     return Container(
-        height: 32 * scale,
+        height: _chipHeight * scale,
         padding: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
             color: Desk.secondaryFill, borderRadius: BorderRadius.circular(8)),
-        child: Stack(children: [
+        child: Stack(alignment: Alignment.centerLeft, children: [
           Row(mainAxisSize: MainAxisSize.min, children: [
             _open(
                 Container(
                     height: 28 * scale,
-                    padding: const EdgeInsets.only(left: 8, right: 4),
+                    padding: EdgeInsets.only(left: t._shown ? 2 : 8, right: 4),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      AppIcon(attachmentIcon(t),
-                          size: 15,
-                          color: bad ? AppColors.danger : AppColors.fg2),
+                      if (t._shown)
+                        _thumb()
+                      else
+                        AppIcon(attachmentIcon(t),
+                            size: 15,
+                            color: bad ? AppColors.danger : AppColors.fg2),
                       const SizedBox(width: 7),
                       ExcludeSemantics(
                           child: Text(
@@ -419,7 +414,7 @@ class _DesktopTileState extends State<_DesktopTile> {
   Widget build(BuildContext context) => CallbackShortcuts(bindings: {
         const SingleActivator(LogicalKeyboardKey.delete): remove,
         const SingleActivator(LogicalKeyboardKey.backspace): remove
-      }, child: t._shown ? _image() : _file());
+      }, child: _file());
 }
 
 String _shortName(

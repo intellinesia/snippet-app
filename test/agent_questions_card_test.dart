@@ -309,7 +309,7 @@ void main() {
     await t.pump();
     await t.tap(find.text('Send'));
     await t.pump(const Duration(milliseconds: 50));
-    await t.pump(const Duration(milliseconds: 50));
+    await t.pump(const Duration(seconds: 2));
 
     expect(client.calls, isEmpty);
     expect(wsUri?.queryParameters['session'], 'sess-work-1');
@@ -624,7 +624,9 @@ class _WsSink implements WebSocketSink {
   _WsSink(this.ch);
   final _WsChannel ch;
   @override
-  void add(dynamic data) => ch.sent.add(data);
+  void add(dynamic data) {
+    if (data != '{"kind":"ping"}') ch.sent.add(data);
+  }
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

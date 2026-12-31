@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/desk/reader/artifact_stack.dart' show PhoneArtifactRow;
 import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/chat/inline_refs.dart' show MentionPill;
@@ -27,6 +28,8 @@ import 'package:snippet/chat/stage_bar.dart';
 import 'package:snippet/message_reactions.dart';
 import 'package:snippet/screens/tasks/task_phone_detail.dart';
 import 'package:snippet/theme.dart';
+
+import 'support/uploads.dart';
 
 void main() {
   group('GroupSummary', () {
@@ -656,7 +659,7 @@ void main() {
 
       await tester.tap(find.text('Approve'));
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 2));
 
       final sent = jsonDecode(ch.sent.single as String) as Map;
       expect(sent['kind'], 'approve');
@@ -765,7 +768,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Answer Production'));
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 2));
 
       expect(wsUri?.queryParameters['session'], 'sess-q-1');
       final sent = jsonDecode(ch.sent.single as String) as Map;
@@ -1028,12 +1031,10 @@ class _GroupClient extends DaemonClient {
   }
 
   @override
-  Future<String> uploadFile(List<int> bytes,
-      {String? name,
-      String? dir,
-      void Function(double sent)? onProgress}) async {
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+      {String? name, void Function(double sent)? onProgress}) async {
     uploads.add((name: name, length: bytes.length));
-    return '/tmp/uploads/${name ?? 'voice'}';
+    return uploadedAt('/tmp/uploads/${name ?? 'voice'}');
   }
 
   @override
@@ -1113,7 +1114,9 @@ class _FakeWsSink implements WebSocketSink {
   final _FakeWsChannel ch;
 
   @override
-  void add(dynamic data) => ch.sent.add(data);
+  void add(dynamic data) {
+    if (data != '{"kind":"ping"}') ch.sent.add(data);
+  }
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

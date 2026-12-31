@@ -51,28 +51,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
 
     // Attachment guards come before touching the recorder: a rejected send
     // must never stop, attach or discard the user's open voice take.
-    if (_anyUploading) {
-      _toast('Please wait for attachments to upload');
-      return;
-    }
-    _Attachment? blocked;
-    for (final a in _attachments) {
-      if (a.failed) {
-        blocked = a;
-        break;
-      }
-    }
-    if (blocked != null) {
-      _toast(blocked.missing
-          ? 'Remove missing files before sending.'
-          : 'Retry or remove failed uploads before sending.');
-      focusFailedAttachment(blocked);
-      return;
-    }
-    if (_fileAttachmentCount > maxMessageAttachments) {
-      _toast('Keep up to $maxMessageAttachments attachments before sending.');
-      return;
-    }
+    if (!_attachments.checkSendable() || !_attachments.checkSendLimit()) return;
 
     // Audio can be sent directly from the composer: stop the live take, upload
     // it through the normal attachment path, then continue with the same send.
@@ -88,13 +67,13 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         if (mounted) _setState(() {});
       }
     }
+    if (!_attachments.checkSendable()) return;
     final t = _input.text.trim();
-    final ready = _attachments.where((a) => a.ready).toList();
-    if (t.isEmpty && ready.isEmpty) return;
+    if (t.isEmpty && _attachments.isEmpty) return;
 
     // A question waits: what's typed is your own answer to it.
     final asked = _state?.pendingQuestion;
-    if (_composerAnswers && asked != null && t.isNotEmpty && ready.isEmpty) {
+    if (_composerAnswers && asked != null && t.isNotEmpty && _attachments.isEmpty) {
       final q = (asked['questions'] as List).first as Map;
       _sendDecision({'kind': 'answer', 'value': '${q['text']}\n→ $t'});
       _input.clear();
@@ -106,50 +85,44 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     // the conversation and the work stay separate.
     final recipient = _recipientAgentId;
     if (recipient != null && recipient.isNotEmpty) {
-      _sendDirectMessage(recipient, t, ready);
+      _sendDirectMessage(recipient, t);
       return;
     }
 
     final running = _state?.status == 'running';
     if (!running && !await _resolveCold()) return;
-    final (:body, :files) = _outgoing(t, ready);
-    final wire = {
-      if (files.isNotEmpty) 'attachments': [for (final f in files) f.toSend()],
-    };
-    // The daemon appends each file's marker; local rows show that same text
-    // so the echo replaces them.
-    final msg = [if (body.isNotEmpty) body, for (final f in files) f.marker]
-        .join('\n\n');
-    final nonce = _nextNonce();
+    final body = _attachments.bodyWith(t);
+    if (!_attachments.checkMessage(body)) return;
+    final files = _attachments.outgoing(body);
+    final items = sentAttachments(files);
+    final sent = _Outgoing(
+      QueuedInput(
+        id: running ? _nextNonce() : '',
+        text: body,
+        meta: items['meta'],
+        attachments: [
+          for (final f in files)
+            if (f.isVisibleFile) f.toJson()
+        ],
+      ),
+      nonce: _nextNonce(),
+      items: items,
+      draft: Draft(text: t, attachments: _attachments.readyDrafts()),
+    );
     _setState(() {
-      if (running && steer) {
+      if (running) {
+        // Held on the daemon so TUI/app/desktop all see the same queue.
+        _queuedSends[sent.shown.id] = sent
+          ..echoes = _userEchoCount(_state?.events ?? const []);
+        _send(sent.queueFrame);
         // Steer rides the queue: hold it, then pull it into the turn at once.
-        final item = QueuedInput(id: _nextNonce(), text: body);
-        _queueHidden.add(item.id);
-        _send({'kind': 'queue', 'value': item, 'nonce': nonce, ...wire});
-        final steerNonce = _nextNonce();
-        _trackPending(msg, steerNonce);
-        _send({'kind': 'steer_queued', 'value': item.id, 'nonce': steerNonce});
-      } else if (running) {
-        // Hold on the daemon so TUI/app/desktop all see the same queue.
-        final item = QueuedInput(id: _nextNonce(), text: msg);
-        _optimisticQueuedBase[item.id] =
-            _userEchoCount(_state?.events ?? const []);
-        _optimisticQueuedNonce[item.id] = nonce;
-        _optimisticQueued.add(item);
-        _send({
-          'kind': 'queue',
-          'value': QueuedInput(id: item.id, text: body),
-          'nonce': nonce,
-          ...wire,
-        });
+        steer ? _steer(sent.shown) : _optimisticQueued.add(sent.shown);
       } else {
-        _send({'kind': 'user_message', 'value': body, 'nonce': nonce, ...wire},
-            tracked: true);
-        _trackPending(msg, nonce); // faint bubble until daemon echoes it
+        _send(sent.frame, tracked: true);
+        _trackPending(sent); // faint bubble until daemon echoes it
       }
-      _attachments.clear();
     });
+    _attachments.clear();
     if (!running) widget.onMacStatus?.call(_state, true);
     _input.clear();
     _armAckWatchdog(); // recover if this send silently dies on a dead socket
@@ -190,20 +163,18 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   /// afterwards because the message will not appear in this transcript — leaving
   /// the composer targeted would invite sending the next thought to the wrong
   /// place.
-  Future<void> _sendDirectMessage(
-    String agentId,
-    String text,
-    List<_Attachment> ready,
-  ) async {
-    if (text.isEmpty && ready.isEmpty) return;
-    final (:body, :files) = _outgoing(text, ready);
+  Future<void> _sendDirectMessage(String agentId, String text) async {
+    final body = _attachments.bodyWith(text);
+    if (!_attachments.checkMessage(body)) return;
+    final files = _attachments.outgoing(body);
+    final sent = Draft(text: text, attachments: _attachments.readyDrafts());
     final name = _recipientAgentName ?? agentId;
     final draftKey = _draftKey;
     _setState(() {
       _recipientAgentId = null;
       _recipientAgentName = null;
-      _attachments.clear();
     });
+    _attachments.clear();
     _input.clear();
     try {
       await widget.client.sendAgentMessage(
@@ -222,18 +193,14 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       _toast('Sent to $name');
     } catch (e) {
       // Put it back: a failed send must not cost the user what they wrote.
-      if (kMobile) {
-        _input.text = body;
-      } else if (!mounted || _draftKey != draftKey) {
-        Drafts.instance.putBack(draftKey,
-            Draft(text: text, attachments: [for (final a in ready) a.toDraft()]));
+      if (!mounted || _draftKey != draftKey) {
+        Drafts.instance.putBack(draftKey, sent);
       } else {
         _setState(() {
-          _attachments.insertAll(0, ready);
           _recipientAgentId ??= agentId;
           _recipientAgentName ??= name;
         });
-        _putBackText(text);
+        _putBackText(_attachments.takeBack(sent));
       }
       _toast(thrownText(e));
     }
@@ -274,37 +241,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _stopping = null;
   }
 
-  /// [text] with pasted blocks inline, and the uploaded files that ride
-  /// the `attachments` field.
-  ({String body, List<MessageAttachment> files}) _outgoing(
-      String text, List<_Attachment> ready) {
-    final body = [
-      if (text.isNotEmpty) text,
-      for (final a in ready)
-        if (a.pastedText case final p?) pastedTextBlock(p),
-    ].join('\n\n');
-    final files = [
-      for (final a in ready)
-        if (a.file case final f?) f,
-    ];
-    return (body: body, files: files);
-  }
-
-  bool _isImageName(String n) {
-    final l = n.toLowerCase();
-    return const [
-      '.png',
-      '.jpg',
-      '.jpeg',
-      '.gif',
-      '.webp',
-      '.bmp',
-      '.heic',
-      '.heif'
-    ].any(l.endsWith);
-  }
-
-  // `+` tapped: desktop opens a file picker directly; mobile shows a small
   Future<void> _confirmCompact() async {
     if (_state?.compacting == true) {
       _toast('Already compacting');
@@ -345,12 +281,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
 
   void _syncOptimisticQueue(List<QueuedInput> live) {
     _optimisticQueued.removeWhere((item) {
-      final seen = live.any((liveItem) => liveItem.id == item.id);
-      if (seen) {
-        _optimisticQueuedBase.remove(item.id);
-        _optimisticQueuedNonce.remove(item.id);
-      }
-      return seen;
+      return live.any((liveItem) => liveItem.id == item.id);
     });
   }
 
@@ -370,41 +301,114 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     _send({'kind': 'unqueue', 'value': id, 'nonce': _nextNonce()});
   }
 
-  void _editQueued(String id) {
+  Future<void> _editQueued(String id) async {
     final item = _stillQueued(id);
-    if (item == null) return;
-    final files = parseAttachmentMarkers(item.text);
-    if (_fileAttachmentCount + files.length > maxMessageAttachments) {
+    if (item == null || _openingQueued) return;
+    var draft = _queuedSends[id]?.draft;
+    if (draft == null) {
+      _openingQueued = true;
+      try {
+        draft = await _queuedDraft(item);
+      } catch (_) {
+        _toast("Couldn't open what goes with that message. It is still waiting.");
+        return;
+      } finally {
+        _openingQueued = false;
+      }
+      if (!mounted || _stillQueued(id) == null) return;
+    }
+    final files = draft.attachments.where((a) => a.pastedText == null).length;
+    if (_attachments.fileCount + files > maxMessageAttachments) {
       _toast('Remove files from the message box first. '
           'A message carries up to $maxMessageAttachments.');
       return;
     }
-    _putBackText(_queuedText(item.text));
-    _attachments.addAll([
-      for (final f in files)
-        _Attachment.fromDraft(DraftAttachment(
-            name: f.name,
-            isImage: f.isImage,
-            isAudio: f.isAudio,
-            voiceNote: f.voiceNote,
-            remotePath: f.path)),
-    ]);
+    _putBackText(_attachments.takeBack(draft));
     _cancelQueued(id);
     _inputFocus.requestFocus();
   }
 
-  void _steerAllQueued() {
-    final items = List<QueuedInput>.from(_heldQueue);
-    for (final item in items) {
-      final nonce = _nextNonce();
-      _setState(() {
-        _queueHidden.add(item.id);
-        _optimisticQueued.removeWhere((queued) => queued.id == item.id);
-        _trackPending(item.text, nonce);
-      });
-      _send({'kind': 'steer_queued', 'value': item.id, 'nonce': nonce});
+  /// A queued message from another screen, as the message box holds it. The
+  /// service keeps its files under names a new message cannot use, so they are
+  /// uploaded again.
+  Future<Draft> _queuedDraft(QueuedInput item) async {
+    final client = widget.client;
+    final stored = storedMessageItems(item.meta);
+    Future<DraftAttachment> file(String name, List<int> bytes,
+        {String? id, bool attach = true, bool voiceNote = false}) async {
+      final up = await client.uploadMessageFile(bytes, name: name);
+      return DraftAttachment(
+        name: name,
+        itemId: id,
+        attach: attach,
+        uploadRef: up.ref,
+        remotePath: up.path,
+        isImage: ComposerAttachmentController.isImageName(name),
+        isAudio: isAudioAttachmentPath(name),
+        voiceNote: voiceNote,
+      );
     }
-    if (items.isNotEmpty) _armAckWatchdog();
+
+    return Draft(
+      text: _queuedText(item.text),
+      attachments: stored.isEmpty
+          ? [
+              for (final a in parseAttachmentMarkers(item.text))
+                await file(a.name, await client.downloadFile(a.path),
+                    voiceNote: a.voiceNote)
+            ]
+          : [
+              for (final (i, a) in stored.indexed)
+                if (a.isFile)
+                  await file(
+                      messageItemTitle(a),
+                      (await client.readMessageItem(item.messageId ?? '', a.id))
+                          .bytes,
+                      id: a.id,
+                      attach: a.attach,
+                      voiceNote: ((item.meta as List)[i] as Map)['voice_note'] ==
+                          true)
+                else
+                  DraftAttachment(
+                    name: messageItemTitle(a),
+                    itemId: a.id,
+                    attach: a.attach,
+                    item: MessageItem(
+                      id: a.id,
+                      title: a.title,
+                      ref: a.isNote ? null : a.ref,
+                      md: a.isNote
+                          ? (await client.readMessageItem(
+                                  item.messageId ?? '', a.id))
+                              .text
+                          : null,
+                      attach: a.attach,
+                      extra: a.extra,
+                    ).toJson(),
+                  ),
+            ],
+    );
+  }
+
+  /// Puts a message that did not go back in the box, files and all.
+  void _putBackMessage(_Outgoing sent) => _putBackText(_attachments
+      .takeBack(sent.draft ?? Draft(text: _queuedText(sent.shown.text))));
+
+  /// Pulls a queued message into the turn.
+  void _steer(QueuedInput item) {
+    final nonce = _nextNonce();
+    _queueHidden.add(item.id);
+    _optimisticQueued.removeWhere((queued) => queued.id == item.id);
+    _steering[item.id] = nonce;
+    _trackPending(_Outgoing(item, nonce: nonce, steers: true));
+    _send({'kind': 'steer_queued', 'value': item.id, 'nonce': nonce});
+  }
+
+  void _steerAllQueued() {
+    final items = List.of(_heldQueue);
+    if (items.isEmpty) return;
+    _setState(() => items.forEach(_steer));
+    _armAckWatchdog();
   }
 
   void _cancelAllQueued() {
@@ -415,13 +419,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   void _steerQueued(String id) {
     final item = _stillQueued(id);
     if (item == null) return;
-    final nonce = _nextNonce();
-    _setState(() {
-      _queueHidden.add(item.id);
-      _optimisticQueued.removeWhere((queued) => queued.id == item.id);
-      _trackPending(item.text, nonce);
-    });
-    _send({'kind': 'steer_queued', 'value': item.id, 'nonce': nonce});
+    _setState(() => _steer(item));
     _armAckWatchdog();
   }
 
@@ -435,7 +433,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   /// the composer instead of as a transcript row.
   Widget _waitLine() {
     // Whatever stops the message is said alone.
-    if (!kMobile && (_connError != null || _fileProblem != null)) {
+    if (!kMobile && (_connError != null || _attachments.problem != null)) {
       return const SizedBox.shrink();
     }
     return ValueListenableBuilder<SessionView>(
@@ -536,17 +534,34 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   }
 
   ComposerQueueEntry _queuedEntry(QueuedInput item) {
-    final text = _queuedText(item.text);
-    final counts = _queuedAttachCounts(item.text);
-    final images = _queuedImagePaths(item.text);
-    final others = counts.$1 + counts.$3;
+    final text = visibleMessageWords(_queuedText(item.text));
+    final files = messageAttachments(item.attachments, item.text);
+    final images = [
+      for (final a in files)
+        if (a.isImage) a.path
+    ];
+    final audio = files.where((a) => a.isAudio).length;
+    // Notes and things from Snippet that show with the message.
+    final cards = [
+      for (final a in storedMessageItems(item.meta))
+        if (a.attach && !a.isFile) a
+    ];
     final envelope = queuedEnvelopeLabel(text);
+    // Alone, a card gives the row its name, so it is not counted beside it.
+    final named = envelope == null &&
+        text.isEmpty &&
+        files.isEmpty &&
+        cards.isNotEmpty;
+    final others =
+        files.length - images.length + cards.length - (named ? 1 : 0);
     final label = envelope ??
         (text.isNotEmpty
             ? text.replaceAll('\n', ' ')
             : images.isNotEmpty
                 ? (images.length == 1 ? 'Image' : '${images.length} images')
-                : 'Attachment');
+                : named
+                    ? messageItemTitle(cards.first)
+                    : 'Attachment');
     final dpr = MediaQuery.devicePixelRatioOf(context);
     Widget thumb(String path) => Container(
           width: 28,
@@ -578,7 +593,7 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                     style: sans(12, tabular: true, color: AppColors.fg3)),
             ]),
       extra: others > 0
-          ? AttachmentPill(audio: counts.$1, images: 0, files: counts.$3)
+          ? AttachmentPill(audio: audio, images: 0, files: others - audio)
           : null,
       onSend: () => _steerQueued(item.id),
       onMore: (anchor) => _queuedMore(item.id, anchor),
@@ -589,7 +604,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     final item = _stillQueued(id);
     if (item == null) return;
     final running = _state?.status == 'running';
-    final said = _queuedText(item.text).replaceAll('\n', ' ');
+    final said =
+        visibleMessageWords(_queuedText(item.text)).replaceAll('\n', ' ');
     final pick = await showAppMenu<String>(
       context,
       title: said.isEmpty
@@ -626,18 +642,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   // surface as AttachmentPill beside the text — same as a real Bubble.
   String _queuedText(String m) => hideAttachmentMarkers(m);
 
-  List<String> _queuedImagePaths(String m) => [
-        for (final a in parseAttachmentMarkers(m))
-          if (a.isImage) a.path
-      ];
-
-  (int audio, int images, int files) _queuedAttachCounts(String m) {
-    final items = parseAttachmentMarkers(m);
-    final audio = items.where((a) => a.isAudio).length;
-    final images = items.where((a) => a.isImage).length;
-    return (audio, images, items.length - images - audio);
-  }
-
   void _toast(String m) {
     if (mounted) toast(context, m);
   }
@@ -649,13 +653,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       _input.text.trim().isNotEmpty ||
       _attachments.isNotEmpty;
 
-  bool get _canSend => _canAttemptSend && !_anyUploading && !_sendingAudio;
-
-  String? get _fileProblem => _attachments.any((a) => a.failed && a.missing)
-      ? missingFileNotice
-      : _attachments.any((a) => a.failed)
-          ? failedFileNotice
-          : null;
+  bool get _canSend =>
+      _canAttemptSend && !_attachments.isUploading && !_sendingAudio;
 
   /// Enter waits for the turn; this goes into it.
   void _sendNow() {
@@ -721,11 +720,11 @@ extension _SessionScreenComposerExt on _SessionScreenState {
   void _retryAfterError() {
     if (_state?.status == 'running') return;
     const msg = 'Retry: carry on from where you left off.';
-    final nonce = _nextNonce();
+    final sent =
+        _Outgoing(const QueuedInput(id: '', text: msg), nonce: _nextNonce());
     _setState(() {
-      _send({'kind': 'user_message', 'value': msg, 'nonce': nonce},
-          tracked: true);
-      _trackPending(msg, nonce);
+      _send(sent.frame, tracked: true);
+      _trackPending(sent);
     });
     _armAckWatchdog();
   }
@@ -916,12 +915,28 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       resumeTokens: (_cold?['resume_tokens'] as num?)?.toInt(),
       handoffAgents: _isLead ? null : _slashAgents(),
       onHandOff: (id, name) async {
-        final note = _input.text.trim();
+        final note = _attachments.bodyWith(_input.text);
+        if (!_attachments.checkMessage(note,
+            optional: true, voiceNotes: false)) {
+          return;
+        }
+        final files = _attachments.outgoing(note);
         try {
-          final res = await widget.client
-              .handOffSession(widget.sessionId, id, note: note);
+          final res = await widget.client.handOffSession(widget.sessionId, id,
+              note: note,
+              items: files,
+              idempotencyKey: _handoffKeys.take(
+                  'handoff',
+                  jsonEncode([
+                    widget.sessionId,
+                    id,
+                    note,
+                    for (final f in files) f.toSend()
+                  ])));
           if (!mounted) return;
+          _handoffKeys.settle('handoff');
           _input.clear();
+          _attachments.clear();
           _toast(res['pending'] == true
               ? 'Hands to $name after this turn'
               : 'Handed to $name');
@@ -1130,7 +1145,10 @@ extension _SessionScreenComposerExt on _SessionScreenState {
         if (top != null) top,
         _waitLine(),
       ],
-      attachments: () => _attachments.isNotEmpty ? _attachmentBar() : null,
+      attachments: () => _attachments.isNotEmpty
+          ? _attachments.buildBar(context,
+              input: _input, onInsertText: _putBackText)
+          : null,
       attach: _composerPlus(),
       deskAttach: kMobile
           ? null
@@ -1177,8 +1195,8 @@ extension _SessionScreenComposerExt on _SessionScreenState {
             ],
       running: running,
       sending: _sendingAudio,
-      fileCount: _fileAttachmentCount,
-      uploading: _anyUploading,
+      fileCount: _attachments.fileCount,
+      uploading: _attachments.isUploading,
       hasDraft: () => _hasDraft,
       canSend: () => _canSend,
       onSend: () => _sendMessage(),
@@ -1186,10 +1204,11 @@ extension _SessionScreenComposerExt on _SessionScreenState {
       onStop: _interrupt,
       offline: _connError != null,
       stopping: _stopping != null,
-      fileProblem: () => _fileProblem,
+      fileProblem: () => _attachments.problem,
       lastSent: () => _view.items.reversed
           .whereType<UserTurnItem>()
-          .map((i) => hideAttachmentMarkers(i.text).trim())
+          .map((i) =>
+              visibleMessageWords(hideAttachmentMarkers(i.text)).trim())
           .firstWhere((text) => text.isNotEmpty, orElse: () => ''),
     );
   }
@@ -1383,107 +1402,6 @@ extension _SessionScreenComposerExt on _SessionScreenState {
     } catch (e) {
       _toast(thrownText(e));
     }
-  }
-
-  // Composer attachment row: image thumbnails and file cards, each with its
-  // own remove button and an upload overlay until the file reaches the daemon.
-  Widget _attachmentBar() => ComposerAttachmentBar(
-      tiles: [for (final a in _attachments) _attachmentTile(a)]);
-
-  Widget _attachmentTile(_Attachment a) {
-    Widget? body;
-    final pasted = a.pastedText;
-    if (pasted != null) {
-      body = PastedAttachmentBody(text: pasted);
-    } else if (a.isImage &&
-        !(a.localPath != null && File(a.localPath!).existsSync()) &&
-        a.remotePath != null) {
-      // A restored draft may have lost its local file; the uploaded copy stands in.
-      body = Container(
-        width: ComposerAttachmentTile.side,
-        height: ComposerAttachmentTile.side,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(R.md),
-          border: Border.all(color: AppColors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Image(
-            image: ResizeImage(widget.client.imageProvider(a.remotePath!),
-                width: 168, height: 168),
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => ColoredBox(
-                color: AppColors.surface2,
-                child: Center(
-                    child: AppIcon('image', size: 16, color: AppColors.fg3)))),
-      );
-    }
-    return ComposerAttachmentTile(
-      name: a.name,
-      isImage: a.isImage,
-      isAudio: a.isAudio,
-      uploading: a.uploading,
-      progress: a.progress,
-      onRetry: a.retry,
-      missing: a.missing,
-      voiceNote: a.voiceNote,
-      remotePath: a.remotePath,
-      client: widget.client,
-      bytes: a.bytes,
-      attachmentId: a,
-      localPath: a.localPath,
-      body: body,
-      pastedText: pasted,
-      imageProvider: a.remotePath == null
-          ? null
-          : widget.client.imageProvider(a.remotePath!),
-      onOpen: () => _previewAttachment(a),
-      onRemove: () => _setState(() => _removeAttachment(a)),
-      onPutBack: pasted == null
-          ? null
-          : () => _setState(() {
-                _removeAttachment(a);
-                _putBackText(pasted);
-              }),
-    );
-  }
-
-  PreviewAttachment _toPreview(_Attachment a) {
-    final remote = a.remotePath;
-    return PreviewAttachment(
-      name: a.name,
-      isImage: a.isImage,
-      isAudio: a.isAudio,
-      localPath: a.localPath,
-      pastedText: a.pastedText,
-      imageProvider:
-          remote == null ? null : widget.client.imageProvider(remote),
-      remotePath: remote,
-    );
-  }
-
-  /// Preview any attachment; pasted text can be edited, moved back into the
-  /// message as plain text, or dropped.
-  Future<void> _previewAttachment(_Attachment a) async {
-    final pairs = {for (final x in _attachments) _toPreview(x): x};
-    final items = pairs.keys.toList();
-    await showAttachmentPreview(
-      context,
-      items,
-      _attachments.indexOf(a),
-      onRemove: (p) => _setState(() => _removeAttachment(pairs[p])),
-      onEditText: (p, text) => _setState(() {
-        final t = pairs[p]!;
-        if (text.trim().isEmpty) {
-          _removeAttachment(t);
-        } else {
-          t.pastedText = text;
-        }
-      }),
-      onInsertText: (p, text) => _setState(() {
-        _removeAttachment(pairs[p]);
-        _putBackText(text);
-      }),
-    );
   }
 
   // ---- event → widget (pairs tool_call with its tool_result) ----

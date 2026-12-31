@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'api.dart';
 import 'approval_answers.dart';
 import 'models.dart';
+import 'chat/message_items.dart' show messageItemRefusal;
+import 'plain_error.dart' show redactToken;
 import 'platform.dart';
 import 'store.dart';
+import 'wire_frames.dart';
 
 /// A decision or reply sent from outside the session screen (toast, notch,
 /// OS notification action).
@@ -143,12 +147,14 @@ String payloadSession(Map<String, dynamic> payload) {
 /// session screen can't double-apply. A decision made for [requestId] is not
 /// sent once the session has moved on to another request. On desktop it is also
 /// shared with every other copy of the request, and true only once answered.
+/// [onRefused] hears why the service did not take it.
 Future<bool> quickSend({
   required DaemonClient client,
   required String session,
   required QuickAction action,
   String? requestId,
   Duration timeout = const Duration(seconds: 8),
+  void Function(String why)? onRefused,
 }) async {
   final decides = action is QuickApprove ||
       action is QuickApproveRule ||
@@ -158,7 +164,8 @@ Future<bool> quickSend({
       session: session,
       action: action,
       requestId: decides ? requestId : null,
-      timeout: timeout);
+      timeout: timeout,
+      onRefused: onRefused);
   if (kMobile || !decides || requestId == null || session.isEmpty) {
     return send();
   }
@@ -180,6 +187,7 @@ Future<bool> _sendOnce({
   required QuickAction action,
   required String? requestId,
   required Duration timeout,
+  void Function(String why)? onRefused,
 }) async {
   if (session.isEmpty) return false;
   final nonce =
@@ -195,18 +203,84 @@ Future<bool> _sendOnce({
       ...action.frame(nonce),
       if (requestId != null) 'request_id': requestId,
     }));
-    // Wait for the first server frame so the send is flushed before closing.
-    await ch.stream.first.timeout(timeout, onTimeout: () => null);
+    ch.sink.add('{"kind":"ping"}');
+    final refused = await _refusal(ch.stream, nonce, timeout);
     await ch.sink.close();
-    return true;
+    if (refused == null) return true;
+    onRefused?.call(refused);
+    return false;
   } catch (_) {
     return false;
   }
 }
 
+/// Why the service refused the input [nonce], or null once it seems taken.
+/// Nothing says an input was taken, so this waits for the answer to a ping and
+/// a moment more: a refusal can arrive just after it.
+Future<String?> _refusal(
+    Stream<dynamic> stream, String nonce, Duration timeout) async {
+  final done = Completer<String?>();
+  void taken() {
+    if (!done.isCompleted) done.complete(null);
+  }
+
+  final packed = PackedFrameAssembler();
+  final inflater = StreamInflater();
+  var heard = false;
+  Timer? wait = Timer(timeout, taken);
+  final sub = stream.listen((msg) {
+    if (!heard) {
+      heard = true;
+      wait?.cancel();
+      wait = Timer(const Duration(milliseconds: 1500), taken);
+    }
+    try {
+      List<int> bytes;
+      if (msg is List<int> && isPackedFrame(msg)) {
+        final frame = packed.add(msg);
+        if (frame == null || frame.gzip) return;
+        bytes = frame.stream ? inflater.inflate(frame.bytes) : frame.bytes;
+      } else {
+        bytes = msg is String ? utf8.encode(msg) : msg as List<int>;
+      }
+      // Only a session's own frames are this long.
+      if (bytes.length > 16384) return;
+      final j = decodeJsonBytes(Uint8List.fromList(bytes));
+      if (j is! Map) return;
+      if (j['wire'] == 'refused' && j['nonce'] == nonce) {
+        if (!done.isCompleted) done.complete(refusalWords(j['error'], j['code']));
+      } else if (j['wire'] == 'hb') {
+        wait?.cancel();
+        wait = Timer(const Duration(milliseconds: 400), taken);
+      }
+    } catch (_) {}
+  }, onError: (Object e) {
+    if (!done.isCompleted) done.completeError(e);
+  }, onDone: () {
+    if (heard) return taken();
+    if (!done.isCompleted) done.completeError(StateError('closed'));
+  });
+  try {
+    return await done.future;
+  } finally {
+    wait?.cancel();
+    unawaited(sub.cancel());
+  }
+}
+
+/// The service's reason for a refused input, as a sentence.
+String refusalWords(Object? error, [Object? code]) {
+  if (messageItemRefusal(code) case final words?) return words;
+  final said = redactToken('${error ?? ''}'.trim());
+  if (said.isEmpty) return 'Try again.';
+  return '${said[0].toUpperCase()}${said.substring(1)}'
+      '${RegExp(r'[.!?]$').hasMatch(said) ? '' : '.'}';
+}
+
 /// Payload-driven convenience used by every notification surface.
 Future<bool> quickSendForPayload(
-    Map<String, dynamic> payload, QuickAction action) async {
+    Map<String, dynamic> payload, QuickAction action,
+    {void Function(String why)? onRefused}) async {
   final instance = await resolveInstanceForPayload(payload);
   if (instance == null) return false;
   return quickSend(
@@ -214,5 +288,6 @@ Future<bool> quickSendForPayload(
     session: payloadSession(payload),
     action: action,
     requestId: approvalRequestId(payload['attention']),
+    onRefused: onRefused,
   );
 }

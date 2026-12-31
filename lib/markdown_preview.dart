@@ -1,6 +1,9 @@
 import 'package:flutter/painting.dart';
 
 import 'chat/attachment_model.dart';
+import 'chat/item_reader.dart' show messageItemTitle;
+import 'chat/message_items.dart'
+    show storedMessageItems, visibleMessageWords;
 import 'theme.dart';
 
 final _fence = RegExp(r'```[^\n]*\n?');
@@ -26,12 +29,22 @@ final _audioExt = RegExp(r'\.(m4a|mp3|wav|ogg|oga|opus|aac|flac|amr|3gp)$',
 
 String _count(int n, String one, String many) => n == 1 ? one : '$n $many';
 
+/// A message as one line: its words, or what came with it when there are none.
+String messageLine(String body, {Object? attachments, Object? meta}) {
+  final said = describeAttachments(body, field: attachments).trim();
+  if (said.isNotEmpty || meta == null) return said;
+  return [
+    for (final item in storedMessageItems(meta))
+      if (item.attach) messageItemTitle(item)
+  ].join(', ');
+}
+
 /// Daemon attachment and transcript markers as short labels
 /// ("Voice note · …", "Photo", "File report.pdf"). With [labels] false the
 /// markers are dropped and the labels only stand in for an empty text.
 /// [field] is the message's `attachments` field; markers stand in without it.
-String describeAttachments(String raw,
-    {bool labels = true, Object? field}) {
+String describeAttachments(String raw, {bool labels = true, Object? field}) {
+  raw = visibleMessageWords(raw);
   final listed = MessageAttachment.listFrom(field);
   if (listed.isEmpty &&
       !raw.contains('[attached ') &&

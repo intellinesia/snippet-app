@@ -13,6 +13,7 @@ import 'models.dart';
 import 'notch_home.dart';
 import 'notification_text.dart';
 import 'notifications.dart';
+import 'plain_error.dart' show thrownText;
 import 'platform.dart';
 import 'screens/lead/lead_state.dart'
     show
@@ -45,6 +46,7 @@ import 'session_quick_send.dart'
         QuickReply,
         quickSend,
         quickSendForPayload,
+        refusalWords,
         resolveInstanceForPayload;
 import 'markdown_preview.dart';
 import 'clock.dart';
@@ -162,7 +164,11 @@ class MacosNotch {
         }(),
       _ => null,
     };
-    if (send != null) await quickSendForPayload(data, send);
+    if (send == null) return;
+    var why = _notReached;
+    if (!await quickSendForPayload(data, send, onRefused: (w) => why = w)) {
+      _bannerNotSent(data, why);
+    }
   }
 
   static String? _notchCallKey;
@@ -255,6 +261,10 @@ class MacosNotch {
             if (decoded is! Map) return;
             final j = decoded.cast<String, dynamic>();
             final wire = j['wire'] as String? ?? 'snapshot';
+            if (wire == 'refused') {
+              _refused(j);
+              return;
+            }
             if (wire == 'stream') {
               final append = j['append'] == true;
               final chunk = (j['text'] as String?) ?? '';
@@ -453,8 +463,8 @@ class MacosNotch {
       }
       final messages = <Map<String, dynamic>>[];
       for (final e in events) {
-        final text =
-            describeAttachments(e.body, field: e.payload['attachments']).trim();
+        final text = messageLine(e.body,
+            attachments: e.payload['attachments'], meta: e.payload['meta']);
         if (text.isEmpty) continue;
         messages.add({
           'role': e.actorKind == 'human' ? 'user' : 'assistant',
@@ -464,7 +474,7 @@ class MacosNotch {
       _pushConversationUpdate(
         title: _activeTitle,
         status: 'idle',
-        messages: messages,
+        messages: [...messages, if (_problem != null) _problem!],
       );
     } catch (_) {}
   }
@@ -487,6 +497,10 @@ class MacosNotch {
           if (decoded is! Map) return;
           final j = decoded.cast<String, dynamic>();
           final wire = j['wire'] as String? ?? 'snapshot';
+          if (wire == 'refused') {
+            _refused(j);
+            return;
+          }
           if (wire == 'stream') {
             final append = j['append'] == true;
             final chunk = (j['text'] as String?) ?? '';
@@ -606,7 +620,9 @@ class MacosNotch {
           }
           continue;
         }
-        final text = _cleanUserText(raw);
+        final text = e['meta'] == null
+            ? _cleanUserText(raw)
+            : messageLine(raw, meta: e['meta']);
         if (text.isEmpty ||
             isAmbientResume(text) ||
             parseRoutingNote(text) != null ||
@@ -761,7 +777,7 @@ class MacosNotch {
     _pushConversationUpdate(
       title: _activeTitle,
       status: state.status,
-      messages: tail,
+      messages: [...tail, if (_problem != null) _problem!],
     );
   }
 
@@ -783,23 +799,73 @@ class MacosNotch {
     };
     final client = _activeClient ?? _defaultClient;
     final session = _activeSessionId ?? 'lead';
-    if (client != null) {
-      await quickSend(client: client, session: session, action: quickAction);
-    } else {
-      await quickSendForPayload({'session': session}, quickAction);
+    var why = _notReached;
+    void refused(String w) => why = w;
+    _problem = null;
+    final sent = client != null
+        ? await quickSend(
+            client: client,
+            session: session,
+            action: quickAction,
+            onRefused: refused)
+        : await quickSendForPayload({'session': session}, quickAction,
+            onRefused: refused);
+    if (!sent && session == (_activeSessionId ?? 'lead')) {
+      _notSent(text, why);
     }
   }
+
+  static const _notReached = 'Open Snippet to try again.';
+
+  /// The last thing written here that was not taken, until the next one.
+  static Map<String, dynamic>? _problem;
+
+  /// Replies on the open sockets, by nonce, until a refusal names one.
+  static final _replies = <String, String>{};
+
+  static void _notSent(String words, String why) {
+    _problem = {
+      'role': 'assistant',
+      'text': words.isEmpty ? 'Not sent. $why' : 'Not sent: "$words". $why',
+      'meta': '',
+      'type': 'message',
+    };
+    if (_activePeerAgentId != null) {
+      unawaited(_refreshAgentThread());
+    } else {
+      _emitSessionMessages();
+    }
+  }
+
+  static void _refused(Map<String, dynamic> j) {
+    final words = _replies.remove('${j['nonce']}');
+    if (words != null) _notSent(words, refusalWords(j['error'], j['code']));
+  }
+
+  static void _bannerNotSent(Map<String, dynamic> payload, String why) =>
+      showNotification(
+        title: '${payload['title'] ?? 'Snippet'}',
+        subtitle: 'Answer not sent. $why',
+        kind: 'error',
+        payload: {
+          for (final key in const ['url', 'name', 'session', 'title'])
+            if (payload[key] != null) key: payload[key],
+        },
+      );
 
   static Future<void> _sendReply(String text) async {
     unawaited(
         AmbientController.instance.voice.value?.stopNow() ?? Future.value());
     final client = _activeClient;
     final peerId = _activePeerAgentId;
+    _problem = null;
     if (client != null && peerId != null) {
       try {
         await client.sendAgentMessage(toAgentId: peerId, body: text);
         await _refreshAgentThread();
-      } catch (_) {}
+      } catch (e) {
+        if (peerId == _activePeerAgentId) _notSent(text, thrownText(e));
+      }
       return;
     }
 
@@ -811,6 +877,8 @@ class MacosNotch {
       final state =
           _activeSessionId == 'lead' ? _mcState : _activeState;
       final running = state?.status == 'running';
+      _replies[nonce] = text;
+      if (_replies.length > 20) _replies.remove(_replies.keys.first);
       if (running) {
         ch.sink.add(jsonEncode({
           'kind': 'queue',
@@ -824,6 +892,8 @@ class MacosNotch {
           'nonce': nonce,
         }));
       }
+    } else {
+      _notSent(text, _notReached);
     }
   }
 
@@ -843,6 +913,8 @@ class MacosNotch {
     _activeState = null;
     _activeRevision = 0;
     _liveStreamText = '';
+    _problem = null;
+    _replies.clear();
   }
 
   static void _pushConversationUpdate({

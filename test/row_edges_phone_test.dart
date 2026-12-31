@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/api.dart';
+import 'package:snippet/chat/message_body.dart';
+import 'package:snippet/chat/quiet_tile.dart';
 import 'package:snippet/chat/chat_style.dart' show ChatBubble, ChatBubbleRow;
 import 'package:snippet/chat/event_line.dart';
 import 'package:snippet/chat/fold_card.dart';
@@ -192,6 +195,72 @@ void main() {
     final longBubble = t.getRect(find.text(long));
     final longTag = t.getRect(find.byKey(const ValueKey('long')));
     expect(longTag.top, greaterThanOrEqualTo(longBubble.bottom));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('the round icons never cover an item\u2019s tile', (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    SharedPreferences.setMockInitialValues({});
+    t.view.devicePixelRatio = 2;
+    t.view.physicalSize = const Size(786, 1400);
+    addTearDown(t.view.reset);
+    const meta = [
+      {'id': 'n', 'kind': 'note', 'title': 'What I checked', 'attach': true}
+    ];
+    const body = 'Done.';
+    final origin = GlobalKey();
+    await t.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 40, 16, 0),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              key: origin,
+              width: _width,
+              child: ChatBubbleRow(
+                mine: false,
+                trailingText: bubbleWidthText(body, meta: meta),
+                trailing: PhoneRunTag(
+                    key: const ValueKey('icons'),
+                    steps: [
+                      for (final tool in ['bash', 'read', 'edit', 'grep', 'web_fetch'])
+                        _step(tool, fail: tool == 'bash')
+                    ], notes: const [
+                      (
+                        key: 'n',
+                        agentId: 'duke',
+                        body: 'Rows are tighter',
+                        outbound: false,
+                        urgent: false,
+                      )
+                    ]),
+                child: ChatMessageWithAttachments(
+                  client: DaemonClient('http://edges', 't'),
+                  body: body,
+                  mine: false,
+                  meta: meta,
+                  eventId: 'e1',
+                  wrapText: (child) =>
+                      ChatBubble(mine: false, hug: body, child: child),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await t.pump(const Duration(milliseconds: 300));
+    final tile = t.getRect(find.byType(QuietTile));
+    final icons = t.getRect(find.byKey(const ValueKey('icons')));
+    final dots = find.byType(StepDot);
+    expect(dots, findsWidgets);
+    for (var i = 0; i < dots.evaluate().length; i++) {
+      expect(tile.overlaps(t.getRect(dots.at(i))), isFalse, reason: 'icon $i');
+    }
+    expect(tile.left, closeTo(t.getTopLeft(find.byKey(origin)).dx, 0.5));
+    expect(icons.right, closeTo(t.getTopRight(find.byKey(origin)).dx, 0.5));
     debugDefaultTargetPlatformOverride = null;
   });
 }

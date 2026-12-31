@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../chat/message_items.dart' show visibleMessageWords;
 import '../desk/desk_tip.dart';
 import '../tap_detector.dart' show HitArea;
 
@@ -76,7 +77,7 @@ class ComposerCard extends StatefulWidget {
     if (draft.isEmpty) return false;
     if (draft.contains('\n')) return true;
     final p = TextPainter(
-      text: TextSpan(text: draft, style: fieldStyle),
+      text: TextSpan(text: visibleMessageWords(draft), style: fieldStyle),
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
@@ -89,7 +90,7 @@ class ComposerCard extends StatefulWidget {
     if (width < 380) return true;
     if (draft.isEmpty || draft.contains('\n')) return false;
     final p = TextPainter(
-      text: TextSpan(text: draft, style: fieldStyle),
+      text: TextSpan(text: visibleMessageWords(draft), style: fieldStyle),
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout();

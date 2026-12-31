@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 
 import '../ambient/hold.dart';
 import '../api.dart';
+import '../chat/message_items.dart' show MessageUpload;
 import '../diagnostics.dart';
 import '../drafts.dart';
 import '../media_views.dart';
@@ -58,7 +59,7 @@ class VoiceNoteController extends ChangeNotifier {
   Future<void>? _stopping;
 
   /// The take's upload, started as soon as recording stops so Send is instant.
-  Future<String>? _takeUpload;
+  Future<MessageUpload>? _takeUpload;
   String? _takeName;
   VoidCallback? _aside;
 
@@ -80,7 +81,7 @@ class VoiceNoteController extends ChangeNotifier {
   String? get takeName => _takeName;
 
   /// The upload begun when the take stopped, so a leaving screen can keep it.
-  Future<String>? get takeUpload => isReviewing ? _takeUpload : null;
+  Future<MessageUpload>? get takeUpload => isReviewing ? _takeUpload : null;
 
   /// Leaving with a take under review: its upload joins [draftKey]'s draft.
   void keepInDraft(String draftKey) {
@@ -92,12 +93,16 @@ class VoiceNoteController extends ChangeNotifier {
       Drafts.instance.addAttachment(
           draftKey,
           DraftAttachment(
-              name: name, isAudio: true, voiceNote: true, remotePath: remote));
+              name: name,
+              isAudio: true,
+              voiceNote: true,
+              remotePath: remote.path,
+              uploadRef: remote.ref));
     }).catchError((_) {}));
   }
 
   /// Upload [bytes] as [name], reusing the upload begun at stop for this take.
-  Future<String> uploadTake(Uint8List bytes, String name,
+  Future<MessageUpload> uploadTake(Uint8List bytes, String name,
       {void Function(double sent)? onProgress}) async {
     final early = name == _takeName ? _takeUpload : null;
     if (early != null) {
@@ -105,8 +110,10 @@ class VoiceNoteController extends ChangeNotifier {
         return await Diag.span('upload (started early)', () => early);
       } catch (_) {}
     }
-    return Diag.span('upload ${bytes.length}B',
-        () => client.uploadFile(bytes, name: name, onProgress: onProgress));
+    return Diag.span(
+        'upload ${bytes.length}B',
+        () => client.uploadMessageFile(bytes,
+            name: name, onProgress: onProgress));
   }
 
   @visibleForTesting
@@ -342,7 +349,7 @@ class VoiceNoteController extends ChangeNotifier {
     final name =
         'voice-${DateTime.now().microsecondsSinceEpoch}.$voiceNoteExtension';
     _takeName = name;
-    final upload = client.uploadFile(bytes, name: name);
+    final upload = client.uploadMessageFile(bytes, name: name);
     upload.ignore();
     _takeUpload = upload;
     Diag.crumb('take upload started ${bytes.length}B');

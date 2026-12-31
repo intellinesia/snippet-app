@@ -24,6 +24,7 @@ import 'models.dart';
 import 'wake_models.dart';
 import 'open_threads/open_thread.dart';
 import 'chat/attachment_model.dart';
+import 'chat/message_items.dart';
 import 'chat/unsend.dart';
 import 'github_models.dart';
 import 'reach_models.dart';
@@ -311,12 +312,52 @@ class DaemonClient {
     return FileContent.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// Opens one item of a message. Access is checked again on every read.
+  /// Without [bytes] a file only says where it is, so a large one is not
+  /// fetched just to be named.
+  Future<MessageItemContent> readMessageItem(String ownerId, String itemId,
+      {bool bytes = true}) async {
+    final r = await _get(_uri('/coordination/messages/'
+        '${Uri.encodeComponent(ownerId)}/items/${Uri.encodeComponent(itemId)}'));
+    if (r.statusCode == 404) throw const MessageItemGone();
+    if (r.statusCode != 200) throw _err('open item', r);
+    final json = jsonDecode(r.body) as Map<String, dynamic>;
+    if (json['md'] case final String words) {
+      return MessageItemContent(utf8.encode(words), 'text/markdown');
+    }
+    if (json['file'] case {'path': final String path, 'mime': final String mime}) {
+      return MessageItemContent(
+          bytes ? await downloadFile(path) : const [], mime,
+          path: path);
+    }
+    throw UnsupportedError('No text or file in item $itemId');
+  }
+
+  /// Uploads a file for a message. The ref is the service's own name for it,
+  /// missing from one that cannot take items yet.
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+      {String? name, void Function(double sent)? onProgress}) async {
+    final json = await _upload(bytes, name: name, onProgress: onProgress);
+    final ref = json['ref'];
+    return (
+      path: json['path'] as String,
+      ref: ref is String && isUploadRef(ref) ? ref : null,
+    );
+  }
+
   /// The current message attachments are uploaded before send; audio is
   /// transcribed by the daemon after the message arrives.
   /// Upload [bytes]. With [dir] set, saves into that directory under [name]
   /// (file-explorer upload); otherwise a temp path (chat attachment).
   /// [onProgress] receives the share handed to the network, 0 to 1.
   Future<String> uploadFile(List<int> bytes,
+          {String? name,
+          String? dir,
+          void Function(double sent)? onProgress}) async =>
+      (await _upload(bytes,
+          name: name, dir: dir, onProgress: onProgress))['path'] as String;
+
+  Future<Map<String, dynamic>> _upload(List<int> bytes,
       {String? name,
       String? dir,
       void Function(double sent)? onProgress}) async {
@@ -335,7 +376,7 @@ class DaemonClient {
                 _uri('/fs/upload'), utf8.encode(payload), onProgress)
             .timeout(_long);
     if (r.statusCode != 200) throw _err('upload', r);
-    return (jsonDecode(r.body) as Map<String, dynamic>)['path'] as String;
+    return jsonDecode(r.body) as Map<String, dynamic>;
   }
 
   Future<http.Response> _postCounted(
@@ -1192,15 +1233,20 @@ class DaemonClient {
   }
 
   /// POST /session/handoff — pass the session to [toAgent]. Returns
-  /// `{session, from, to, pending}`; `pending` means it applies at turn end.
+  /// `{id, session, from, to, pending}`; `pending` means it applies at turn
+  /// end. A retry under the same [idempotencyKey] hands over once.
   Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
-      {String? note}) async {
+      {String? note,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     final r = await _post(_uri('/session/handoff'),
         headers: _json,
         body: jsonEncode({
           'session': session,
           'to_agent': toAgent,
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          ...sentAttachments(items),
+          if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
         }),
         timeout: _long);
     if (r.statusCode != 200) throw _err('hand off session', r);
@@ -2457,8 +2503,7 @@ class DaemonClient {
       'to_kind': 'agent',
       'to_id': toAgentId,
       'body': body,
-      if (attachments.isNotEmpty)
-        'attachments': [for (final a in attachments) a.toSend()],
+      ...sentAttachments(attachments),
     };
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       payload['idempotency_key'] = idempotencyKey;
@@ -2681,8 +2726,7 @@ class DaemonClient {
       'actor_id': actorId,
       'body': body,
       if (to.isNotEmpty) 'to': to,
-      if (attachments.isNotEmpty)
-        'attachments': [for (final a in attachments) a.toSend()],
+      ...sentAttachments(attachments),
     };
     if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
       payload['idempotency_key'] = idempotencyKey;
@@ -2829,8 +2873,7 @@ class DaemonClient {
       headers: _json,
       body: jsonEncode({
         'body': body,
-        if (attachments.isNotEmpty)
-          'attachments': [for (final a in attachments) a.toSend()],
+        ...sentAttachments(attachments),
         if (mentions != null && mentions.isNotEmpty) 'mentions': mentions,
         if (inReplyTo != null && inReplyTo.isNotEmpty) 'in_reply_to': inReplyTo,
         if (reaction != null && reaction.isNotEmpty) 'reaction': reaction,
@@ -3340,7 +3383,9 @@ class DaemonClient {
   static String errorDetail(String body) {
     try {
       final j = jsonDecode(body);
-      if (j is Map && j['error'] is String) return j['error'] as String;
+      if (j is Map && j['error'] is String) {
+        return messageItemRefusal(j['error']) ?? j['error'] as String;
+      }
     } catch (_) {}
     return body.trim();
   }

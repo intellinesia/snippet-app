@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/session_fork.dart';
 import 'package:snippet/screens/session_handoff.dart';
@@ -24,7 +25,9 @@ class _Client extends DaemonClient {
   Future<List<SessionInfo>> sessions({String? folder, int? limit}) async => [];
   @override
   Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
-      {String? note}) async {
+      {String? note,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     handed = toAgent;
     return {};
   }

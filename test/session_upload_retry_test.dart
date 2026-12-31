@@ -7,17 +7,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/chat_composer.dart';
+import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/screens/session_rail.dart'
     show sessionRailCollapsed, sessionRailFloating;
 import 'package:snippet/theme.dart';
+import 'package:snippet/toast.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'support/temp_dir.dart';
+import 'support/uploads.dart';
 
 class _FakeSocket extends StreamChannelMixin implements WebSocketChannel {
   final controller = StreamController<dynamic>.broadcast();
@@ -74,22 +78,21 @@ class _UploadDaemon extends DaemonClient {
   static const base = 'http://127.0.0.1:9090';
   final uploads = <String>[];
   final failures = <String>{};
-  final controlled = <Completer<String>>[];
+  final controlled = <Completer<MessageUpload>>[];
   bool pauseUploads = false;
 
   @override
-  Future<String> uploadFile(List<int> bytes, {String? name,
-      String? dir,
-      void Function(double sent)? onProgress}) {
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+      {String? name, void Function(double sent)? onProgress}) {
     final n = name ?? 'unnamed';
     uploads.add(n);
     if (pauseUploads) {
-      final c = Completer<String>();
+      final c = Completer<MessageUpload>();
       controlled.add(c);
       return c.future;
     }
     if (failures.contains(n)) return Future.error(StateError('upload failed'));
-    return Future.value('/uploads/$n');
+    return Future.value(uploadedAt('/uploads/$n'));
   }
 }
 
@@ -179,6 +182,145 @@ dynamic _sessionState(WidgetTester tester) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  for (final how in ['queue', 'steer']) {
+    testWidgets('a refused message goes back to the box, files too ($how)',
+        (tester) async {
+      resetToastsForTest();
+      final id = 'refused-$how';
+      Drafts.instance.save(
+          _key(id),
+          const Draft(text: 'Read this', attachments: [
+            DraftAttachment(
+                name: 'a.txt',
+                itemId: 'file1',
+                remotePath: '/uploads/a.txt',
+                uploadRef: 'upload:a.txt'),
+          ]),
+          now: true);
+      final socket =
+          await _pumpSession(tester, client: _UploadDaemon(), sessionId: id);
+      socket.pushRunning(id);
+      await tester.pump();
+      final composer = tester.widget<ChatComposer>(find.byType(ChatComposer));
+      how == 'queue' ? composer.onSend() : composer.onSteer!();
+      await tester.pump();
+      final sent = _chatFrames(socket).single;
+      expect(composer.input.text, isEmpty);
+      final refusal = jsonEncode({
+        'wire': 'refused',
+        'input': sent['kind'],
+        'nonce': sent['nonce'],
+        'error': 'session workspace is unavailable',
+      });
+      socket.controller.add(refusal);
+      await tester.pump();
+      await tester.pump();
+      expect(composer.input.text, 'Read this');
+      expect(_sessionState(tester).debugFileAttachmentCount, 1);
+      expect(find.text('Not sent. Session workspace is unavailable.'),
+          findsOneWidget);
+
+      // Said twice, put back once.
+      socket.controller.add(refusal);
+      await tester.pump();
+      await tester.pump();
+      expect(composer.input.text, 'Read this');
+      await tester.pump(const Duration(seconds: 6));
+      await _disposeSession(tester);
+    });
+  }
+
+  testWidgets('a refused message whose item id is taken by now keeps both',
+      (tester) async {
+    const id = 'refused-clash';
+    Drafts.instance.save(
+        _key(id),
+        const Draft(text: 'See [the plan](meta:item1)', attachments: [
+          DraftAttachment(name: 'Plan', itemId: 'item1', item: {
+            'id': 'item1',
+            'title': 'Plan',
+            'md': 'one',
+          }),
+        ]),
+        now: true);
+    final socket =
+        await _pumpSession(tester, client: _UploadDaemon(), sessionId: id);
+    socket.pushRunning(id);
+    await tester.pump();
+    final tray = tester
+        .widget<MessageItemStrip>(find.byType(MessageItemStrip))
+        .attachments;
+    final composer = tester.widget<ChatComposer>(find.byType(ChatComposer));
+    composer.onSend();
+    await tester.pump();
+    final sent = _chatFrames(socket).single;
+    tray.addItem(const MessageItem(id: 'item1', title: 'Later', md: 'two'));
+    socket.controller.add(jsonEncode({
+      'wire': 'refused',
+      'input': sent['kind'],
+      'nonce': sent['nonce'],
+      'error': 'no',
+    }));
+    await tester.pump();
+    await tester.pump();
+    final items = tray.items;
+    expect([for (final a in items) a.itemId], ['item1', 'item2']);
+    expect(composer.input.text, 'See [the plan](meta:item2)');
+    expect(items.last.item!.md, 'one');
+    await tester.pump(const Duration(seconds: 6));
+    await _disposeSession(tester);
+  });
+
+  for (final steer in [false, true]) {
+    testWidgets(
+        'a reconnect resends ${steer ? 'a steer' : 'a message with its items'}',
+        (tester) async {
+      final id = 'resend-$steer';
+      Drafts.instance.save(
+          _key(id),
+          const Draft(text: 'Read this', attachments: [
+            DraftAttachment(
+                name: 'a.txt',
+                itemId: 'file1',
+                remotePath: '/uploads/a.txt',
+                uploadRef: 'upload:a.txt'),
+          ]),
+          now: true);
+      final first =
+          await _pumpSession(tester, client: _UploadDaemon(), sessionId: id);
+      void push(_FakeSocket socket, String status) =>
+          socket.controller.add(jsonEncode({
+            'wire': 'snapshot',
+            'session_id': id,
+            'status': status,
+            'events': [],
+          }));
+      push(first, steer ? 'running' : 'idle');
+      await tester.pump();
+      final composer = tester.widget<ChatComposer>(find.byType(ChatComposer));
+      steer ? composer.onSteer!() : composer.onSend();
+      await tester.pump();
+      final sent = _chatFrames(first).single;
+
+      final second = _FakeSocket();
+      DaemonClient.wsConnector =
+          (uri, {connectTimeout, pingInterval}) => second;
+      await first.controller.close();
+      await tester.pump(const Duration(seconds: 5));
+      // The turn ended while the line was down.
+      push(second, 'idle');
+      await tester.pump();
+      await tester.pump();
+
+      final again = _chatFrames(second).single;
+      expect(again['kind'], 'user_message');
+      expect(again['value'], 'Read this');
+      expect(again['nonce'], sent['nonce']);
+      expect(again['meta'], sent['meta']);
+      await _disposeSession(tester);
+    });
+  }
+
   testWidgets(
       'a restored failed upload retries from its local file and then sends',
       (tester) async {
@@ -216,9 +358,8 @@ void main() {
     tester.widget<ChatComposer>(find.byType(ChatComposer)).onSend();
     await tester.pump();
     final sent = _chatFrames(socket).single;
-    expect(sent['attachments'], [
-      {'path': '/uploads/report.txt'},
-    ]);
+    expect(sent.containsKey('attachments'), isFalse);
+    expect((sent['meta'] as List).single['ref'], 'upload:report.txt');
     await _disposeSession(tester);
   });
 
@@ -289,7 +430,7 @@ void main() {
 
       await _disposeSession(tester);
       if (success) {
-        daemon.controlled.single.complete('/uploads/late.txt');
+        daemon.controlled.single.complete(uploadedAt('/uploads/late.txt'));
       } else {
         daemon.controlled.single.completeError(StateError('upload failed'));
       }
@@ -404,7 +545,7 @@ void main() {
         }
         expect(Drafts.instance.of(_key(id)), isNull);
 
-        daemon.controlled.single.complete('/uploads/take.m4a');
+        daemon.controlled.single.complete(uploadedAt('/uploads/take.m4a'));
         await tester.pump();
         final kept = Drafts.instance.of(_key(id))!.attachments.single;
         expect(kept.voiceNote, isTrue);

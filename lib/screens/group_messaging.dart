@@ -19,6 +19,8 @@ import '../mobile_kit.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../chat/message_items.dart' show visibleMessageWords;
+import '../composer/message_item_strip.dart';
 import '../open_threads/open_thread.dart' show RequestKeys;
 import '../open_threads/track_message.dart';
 import '../chat/choices.dart';
@@ -1094,7 +1096,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   late GroupSummary _group = widget.group;
   late final Swr<List<CoordinationEvent>> _thread;
-  final _input = TextEditingController();
+  final _input = MessageItemInput();
   final _inputFocus = FocusNode();
   final _scroll = AnchoredScrollController();
   final ChatBottomTracker _bottom = ChatBottomTracker();
@@ -1626,19 +1628,32 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     String? reaction,
     bool remove = false,
     List<MessageAttachment> attachments = const [],
-  }) =>
-      _groupPostKeys.take(
-        slot,
-        jsonEncode([
-          widget.group.id,
-          body,
-          mentions,
-          inReplyTo,
-          reaction,
-          remove,
-          [for (final attachment in attachments) attachment.toSend()],
-        ]),
-      );
+  }) {
+    final signature = jsonEncode([
+      widget.group.id,
+      body,
+      mentions,
+      inReplyTo,
+      reaction,
+      remove,
+      [for (final attachment in attachments) attachment.toSend()],
+    ]);
+    if (slot == 'composer') {
+      if (Drafts.instance.attempt(_kit.draftKey, signature)
+          case final before?) {
+        _groupPostKeys.resume(slot, signature, before);
+      }
+    }
+    return _groupPostKeys.take(slot, signature);
+  }
+
+  /// The draft may be sent again after a restart, under the same key.
+  void _keepAttempt(String key) {
+    if (_groupPostKeys.held('composer') case (final signature, final used)
+        when used == key) {
+      Drafts.instance.keepAttempt(_kit.draftKey, signature, used);
+    }
+  }
 
   Future<CoordinationEvent> _postGroup(
     String slot, {
@@ -1672,6 +1687,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       idempotencyKey: key,
     );
     _groupPostKeys.settle(slot, key: key);
+    if (slot == 'composer') Drafts.instance.settleAttempt(_kit.draftKey);
     return result;
   }
 
@@ -1707,7 +1723,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         if (replyWords.isNotEmpty) quoteWords(replyWords),
         _attachments.bodyWith(typed),
       ].join('\n\n');
-      final files = _attachments.outgoing();
+      if (!_attachments.checkMessage(body)) return;
+      final files = _attachments.outgoing(body);
       final mentions = extractGroupMentions(_input.text, _mentionIds);
       failBody = body;
       failMentions = mentions.isEmpty ? null : mentions;
@@ -1729,11 +1746,13 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         'actor_kind': 'human',
         'actor_id': 'human',
         'payload': {
-          // What the daemon will echo: the body plus its canonical marker.
-          'body': [if (body.isNotEmpty) body, for (final a in files) a.marker]
-              .join('\n\n'),
-          if (files.isNotEmpty)
-            'attachments': [for (final a in files) a.toJson()],
+          'body': body,
+          if (files.isNotEmpty) 'meta': [for (final a in files) a.toSend()],
+          if (files.any((a) => a.isVisibleFile))
+            'attachments': [
+              for (final a in files)
+                if (a.isVisibleFile) a.toJson()
+            ],
           if (replyId != null && replyId.isNotEmpty) ...{
             'reply_to': replyId,
             'in_reply_to': replyId,
@@ -1794,6 +1813,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               replyWords: replyWords,
             ));
       } else if (!mounted && !kMobile && key != null) {
+        _keepAttempt(key);
         Drafts.instance.putBack(
             draftKey, Draft(text: typed, attachments: sentAttachments));
       }
@@ -1816,6 +1836,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         idempotencyKey: m.key,
       );
       _groupPostKeys.settle('composer', key: m.key);
+      Drafts.instance.settleAttempt(_kit.draftKey);
       if (ev.eventId.isNotEmpty) _flightAlias[ev.eventId] = localId;
       if (!mounted) return;
       _pending.removeWhere((p) => p.eventId == localId);
@@ -1860,6 +1881,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       }
       if (_attachments.isEmpty) _attachments.restore(m.draft.attachments);
     } else {
+      _keepAttempt(m.key);
       _kit.putBack(m.draft);
     }
     _inputFocus.requestFocus();
@@ -2609,6 +2631,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     Widget buildContent({bool withQuote = true}) =>
         card ??
         ChatMessageWithAttachments(
+          meta: e.payload['meta'],
+          eventId: e.eventId,
           client: widget.client,
           body: msg?.text ??
               stripHarnessEnvelopes(e.payload['body'] is String
@@ -2678,6 +2702,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                     : null,
                 onInfo: () => showGroupMessageInfo(
                   context,
+                  client: widget.client,
                   event: e,
                   agentName: _agentName,
                 ),
@@ -2687,7 +2712,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 builder: (_, __, bubbleKey) => _rowFor(
                   card: card,
                   mine: mine,
-                  trailingText: e.body,
+                  trailingText: bubbleWidthText(e.body,
+                      attachments: e.payload['attachments'],
+                      meta: e.payload['meta']),
                   trailing: marks == null || mine
                       ? null
                       : PhoneRunTag(
@@ -2743,7 +2770,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   static String _quoteText(CoordinationEvent e) {
     final title = e.payload['title'];
     final text = title is String && title.trim().isNotEmpty
-        ? title.trim()
+        ? visibleMessageWords(title.trim())
         : quotePreviewText(e.body, field: e.payload['attachments']);
     return text.characters.length > 80
         ? '${text.characters.take(80)}\u2026'
@@ -2779,6 +2806,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   }) {
     final content = card ??
         ChatMessageWithAttachments(
+          meta: e.payload['meta'],
+          eventId: e.eventId,
           client: widget.client,
           body: body,
           draft: !mine && e.payload['is_draft'] == true,
@@ -2812,8 +2841,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 ? () => unawaited(trackMessage(context,
                     client: widget.client, event: e, nameOf: _agentName))
                 : null,
-            onInfo: () =>
-                showGroupMessageInfo(context, event: e, agentName: _agentName),
+            onInfo: () => showGroupMessageInfo(context,
+                client: widget.client, event: e, agentName: _agentName),
             builder: (_, __, bubbleKey) => ReaderBubble(
                 key: bubbleKey,
                 mine: mine,
@@ -3034,7 +3063,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
               ],
               attachments: () => _attachments.isNotEmpty
                   ? _attachments.buildBar(context,
-                      onInsertText: _kit.putBackText)
+                      input: _input, onInsertText: _kit.putBackText)
                   : null,
               onAttach: () => unawaited(_attachments.pickFromSheet(context)),
         onAttachPhotos: () =>

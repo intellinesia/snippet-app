@@ -178,7 +178,9 @@ class _Sink implements WebSocketSink {
   _Sink(this.channel);
   final _Channel channel;
   @override
-  void add(dynamic data) => channel.sent.add(data);
+  void add(dynamic data) {
+    if (data != '{"kind":"ping"}') channel.sent.add(data);
+  }
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

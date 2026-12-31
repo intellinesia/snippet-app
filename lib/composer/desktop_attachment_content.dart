@@ -22,6 +22,7 @@ class DesktopAttachmentContent extends StatelessWidget {
 }
 
 String attachmentIcon(ComposerAttachmentTile tile) {
+  if (tile.icon case final icon?) return icon;
   if (tile.pastedText != null) return 'file-text';
   final kind = tile.isAudio || tile.voiceNote
       ? MediaKind.audio

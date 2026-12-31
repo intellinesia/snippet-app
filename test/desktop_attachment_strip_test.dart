@@ -159,6 +159,37 @@ void main() {
       }
     });
   }
+  testWidgets('a picture is as tall as a file, with its remove button in line',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    try {
+      await t.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+              body: ComposerAttachmentBar(tiles: [
+            for (final name in ['a.png', 'b.pdf'])
+              ComposerAttachmentTile(
+                  name: name,
+                  isAudio: false,
+                  isImage: name == 'a.png',
+                  uploading: false,
+                  onOpen: () {},
+                  onRemove: () {})
+          ]))));
+      await t.pumpAndSettle();
+      final tiles = find.byType(ComposerAttachmentTile);
+      Rect remove(String name) => t.getRect(find.byWidgetPredicate(
+          (w) => w is DeskPress && w.label == 'Remove $name'));
+      for (final (i, name) in ['a.png', 'b.pdf'].indexed) {
+        final tile = t.getRect(tiles.at(i));
+        expect(tile.height, 32);
+        expect(tile.right - remove(name).right, 2);
+        expect(remove(name).center.dy, tile.center.dy);
+      }
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
   testWidgets(
       'a full tray does not discard the recording when a file is removed',
       (t) async {

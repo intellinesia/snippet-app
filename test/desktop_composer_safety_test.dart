@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart' hide testWidgets;
 import 'package:flutter_test/flutter_test.dart' as ft show testWidgets;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/message_items.dart' show MessageUpload;
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/composer/composer_queue.dart';
@@ -19,6 +20,8 @@ import 'package:snippet/toast.dart';
 import 'package:snippet/widgets.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
+
+import 'support/uploads.dart';
 
 // What the message box sends, and what it keeps when it cannot.
 
@@ -51,12 +54,25 @@ void testWidgets(String name, Future<void> Function(WidgetTester) body,
 
 const _url = 'http://127.0.0.1:9090';
 
+/// Reads a stored file and takes it again under a new name.
+class _Files extends DaemonClient {
+  _Files() : super(_url, 't');
+
+  @override
+  Future<Uint8List> downloadFile(String path) async => Uint8List(1);
+
+  @override
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+          {String? name, void Function(double sent)? onProgress}) async =>
+      uploadedAt('/u/again-$name');
+}
+
 Future<void> _open(WidgetTester t, String id, {String status = 'running'}) async {
   await t.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
     home: SessionScreen(
         key: ValueKey(id),
-        client: DaemonClient(_url, 't'),
+        client: _Files(),
         sessionId: id,
         title: 'Fix',
         embedded: true),
@@ -274,7 +290,10 @@ void main() {
         key,
         Draft(text: 'see these', attachments: [
           for (var i = 0; i < files; i++)
-            DraftAttachment(name: '$i.csv', remotePath: '/u/$i.csv')
+            DraftAttachment(
+                name: '$i.csv',
+                remotePath: '/u/$i.csv',
+                uploadRef: 'upload:$i.csv')
         ]));
     addTearDown(() => Drafts.instance.save(key, const Draft()));
     draft(2);
@@ -295,10 +314,8 @@ void main() {
     ], ['0.csv', '1.csv']);
     expect(_attach.sent.last['kind'], 'unqueue');
     await _enter(t);
-    expect(_attach.sent.last['attachments'], [
-      {'path': '/u/0.csv'},
-      {'path': '/u/1.csv'},
-    ]);
+    expect([for (final item in _attach.sent.last['meta'] as List) item['ref']],
+        ['upload:0.csv', 'upload:1.csv']);
   });
 
   testWidgets('a phone edit brings back files and keeps what is being written',

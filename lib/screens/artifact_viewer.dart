@@ -1488,7 +1488,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
       case 'image':
         return _image(v);
       case 'csv':
-        return _textBody(v, (text) => _CsvTable(text: text));
+        return _textBody(v, (text) => CsvTable(text: text));
       case 'code':
         return _sourceView(v);
       case 'svg':
@@ -1508,7 +1508,7 @@ class _ArtifactViewerState extends State<ArtifactViewer> {
     final name = v.entry.isNotEmpty ? v.entry : v.source;
     final ext = _ext(name);
     if (ext == 'md' || ext == 'markdown' || ext == 'mdx') return _markdown(v);
-    if (ext == 'csv') return _textBody(v, (text) => _CsvTable(text: text));
+    if (ext == 'csv') return _textBody(v, (text) => CsvTable(text: text));
     if (ext == 'svg') return _svg(uri);
     if (ext == 'html' || ext == 'htm') return _web(v, uri);
     switch (mediaKindOf(name)) {
@@ -1796,8 +1796,8 @@ class _WebPreviewState extends State<_WebPreview> {
   }
 }
 
-class _CsvTable extends StatelessWidget {
-  const _CsvTable({required this.text});
+class CsvTable extends StatelessWidget {
+  const CsvTable({required this.text});
   final String text;
 
   List<List<String>> _rows() {

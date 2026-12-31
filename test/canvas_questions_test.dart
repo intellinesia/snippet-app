@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/canvas/canvas_desk.dart';
 import 'package:snippet/canvas/canvas_models.dart';
 import 'package:snippet/canvas/canvas_threads.dart';
@@ -63,7 +64,9 @@ class _Threads extends EmptyCanvasClient {
       String? elId,
       required double dx,
       required double dy,
-      required String text}) async {
+      required String text,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     if (down) throw StateError('offline');
     final pin = _pin('mine', [_say('user', text)]);
     pins.add(pin);
@@ -72,7 +75,11 @@ class _Threads extends EmptyCanvasClient {
 
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply, String? text}) async {
+      {String? status,
+      String? reply,
+      String? text,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     if (down) throw StateError('offline');
     final i = pins.indexWhere((p) => p.id == pinId);
     final p = pins[i];

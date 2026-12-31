@@ -415,7 +415,7 @@ void main() {
 
       await t.tap(find.text('Always allow'));
       await t.pump(const Duration(milliseconds: 50));
-      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(const Duration(seconds: 2));
 
       final sent = _sentKinds(ch).single;
       expect(sent['kind'], 'approve_rule');
@@ -464,7 +464,9 @@ class _Socket extends StreamChannelMixin implements WebSocketChannel {
 class _Sink implements WebSocketSink {
   final sent = <dynamic>[];
   @override
-  void add(dynamic data) => sent.add(data);
+  void add(dynamic data) {
+    if (data != '{"kind":"ping"}') sent.add(data);
+  }
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

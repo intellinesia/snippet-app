@@ -1,3 +1,4 @@
+import '../message_items.dart' show hasAttachedItem;
 import '../../task_reason.dart' show taskVerdictLine;
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../message_reactions.dart'
@@ -172,6 +173,7 @@ bool _visible(
   if (isReactionEvent(e) || isQuestionAnswerEcho(e)) return false;
   return card ||
       e.body.isNotEmpty ||
+      hasAttachedItem(e.payload['meta']) ||
       system(e) != null ||
       eventChoices(e).isNotEmpty;
 }

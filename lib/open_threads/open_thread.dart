@@ -317,9 +317,16 @@ class RequestKeys {
     return key;
   }
 
+  /// Goes on with a key from before a restart.
+  void resume(String id, String signature, String key) =>
+      _live[id] = (signature, key);
+
   void settle(String id, {String? key}) {
     if (key == null || _live[id]?.$2 == key) _live.remove(id);
   }
+
+  /// The unsettled send in [id]: what it carried, and its key.
+  (String, String)? held(String id) => _live[id];
 
   bool holds(String id) => _live.containsKey(id);
 }

@@ -1,6 +1,7 @@
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../message_reactions.dart' show ReactionGroup;
 import '../../models.dart' show CoordinationEvent;
+import '../message_items.dart' show visibleMessageWords;
 
 /// Which payload card an agent event renders as, in precedence order.
 enum ThreadCardKind {
@@ -42,7 +43,7 @@ class ForwardedQuote {
       place: where.startsWith('group:')
           ? 'group'
           : (where.startsWith('task:') ? 'task room' : ''),
-      text: text,
+      text: visibleMessageWords(text),
     );
   }
 }

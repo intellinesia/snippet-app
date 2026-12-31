@@ -9,15 +9,22 @@ import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/toast.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// A question answer the session never gets has to come back as it was given.
 void main() {
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.linux]) {
-    testWidgets('a lost answer is sent again as picked, ${platform.name}',
+  for (final (platform, refused) in [
+    for (final p in [TargetPlatform.iOS, TargetPlatform.linux])
+      for (final r in [false, true]) (p, r)
+  ]) {
+    testWidgets(
+        'a ${refused ? 'refused' : 'lost'} answer is sent again as picked, '
+        '${platform.name}',
         (tester) async {
       debugDefaultTargetPlatformOverride = platform;
+      resetToastsForTest();
       SharedPreferences.setMockInitialValues({});
       final sockets = <_Socket>[];
       DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
@@ -74,11 +81,14 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
       final answers = <String>[];
+      Object? nonce;
       void listen() {
         for (final s in sockets) {
           for (final frame in (s.sink as _Sink).sent) {
             final m = jsonDecode(frame as String) as Map;
-            if (m['kind'] == 'answer') answers.add('${m['value']}');
+            if (m['kind'] != 'answer') continue;
+            answers.add('${m['value']}');
+            nonce = m['nonce'];
           }
           (s.sink as _Sink).sent.clear();
         }
@@ -101,8 +111,25 @@ void main() {
       }
       expect(answers, ['Which deployment target?\n→ Production (prod)']);
 
-      for (var i = 0; i < 20; i++) {
-        await tester.pump(const Duration(seconds: 1));
+      if (refused) {
+        sockets
+            .lastWhere((s) => s.uri.path.contains('attach'))
+            .controller
+            .add(jsonEncode({
+              'wire': 'refused',
+              'input': 'answer',
+              'nonce': nonce,
+              'error': 'cannot read session metadata',
+            }));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+            find.text("Your answer wasn't taken. Cannot read session metadata."),
+            findsOneWidget);
+      } else {
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(seconds: 1));
+        }
       }
       listen();
       answers.removeRange(1, answers.length);

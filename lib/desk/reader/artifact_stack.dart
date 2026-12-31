@@ -9,6 +9,7 @@ import '../../models.dart' show ArtifactVersion;
 import '../../canvas/canvas_link.dart' show CanvasRef, parseCanvasRef;
 import '../../canvas/canvas_nav.dart' show openCanvas;
 import '../../canvas/canvas_link_card.dart' show CanvasLinkCard;
+import '../../chat/quiet_tile.dart';
 import '../../screens/artifact_viewer.dart'
     show artifactIcon, artifactKindLabel, openArtifact;
 import '../../theme.dart';
@@ -251,7 +252,22 @@ class _ArtifactStackState extends State<ArtifactStack> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
+  Widget build(BuildContext context) {
+    if (widget.items case [final item] when _plain(item)) {
+      final a = widget.artifacts[item.path]!;
+      return Align(
+        alignment: Alignment.centerLeft,
+        heightFactor: 1,
+        child: _PlainTile(
+            key: ValueKey('plain ${item.path}'),
+            artifact: a,
+            onTap: () => openStackArtifact(context, widget.client, a)),
+      );
+    }
+    return _stack(context);
+  }
+
+  Widget _stack(BuildContext context) => ValueListenableBuilder(
       // A video's caption gains its length once its first frame loads.
       valueListenable: videoLengths,
       builder: (context, _, __) => PictureStack(
@@ -289,7 +305,7 @@ class _ArtifactStackState extends State<ArtifactStack> {
               if (a == null) return null;
               if (_plain(item)) {
                 // Among previews it takes the stack's size and shows its kind;
-                // its name is under the stack. Alone, it is a small card.
+                // its name is under the stack.
                 return widget.items.every(_plain)
                     ? ArtifactPlainCard(
                         key: ValueKey('plain ${item.path}'),
@@ -320,6 +336,23 @@ class _ArtifactStackState extends State<ArtifactStack> {
               return a == null ? '' : kindLine(_withKind(a));
             },
           ));
+}
+
+/// An artifact with nothing to preview, on its own.
+class _PlainTile extends StatelessWidget {
+  const _PlainTile({super.key, required this.artifact, required this.onTap});
+  final StackArtifact artifact;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => QuietTile(
+      nameKey: const ValueKey('plain-name'),
+      icon: artifact.kind == 'canvas'
+          ? 'board'
+          : artifactIcon(effectiveKind(artifact)),
+      name: artifact.title,
+      detail: kindLine(_withKind(artifact)),
+      onTap: onTap);
 }
 
 /// The artifact with the kind its file shows it to be.
@@ -974,11 +1007,18 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
         if (items.length == 1) {
           final item = items.first;
           if (_plain(item)) {
-            return SizedBox(
-                key: const ValueKey('phone-one-plain'),
-                width: w,
-                height: 64,
-                child: _tile(item, small: false));
+            final a = widget.artifacts[item.path];
+            return KeyedSubtree(
+              key: const ValueKey('phone-one-plain'),
+              child: a == null
+                  ? QuietTile(
+                      nameKey: const ValueKey('plain-name'),
+                      icon: 'file',
+                      name: _name(item),
+                      detail: 'File',
+                      onTap: () => _open(item))
+                  : _PlainTile(artifact: a, onTap: () => _open(item)),
+            );
           }
           // A picture at its own shape; a text preview as a page.
           // A web page's picture has the browser window's shape.

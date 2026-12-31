@@ -1,7 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../error_text.dart';
 import '../api.dart';
+import '../composer/composer_attachments.dart'
+    show ComposerAttachmentController;
+import '../composer/desk_plus_menu.dart' show ItemsPlusButton;
+import '../composer/message_item_strip.dart' show MessageItemInput;
+import '../open_threads/open_thread.dart' show RequestKeys;
 import '../desk/desk_lines.dart';
 import '../models.dart';
 import '../mochi.dart';
@@ -85,7 +92,14 @@ class SessionHandOffPanel extends StatefulWidget {
 }
 
 class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
-  final _note = TextEditingController();
+  final _note = MessageItemInput();
+  final _keys = RequestKeys();
+  late final _items = ComposerAttachmentController(
+    client: widget.client,
+    onToast: (m, {bool danger = false}) {
+      if (mounted) toast(context, m, danger: danger);
+    },
+  );
   List<CoordinationAgent> _agents = const [];
   String? _selected;
   bool _loading = true;
@@ -101,6 +115,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   @override
   void dispose() {
     _note.dispose();
+    _items.dispose();
     super.dispose();
   }
 
@@ -144,13 +159,19 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   Future<void> _handOff() async {
     final to = _selected;
     if (to == null || _busy) return;
+    final note = _items.bodyWith(_note.text);
+    if (!_items.checkMessage(note, optional: true, voiceNotes: false)) return;
+    final files = _items.outgoing(note);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final res = await widget.client
-          .handOffSession(widget.sessionId, to, note: _note.text);
+      final res = await widget.client.handOffSession(widget.sessionId, to,
+          note: note,
+          items: files,
+          idempotencyKey: _keys.take('handoff',
+              jsonEncode([to, note, for (final f in files) f.toSend()])));
       if (!mounted) return;
       final name =
           _agents.where((a) => a.id == to).firstOrNull?.displayName ?? to;
@@ -164,6 +185,38 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
         });
       }
     }
+  }
+
+  /// The note [field] with what goes along: a strip over it, a + beside it.
+  /// [frame] draws the box around the button and the field together.
+  Widget _noteBox(Widget field, {Widget Function(Widget row)? frame}) {
+    // In a tall box the + sits under the words, as in a message box.
+    final row = frame != null
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(padding: const EdgeInsets.only(left: 14), child: field),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: ItemsPlusButton(_items)),
+          ])
+        : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            ItemsPlusButton(_items),
+            const SizedBox(width: 6),
+            Expanded(child: field),
+          ]);
+    return ListenableBuilder(
+        listenable: _items,
+        builder: (context, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_items.isNotEmpty)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _items.buildBar(context, input: _note)),
+            frame?.call(row) ?? row,
+          ],
+        ),
+      );
   }
 
   @override
@@ -218,12 +271,12 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
               ]),
             ),
           const SizedBox(height: 12),
-          AppField(
+          _noteBox(AppField(
             controller: _note,
             hint: 'Note for ${_pickedName ?? 'the new owner'} (optional)',
             minLines: 1,
             maxLines: 3,
-          ),
+          )),
           if (_error != null) ...[
             const SizedBox(height: 8),
             ErrorText(_error!,
@@ -268,26 +321,29 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
           leading: AgentMochi(a.id, size: 24),
           onTap: _busy ? () {} : () => setState(() => _selected = a.id),
         ),
-      const SpecLabel('Note for Lead'),
-      Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16),
-        constraints: const BoxConstraints(minHeight: 92),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-            color: AppColors.surface2, borderRadius: BorderRadius.circular(10)),
-        child: TextField(
-          controller: _note,
-          minLines: 3,
-          maxLines: 6,
-          style: sans(15, color: AppColors.fg1),
-          cursorColor: AppColors.fg1,
-          decoration: InputDecoration(
-              isDense: true,
-              border: InputBorder.none,
-              hintText: 'Optional',
-              hintStyle: sans(15, color: AppColors.fg3)),
-        ),
-      ),
+      SpecLabel('Note for ${_pickedName ?? 'the new owner'}'),
+      Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _noteBox(
+              TextField(
+                controller: _note,
+                minLines: 2,
+                maxLines: 6,
+                style: sans(15, color: AppColors.fg1),
+                cursorColor: AppColors.fg1,
+                decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Optional',
+                    hintStyle: sans(15, color: AppColors.fg3)),
+              ),
+              frame: (row) => Container(
+                  constraints: const BoxConstraints(minHeight: 92),
+                  padding: const EdgeInsets.fromLTRB(2, 12, 12, 4),
+                  decoration: BoxDecoration(
+                      color: AppColors.surface2,
+                      borderRadius: BorderRadius.circular(10)),
+                  child: row))),
       if (_error != null)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

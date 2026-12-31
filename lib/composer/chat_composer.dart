@@ -304,7 +304,9 @@ class ChatComposer extends StatelessWidget {
       }, child: field),
       attach: deskAttach ??
           DeskComposerPlusButton(
-              onFile: onAttach, onPhoto: onAttachPhotos, enabled: !offline),
+              onFile: onAttach,
+              onPhoto: onAttachPhotos,
+              enabled: !offline),
       model: deskModel,
       notes: deskNotes,
       mic: kCanRecord

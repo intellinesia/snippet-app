@@ -2,15 +2,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/api.dart';
 import 'package:snippet/chat/chat_faces.dart';
 import 'package:snippet/chat/event_line.dart';
 import 'package:snippet/chat/lane_lines.dart';
+import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/model/step.dart';
+import 'package:snippet/chat/quiet_tile.dart';
 import 'package:snippet/chat/woke_row.dart';
 import 'package:snippet/desk/approval_card.dart';
 import 'package:snippet/desk/reader/density.dart';
+import 'package:snippet/desk/reader/picture_stack.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/desk/reader/work_log.dart' show RunTag;
+import 'package:snippet/models.dart' show ArtifactInfo;
 import 'package:snippet/transcript.dart' show ActivityFold, DenseToolRow;
 import 'package:snippet/theme.dart';
 import 'package:snippet/turn_changes_card.dart';
@@ -38,6 +43,37 @@ ToolStep _step(String tool, Map<String, Object?> args) => ToolStep(
     result: const {'status': 'ok', 'data': <String, Object?>{}},
     startMs: 1000,
     endMs: 2000);
+
+class _Previews extends DaemonClient {
+  _Previews() : super('http://previews', 't');
+
+  @override
+  Future<Map<String, dynamic>?> resolveArtifactCard(String ref) async => {
+        'id': 's1/notes',
+        'kind': 'document',
+        'subkind': 'markdown',
+        'title': 'Release notes',
+        'rev': 1,
+        'session_id': 's1',
+        'artifact_id': 'notes',
+      };
+
+  @override
+  Future<List<ArtifactInfo>> artifacts(String session) async => [
+        ArtifactInfo.fromJson({
+          'id': 'notes',
+          'kind': 'markdown',
+          'title': 'Release notes',
+          'versions': [
+            {'n': 1, 'url': '/artifact-file/notes/1'}
+          ],
+        })
+      ];
+
+  @override
+  Future<String> artifactText(String signedPath) async =>
+      '- Faster sidebar\n- Plain headings';
+}
 
 const double _width = 800;
 
@@ -67,6 +103,36 @@ Widget _rows({required bool plain}) => Column(
                 run: 'marks',
                 onTap: () {}),
             child: Text('Agent message ' * 30, key: const ValueKey('said'))),
+        // A message's items: tiles on the text edge, whatever carries them.
+        ReaderBubble(
+            name: 'Snippet',
+            mine: false,
+            faceId: 'snippet',
+            firstOfRun: false,
+            boxed: !plain,
+            child: ChatMessageWithAttachments(
+                key: const ValueKey('row-items'),
+                client: DaemonClient('http://edges', 't'),
+                body: 'Here are the results.',
+                mine: false,
+                eventId: 'e1',
+                meta: const [
+                  {
+                    'id': 'n',
+                    'kind': 'note',
+                    'ref': 'sha256:n.md',
+                    'title': 'What I checked',
+                    'attach': true
+                  },
+                  {
+                    'id': 'l',
+                    'kind': 'note',
+                    'ref': 'sha256:l.md',
+                    'title': 'A name that is far too long to fit on one line of '
+                        'a tile, so it has to wrap and then stop',
+                    'attach': true
+                  },
+                ])),
         AgentEdge(
           child: EventLine(
               key: const ValueKey('row-note'),
@@ -191,6 +257,17 @@ void main() {
         expect(x(f), closeTo(grid.text, 0.5),
             reason: '$kind starts off the text edge in $name');
       }
+      // An item's tile starts on that edge too, under the words it came with.
+      expect(x(find.text('Here are the results.')), closeTo(grid.text, 0.5));
+      final tiles = find.byType(QuietTile);
+      expect(tiles, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        final tile = t.getRect(tiles.at(i));
+        expect(tile.left - left, closeTo(grid.text, 0.5),
+            reason: 'an item tile starts off the text edge in $name');
+        expect(tile.right - left, lessThanOrEqualTo(grid.right(_width)),
+            reason: 'an item tile runs past the right edge in $name');
+      }
       // Icons: centred in the margin just before the words.
       for (final icon in ['info', 'volume', 'file-diff']) {
         final f = find.byWidgetPredicate((w) => w is AppIcon && w.name == icon);
@@ -225,6 +302,70 @@ void main() {
       }
       debugDefaultTargetPlatformOverride = null;
     });
+  }
+
+  for (final (name, faces) in [('a group', true), ('one agent', false)]) {
+    for (final body in ['Look.', 'A longer message about the picture. ' * 8]) {
+      testWidgets(
+          'an item with a preview is centred in its ${body.length < 9 ? 'short' : 'long'} message, no name under it, in $name',
+          (t) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        SharedPreferences.setMockInitialValues({});
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(1000, 1200);
+        addTearDown(t.view.reset);
+        await t.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: ChatFaces(
+                show: faces,
+                plain: false,
+                child: SizedBox(
+                  width: _width,
+                  child: ReaderBubble(
+                      name: 'Snippet',
+                      mine: false,
+                      faceId: faces ? 'snippet' : null,
+                      child: ChatMessageWithAttachments(
+                          key: const ValueKey('said'),
+                          client: _Previews(),
+                          body: body,
+                          mine: false,
+                          eventId: 'e1',
+                          meta: const [
+                            {
+                              'id': 'p',
+                              'kind': 'artifact',
+                              'ref': 'artifact:s1/notes@1',
+                              'title': 'Release notes',
+                              'attach': true
+                            }
+                          ])),
+                ),
+              ),
+            ),
+          ),
+        ));
+        for (var i = 0; i < 6; i++) {
+          await t.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 10)));
+          await t.pump(const Duration(milliseconds: 200));
+        }
+        final stack = t.getRect(find.byType(PictureStack));
+        final card = t.getRect(find.byKey(const ValueKey('preview-markdown')));
+        final bubble = t.getRect(find
+            .ancestor(
+                of: find.byKey(const ValueKey('said')),
+                matching: find.byType(DecoratedBox))
+            .first);
+        expect(card.width, lessThan(stack.width - 40));
+        expect(card.center.dx, closeTo(bubble.center.dx, 1));
+        expect(find.text('Release notes'), findsNothing);
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
   }
 
   test('every gap between two rows is one of the three shared gaps', () {

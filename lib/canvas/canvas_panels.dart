@@ -4,7 +4,9 @@ import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'canvas_desk.dart' show CanvasDraft;
+import '../chat/message_items.dart' show visibleMessageWords;
+import '../composer/message_item_strip.dart' show MessageItemInput;
+import 'canvas_comment.dart';
 import 'canvas_models.dart';
 
 /// Draft anchor created when the user places a new pin via long-press or Pin tool.
@@ -47,7 +49,7 @@ class PinComposerView extends StatefulWidget {
 
 class _PinComposerViewState extends State<PinComposerView> {
   late final TextEditingController _controller =
-      TextEditingController(text: widget.draft?.text)
+      MessageItemInput(text: widget.draft?.text)
     ..addListener(() => widget.draft?.text = _controller.text);
   bool _saving = false;
   bool _failed = false;
@@ -60,7 +62,8 @@ class _PinComposerViewState extends State<PinComposerView> {
 
   Future<void> _submit() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || _saving) return;
+    if (_saving || !(widget.draft?.holds(text) ?? text.isNotEmpty)) return;
+    if (!(widget.draft?.check(text) ?? true)) return;
     setState(() {
       _saving = true;
       _failed = false;
@@ -113,7 +116,10 @@ class _PinComposerViewState extends State<PinComposerView> {
             ),
           ),
           SizedBox(height: S.s12),
-          TextField(
+          CanvasItemsField(
+            draft: widget.draft,
+            input: _controller,
+            field: TextField(
             controller: _controller,
             autofocus: true,
             minLines: 3,
@@ -144,7 +150,7 @@ class _PinComposerViewState extends State<PinComposerView> {
               ),
             ),
             onSubmitted: (_) => _submit(),
-          ),
+          )),
           if (_failed) ...[
             SizedBox(height: S.s8),
             Text("Couldn't save the pin. Your words are kept.",
@@ -316,7 +322,7 @@ class PinsListView extends StatelessWidget {
               return Semantics(
                 button: true,
                 selected: isSelected,
-                label: 'Pin ${index + 1}, $statusLabel, $target: ${pin.text}',
+                label: 'Pin ${index + 1}, $statusLabel, $target: ${pin.words}',
                 child: Material(
                   color: isSelected
                       ? (kMobile ? AppColors.surface3 : PaneRow.plate)
@@ -388,7 +394,7 @@ class PinsListView extends StatelessWidget {
                           ),
                           SizedBox(height: S.s8),
                           Text(
-                            pin.text,
+                            pin.words,
                             style: sans(
                               13,
                               color: pin.isResolved
@@ -417,7 +423,7 @@ class PinsListView extends StatelessWidget {
                                           weight: W.label,
                                           color: AppColors.fg3)),
                                   SizedBox(height: S.s2),
-                                  Text(pin.reply!,
+                                  Text(visibleMessageWords(pin.reply!),
                                       style: sans(13, color: AppColors.fg2)),
                                 ],
                               ),

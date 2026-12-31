@@ -2,6 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/attachment_model.dart';
+import 'package:snippet/chat/message_items.dart';
+import 'package:snippet/composer/desk_plus_menu.dart';
 import 'package:snippet/crew_status.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/session_handoff.dart';
@@ -9,6 +12,8 @@ import 'package:snippet/screens/session_list_row.dart';
 import 'package:snippet/screens/mobile_home/sessions_group.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/transcript.dart';
+
+import 'support/uploads.dart';
 
 SessionInfo s(String id,
         {String? owner,
@@ -40,6 +45,8 @@ SessionInfo s(String id,
 class _FakeHandoffClient extends DaemonClient {
   _FakeHandoffClient() : super('https://daemon.invalid', 'test');
   final calls = <(String, String, String?)>[];
+  final sent = <(List<Map<String, dynamic>>, String?)>[];
+  bool lost = false;
   bool up = true;
   Map<String, dynamic> result = {'session': 's1', 'pending': false};
 
@@ -72,8 +79,12 @@ class _FakeHandoffClient extends DaemonClient {
 
   @override
   Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
-      {String? note}) async {
+      {String? note,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     calls.add((session, toAgent, note));
+    sent.add(([for (final a in items) a.toSend()], idempotencyKey));
+    if (lost) throw Exception('timed out');
     return result;
   }
 }
@@ -182,9 +193,59 @@ void main() {
           findsOneWidget);
       expect(find.text('Cancel'), findsNothing);
     });
+
+    testWidgets('a note with items draws them', (tester) async {
+      await tester.pumpWidget(wrap(HandoffNotice(
+          client: _FakeHandoffClient(),
+          event: const {
+            'kind': 'session_handoff',
+            'from': 'snippet',
+            'to': 'rook',
+            'note': 'Start with [the plan](meta:plan)',
+            'message_id': 'm1',
+            'meta': [
+              {'id': 'plan', 'kind': 'note', 'title': 'Plan', 'attach': false},
+              {'id': 'rows', 'kind': 'file', 'title': 'rows.csv', 'attach': true},
+            ],
+          })));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining('meta:', findRichText: true), findsNothing);
+      expect(find.textContaining('the plan', findRichText: true),
+          findsOneWidget);
+      expect(find.text('rows.csv'), findsOneWidget);
+    });
   });
 
   group('SessionHandOffSheet', () {
+    testWidgets('items go with the note, and a retry keeps its key',
+        (tester) async {
+      final client = _FakeHandoffClient()..lost = true;
+      await tester.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: SessionHandOffPanel(
+                      client: client, sessionId: 's1', ownerId: 'snippet')))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rook'));
+      tester
+          .widget<ItemsPlusButton>(find.byType(ItemsPlusButton))
+          .items
+          .addItem(const MessageItem(
+              id: 'plan', title: 'Plan', md: 'one', attach: true));
+      await tester.pump();
+      await tester.tap(find.text('Hand to Rook'));
+      await tester.pumpAndSettle();
+      client.lost = false;
+      await tester.tap(find.text('Hand to Rook'));
+      await tester.pumpAndSettle();
+      expect(client.sent, hasLength(2));
+      expect(client.sent.first.$1.single['md'], 'one');
+      expect(client.sent.first.$2, isNotNull);
+      expect(client.sent.last.$2, client.sent.first.$2);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
     testWidgets('a list that did not load can be tried again on desktop',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;

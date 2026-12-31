@@ -134,9 +134,8 @@ Future<void> _sync(
         await client.agentThreadPage(peerId: t.peerId, latest: true, limit: 5);
     final last = page.events.where((e) => !isUnsentEvent(e)).lastOrNull;
     if (last == null || last.actorKind == 'human') continue;
-    final text = describeAttachments('${last.payload['body'] ?? ''}',
-            field: last.payload['attachments'])
-        .trim();
+    final text = messageLine('${last.payload['body'] ?? ''}',
+        attachments: last.payload['attachments'], meta: last.payload['meta']);
     if (text.isEmpty) continue;
     final name = t.title.trim().isEmpty ? t.peerId : t.title.trim();
     final payload = {

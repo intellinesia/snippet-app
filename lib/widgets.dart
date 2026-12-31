@@ -1,3 +1,4 @@
+import 'chat/message_items.dart' show visibleMessageWords;
 import 'app_icons.dart';
 import 'desk/desk_tip.dart';
 import 'quiet_icons.dart';
@@ -2280,8 +2281,9 @@ class Bubble extends StatelessWidget {
         child: onLongPress != null
             ? GestureDetector(onLongPress: onLongPress, child: bubble)
             : (selectable
-                  ? _LongPressCopy(text: shown, child: bubble)
-                  : bubble),
+                ? _LongPressCopy(
+                    text: visibleMessageWords(shown), child: bubble)
+                : bubble),
       );
     }
 
@@ -2302,11 +2304,11 @@ class Bubble extends StatelessWidget {
                     onLongPress!();
                   }
                 : (shown.isEmpty
-                      ? null
-                      : () {
-                          holdHaptic();
-                          _messageActions(context, shown);
-                        }),
+                    ? null
+                    : () {
+                        holdHaptic();
+                        _messageActions(context, visibleMessageWords(shown));
+                      }),
             child: agentContent,
           ),
         ),
@@ -2321,8 +2323,9 @@ class Bubble extends StatelessWidget {
           child: onLongPress != null
               ? GestureDetector(onLongPress: onLongPress, child: agent)
               : (selectable && shown.isNotEmpty
-                    ? _LongPressCopy(text: shown, child: agent)
-                    : agent),
+                  ? _LongPressCopy(
+                      text: visibleMessageWords(shown), child: agent)
+                  : agent),
         ),
       );
     }

@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 
 import 'chat/brief_disclosure.dart';
 import 'chat/handoff_brief_card.dart';
+import 'chat/message_items.dart' show storedMessageItems;
+import 'chat/message_body.dart' show ChatMessageBody;
 import 'chat/tool_call_row.dart';
 import 'chat/tool_output_sheet.dart';
 import 'chat/signal_row.dart';
@@ -1647,7 +1649,10 @@ class QuietAside extends StatelessWidget {
 /// Queued: a centred signal row until the running turn ends.
 class HandoffNotice extends StatelessWidget {
   final Map<String, dynamic> event;
-  const HandoffNotice({super.key, required this.event});
+
+  /// Opens what came with the note.
+  final DaemonClient? client;
+  const HandoffNotice({super.key, required this.event, this.client});
 
   @override
   Widget build(BuildContext context) {
@@ -1659,13 +1664,31 @@ class HandoffNotice extends StatelessWidget {
     final showBrief = isLongBrief(rawNote);
     final by = '${event['by'] ?? ''}'.trim();
     final pending = event['pending'] == true;
+    final client = this.client;
+    // A note with items reads and opens like any other message.
+    final message =
+        client == null || storedMessageItems(event['meta']).isEmpty
+            ? null
+            : ChatMessageBody(
+                client: client,
+                body: rawNote,
+                mine: false,
+                meta: event['meta'],
+                eventId: event['message_id'] as String?);
     return AgentNamesBuilder(builder: (context, names) {
       final toName = to.isEmpty ? 'Another agent' : agentDisplayName(to, names);
       if (pending) {
-        return SignalRow(
+        final line = SignalRow(
           icon: 'arrow-right',
           text: '**$toName** takes over after this turn',
         );
+        return message == null
+            ? line
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [line, SizedBox(height: S.s8), message],
+              );
       }
       final fromName =
           from.isEmpty ? 'the last agent' : agentDisplayName(from, names);
@@ -1676,8 +1699,9 @@ class HandoffNotice extends StatelessWidget {
       final who =
           [if (byLabel.isNotEmpty) byLabel, if (time != null) time].join(', ');
       final quote = [
-        if (note.isNotEmpty && !showBrief) '"$note"',
-        if (who.isNotEmpty) '${note.isEmpty || showBrief ? '' : '\u00b7 '}$who',
+        if (note.isNotEmpty && !showBrief && message == null) '"$note"',
+        if (who.isNotEmpty)
+          '${note.isEmpty || showBrief || message != null ? '' : '\u00b7 '}$who',
       ].join(' ');
       if (!kMobile) {
         return EventLine(
@@ -1691,9 +1715,10 @@ class HandoffNotice extends StatelessWidget {
               TextSpan(text: '  by $byLabel', style: eventInk(Desk.time)),
           ],
           time: time ?? '',
-          body: note.isEmpty
-              ? null
-              : BriefBody(body: rawNote, style: eventBodyStyle),
+          body: message ??
+              (note.isEmpty
+                  ? null
+                  : BriefBody(body: rawNote, style: eventBodyStyle)),
         );
       }
       final line = sans(kMobile ? 14 : 13, height: 1.4, color: AppColors.fg3);
@@ -1725,7 +1750,12 @@ class HandoffNotice extends StatelessWidget {
             ),
             rule,
           ]),
-          if (showBrief)
+          if (message != null)
+            Padding(
+              padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, 0),
+              child: message,
+            )
+          else if (showBrief)
             Padding(
               padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, 0),
               child: HandoffBriefCard(body: rawNote),

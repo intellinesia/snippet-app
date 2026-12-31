@@ -18,6 +18,7 @@ import 'chat/attachment_model.dart';
 import 'chat/desk_reply_box.dart' show DeskReplyAnchor;
 import 'chat/chat_style.dart' show ChatBubbleFill, fullMoment;
 import 'chat/message_focus_overlay.dart';
+import 'chat/message_items.dart' show visibleMessageWords;
 import 'chat/message_moves.dart';
 import 'desk_tokens.dart';
 import 'emoji_text.dart';
@@ -166,13 +167,13 @@ Map<String, List<ReactionGroup>> groupMessageReactions(
 /// [field] is the event's `attachments` field, used when no text is left.
 String quotePreviewText(String raw, {Object? field}) {
   final (_, body) = splitPastedBlocks(raw);
-  final clean = hideAttachmentMarkers(body).trim();
+  final clean = visibleMessageWords(hideAttachmentMarkers(body)).trim();
   if (clean.isNotEmpty) {
     return clean.replaceAll(RegExp(r'\s+'), ' ');
   }
   final items = messageAttachments(field, raw);
   if (items.isNotEmpty) return items.first.label;
-  return raw.trim();
+  return visibleMessageWords(raw).trim();
 }
 
 /// Quoted reply line shown above a bubble (2 lines max, muted, 2 px left border
@@ -633,7 +634,7 @@ Future<void> showMessageContextMenu(
   } else if (picked == 'track') {
     onTrack?.call();
   } else if (picked == 'copy') {
-    await Clipboard.setData(ClipboardData(text: text));
+    await Clipboard.setData(ClipboardData(text: visibleMessageWords(text)));
     if (context.mounted) toast(context, 'Copied');
   } else if (picked == 'more') {
     if (!context.mounted) return;
@@ -893,7 +894,8 @@ class MessageActionsView extends StatelessWidget {
                       icon: 'copy',
                       label: 'Copy',
                       onTap: () {
-                        Clipboard.setData(ClipboardData(text: text));
+                        Clipboard.setData(
+                            ClipboardData(text: visibleMessageWords(text)));
                         toast(context, 'Copied');
                         Navigator.of(context).pop();
                       },
@@ -1260,7 +1262,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
       bubbleBuilder: widget.focusBuilder ??
           (ctx) => widget.builder(ctx, () {}, GlobalKey()),
       mine: widget.mine,
-      text: widget.text,
+      text: visibleMessageWords(widget.text),
       onReply: widget.onReply,
       onReact: react,
       onInfo: widget.onInfo,

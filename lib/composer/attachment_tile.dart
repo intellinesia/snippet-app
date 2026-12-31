@@ -74,7 +74,13 @@ class ComposerAttachmentTile extends StatelessWidget {
     this.bytes,
     this.attachmentId,
     this.onPutBack,
+    this.icon,
+    this.detail,
   });
+
+  /// Set for a note or something from Snippet, which have no file type.
+  final String? icon;
+  final String? detail;
 
   final bool missing;
   final bool voiceNote;
@@ -150,6 +156,7 @@ class _PhoneTile extends StatelessWidget {
 
   /// The short type the label shows: PNG, PDF, DART, TEXT, VOICE.
   String get _type {
+    if (tile.detail case final detail?) return detail;
     if (tile.pastedText != null) return 'Text';
     if (tile.voiceNote) return 'Voice';
     final dot = tile.name.lastIndexOf('.');
@@ -359,7 +366,9 @@ class _PhoneTile extends StatelessWidget {
         : tile.isImage || tile.missing
             ? AppIcon(tile.missing ? 'file' : 'image',
                 size: 22, color: AppColors.fg2)
-            : FileGlyph(tile.name, size: 24);
+            : tile.icon != null
+                ? AppIcon(tile.icon!, size: 22, color: AppColors.fg2)
+                : FileGlyph(tile.name, size: 24);
     return ColoredBox(
       color: AppColors.surface2,
       child: Padding(

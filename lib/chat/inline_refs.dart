@@ -11,6 +11,8 @@ import '../platform.dart';
 import '../theme.dart';
 import '../toast.dart';
 import '../widgets.dart' show AppIcon, openMarkdownLink;
+import 'item_reader.dart' show ItemLinkBuilder;
+import 'message_items.dart' show MessageItemSyntax, messageItemTag;
 
 /// What an inline reference points at.
 enum InlineRefKind { canvas, artifact, task, session, agent, thread }
@@ -245,13 +247,20 @@ class MentionPill extends StatelessWidget {
 
 /// Syntaxes every message renderer adds so references render as chips and
 /// mentions stand out.
-final List<md.InlineSyntax> refInlineSyntaxes =
-    List.unmodifiable([MarkdownRefSyntax(), BareRefSyntax(), MentionSyntax()]);
+final List<md.InlineSyntax> refInlineSyntaxes = List.unmodifiable([
+  MessageItemSyntax(),
+  MarkdownRefSyntax(),
+  BareRefSyntax(),
+  MentionSyntax(),
+]);
 
 /// Builders entry that draws [refTag] elements as [InlineRefChip]s and
 /// [mentionTag] elements in the accent ink.
-final Map<String, MarkdownElementBuilder> refBuilders = Map.unmodifiable(
-    {refTag: InlineRefBuilder(), mentionTag: MentionBuilder()});
+final Map<String, MarkdownElementBuilder> refBuilders = Map.unmodifiable({
+  refTag: InlineRefBuilder(),
+  mentionTag: MentionBuilder(),
+  messageItemTag: ItemLinkBuilder(),
+});
 
 class InlineRefBuilder extends MarkdownElementBuilder {
   @override

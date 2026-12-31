@@ -100,6 +100,29 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
+  testWidgets('a waiting message that is only a note is listed by its title',
+      (tester) async {
+    await _pumpSession(tester, {
+      'status': 'running',
+      'events': [],
+      'queued_inputs': [
+        {
+          'id': 'q1',
+          'text': '',
+          'message_id': 'sm-1',
+          'meta': [
+            {'id': 'n', 'kind': 'note', 'title': 'Buy milk', 'attach': true}
+          ],
+        },
+      ],
+    });
+    expect(find.text('Buy milk'), findsOneWidget);
+    expect(find.text('file'), findsNothing, reason: 'its name says it already');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('finished lanes alone show no pill', (tester) async {
     await _pumpSession(tester, {
       'status': 'idle',
@@ -140,6 +163,32 @@ void main() {
     expect(find.text('git push'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Deny'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('linked words in your own message open the item',
+      (tester) async {
+    await _pumpSession(tester, {
+      'status': 'idle',
+      'events': [
+        {
+          'kind': 'user_input',
+          'text': 'One row failed. See [how](meta:how).',
+          'message_id': 'm-1',
+          'meta': [
+            {'id': 'how', 'title': 'How I checked', 'md': 'Compared by hand.'},
+          ],
+        },
+      ],
+    });
+    expect(find.text('How I checked'), findsNothing);
+    await tester.tap(find.text('how'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('How I checked'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 3));
     debugDefaultTargetPlatformOverride = null;

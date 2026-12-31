@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import '../../composer/message_item_strip.dart';
 
 import 'package:flutter/material.dart';
 
@@ -50,7 +53,7 @@ class HomeComposer extends StatefulWidget {
 }
 
 class _HomeComposerState extends State<HomeComposer> {
-  final TextEditingController _input = TextEditingController();
+  final _input = MessageItemInput();
   final FocusNode _focus = FocusNode();
   bool _sending = false;
 
@@ -107,6 +110,9 @@ class _HomeComposerState extends State<HomeComposer> {
     super.dispose();
   }
 
+  String? _retryFingerprint;
+  String? _retryKey;
+
   Future<void> _send() async {
     if (_sending || !_attachments.checkSendable()) return;
     if (_voice.isRecording) await _voice.stop();
@@ -117,16 +123,28 @@ class _HomeComposerState extends State<HomeComposer> {
     }
     if (!mounted || !_attachments.checkSendable()) return;
     final body = _attachments.bodyWith(_input.text);
-    final files = _attachments.outgoing();
+    if (!_attachments.checkMessage(body)) return;
+    final files = _attachments.outgoing(body);
     if (body.isEmpty && files.isEmpty) return;
+    final fingerprint = jsonEncode([
+      widget.agentId,
+      body,
+      [for (final f in files) f.toSend()]
+    ]);
+    if (fingerprint != _retryFingerprint) {
+      _retryFingerprint = fingerprint;
+      _retryKey = 'local-${DateTime.now().microsecondsSinceEpoch}';
+    }
     setState(() => _sending = true);
     try {
       await widget.client.sendAgentMessage(
         toAgentId: widget.agentId,
         body: body,
-        idempotencyKey: 'local-${DateTime.now().microsecondsSinceEpoch}',
+        idempotencyKey: _retryKey!,
         attachments: files,
       );
+      if (!mounted) return;
+      _retryFingerprint = null;
       _input.clear();
       _attachments.clear();
       unawaited(_voice.discard());
@@ -185,7 +203,7 @@ class _HomeComposerState extends State<HomeComposer> {
       listen: _attachments,
       attachments: () => _attachments.isNotEmpty
           ? _attachments.buildBar(context,
-              onInsertText: (t) => appendToInput(_input, t))
+              input: _input, onInsertText: (t) => appendToInput(_input, t))
           : null,
       attach: openBtn == null
           ? plus

@@ -12,7 +12,7 @@ import 'package:snippet/canvas/canvas_card_client.dart';
 import 'package:snippet/canvas/canvas_models.dart'
     show CanvasFrame, CanvasRevEvent, CanvasSnapshot, canvasCount;
 import 'package:snippet/canvas/canvas_screen.dart'
-    show canvasBarTitle, canvasLoadMessage;
+    show CanvasScreen, canvasBarTitle, canvasLoadMessage;
 import 'package:snippet/canvas/canvas_link.dart';
 import 'package:snippet/canvas/canvas_link_card.dart';
 import 'package:snippet/chat/inline_refs.dart' show InlineRefChip;
@@ -547,6 +547,38 @@ void main() {
                 matching: find.byType(GestureDetector)).first)
             .height,
         lessThanOrEqualTo(kStackPlainHeight + 4));
+  });
+
+  testWidgets('a card opens its canvas with its own client', (tester) async {
+    final fake = _TestCanvasCardClient(metaByRef: {
+      'canvas:app/home': const CanvasLinkMeta(
+          canvasId: 'app',
+          frameId: 'home',
+          rev: 1,
+          title: 'Home',
+          thumbUrl: '/canvas/frames/home/thumb.png'),
+    });
+    addTearDown(fake.dispose);
+    final daemon = DaemonClient('http://127.0.0.1:9', 'tok');
+    // No DaemonScope above, as in a phone chat.
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: CanvasLinkCard(
+            title: 'Home',
+            canvasRef: parseCanvasRef('canvas:app/home')!,
+            client: fake,
+            daemonClient: daemon),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Home').first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<CanvasScreen>(find.byType(CanvasScreen)).daemonClient,
+        same(daemon));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 11));
   });
 
   testWidgets('canvas-only links split and render preview cards',

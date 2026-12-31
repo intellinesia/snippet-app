@@ -9,7 +9,8 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       return;
     }
     final pick =
-        await showAttachMenu(context, anchor: anchor ?? context, extra: const [
+        await showAttachMenu(context,
+        anchor: anchor ?? context, extra: const [
       AnchoredMenuItem(value: 'voice', label: 'Voice', icon: 'audio-lines'),
       AnchoredMenuItem(value: 'canvas', label: 'Canvas', icon: 'columns-3'),
       AnchoredMenuItem(value: 'schedule', label: 'Schedule', icon: 'clock'),
@@ -78,10 +79,8 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     });
   }
 
-  Future<void> _attachVoiceTake(Uint8List bytes, String name) async {
-    await _ingest([(name: name, localPath: null, readBytes: () async => bytes)],
-        voiceNote: true);
-  }
+  Future<void> _attachVoiceTake(Uint8List bytes, String name) =>
+      _attachments.attachRecordedTake(bytes, name, _voice.uploadTake);
 
   Future<void> _pickDesktopPhoto() => _pickFiles(imagesOnly: true);
 
@@ -96,38 +95,6 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     } catch (e) {
       if (mounted) _toast('canvas failed: ${thrownText(e)}');
     }
-  }
-
-  /// A file already in this session's workspace: attached by path, no upload.
-  Future<void> _attachSessionFile() async {
-    final ws = (_state?.workspace ?? '').trim();
-    if (ws.isEmpty) {
-      _toast('This session has no workspace');
-      return;
-    }
-    List<String> all;
-    try {
-      all = await widget.client.fsFiles(ws);
-    } catch (e) {
-      if (mounted) _toast(thrownText(e));
-      return;
-    }
-    if (!mounted) return;
-    final picked = await showAppSheet<String>(context,
-        title: 'Attach a session file',
-        maxHeight: 640,
-        child: _SessionFilePicker(root: ws, files: all));
-    if (picked == null) return;
-    final name = picked.split('/').last;
-    final a = _Attachment(
-        name: name,
-        isImage: _isImageName(name),
-        isAudio: isAudioAttachmentPath(name))
-      ..remotePath = picked.startsWith('/') ? picked : '$ws/$picked'
-      ..uploading = false;
-    final current = _incomingFileSlotsUsed;
-    if (attachmentSlots(current, 1, _toast) == 0) return;
-    _setState(() => _attachments.add(a));
   }
 
   Future<void> _pickFiles({bool imagesOnly = false}) async {
@@ -246,196 +213,17 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
         [(name: x.name, localPath: x.path, readBytes: x.readAsBytes)]);
   }
 
-  int get _fileAttachmentCount =>
-      _attachments.where((a) => a.pastedText == null).length;
-
-  /// A recorder that is recording or reviewing already holds one of the eight
-  /// places, even though its take is not an attachment yet.
-  int get _incomingFileSlotsUsed =>
-      _fileAttachmentCount + (_voice.isActive ? 1 : 0);
-
-  // Create attachment chips for the picked items and upload them in order.
-  Future<List<_Attachment>> _ingest(
-      List<
-              ({
-                String name,
-                String? localPath,
-                Future<Uint8List> Function() readBytes
-              })>
-          picked,
-      {bool voiceNote = false,
-      Set<String> voicePaths = const {}}) async {
-    if (picked.isEmpty) return const [];
-    final current =
-        voiceNote ? _fileAttachmentCount : _incomingFileSlotsUsed;
-    // confirmTake restores the recording on failure instead of discarding it.
-    if (voiceNote && current >= maxMessageAttachments) {
-      throw SaidError('Remove an attachment to add this recording.');
-    }
-    final count = attachmentSlots(current, picked.length, _toast);
-    final accepted = picked.take(count).toList();
-    final entries = accepted
-        .map((p) => _Attachment(
-            name: p.name,
-            isImage: _isImageName(p.name),
-            isAudio: isAudioAttachmentPath(p.name),
-            voiceNote: voiceNote || voicePaths.contains(p.localPath),
-            localPath: p.localPath))
-        .toList();
-    if (entries.isEmpty) return const [];
-    _setState(() => _attachments.addAll(entries));
-    // The whole batch belongs to the session it was picked in, even when the
-    // widget is reused for another session before every queued upload starts.
-    final draftKey = _draftKey;
-    final generation = _attachmentGeneration;
-    for (var i = 0; i < entries.length; i++) {
-      await _upload(entries[i], accepted[i].readBytes,
-          draftKey: draftKey, generation: generation, recorderTake: voiceNote);
-    }
-    return entries;
-  }
-
-  bool _missingLocalFile(_Attachment a) {
-    final path = a.localPath;
-    if (path == null) return false;
-    try {
-      return !File(path).existsSync();
-    } catch (_) {
-      return true;
-    }
-  }
-
-  /// Arm Retry for a failure still visible in the composer. Restored drafts
-  /// reread their local path; an in-memory failure reuses its original reader.
-  void _armAttachmentRetry(_Attachment a,
-      [Future<Uint8List> Function()? readBytes]) {
-    final localPath = a.localPath;
-    if (readBytes == null && localPath == null) {
-      a.missing = true;
-      a.retry = null;
-      return;
-    }
-    a.retry = () {
-      if (a.uploading || a.removed) return;
-      final read = readBytes ?? () => File(localPath!).readAsBytes();
-      _setState(() {
-        a.uploading = true;
-        a.progress.value = 0;
-        a.missing = false;
-        a.retry = null;
-      });
-      unawaited(_upload(a, read));
-    };
-  }
-
-  bool _sameDraftAttachment(DraftAttachment x, DraftAttachment y) {
-    // A late retry replaces the failed copy of the same picked file, while two
-    // deliberate picks of that file still remain two draft entries.
-    if (x.failed &&
-        x.localPath != null &&
-        y.localPath != null &&
-        x.name == y.name &&
-        x.localPath == y.localPath) {
-      return true;
-    }
-    if (x.remotePath != null &&
-        y.remotePath != null &&
-        x.remotePath == y.remotePath) {
-      return true;
-    }
-    return x.pastedText != null && y.pastedText != null && x.id == y.id;
-  }
-
-  /// An upload finishing after its composer left joins that session's draft.
-  /// A retry replaces its prior failed entry instead of duplicating the file.
-  void _joinDraftAttachment(String draftKey, _Attachment a) {
-    if (!a.savedInDraft) return;
-    final next = a.toDraft();
-    final current = Drafts.instance.of(draftKey) ?? const Draft();
-    final attachments = [...current.attachments];
-    final i = attachments.indexWhere((x) => _sameDraftAttachment(x, next));
-    if (i >= 0) {
-      attachments[i] = next;
-    } else {
-      attachments.add(next);
-    }
-    Drafts.instance.save(
-        draftKey, Draft(text: current.text, attachments: attachments),
-        now: true);
-  }
-
-  /// Uploads one chip; a failure keeps the chip with a Retry instead of
-  /// dropping what the user picked. A failed recording is the recorder's own
-  /// case: remove its chip and throw so the open take comes back.
-  Future<void> _upload(_Attachment a, Future<Uint8List> Function() readBytes,
-      {String? draftKey, int? generation, bool recorderTake = false}) async {
-    final boundDraftKey = draftKey ?? _draftKey;
-    final boundGeneration = generation ?? _attachmentGeneration;
-    try {
-      if (a.removed) return;
-      final bytes = await readBytes();
-      if (a.localPath == null) a.bytes = bytes;
-      if (a.removed) return;
-      // A voice take reuses the upload begun when recording stopped.
-      final path = await _voice.uploadTake(bytes, a.name,
-          onProgress: (sent) => a.progress.value = sent);
-      if (a.removed) return;
-      if (!mounted || boundGeneration != _attachmentGeneration) {
-        // The composer moved on mid-upload: the file still belongs to the
-        // session it was attached in, as part of that session's draft.
-        a.remotePath = path;
-        a.uploading = false;
-        a.failed = false;
-        a.missing = false;
-        a.retry = null;
-        _joinDraftAttachment(boundDraftKey, a);
-        return;
-      }
-      if (!_attachments.contains(a)) return;
-      _setState(() {
-        a.remotePath = path;
-        a.uploading = false;
-        a.failed = false;
-        a.missing = false;
-        a.retry = null;
-      });
-    } catch (_) {
-      final inPlace = !a.removed &&
-          mounted &&
-          boundGeneration == _attachmentGeneration &&
-          _attachments.contains(a);
-      if (recorderTake) {
-        if (!inPlace) return;
-        _setState(() {
-          a.removed = true;
-          _attachments.remove(a);
-        });
-        rethrow;
-      }
-      if (!inPlace) {
-        if (!a.removed) {
-          a.uploading = false;
-          a.failed = true;
-          a.missing = _missingLocalFile(a);
-          a.retry = null;
-          _joinDraftAttachment(boundDraftKey, a);
-        }
-        return;
-      }
-      _setState(() {
-        a.uploading = false;
-        a.failed = true;
-        a.missing = _missingLocalFile(a);
-        a.retry = null;
-        if (!a.missing) _armAttachmentRetry(a, readBytes);
-      });
-    }
+  Future<void> _ingest(List<PickedAttachment> picked,
+      {Set<String> voicePaths = const {}}) {
+    // An open recording already holds one of the eight places.
+    _attachments.reservedFileSlots = _voice.isActive ? 1 : 0;
+    return _attachments.ingest(picked, voicePaths: voicePaths);
   }
 
   Future<void> _consumeInboundShare(SharedInbound share) async {
     if (_consumedShare == share || share.isEmpty) return;
     _consumedShare = share;
-    final generation = _attachmentGeneration;
+    final into = _attachments;
     // Drop it at the source immediately: mobile destroys non-active session
     // states, and a fresh state re-runs initState → consume → resend.
     widget.onShareConsumed?.call();
@@ -449,9 +237,8 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
           : '${existing.trim()}\n\n${share.text.trim()}';
       _input.selection = TextSelection.collapsed(offset: _input.text.length);
     }
-    var entries = const <_Attachment>[];
     if (share.paths.isNotEmpty) {
-      entries = await _ingest([
+      await _ingest([
         for (var i = 0; i < share.paths.length; i++)
           (
             name: i < share.names.length && share.names[i].isNotEmpty
@@ -469,87 +256,11 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
       // An automatic send must carry every shared file. If one overflowed,
       // was removed, or failed, leave the draft for review instead of sending
       // a deceptively partial message.
-      final complete = entries.length == share.paths.length &&
-          entries
-              .every((a) => _attachments.contains(a) && a.remotePath != null);
-      if (mounted && generation == _attachmentGeneration && complete) {
+      final complete = share.paths.every((path) =>
+          into.items.any((a) => a.localPath == path && a.remotePath != null));
+      if (mounted && identical(into, _attachments) && complete) {
         await _sendMessage();
       }
     }
-  }
-}
-
-/// The newest samples, right-aligned so the wave scrolls in as you speak; in
-/// review the part already played is drawn in the accent.
-
-class _SessionFilePicker extends StatefulWidget {
-  const _SessionFilePicker({required this.root, required this.files});
-  final String root;
-  final List<String> files;
-
-  @override
-  State<_SessionFilePicker> createState() => _SessionFilePickerState();
-}
-
-class _SessionFilePickerState extends State<_SessionFilePicker> {
-  final _ctl = TextEditingController();
-  String _q = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _ctl.addListener(() => setState(() => _q = _ctl.text));
-  }
-
-  @override
-  void dispose() {
-    _ctl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final q = _q.trim().toLowerCase();
-    final shown = [
-      for (final f in widget.files)
-        if (q.isEmpty || f.toLowerCase().contains(q)) f
-    ].take(60).toList();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppField(controller: _ctl, hint: 'Search files', icon: 'search'),
-        SizedBox(height: S.s8),
-        Flexible(
-          child: shown.isEmpty
-              ? Padding(
-                  padding: EdgeInsets.all(S.s24),
-                  child: Center(
-                      child: Text('No files match',
-                          style: sans(14, color: AppColors.fg3))))
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: shown.length,
-                  itemBuilder: (_, i) {
-                    final f = shown[i];
-                    final name = f.split('/').last;
-                    final dir = f.contains('/')
-                        ? f.substring(0, f.lastIndexOf('/'))
-                        : '';
-                    return QuietRow(
-                      title: name,
-                      sub: dir.isEmpty ? null : dir,
-                      leading: AppIcon(
-                          ComposerAttachmentController.isImageName(name)
-                              ? 'image'
-                              : 'file',
-                          size: 20,
-                          color: AppColors.fg2),
-                      onTap: () => Navigator.pop(context, f),
-                    );
-                  }),
-        ),
-      ],
-    );
   }
 }

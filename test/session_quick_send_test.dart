@@ -39,6 +39,44 @@ void main() {
     expect(ch.closed, isTrue);
   });
 
+  test('a refusal after the ping answer is heard, with its reason', () async {
+    SharedPreferences.setMockInitialValues({});
+    final ch = _Channel();
+    DaemonClient.wsConnector = (uri, {connectTimeout, pingInterval}) {
+      Timer(const Duration(milliseconds: 20), () {
+        final nonce = (jsonDecode(ch.sent.single as String) as Map)['nonce'];
+        for (final frame in [
+          {'wire': 'snapshot'},
+          {'wire': 'refused', 'nonce': 'another', 'error': 'not this'},
+          {'wire': 'hb'},
+        ]) {
+          ch.incoming.add(jsonEncode(frame));
+        }
+        Timer(
+            const Duration(milliseconds: 50),
+            () => ch.incoming.add(jsonEncode({
+                  'wire': 'refused',
+                  'input': 'user_message',
+                  'nonce': nonce,
+                  'error': 'the workspace is gone',
+                })));
+      });
+      return ch;
+    };
+    addTearDown(() => DaemonClient.wsConnector = null);
+    final heard = <String>[];
+    expect(
+        await quickSend(
+          client: DaemonClient('http://127.0.0.1:9090', 'tok'),
+          session: 's-1',
+          action: const QuickReply('Hello'),
+          onRefused: heard.add,
+        ),
+        isFalse);
+    expect(heard, ['The workspace is gone.']);
+    expect(ch.closed, isTrue);
+  });
+
   test('unknown machine sends nothing', () async {
     SharedPreferences.setMockInitialValues({
       'instances':
@@ -148,7 +186,9 @@ class _Sink implements WebSocketSink {
   _Sink(this.ch);
   final _Channel ch;
   @override
-  void add(dynamic data) => ch.sent.add(data);
+  void add(dynamic data) {
+    if (data != '{"kind":"ping"}') ch.sent.add(data);
+  }
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

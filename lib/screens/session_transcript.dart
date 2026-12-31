@@ -654,8 +654,13 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       List<AgentNote>? notes,
       List<TranscriptItem>? group}) {
     switch (item) {
-      case UserTurnItem(:final text, :final attachments):
-        if (_skipNextUserEnter.remove(_normEchoText(text))) {
+      case UserTurnItem(
+          :final text,
+          :final attachments,
+          :final meta,
+          :final messageId
+        ):
+        if (_skipNextUserEnter.remove(_echoKey(text, meta))) {
           _shownRows.add(ValueKey(item.key));
         }
         return _deskPost(
@@ -664,6 +669,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           mine: true,
           at: eventTime(events[item.index]),
           attachments: attachments,
+          meta: meta,
+          messageId: messageId,
         );
       case AgentReplyItem(:final text, quiet: false):
         return _deskPost(
@@ -700,12 +707,16 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     required bool mine,
     DateTime? at,
     Object? attachments,
+    Object? meta,
+    String? messageId,
     bool firstOfRun = true,
     ToolRunItem? steps,
     List<AgentNote>? notes,
     List<TranscriptItem>? group,
   }) {
     final found = _isLead && _search.open && _search.current == key;
+    final items =
+        MessageItems(client: widget.client, meta: meta, ownerId: messageId);
     return KeyedSubtree(
       key: _isLead ? _postKeys.putIfAbsent(key, GlobalKey.new) : null,
       child: CardJump(
@@ -714,6 +725,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             text: text,
             mine: mine,
             at: at,
+            onInfo: MessageItemList.any(items)
+                ? () =>
+                    unawaited(showSessionMessageItems(context, items: items))
+                : null,
             onQuote: (words) {
               final anchor = kMobile ? null : DeskReplyAnchor.take();
               if (anchor != null) {
@@ -752,6 +767,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               text: text,
               mine: mine,
               attachments: attachments,
+              meta: meta,
+              messageId: messageId,
               found: found,
               firstOfRun: firstOfRun,
               at: at,
@@ -764,12 +781,59 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     );
   }
 
+  /// Your own message on a phone, with what it carries.
+  Widget _phoneMine(String text,
+      {Object? attachments,
+      Object? meta,
+      String? messageId,
+      bool selectable = true}) {
+    final items =
+        MessageItems(client: widget.client, meta: meta, ownerId: messageId);
+    final hasFiles =
+        SentAttachmentMedia.hasAttachments(text, field: attachments);
+    return WithItems(
+      items: items,
+      filesShown: hasFiles,
+      end: true,
+      child: hasFiles || chatMessageHasTextContent(text)
+          ? Bubble(
+              mine: true,
+              text: text,
+              attachments: attachments,
+              // Selecting text would take the taps on words that open an item.
+              selectable: selectable && !MessageItemList.any(items),
+              onLongPress: !MessageItemList.any(items) || !selectable
+                  ? null
+                  : () => unawaited(_mineActions(text, items)),
+              client: widget.client)
+          : null,
+    );
+  }
+
+  Future<void> _mineActions(String text, MessageItems items) async {
+    final pick = await showAppMenu<String>(context, items: [
+      appMenuItem(value: 'copy', icon: 'copy', label: 'Copy'),
+      appMenuItem(value: 'info', icon: 'info', label: 'Message info'),
+    ]);
+    if (!mounted) return;
+    switch (pick) {
+      case 'copy':
+        await Clipboard.setData(ClipboardData(
+            text: visibleMessageWords(hideAttachmentMarkers(text))));
+        _toast('Copied');
+      case 'info':
+        await showSessionMessageItems(context, items: items);
+    }
+  }
+
   Widget _deskMessage({
     Key? key,
     required String text,
     required bool mine,
     bool sending = false,
     Object? attachments,
+    Object? meta,
+    String? messageId,
     bool found = false,
     bool firstOfRun = true,
     DateTime? at,
@@ -782,6 +846,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       body: text,
       mine: mine,
       attachments: attachments,
+      meta: meta,
+      eventId: messageId,
     );
     final agent = (_meAgentName ?? '').trim();
     // A session's agent writes plain text: no bubble, its tools at the
@@ -1194,25 +1260,30 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: AmbientTurnCard(turn: turn));
-      case UserTurnItem(:final text, :final direct, :final attachments):
+      case UserTurnItem(
+          :final text,
+          :final direct,
+          :final attachments,
+          :final meta,
+          :final messageId
+        ):
         if (direct) {
           return Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Bubble(mine: true, text: text, client: widget.client));
         }
-        if (_skipNextUserEnter.remove(_normEchoText(text))) {
+        if (_skipNextUserEnter.remove(_echoKey(text, meta))) {
           _shownRows.add(ValueKey(item.key));
         }
         return KeyedSubtree(
           child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
-              child: leadPhone
+              child: leadPhone && meta == null
                   ? LeadUserBubble(text)
-                  : Bubble(
-                      mine: true,
-                      text: text,
+                  : _phoneMine(text,
                       attachments: attachments,
-                      client: widget.client)),
+                      meta: meta,
+                      messageId: messageId)),
         );
       case DayItem d:
         return _PhoneDayLine(d.when);
@@ -1304,7 +1375,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             );
           case SignalKind.handoff:
             ensureAgentNames(widget.client);
-            return HandoffNotice(event: event);
+            return HandoffNotice(event: event, client: widget.client);
           case SignalKind.taskDispatched:
             ensureAgentNames(widget.client);
             final by = _s(event['by']);

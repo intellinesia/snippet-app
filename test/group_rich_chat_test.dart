@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/chat/reply_focus.dart';
 import 'package:snippet/platform.dart';
@@ -15,7 +16,7 @@ import 'package:snippet/chat/choices.dart';
 import 'package:snippet/chat/chat_style.dart' show ChatBubble;
 import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/chat/message_body.dart';
-import 'package:snippet/composer/attachment_tile.dart';
+import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/composer/composer_card.dart';
 import 'package:snippet/desktop_pick.dart';
 import 'package:snippet/message_reactions.dart';
@@ -28,6 +29,7 @@ import 'package:snippet/toast.dart';
 import 'package:snippet/widgets.dart' show MarkdownBody;
 
 import 'support/temp_dir.dart';
+import 'support/uploads.dart';
 
 class _RichFakeClient extends DaemonClient {
   _RichFakeClient(this.thread) : super('https://daemon.invalid', 'test-token');
@@ -146,12 +148,10 @@ class _RichFakeClient extends DaemonClient {
   }
 
   @override
-  Future<String> uploadFile(List<int> bytes,
-      {String? name,
-      String? dir,
-      void Function(double sent)? onProgress}) async {
+  Future<MessageUpload> uploadMessageFile(List<int> bytes,
+      {String? name, void Function(double sent)? onProgress}) async {
     uploads.add((name: name, length: bytes.length));
-    return '/tmp/uploads/${name ?? 'file'}';
+    return uploadedAt('/tmp/uploads/${name ?? 'file'}');
   }
 
   @override
@@ -706,7 +706,6 @@ void main() {
       }
 
       expect(client.uploads, hasLength(1));
-      expect(find.byType(ComposerAttachmentTile), findsOneWidget);
       expect(find.text('notes.txt'), findsOneWidget);
 
       await tester.tap(find.byType(DeskSendButton));
@@ -716,9 +715,10 @@ void main() {
 
       expect(client.groupPosts, hasLength(1));
       expect(client.groupPosts.single.body, isEmpty);
-      expect(client.groupPosts.single.attachments.single.toSend(),
-          {'path': '/tmp/uploads/notes.txt'});
-      expect(find.byType(ComposerAttachmentTile), findsNothing);
+      final item = client.groupPosts.single.attachments.single.toSend();
+      expect(item['ref'], 'upload:notes.txt');
+      expect(item['attach'], isTrue);
+      expect(find.byType(MessageItemStrip), findsNothing);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -801,7 +801,7 @@ void main() {
             await tester.enterText(input, 'next draft');
             await _chooseFiles(tester);
             await frames();
-            expect(find.byType(ComposerAttachmentTile), findsNWidgets(2));
+            expect(find.textContaining('next-'), findsNWidgets(2));
           }
           final added = scenario == 'new attachment';
           post.completeError(TimeoutException('response lost'));
@@ -813,8 +813,7 @@ void main() {
             tester.widget<TextField>(input).controller!.text,
             added ? 'next draft' : '',
           );
-          expect(find.byType(ComposerAttachmentTile),
-              findsNWidgets(added ? 2 : 0));
+          expect(find.textContaining('next-'), findsNWidgets(added ? 2 : 0));
           expect(find.byKey(const ValueKey('not-sent-line')), findsOneWidget);
           client.beforeGroupPost = null;
           await tester.tap(find.byKey(const ValueKey('not-sent-retry')));
@@ -950,7 +949,6 @@ void main() {
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
-      expect(find.byType(ComposerAttachmentTile), findsOneWidget);
 
       await tester.tap(find.byType(DeskSendButton));
       for (var i = 0; i < 8; i++) {
