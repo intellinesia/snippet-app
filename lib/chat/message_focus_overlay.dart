@@ -563,6 +563,9 @@ class MessageFocusOverlay extends StatelessWidget {
   }
 }
 
+/// Room beside the lifted copy for what hangs past the bubble's sides.
+const double _overhang = 16;
+
 extension on MessageFocusOverlay {
   // Phone: the lifted bubble plus one Quiet menu anchored to its edge.
   Widget _buildPhone(BuildContext context, bool calm, Size screen,
@@ -649,7 +652,7 @@ extension on MessageFocusOverlay {
                   child: SizedBox(width: bubbleW, child: bubbleBuilder(context)),
                 ),
               );
-              final bubble = ClipRect(
+              final bubble = SizedBox.expand(
                 child: clipped
                     ? ShaderMask(
                         blendMode: BlendMode.dstIn,
@@ -680,15 +683,25 @@ extension on MessageFocusOverlay {
                       child: backdrop,
                     ),
                   ),
+                  // Wider than the bubble by what may hang past its sides,
+                  // such as a reaction badge, so the clip spares it.
                   Positioned(
-                    left: copyLeft,
+                    left: copyLeft - _overhang,
                     top: copyTop,
-                    width: bubbleW,
+                    width: bubbleW + _overhang * 2,
                     height: copyH,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () {},
-                      child: IgnorePointer(child: bubble),
+                      child: IgnorePointer(
+                        child: ClipRect(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: _overhang),
+                            child: bubble,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   if (hasReactions || actionCount > 0)

@@ -223,6 +223,54 @@ void main() {
     await _check(t, _long);
   }, variant: _phone);
 
+  testWidgets('a reaction hanging past the bubble is not cut off', (t) async {
+    await _open(t, _FakeClient(_thread(quote: false, react: true)));
+    final tuck = find.descendant(
+        of: find.byType(AgentThreadScreen),
+        matching: find.byType(ReactionTuck));
+    Rect badge(Finder where) => t.getRect(find
+        .descendant(of: where, matching: find.byType(Positioned))
+        .first);
+    final before = badge(tuck);
+    await t.longPress(_inList(_long));
+    await _frames(t);
+    final lifted = find.descendant(
+        of: find.byType(MessageFocusOverlay),
+        matching: find.byType(ReactionTuck));
+    final after = badge(lifted);
+    expect(after, before, reason: 'the badge sits where it was');
+    for (final clip in t.widgetList<ClipRect>(find.ancestor(
+        of: lifted, matching: find.byType(ClipRect)))) {
+      final box = t.getRect(find.byWidget(clip));
+      expect(box.left <= after.left && box.right >= after.right, isTrue,
+          reason: 'a clip at $box cuts the badge at $after');
+    }
+    await t.tapAt(const Offset(195, 120));
+    await _frames(t);
+  }, variant: _phone);
+
+  testWidgets('closing slides back with no jump', (t) async {
+    await _open(t, _FakeClient(_thread()));
+    final at = t.getRect(_inList(_long));
+    await t.longPress(_inList(_long));
+    await _frames(t);
+    final held = t.getRect(_inOverlay(_long));
+    await t.tapAt(const Offset(195, 120));
+    var last = held.top;
+    // Each frame of closing moves the copy a little toward the message.
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+      if (find.byType(MessageFocusOverlay).evaluate().isEmpty) break;
+      final top = t.getRect(_inOverlay(_long)).top;
+      expect((top - last).abs(), lessThan(40), reason: 'a jump at frame $i');
+      last = top;
+    }
+    await _frames(t);
+    expect(t.getRect(_inList(_long)), at);
+    expect((last - at.top).abs(), lessThan(2),
+        reason: 'the copy ends on the message');
+  }, variant: _phone);
+
   testWidgets('a plain message near the top lifts in place', (t) async {
     await _open(t, _FakeClient(_thread(quote: false)));
     await _check(t, 'Want a polished explainer or a live demo?');
