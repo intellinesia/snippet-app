@@ -13,6 +13,8 @@ import 'package:snippet/screens/mobile_home/sessions_group.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/transcript.dart';
 
+import 'support/uploads.dart';
+
 SessionInfo s(String id,
         {String? owner,
         String? agent,

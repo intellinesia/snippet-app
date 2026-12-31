@@ -1,5 +1,3 @@
-import 'dart:io' show SocketException;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -22,17 +20,6 @@ class _Daemon extends DaemonClient {
   Object? fails;
   String? file;
   final fetched = <bool>[];
-
-  /// The picker's list, or what loading it throws.
-  Object cards = const <Map<String, dynamic>>[];
-  int cardLoads = 0;
-
-  @override
-  Future<List<Map<String, dynamic>>> getArtifactCards() async {
-    cardLoads++;
-    if (cards case final List<Map<String, dynamic>> list) return list;
-    throw cards;
-  }
 
   @override
   Future<MessageItemContent> readMessageItem(String ownerId, String itemId,

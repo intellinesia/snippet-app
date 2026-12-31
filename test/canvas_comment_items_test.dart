@@ -11,6 +11,8 @@ import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/theme.dart';
 
+import 'support/uploads.dart';
+
 class _Daemon extends DaemonClient {
   _Daemon() : super('https://daemon.invalid', 'test');
   Map<String, dynamic>? body;

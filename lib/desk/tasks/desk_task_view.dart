@@ -977,17 +977,21 @@ extension _DeskTaskView on _TaskDetailScreenState {
       for (final a in roster)
         if (a.active) a.agentId
     };
-    final pick = await showAppMenu<String>(context, anchor: anchor, items: [
-      appMenuItem(value: 'file', label: 'Attach files', icon: 'file'),
-      appMenuHeading('Send to'),
-      appMenuItem(
-          value: 'to:',
-          label: 'Everyone on this task',
-          selected: addressee == null),
-      for (final id in {...members, 'lead'})
-        appMenuItem(
-            value: 'to:$id', label: _agentName(id), selected: addressee == id),
-    ]);
+    final pick = await showAppMenu<String>(context,
+        anchor: anchor,
+        items: [
+          appMenuItem(value: 'file', label: 'Attach files', icon: 'file'),
+          appMenuHeading('Send to'),
+          appMenuItem(
+              value: 'to:',
+              label: 'Everyone on this task',
+              selected: addressee == null),
+          for (final id in {...members, 'lead'})
+            appMenuItem(
+                value: 'to:$id',
+                label: _agentName(id),
+                selected: addressee == id),
+        ]);
     if (pick == null || !mounted) return;
     if (pick == 'file') {
       await _attachments.pickFiles();

@@ -8,7 +8,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../api.dart';
-import '../chat/item_reader.dart' show messageItemTitle;
 import '../chat/message_items.dart';
 import '../open_threads/open_thread.dart' show newRequestKey;
 import '../desktop_pick.dart';
@@ -597,24 +596,6 @@ class ComposerAttachmentController extends ChangeNotifier {
       onToast(messageItemProblem(e));
       return false;
     }
-  }
-
-  /// A note, artifact or canvas. The composer never offers these; one can only
-  /// come back with a message that did not send.
-  @visibleForTesting
-  bool addItem(MessageItem item) {
-    if (attachmentSlots(fileCount + reservedFileSlots, 1, onToast) == 0) {
-      return false;
-    }
-    items.add(ComposerAttachment(
-      name: messageItemTitle(item),
-      item: item,
-      isImage: false,
-      isAudio: false,
-      uploading: false,
-    ));
-    notifyListeners();
-    return true;
   }
 
   /// Short, so the link stays readable where it is shown as written.
