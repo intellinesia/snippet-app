@@ -161,6 +161,38 @@ void main() {
     await _done(t);
   });
 
+  testWidgets('on the desktop one that won\'t open is its name and kind',
+      (t) async {
+    final c = _Client();
+    await _pump(
+        t,
+        SentAttachmentMedia(
+            client: c,
+            text: '',
+            crossAxisAlignment: CrossAxisAlignment.start,
+            attachments: [_pdf('Locked.pdf')]),
+        platform: TargetPlatform.macOS,
+        size: const Size(900, 700));
+    expect(find.byKey(const ValueKey('pdf-first-page')), findsNothing);
+    expect(find.byKey(const ValueKey('plain-name')), findsOneWidget);
+    expect(find.text('Locked.pdf'), findsOneWidget);
+    await _done(t);
+  });
+
+  testWidgets('the user\'s own PDFs end at the right edge', (t) async {
+    final c = _Client();
+    await _pump(
+        t,
+        SentAttachmentMedia(
+            client: c,
+            text: '',
+            attachments: [_pdf('One.pdf'), _pdf('Two.pdf')]));
+    final row = t.getRect(find.byKey(const ValueKey('phone-row')));
+    expect(row.right, 390 - 32);
+    expect(row.width, lessThan(390 - 32 - 24));
+    await _done(t);
+  });
+
   testWidgets('a PDF sent as a message item is read where the service keeps it',
       (t) async {
     final c = _Client();
