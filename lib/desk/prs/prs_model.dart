@@ -264,27 +264,26 @@ class PrsModel extends ChangeNotifier {
     // without waiting for the others.
     final early = <String, Future<({List<PrSummary> prs, String? next})>>{};
     final asking = filter;
-    final states = await Future.wait([
-      for (final s in sources)
-        (s.id == from && known != null
-                ? Future.value(known)
-                : _statuses[s.id] != null
-                    ? Future.value(_statuses[s.id])
-                    : (() {
-                        calls++;
-                        return client.githubStatus(s.id);
-                      })())
-            .then((st) {
-          if (st != null && st.available) {
-            _statuses[s.id] = st;
-            final key = st.repo;
-            if (key.isNotEmpty && !early.containsKey(key)) {
-              early[key] = _page(s.id, asking)..ignore();
-            }
-          }
-          return st;
-        })
-    ]);
+    // A daemon that can answers for every folder in one request: each
+    // folder's status and its repo's rows together.
+    final batched = await _batch([for (final s in sources) s.id], asking);
+    if (gen != _gen || _disposed) return;
+    final List<GithubStatus?> states;
+    if (batched != null) {
+      states = [
+        for (final s in sources)
+          s.id == from && known != null ? known : batched[s.id]?.status
+      ];
+      for (final e in batched.values) {
+        final st = e.status;
+        if (st == null || !st.available || st.repo.isEmpty || e.sameRepo) {
+          continue;
+        }
+        early[st.repo] = _fromBatch(e);
+      }
+    } else {
+      states = await _statusesOneByOne(sources, from, known, early, asking);
+    }
     if (gen != _gen || _disposed) return;
     final before = {for (final r in repos) r.key: r};
     final next = <String, PrRepo>{};
@@ -326,6 +325,76 @@ class PrsModel extends ChangeNotifier {
     await _gather(gen, [for (final r in repos) if (r.status != null) r],
         early: early, wanted: asking);
     if (gen == _gen) _choose();
+  }
+
+  /// Each session's status asked for on its own, as an older daemon needs;
+  /// a page is asked for as soon as its session's status says which repo.
+  Future<List<GithubStatus?>> _statusesOneByOne(
+      List<SessionInfo> sources,
+      String? from,
+      GithubStatus? known,
+      Map<String, Future<({List<PrSummary> prs, String? next})>> early,
+      String asking) {
+    return Future.wait([
+      for (final s in sources)
+        (s.id == from && known != null
+                ? Future.value(known)
+                : _statuses[s.id] != null
+                    ? Future.value(_statuses[s.id])
+                    : (() {
+                        calls++;
+                        // Asked once more when it fails: the first request
+                        // after an older daemon turned down the batch route
+                        // can land on a connection it has closed.
+                        return client.githubStatus(s.id).then<GithubStatus?>((st) {
+                          if (st != null) return st;
+                          calls++;
+                          return client.githubStatus(s.id);
+                        });
+                      })())
+            .then((st) {
+          if (st != null && st.available) {
+            _statuses[s.id] = st;
+            final key = st.repo;
+            if (key.isNotEmpty && !early.containsKey(key)) {
+              early[key] = _page(s.id, asking)..ignore();
+            }
+          }
+          return st;
+        })
+    ]);
+  }
+
+  /// Every session's part of one batch request, by session; null when the
+  /// daemon has no batch route or the request failed, so the caller asks
+  /// one folder at a time.
+  Future<Map<String, PrBatchEntry>?> _batch(
+      List<String> sessions, String wanted) async {
+    if (sessions.isEmpty || client.hasPrBatch == false) return null;
+    calls++;
+    try {
+      final entries = await client.githubPrBatch(sessions, wanted);
+      if (entries == null) return null;
+      final out = <String, PrBatchEntry>{};
+      for (final e in entries) {
+        out[e.session] = e;
+        final st = e.status;
+        if (st != null && st.available) _statuses[e.session] = st;
+      }
+      return out;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({List<PrSummary> prs, String? next})> _fromBatch(PrBatchEntry e) {
+    final prs = e.prs;
+    if (prs == null) {
+      return Future<({List<PrSummary> prs, String? next})>.error(
+          e.error ?? 'no rows')
+        ..ignore();
+    }
+    return Future.value((prs: prs, next: e.next));
   }
 
   Future<({List<PrSummary> prs, String? next})> _page(String session, String wanted,
@@ -385,9 +454,25 @@ class PrsModel extends ChangeNotifier {
     }
 
     final timer = Timer(prSlowCut, cutNow);
+    // A tab or a refresh: one batch request when the daemon has it.
+    Future<Map<String, PrBatchEntry>?>? whole;
+    if (early.isEmpty && asked.isNotEmpty && client.hasPrBatch != false) {
+      whole = _batch([for (final r in asked) r.session], want);
+    }
+    Future<({List<PrSummary> prs, String? next})> pageOf(PrRepo r) {
+      final known = early[r.key];
+      if (known != null) return known;
+      final all = whole;
+      if (all == null) return _page(r.session, want);
+      return all.then((m) {
+        final e = m?[r.session];
+        return e == null ? _page(r.session, want) : _fromBatch(e);
+      });
+    }
+
     await Future.wait([
       for (final r in asked)
-        (early[r.key] ?? _page(r.session, want))
+        pageOf(r)
             .then<({List<PrSummary> prs, String? next})?>((p) => p)
             .catchError((Object _) => null)
             .then((page) {
@@ -517,8 +602,9 @@ class PrsModel extends ChangeNotifier {
     for (final r in repos) {
       r
         ..prs = null
-        ..next = null
-        ..error = null;
+        ..next = null;
+      // A repo GitHub couldn't be reached for keeps saying so.
+      if (r.status != null) r.error = null;
     }
     unawaited(_gather(_gen, [for (final r in repos) if (r.status != null) r]));
   }

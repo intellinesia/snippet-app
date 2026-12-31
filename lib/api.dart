@@ -1574,6 +1574,36 @@ class DaemonClient {
     );
   }
 
+  /// Whether this daemon has `/github/prs/batch`: null until asked, false
+  /// for an older daemon, which keeps the list on one call per folder.
+  bool? hasPrBatch;
+
+  /// POST /github/prs/batch: every folder's repo and rows in one request.
+  /// Null when the daemon is older and has no such route.
+  Future<List<PrBatchEntry>?> githubPrBatch(
+      List<String> sessions, String filter) async {
+    if (hasPrBatch == false) return null;
+    final r = await _post(_uri('/github/prs/batch'),
+        headers: _json,
+        body: jsonEncode({'sessions': sessions, 'filter': filter}),
+        timeout: const Duration(seconds: 50));
+    if (r.statusCode == 404 || r.statusCode == 405) {
+      hasPrBatch = false;
+      return null;
+    }
+    if (r.statusCode != 200) throw _ghError(r);
+    final j = jsonDecode(r.body);
+    if (j is! Map || j['repos'] is! List) {
+      hasPrBatch = false;
+      return null;
+    }
+    hasPrBatch = true;
+    return [
+      for (final e in j['repos'] as List)
+        PrBatchEntry.fromJson(e as Map<String, dynamic>)
+    ];
+  }
+
   Future<List<PrSummary>> githubPrs(String session, String filter) async =>
       (await githubPrPage(session, filter, limit: 60)).prs;
 

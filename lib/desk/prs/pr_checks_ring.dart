@@ -13,11 +13,12 @@ String? prChecksWords(List<PrCheck> checks) {
     for (final c in checks)
       if (c.state == ChecksState.failing) c.name
   ];
-  // A list row knows only the checks' overall state, without names.
+  // A list row from an older daemon knows only the checks' overall state,
+  // and a newer one names only the first few.
   if (failed.isNotEmpty && failed.every((n) => n.isEmpty)) {
-    return 'Checks failed';
+    return failed.length == 1 ? 'Checks failed' : '${failed.length} checks failed';
   }
-  failed.removeWhere((n) => n.isEmpty);
+  if (failed.any((n) => n.isEmpty)) return '${failed.length} checks failed';
   return switch (failed.length) {
     0 => null,
     1 => '${failed.single} failed',
