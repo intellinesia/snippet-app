@@ -34,6 +34,7 @@ List<EdgeIssue> edgeAudit(
   List<EdgeExemption> exempt = const [],
   double slack = 0.5,
   double centreSlack = 1.5,
+  bool Function(Rect r)? region,
 }) {
   final issues = <EdgeIssue>[];
   final screen = Offset.zero & t.view.physicalSize / t.view.devicePixelRatio;
@@ -60,12 +61,17 @@ List<EdgeIssue> edgeAudit(
         continue;
       }
       if (e.widget is RichText &&
-          (e.widget as RichText).text.toPlainText().trim().isEmpty) {
+          ((e.widget as RichText).text.toPlainText().trim().isEmpty ||
+              _inside<AppIcon>(e))) {
         continue;
       }
-      final r = b.localToGlobal(Offset.zero) & b.size;
-      // Out of view (scrolled away, or a page off screen) is not on show.
-      if (!r.overlaps(screen) || !_visible(b, r)) continue;
+      final whole = b.localToGlobal(Offset.zero) & b.size;
+      // Out of view (scrolled away, or a page off screen) is not on show;
+      // what a clip or a fade cuts off is not either.
+      if (!whole.overlaps(screen)) continue;
+      final r = _shown(b, whole);
+      if (r == null) continue;
+      if (region != null && !region(r)) continue;
       if (skip(e)) continue;
       // Text measures its laid-out lines, not its box: a right-aligned or
       // centred line's box can be wider than its words.
@@ -78,7 +84,7 @@ List<EdgeIssue> edgeAudit(
           for (final x in boxes) {
             u = u.expandToInclude(x.toRect());
           }
-          box = u.shift(r.topLeft);
+          box = u.shift(whole.topLeft).intersect(r);
         }
       }
       if (box.left < left - slack) {
@@ -115,27 +121,32 @@ String _short(String s) {
   return one.length > 40 ? '${one.substring(0, 40)}…' : one;
 }
 
-// Painted at all: not under an Offstage, not faded out, not clipped away.
-bool _visible(RenderBox b, Rect r) {
+// What of [r] is painted: nothing under an Offstage or faded out, and only
+// the part inside every clip above it. Null when none of it shows.
+Rect? _shown(RenderBox b, Rect r) {
+  var out = r;
   RenderObject? o = b;
   while (o != null) {
-    if (o is RenderOffstage && o.offstage) return false;
-    if (o is RenderOpacity && o.opacity == 0) return false;
-    if (o is RenderAnimatedOpacity && o.opacity.value == 0) return false;
-    if (o is RenderClipRect || o is RenderClipRRect) {
+    if (o is RenderOffstage && o.offstage) return null;
+    if (o is RenderOpacity && o.opacity == 0) return null;
+    if (o is RenderAnimatedOpacity && o.opacity.value == 0) return null;
+    final clips = o is RenderClipRect ||
+        o is RenderClipRRect ||
+        o is RenderClipPath ||
+        o is RenderViewport ||
+        o is RenderShaderMask ||
+        (o is RenderFlex && o.clipBehavior != Clip.none);
+    if (clips && !identical(o, b)) {
       final c = o as RenderBox;
       if (c.hasSize) {
         final cr = c.localToGlobal(Offset.zero) & c.size;
-        if (!cr.overlaps(r)) return false;
+        if (!cr.overlaps(out)) return null;
+        out = out.intersect(cr);
       }
-    }
-    if (o is RenderViewport) {
-      final vr = o.localToGlobal(Offset.zero) & o.size;
-      if (!vr.overlaps(r)) return false;
     }
     o = o.parent;
   }
-  return true;
+  return out;
 }
 
 // The words that start a row beside [icon]: the first text after it in the
@@ -186,3 +197,46 @@ Element? _firstParagraph(Element e) {
   });
   return hit;
 }
+
+bool _inside<T extends Widget>(Element e) {
+  var yes = false;
+  e.visitAncestorElements((a) {
+    if (a.widget is T) {
+      yes = true;
+      return false;
+    }
+    return true;
+  });
+  return yes;
+}
+
+/// A piece set in the middle of what holds it, such as an empty or error
+/// state, or a centred preview: centred on its nearest Center or Align.
+final centredExemption = EdgeExemption(
+    'a centred empty state, error or preview is placed by its middle, not '
+    'by the page\u2019s edge', (e) {
+  final b = e.renderObject;
+  if (b is! RenderBox || !b.hasSize) return false;
+  final mid = b.localToGlobal(b.size.center(Offset.zero)).dx;
+  var hit = false;
+  e.visitAncestorElements((a) {
+    final w = a.widget;
+    final centred = w is Center ||
+        (w is Align && w.alignment == Alignment.center) ||
+        (w is Column && w.crossAxisAlignment == CrossAxisAlignment.center) ||
+        (w is Text && w.textAlign == TextAlign.center) ||
+        (w is RichText && w.textAlign == TextAlign.center);
+    if (centred) {
+      final ab = a.renderObject;
+      if (ab is RenderBox && ab.hasSize) {
+        final am = ab.localToGlobal(ab.size.center(Offset.zero)).dx;
+        if ((am - mid).abs() < 2) {
+          hit = true;
+          return false;
+        }
+      }
+    }
+    return true;
+  });
+  return hit;
+});
