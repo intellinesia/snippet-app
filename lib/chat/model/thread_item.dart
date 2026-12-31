@@ -91,6 +91,10 @@ class ThreadMessage extends ThreadItem {
           : ThreadItemKind.plain;
 }
 
+/// A task's update: a quiet line naming the task over the agent's words.
+bool isTaskUpdateKind(ThreadCardKind? k) =>
+    k == ThreadCardKind.taskResult || k == ThreadCardKind.taskThread;
+
 class ThreadCard extends ThreadItem {
   const ThreadCard(super.event,
       {required super.first,
@@ -99,6 +103,12 @@ class ThreadCard extends ThreadItem {
       required super.gapBefore,
       required this.card});
   final ThreadCardKind card;
+
+  bool get taskUpdate => isTaskUpdateKind(card);
+
+  /// A task result always carries its task's title, so its line names the
+  /// task; a thread card may fall back to a plain bubble.
+  bool get namesTask => card == ThreadCardKind.taskResult;
 
   @override
   ThreadItemKind get kind => ThreadItemKind.card;
