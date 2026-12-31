@@ -15,6 +15,7 @@ import '../desk/reader/artifact_stack.dart'
         StackArtifact,
         canvasStackArtifact,
         stackItemOf;
+import '../desk/reader/picture_stack.dart' show StackOffset;
 import '../chat/inline_refs.dart';
 import 'artifact_cards.dart';
 import 'canvas_link.dart';
@@ -226,16 +227,14 @@ class _LinkedPreviewsState extends State<LinkedPreviews> {
                     items: items,
                     artifacts: artifacts,
                     onOpenFile: (_) {})
-                : Align(
-                    alignment: Alignment.centerLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 520),
-                      child: ArtifactStack(
-                          client: daemon,
-                          items: items,
-                          artifacts: artifacts,
-                          onOpenFile: (_) {}),
-                    ),
+                // Centred in the message it goes with, not on the column.
+                : StackOffset(
+                    left: 0,
+                    child: ArtifactStack(
+                        client: daemon,
+                        items: items,
+                        artifacts: artifacts,
+                        onOpenFile: (_) {}),
                   );
         if (lost.isEmpty) return shown;
         return Column(

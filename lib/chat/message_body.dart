@@ -20,6 +20,7 @@ import 'open_cards.dart';
 import 'signal_row.dart' show agentDisplayName;
 import 'inline_refs.dart';
 import 'item_reader.dart';
+import 'message_items.dart' show hasAttachedItem;
 import 'link_preview.dart';
 export 'link_preview.dart'
     show LinkPreviewData, LinkPreviewLoader, linkPreviewLoader, linkPreviewClient;
@@ -1097,3 +1098,11 @@ class ChatMessageWithAttachments extends StatelessWidget {
     ));
   }
 }
+
+/// What says how wide a phone bubble draws, for the round icons beside it:
+/// its words, or null when files or item tiles set its width instead.
+String? bubbleWidthText(String body, {Object? attachments, Object? meta}) =>
+    hasAttachedItem(meta) ||
+            SentAttachmentMedia.hasAttachments(body, field: attachments)
+        ? null
+        : body;

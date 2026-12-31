@@ -2588,7 +2588,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
           // left bubble and the title bar names the peer.
           return ChatBubbleRow(
             mine: false,
-            trailingText: e.body,
+            trailingText: bubbleWidthText(e.body,
+                attachments: e.payload['attachments'],
+                meta: e.payload['meta']),
             trailing: marks == null
                 ? null
                 : PhoneRunTag(

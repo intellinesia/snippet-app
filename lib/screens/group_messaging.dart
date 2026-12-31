@@ -2712,7 +2712,9 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 builder: (_, __, bubbleKey) => _rowFor(
                   card: card,
                   mine: mine,
-                  trailingText: e.body,
+                  trailingText: bubbleWidthText(e.body,
+                      attachments: e.payload['attachments'],
+                      meta: e.payload['meta']),
                   trailing: marks == null || mine
                       ? null
                       : PhoneRunTag(
