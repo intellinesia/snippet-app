@@ -25,9 +25,12 @@ class MacOSSystem {
           }
           return null;
         });
-        channel
-            .invokeMethod<bool>('isFullScreen')
-            .then((on) => _fullScreen.value = on ?? false, onError: (_) {});
+        unawaited(() async {
+          try {
+            _fullScreen.value =
+                await channel.invokeMethod<bool>('isFullScreen') ?? false;
+          } catch (_) {}
+        }());
       }
     }
     return _fullScreen;
