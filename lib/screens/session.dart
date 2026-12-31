@@ -97,7 +97,8 @@ import '../desk/reader/work_log.dart'
         WorkLog;
 import '../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
 import '../desk/terminal/session_shell_link.dart' show shellInventory;
-import '../canvas/canvas_link_card.dart';
+import '../canvas/artifact_link_card.dart' show linkCardFor;
+import '../canvas/canvas_link.dart' show CanvasCardSegment;
 import '../canvas/canvas_nav.dart';
 import '../desktop_pick.dart';
 import '../direct_notifications.dart'

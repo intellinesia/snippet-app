@@ -925,12 +925,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           to: a.to,
         ));
       case SharedCanvasItem(:final title, :final ref):
+        // The same large preview as a canvas shared in any chat.
         return PhoneBubbleWidth(
-            child: CanvasLinkCard(
-          title: title,
-          canvasRef: ref,
-          daemonClient: widget.client,
-        ));
+            child: linkCardFor(
+                CanvasCardSegment(
+                    title: title, rawHref: ref.format(), ref: ref),
+                widget.client));
       case ToolRunItem run:
         return _toolRun(run);
       case EnvelopeItem(:final kind, :final parsed):

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/picture_stack.dart' show kStackPlainHeight;
 import 'package:snippet/api.dart';
 import 'package:snippet/canvas/artifact_cards.dart';
 import 'package:snippet/canvas/artifact_link_card.dart';
@@ -351,7 +352,9 @@ void main() {
     // The whole card opens it, so there is no separate Open button.
     expect(find.text('Open'), findsNothing);
     expect(find.byKey(const ValueKey('artifact-card-file')), findsOneWidget);
-    expect(find.byType(ArtifactLinkCard), findsNWidgets(2));
+    // In a message the link shows as a preview, like anything else shared.
+    expect(find.byType(ArtifactLinkCard), findsOneWidget);
+    expect(find.byType(LinkedPreviews), findsOneWidget);
   });
 
   test('canvasCount pluralises', () {
@@ -389,7 +392,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('canvas: link in chat transcript renders CanvasLinkCard',
+  testWidgets('canvas: link in chat shows its frame and follows a live link',
       (tester) async {
     final fake = _TestCanvasCardClient(
       metaByRef: {
@@ -433,15 +436,19 @@ void main() {
     await tester.pump();
     await tester.pump();
 
+    // The frame itself, with no kind, version or author line; its name is
+    // for screen readers.
     expect(find.byType(CanvasLinkCard), findsOneWidget);
-    expect(find.text('Home screen'), findsOneWidget);
-    expect(find.text('Canvas - v4'), findsOneWidget);
+    expect(find.byKey(const ValueKey('canvas-cover-image')), findsOneWidget);
+    expect(find.bySemanticsLabel('Home screen'), findsOneWidget);
+    expect(find.text('Canvas - v4'), findsNothing);
 
-    // Live card refreshes its revision when a canvas_rev event arrives.
+    // A live link loads the frame again when a canvas_rev event arrives.
+    final before = fake.resolveCalls;
     fake.emitRev(const CanvasRevEvent(rev: 5, frameIds: ['home-screen']));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Canvas - v5'), findsOneWidget);
+    expect(fake.resolveCalls, greaterThan(before));
   });
 
   testWidgets('pinned @rev card ignores live events and unreachable falls back',
@@ -477,7 +484,7 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Canvas - v3'), findsOneWidget);
+    expect(find.byKey(const ValueKey('canvas-cover-image')), findsOneWidget);
 
     final callsBefore = pinnedClient.resolveCalls;
     pinnedClient
@@ -502,10 +509,13 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
-    // Unreachable keeps a small tappable chip with the author's title.
-    expect(find.byType(InlineRefChip), findsOneWidget);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+    }
+    // Unreachable keeps a small card with the icon and the author's title.
+    expect(find.byKey(const ValueKey('plain-name')), findsOneWidget);
     expect(find.text('Fallback frame'), findsOneWidget);
-    expect(find.text('Canvas - v1'), findsNothing);
+    expect(find.byKey(const ValueKey('canvas-cover-image')), findsNothing);
 
     final missingClient = _TestCanvasCardClient(unavailable: true);
     addTearDown(missingClient.dispose);
@@ -524,11 +534,19 @@ void main() {
     ));
     await tester.pump();
     await tester.pump();
-    // Missing degrades to the compact unavailable chip, not a large card.
-    expect(find.byType(InlineRefChip), findsOneWidget);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump();
+    }
+    // Missing degrades to the small card with its name, not a large one.
     expect(find.text('Deleted frame'), findsOneWidget);
-    expect(find.text(' · unavailable'), findsOneWidget);
-    expect(tester.getSize(find.byType(InlineRefChip)).height, lessThan(30));
+    expect(find.byKey(const ValueKey('canvas-cover-image')), findsNothing);
+    expect(
+        tester
+            .getSize(find.ancestor(
+                of: find.text('Deleted frame'),
+                matching: find.byType(GestureDetector)).first)
+            .height,
+        lessThanOrEqualTo(kStackPlainHeight + 4));
   });
 
   testWidgets('canvas-only links split and render preview cards',
@@ -578,8 +596,36 @@ void main() {
     await tester.pump();
 
     expect(find.byType(CanvasLinkCard), findsOneWidget);
-    expect(find.text('Pricing board'), findsOneWidget);
-    expect(find.text('Canvas - v4'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pricing board'), findsOneWidget);
+    expect(find.byKey(const ValueKey('canvas-cover-image')), findsOneWidget);
+  });
+
+  testWidgets('canvases one after another are one row to swipe on the phone',
+      (tester) async {
+    final client = _TestCanvasCardClient();
+    addTearDown(client.dispose);
+    final daemon = DaemonClient('https://daemon.invalid', 'test');
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: CanvasCardClientScope(
+          client: client,
+          child: ChatMessageBody(
+            client: daemon,
+            body: '[Home](canvas:app/home)\n[Pricing](canvas:app/pricing)',
+            mine: false,
+          ),
+        ),
+      ),
+    ));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(find.byType(LinkedPreviews), findsOneWidget);
+    expect(find.byKey(const ValueKey('phone-row')), findsOneWidget);
+    expect(find.byType(CanvasLinkCard), findsNWidgets(2));
+    // No kind, version or author line under them.
+    expect(find.textContaining('Canvas'), findsNothing);
   });
 }
 

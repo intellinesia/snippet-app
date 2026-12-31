@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../api.dart';
 import '../../models.dart' show ArtifactVersion;
+import '../../canvas/canvas_link.dart' show CanvasRef, parseCanvasRef;
+import '../../canvas/canvas_nav.dart' show openCanvas;
+import '../../canvas/canvas_link_card.dart' show CanvasLinkCard;
 import '../../screens/artifact_viewer.dart'
     show artifactIcon, artifactKindLabel, openArtifact;
 import '../../theme.dart';
@@ -20,6 +24,94 @@ typedef StackArtifact = ({
 });
 
 const _prefix = 'artifact:';
+
+/// A canvas shared in chat goes in a stack as an artifact of kind `canvas`:
+/// its id is the `canvas:` link and its version the link's revision.
+StackArtifact canvasStackArtifact(CanvasRef ref, String title) => (
+      session: '',
+      id: ref.format(),
+      version: ref.rev ?? 0,
+      title: title,
+      kind: 'canvas',
+      caption: '',
+    );
+
+/// Opens what a stack card stands for: a canvas on its own page, anything
+/// else in the artifact viewer.
+void openStackArtifact(
+    BuildContext context, DaemonClient client, StackArtifact a) {
+  if (a.kind == 'canvas') {
+    final ref = parseCanvasRef(a.id);
+    openCanvas(context,
+        canvasId: ref?.canvasId,
+        frameId: ref?.frameId,
+        elId: ref?.elId,
+        rev: ref?.rev,
+        title: a.title);
+    return;
+  }
+  openArtifact(context,
+      client: client, session: a.session, id: a.id, version: a.version);
+}
+
+ImageProvider _imageOf(DaemonClient client, StackArtifact a, String url) =>
+    client.artifactImage(url);
+
+/// A shared canvas's front: its frame, sharp at any size, following a live
+/// link's new revisions.
+Widget _canvasCover(DaemonClient client, StackArtifact a,
+    {Key? key,
+    required ValueChanged<Size> onSize,
+    required VoidCallback onLost}) {
+  final ref = parseCanvasRef(a.id);
+  if (ref == null) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => onLost());
+    return ColoredBox(color: AppColors.surface2);
+  }
+  return CanvasLinkCard.cover(
+      key: key,
+      title: a.title,
+      canvasRef: ref,
+      daemonClient: client,
+      onSize: (s) => onSize(_capTall(s)),
+      onLost: onLost);
+}
+
+/// Runs [f] now, or after this frame when a build is under way, and makes
+/// sure that frame comes.
+void _soon(State s, VoidCallback f) {
+  void run() {
+    if (s.mounted) f();
+  }
+
+  if (SchedulerBinding.instance.schedulerPhase ==
+      SchedulerPhase.persistentCallbacks) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => run());
+    WidgetsBinding.instance.scheduleFrame();
+  } else {
+    run();
+  }
+}
+
+/// The quiet words for something with no preview: its kind, and a version
+/// when it has one.
+String kindLine(StackArtifact a) {
+  final kind = artifactKindLabel(a.kind);
+  return a.version > 0 ? '$kind \u00b7 v${a.version}' : kind;
+}
+/// A canvas or a web page is a page: its top is what to show.
+Alignment _alignOf(StackArtifact a) =>
+    a.kind == 'canvas' || a.kind == 'html'
+        ? Alignment.topLeft
+        : Alignment.center;
+
+/// The tallest a page's card gets, as height over width: a taller page shows
+/// its top.
+const double kTallPageShape = 1.25;
+
+Size _capTall(Size s) => s.width > 0 && s.height / s.width > kTallPageShape
+    ? Size(s.width, s.width * kTallPageShape)
+    : s;
 
 /// How long to wait, one after another, for a new web page's picture.
 @visibleForTesting
@@ -66,7 +158,15 @@ class ArtifactStack extends StatefulWidget {
 /// Kinds that give a real preview without running anything: a picture, or
 /// text drawn as text. A web page would need its scripts run, or a still
 /// made by the service, so it is a small card with its name.
-const _withPreview = {'image', 'svg', 'markdown', 'code', 'csv', 'html'};
+const _withPreview = {
+  'image',
+  'svg',
+  'markdown',
+  'code',
+  'csv',
+  'html',
+  'canvas'
+};
 
 /// Artifacts whose preview could not load, kept for the session.
 final _noPreview = <String>{};
@@ -80,9 +180,7 @@ class _ArtifactStackState extends State<ArtifactStack> {
 
   void _lost(StackItem item) {
     if (!_noPreview.add(item.path)) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() {});
-    });
+    _soon(this, () => setState(() {}));
   }
 
   @override
@@ -95,17 +193,13 @@ class _ArtifactStackState extends State<ArtifactStack> {
         picture: (item) {
           final a = widget.artifacts[item.path];
           if (a == null) return mediaKindOf(item.path) == MediaKind.image;
-          return (a.kind == 'image' || a.kind == 'svg') &&
+          return (a.kind == 'image' || a.kind == 'svg' || a.kind == 'canvas') &&
               !_noPreview.contains(item.path);
         },
         onOpen: (item) {
           final a = widget.artifacts[item.path];
           if (a == null) return widget.onOpenFile(item);
-          openArtifact(context,
-              client: widget.client,
-              session: a.session,
-              id: a.id,
-              version: a.version);
+          openStackArtifact(context, widget.client, a);
         },
         onDownload: widget.onDownload == null
             ? null
@@ -131,6 +225,12 @@ class _ArtifactStackState extends State<ArtifactStack> {
                     small: small,
                     failed: _noPreview.contains(item.path));
           }
+          if (a.kind == 'canvas') {
+            return _canvasCover(widget.client, a,
+                key: ValueKey('cover ${item.path}'),
+                onSize: onSize,
+                onLost: () => _lost(item));
+          }
           return _ArtifactCover(
               key: ValueKey('cover ${item.path}'),
               client: widget.client,
@@ -141,9 +241,7 @@ class _ArtifactStackState extends State<ArtifactStack> {
         },
         meta: (item) {
           final a = widget.artifacts[item.path];
-          return a == null
-              ? ''
-              : '${artifactKindLabel(a.kind)} \u00b7 v${a.version}';
+          return a == null ? '' : kindLine(a);
         },
       );
 }
@@ -210,8 +308,7 @@ class _ArtifactCoverState extends State<_ArtifactCover> {
   /// Reads the picture's own size, so the card takes its shape, and hears
   /// when it cannot load.
   void _measure(String url) {
-    final stream = widget.client
-        .artifactImage(url)
+    final stream = _imageOf(widget.client, _a, url)
         .resolve(createLocalImageConfiguration(context));
     final l = ImageStreamListener((info, _) {
       widget.onSize(
@@ -280,8 +377,9 @@ class _ArtifactCoverState extends State<_ArtifactCover> {
               color: AppColors.surface2,
               child: Image(
                 key: const ValueKey('preview-image'),
-                image: widget.client.artifactImage(d.url!),
+                image: _imageOf(widget.client, _a, d.url!),
                 fit: BoxFit.cover,
+                alignment: _alignOf(_a),
                 width: double.infinity,
                 height: double.infinity,
                 gaplessPlayback: true,
@@ -469,7 +567,7 @@ class ArtifactPlainCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = artifact;
-    final kind = '${artifactKindLabel(a.kind)} \u00b7 v${a.version}';
+    final kind = kindLine(a);
     return ColoredBox(
       color: AppColors.surface2,
       child: Padding(
@@ -576,15 +674,14 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
   bool _picture(StackItem item) {
     final a = widget.artifacts[item.path];
     if (a == null) return mediaKindOf(item.path) == MediaKind.image;
-    return (a.kind == 'image' || a.kind == 'svg') &&
+    // A canvas's frame shows its own heading, so it needs no name either.
+    return (a.kind == 'image' || a.kind == 'svg' || a.kind == 'canvas') &&
         !_noPreview.contains(item.path);
   }
 
   void _lost(StackItem item) {
     if (!_noPreview.add(item.path)) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) setState(() {});
-    });
+    _soon(this, () => setState(() {}));
   }
 
   void _sized(StackItem item, Size s) {
@@ -597,11 +694,7 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
   void _open(StackItem item) {
     final a = widget.artifacts[item.path];
     if (a == null) return widget.onOpenFile(item);
-    openArtifact(context,
-        client: widget.client,
-        session: a.session,
-        id: a.id,
-        version: a.version);
+    openStackArtifact(context, widget.client, a);
   }
 
   String _name(StackItem item) =>
@@ -629,9 +722,15 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
     }
     if (_plain(item)) {
       return _PhonePlain(
-          icon: artifactIcon(a.kind),
+          icon: a.kind == 'canvas' ? 'grid' : artifactIcon(a.kind),
           name: a.title,
-          kind: '${artifactKindLabel(a.kind)} \u00b7 v${a.version}');
+          kind: kindLine(a));
+    }
+    if (a.kind == 'canvas') {
+      return _canvasCover(widget.client, a,
+          key: ValueKey('phone cover ${item.path}'),
+          onSize: (s) => _sized(item, s),
+          onLost: () => _lost(item));
     }
     return _ArtifactCover(
         key: ValueKey('phone cover ${item.path}'),

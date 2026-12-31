@@ -285,6 +285,7 @@ String artifactKindLabel(String kind) => switch (kind) {
       'pdf' => 'PDF',
       'code' => 'Code',
       'collection' => 'Collection',
+      'canvas' => 'Canvas',
       _ => 'File',
     };
 

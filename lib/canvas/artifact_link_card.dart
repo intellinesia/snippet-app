@@ -7,7 +7,14 @@ import '../platform.dart';
 import '../screens/artifact_placeholder.dart';
 import '../screens/artifact_viewer.dart' show openArtifact;
 import '../theme.dart';
-import '../widgets.dart' show AppIcon;
+import '../widgets.dart' show AppIcon, Spinner;
+import '../desk/reader/artifact_stack.dart'
+    show
+        ArtifactStack,
+        PhoneArtifactRow,
+        StackArtifact,
+        canvasStackArtifact,
+        stackItemOf;
 import '../chat/inline_refs.dart';
 import 'artifact_cards.dart';
 import 'canvas_link.dart';
@@ -34,9 +41,27 @@ void openArtifactCard(
       title: card.displayTitle);
 }
 
-/// The chat card for any link: `canvas:` deep links keep their live frame
-/// card, `artifact:` links show the one shared card.
+/// What a `canvas:` or `artifact:` link in a message shows: the same large
+/// preview as anything else an agent shares, one at full width or several in
+/// a stack (desktop) or a row to swipe (phone).
 Widget linkCardFor(CanvasMarkdownSegment seg, DaemonClient? client) =>
+    linkCardsFor([seg], client);
+
+/// Links that stand one after another in a message, as one stack or row.
+Widget linkCardsFor(List<CanvasMarkdownSegment> segs, DaemonClient? client) =>
+    LinkedPreviews(
+        key: ValueKey('linked ${[for (final s in segs) _hrefOf(s)].join(' ')}'),
+        segments: segs,
+        daemonClient: client);
+
+String _hrefOf(CanvasMarkdownSegment s) => switch (s) {
+      CanvasCardSegment(:final ref) => ref.format(),
+      ArtifactCardSegment(:final ref) => ref.format(),
+      CanvasTextSegment() => '',
+    };
+
+/// The old one-line cards, kept for a link that can't be resolved here.
+Widget oldLinkCardFor(CanvasMarkdownSegment seg, DaemonClient? client) =>
     switch (seg) {
       CanvasCardSegment(:final title, :final ref) => CanvasLinkCard(
           title: title,
@@ -52,6 +77,189 @@ Widget linkCardFor(CanvasMarkdownSegment seg, DaemonClient? client) =>
     };
 
 typedef ArtifactResolver = Future<ArtifactCard?> Function(String id);
+
+/// Shared links as previews. A canvas needs nothing more to start; an
+/// `artifact:` link is looked up first to learn what kind of thing it is.
+/// A link that can't be found stays a small chip with its name.
+class LinkedPreviews extends StatefulWidget {
+  const LinkedPreviews(
+      {super.key,
+      required this.segments,
+      this.daemonClient,
+      this.resolver});
+  final List<CanvasMarkdownSegment> segments;
+  final DaemonClient? daemonClient;
+
+  /// Replaces the daemon lookup of `artifact:` links (tests).
+  final ArtifactResolver? resolver;
+
+  @override
+  State<LinkedPreviews> createState() => _LinkedPreviewsState();
+}
+
+class _LinkedPreviewsState extends State<LinkedPreviews> {
+  late Future<List<({StackArtifact? artifact, CanvasMarkdownSegment seg})>>
+      _resolved;
+  bool _started = false;
+
+  DaemonClient? get _daemon =>
+      widget.daemonClient ??
+      DaemonScope.maybeOf(context) ??
+      DaemonScope.current;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _resolved = _resolve();
+  }
+
+  Future<StackArtifact?> _artifactOf(ArtifactCardSegment seg) async {
+    final daemon = _daemon;
+    ArtifactCard? card;
+    try {
+      if (widget.resolver != null) {
+        card = await widget.resolver!(seg.ref.id);
+      } else if (daemon != null) {
+        final json = await daemon.resolveArtifactCard(seg.ref.format());
+        card = json == null ? null : ArtifactCard.fromJson(json);
+      }
+    } catch (_) {
+      card = null;
+    }
+    if (card == null) return null;
+    final title = seg.title.trim().isNotEmpty ? seg.title.trim() : card.displayTitle;
+    if (card.isCanvas) {
+      return canvasStackArtifact(
+          CanvasRef(canvasId: card.id, rev: seg.ref.rev), card.displayTitle);
+    }
+    final doc = card.documentRef;
+    if (doc == null) return null;
+    return (
+      session: doc.session,
+      id: doc.id,
+      version: seg.ref.rev ?? card.rev,
+      title: card.title.trim().isNotEmpty ? card.displayTitle : title,
+      kind: card.subkind.isNotEmpty ? card.subkind : card.kind,
+      caption: '',
+    );
+  }
+
+  Future<List<({StackArtifact? artifact, CanvasMarkdownSegment seg})>>
+      _resolve() => Future.wait([
+            for (final seg in widget.segments)
+              switch (seg) {
+                CanvasCardSegment(:final ref, :final title) => Future.value((
+                    artifact: canvasStackArtifact(ref,
+                        title.trim().isNotEmpty ? title.trim() : ref.canvasId),
+                    seg: seg as CanvasMarkdownSegment
+                  )),
+                ArtifactCardSegment() => _artifactOf(seg)
+                    .then((a) => (artifact: a, seg: seg as CanvasMarkdownSegment)),
+                CanvasTextSegment() => Future.value(
+                    (artifact: null, seg: seg as CanvasMarkdownSegment)),
+              }
+          ]);
+
+  /// Before an `artifact:` link is looked up: a quiet tile the size the
+  /// preview will likely take.
+  Widget _waiting() => Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          key: const ValueKey('linked-waiting'),
+          width: kMobile ? double.infinity : 360,
+          height: kMobile ? 160 : 120,
+          decoration: BoxDecoration(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(kMobile ? 20 : 12)),
+          alignment: Alignment.center,
+          child: Spinner(size: 16, color: AppColors.fg3),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final daemon = _daemon;
+    // A canvas alone needs no lookup, so it never waits on a frame.
+    final now = [
+      for (final s in widget.segments)
+        if (s is CanvasCardSegment)
+          (
+            artifact: canvasStackArtifact(
+                s.ref, s.title.trim().isNotEmpty ? s.title.trim() : s.ref.canvasId),
+            seg: s as CanvasMarkdownSegment
+          )
+    ];
+    final ready = now.length == widget.segments.length ? now : null;
+    return FutureBuilder(
+      future: _resolved,
+      initialData: ready,
+      builder: (context, snap) {
+        final list = snap.data;
+        if (list == null || daemon == null) {
+          return daemon == null
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                      for (final s in widget.segments) oldLinkCardFor(s, null)
+                    ])
+              : _waiting();
+        }
+        final found = [
+          for (final r in list)
+            if (r.artifact != null) r.artifact!
+        ];
+        final lost = [
+          for (final r in list)
+            if (r.artifact == null && r.seg is ArtifactCardSegment) r.seg
+        ];
+        final items = [for (final a in found) stackItemOf(a)];
+        final artifacts = {for (final a in found) stackItemOf(a).path: a};
+        final shown = found.isEmpty
+            ? const SizedBox.shrink()
+            : kMobile
+                ? PhoneArtifactRow(
+                    client: daemon,
+                    items: items,
+                    artifacts: artifacts,
+                    onOpenFile: (_) {})
+                : Align(
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: ArtifactStack(
+                          client: daemon,
+                          items: items,
+                          artifacts: artifacts,
+                          onOpenFile: (_) {}),
+                    ),
+                  );
+        if (lost.isEmpty) return shown;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (found.isNotEmpty) shown,
+            for (final s in lost) ...[
+              if (found.isNotEmpty) const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: InlineRefChip(
+                  ref: InlineRef(InlineRefKind.artifact,
+                      (s as ArtifactCardSegment).ref.id, s.ref.format()),
+                  label: s.title.isNotEmpty ? s.title : s.ref.id,
+                  info: const RefInfo.missing(),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
 
 /// Compact chat card for an `artifact:<id>` link of any kind.
 class ArtifactLinkCard extends StatefulWidget {
