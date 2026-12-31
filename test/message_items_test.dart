@@ -229,7 +229,7 @@ void main() {
       final tray = _tray()
         ..addItem(const MessageItem(id: 'why', title: 'Why', md: 'Because'))
         ..addItem(const MessageItem(id: 'home', ref: 'canvas:c1/home@3'));
-      tray.items.first.attach = false;
+      tray.items.last.attach = true;
       await tray.ingest([
         (name: 'a.pdf', localPath: null, readBytes: () async => Uint8List(1))
       ], upload: (_, name) async => uploadedAt('/tmp/$name'));
@@ -278,8 +278,6 @@ void main() {
   test('an unsendable message says what to do', () {
     final toasts = <String>[];
     final tray = _tray(toasts)..addItem(const MessageItem(id: 'a', md: 'x'));
-    expect(tray.checkMessage(''), isTrue, reason: 'a new note shows');
-    tray.items.single.attach = false;
     expect(tray.checkMessage(''), isFalse);
     expect(tray.checkMessage('Hi [there](meta:gone)'), isFalse);
     expect(tray.checkMessage('Hi [there](meta:a)'), isTrue);

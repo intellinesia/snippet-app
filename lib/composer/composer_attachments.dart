@@ -30,8 +30,8 @@ typedef PickedAttachment = ({
 class ComposerAttachment {
   final String itemId;
 
-  /// Shows as a tile, unless the words open it. Everything starts attached;
-  /// a voice note is the message itself, so it always shows.
+  /// Shows as a tile, unless the words open it. Files start attached, notes and things from Snippet
+  /// start hidden; a voice note is the message itself, so it always shows.
   bool attach;
 
   /// A note or something already in Snippet; null for a file.
@@ -611,7 +611,6 @@ class ComposerAttachmentController extends ChangeNotifier {
     }
     items.add(ComposerAttachment(
       name: messageItemTitle(item),
-      attach: true,
       item: item,
       isImage: false,
       isAudio: false,
