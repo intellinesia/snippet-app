@@ -12,7 +12,9 @@ import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/screens/artifact_viewer.dart' show ArtifactRow;
 import 'package:snippet/desk/reader/work_log.dart'
     show RunTag, StepDot, WorkFold, kNoteKind;
+import 'package:snippet/tool_activity.dart' show ToolStep, toolSentence;
 import 'package:snippet/screens/session.dart';
+import 'package:snippet/chat/run_glass.dart' show PhoneRunTag;
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
 import 'package:stream_channel/stream_channel.dart';
@@ -113,8 +115,9 @@ void main() {
           {'path': 'lib/a.dart', 'add': 3, 'del': 1}
         ],
       },
-      lane('Rows', 'Rows are tighter now.'),
-      {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
+      // Lanes that ask keep their own lines.
+      lane('Rows', 'Should the rows be tighter?'),
+      lane('Icons', 'Do the icons need PNGs?'),
       {'kind': 'assistant_text', 'text': 'Third message.'},
       {'kind': 'user_input', 'text': 'Thanks.'},
     ]);
@@ -126,11 +129,11 @@ void main() {
     final message = gap('First message.', 'Second message.');
     expect(message, closeTo(kGapMedium, 1));
     expect(gap('Second message.', '1 file changed'), closeTo(kGapMedium, 3));
-    expect(gap('hit its limit', 'Third message.'), closeTo(kGapMedium, 3));
+    expect(gap('Do the icons', 'Third message.'), closeTo(kGapMedium, 3));
     // Quiet lines sit close together, well under two messages' gap.
     for (final (a, b) in [
-      ('1 file changed', 'Rows are tighter'),
-      ('Rows are tighter', 'hit its limit'),
+      ('1 file changed', 'Should the rows'),
+      ('Should the rows', 'Do the icons'),
     ]) {
       expect(gap(a, b), inInclusiveRange(kGapSmall, kGapSmall + 4),
           reason: '$a to $b');
@@ -149,32 +152,110 @@ void main() {
         {'kind': 'agent_message', 'agent_id': 'lane «$id»', 'body': body};
     await show(t, width: 393, events: [
       {'kind': 'assistant_text', 'text': 'First message.'},
-      lane('Rows', 'Rows are tighter now.'),
-      {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
-      lane('Icons', 'Icons export cleanly.'),
+      // Lanes that ask keep their own lines.
+      lane('Rows', 'Should the rows be tighter?'),
+      lane('Icons', 'Do the icons need PNGs?'),
       {'kind': 'assistant_text', 'text': 'Second message.'},
       {'kind': 'assistant_text', 'text': 'Third message.'},
     ]);
     Rect box(String text) =>
         t.getRect(find.textContaining(text, findRichText: true).first);
     double gap(String a, String b) => box(b).top - box(a).bottom;
-    for (final (a, b) in [
-      ('Rows are tighter', 'hit its limit'),
-      ('hit its limit', 'Icons export'),
-    ]) {
-      expect(gap(a, b), lessThan(kGapMedium - 2), reason: '$a to $b');
-    }
+    expect(gap('Should the rows', 'Do the icons'), lessThan(kGapMedium - 2));
     // A message keeps its usual distance from the quiet lines around it.
-    expect(gap('First message.', 'Rows are tighter'), closeTo(kGapMedium, 3));
-    expect(gap('Icons export', 'Second message.'), closeTo(kGapMedium, 3));
+    expect(gap('First message.', 'Should the rows'), closeTo(kGapMedium, 3));
+    expect(gap('Do the icons', 'Second message.'), closeTo(kGapMedium, 3));
     expect(gap('Second message.', 'Third message.'), closeTo(kGapMedium, 1));
     // Each line's tap area runs into the gaps beside its words.
     final line = t.getRect(find.ancestor(
-        of: find.textContaining('Rows are tighter', findRichText: true),
+        of: find.textContaining('Should the rows', findRichText: true),
         matching: find.byType(ConstrainedBox)).first);
     expect(line.height, greaterThanOrEqualTo(kQuietPhoneRow));
     await close(t);
   });
+
+  testWidgets('on the phone, notes on both sides of a message are one count',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    Map<String, dynamic> note(String body) =>
+        {'kind': 'agent_message', 'agent_id': 'reviewer', 'body': body};
+    await show(t, width: 393, events: [
+      {'kind': 'user_input', 'text': 'Check the headers.'},
+      {'kind': 'assistant_text', 'text': 'Asking the reviewer.'},
+      note('One.'),
+      note('Two.'),
+      {'kind': 'assistant_text', 'text': 'The headers are in.'},
+      note('Three.'),
+      note('Four.'),
+      {'kind': 'user_input', 'text': 'Great.'},
+    ]);
+    final tags = find.byType(PhoneRunTag);
+    expect(tags, findsOneWidget, reason: 'no count on a row of its own');
+    expect(t.widget<PhoneRunTag>(tags).notes, hasLength(4));
+    await close(t);
+  });
+
+  for (final phone in [false, true]) {
+    testWidgets(
+        'quiet rows join the marks of the message before them '
+        '(${phone ? 'phone' : 'desktop'})', (t) async {
+      if (phone) debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      Map<String, dynamic> lane(String id, String body) =>
+          {'kind': 'agent_message', 'agent_id': 'lane «$id»', 'body': body};
+      final events = [
+        {'kind': 'user_input', 'text': 'Tidy the sidebar.'},
+        {'kind': 'assistant_text', 'text': 'First message.'},
+        lane('Rows', 'Rows are tighter now.'),
+        {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
+        lane('Headers', 'Should the headers stay pinned?'),
+        {'kind': 'assistant_text', 'text': 'Second message.'},
+      ];
+      await show(t, width: phone ? 393 : 1100, events: events);
+      // No row of their own; the lane that asks keeps its line.
+      expect(find.textContaining('Rows are tighter', findRichText: true),
+          findsNothing);
+      expect(find.textContaining('hit its limit', findRichText: true),
+          findsNothing);
+      expect(find.textContaining('Should the headers', findRichText: true),
+          findsOneWidget);
+      List<ToolStep> marks() => phone
+          ? t.widget<PhoneRunTag>(find.byType(PhoneRunTag).first).steps
+          : t.widget<RunTag>(find.byType(RunTag).first).steps;
+      Element tag() => (phone ? find.byType(PhoneRunTag) : find.byType(RunTag))
+          .evaluate()
+          .first;
+      // In their order, as steps of their own.
+      expect([for (final s in marks()) toolSentence(s)], [
+        'Rows: Rows are tighter now.',
+        'GPT Astra hit its limit \u00b7 now on Opus',
+      ]);
+      // The marks sit beside the message before them.
+      final first = t.getRect(find.text('First message.'));
+      final at = t.getRect(find.byElementPredicate((e) => e == tag()));
+      expect(at.top, lessThan(first.bottom + 44));
+      expect(at.top, greaterThan(first.top - 12));
+      final before = tag();
+      // A new row joins the same marks, which keep their place.
+      for (final s in sockets) {
+        if (s.closed || !s.uri.path.contains('attach')) continue;
+        s.add({
+          'wire': 'snapshot',
+          'session_id': 'polish',
+          'status': 'running',
+          'events': [
+            ...events.take(4),
+            lane('Icons', 'PNGs are in the folder.'),
+            ...events.skip(4),
+          ],
+        });
+      }
+      await settle(t);
+      expect(marks(), hasLength(3));
+      expect(identical(tag(), before), isTrue,
+          reason: 'the same marks, so an open list stays open');
+      await close(t);
+    });
+  }
 
   testWidgets('once the run ends, its group is one line beside the message',
       (t) async {
@@ -203,11 +284,13 @@ void main() {
           findsNothing);
 
       // Nothing outlined at rest: no ring of 1.5pt or more, but a circle's.
+      // A ring in the page's own colour only parts overlapping marks.
       bool ringed(Decoration? d) =>
           d is BoxDecoration &&
           d.shape != BoxShape.circle &&
           d.border != null &&
-          d.border!.top.width >= 1.5;
+          d.border!.top.width >= 1.5 &&
+          d.border!.top.color != AppColors.surface1;
       expect(
           [
             for (final c
@@ -229,9 +312,10 @@ void main() {
         ...find.byType(WorkFold).evaluate(),
       ].map((e) => t.getRect(find.byWidget(e.widget))).toList()
         ..sort((a, b) => a.top.compareTo(b.top));
-      // Two finished groups, and the live line, which carries the last
-      // group's messages too while its run goes on.
-      expect(lines.length, 3);
+      // One finished group, which also holds the quiet rows after its
+      // message, and the live line, which carries the last group's messages
+      // too while its run goes on.
+      expect(lines.length, 2);
       for (var i = 1; i < lines.length; i++) {
         expect(lines[i].top - lines[i - 1].bottom, greaterThan(8),
             reason: 'two lines of work stacked at ${lines[i].top}');
@@ -295,7 +379,7 @@ void main() {
       for (final words in [
         'Reply still owed',
         '16 files changed',
-        'Claude Code went silent',
+        // A system note like "went silent" now sits in a message's marks.
         'Couldn\u2019t load the picture',
       ]) {
         final f = find.textContaining(words, findRichText: true);

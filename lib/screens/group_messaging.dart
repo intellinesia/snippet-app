@@ -36,6 +36,10 @@ import '../desktop_pick.dart';
 import '../markdown_preview.dart';
 import '../chat/message_body.dart';
 import '../chat/reply_focus.dart';
+import '../chat/quiet_marks.dart';
+import '../chat/run_glass.dart' show PhoneRunTag;
+import '../desk/reader/work_log.dart' show RunTag;
+import '../tool_activity.dart' show ToolStep;
 import '../chat/message_info.dart';
 import '../chat/model/classify_thread.dart';
 import '../envelope.dart' show stripHarnessEnvelopes;
@@ -2308,6 +2312,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       for (var i = 0; i < items.length; i++)
         ValueKey(_rowIdFor(items[i].event)): items.length - 1 - i + offset,
     };
+    final quiet = chatQuietMarks(items);
     // Reversed so the thread opens at its newest post with no jump.
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
@@ -2332,6 +2337,10 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             if (cards[e]?.key == const ValueKey('settled')) {
               return const SizedBox.shrink();
             }
+            if (quiet.hidden.contains(i)) {
+              return KeyedSubtree(
+                  key: ValueKey(_rowIdFor(e)), child: const SizedBox.shrink());
+            }
             final rowId = _rowIdFor(e);
             final fresh = _rowsSeeded && _shownIds.add(rowId);
             final at = _eventTime(e);
@@ -2353,6 +2362,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 reactions: reactionsByTarget[e.eventId] ?? const [],
                 byId: byId,
                 prevId: i > 0 ? items[i - 1].event.eventId : null,
+                marks: quiet.marks[i],
               ),
             ));
             return KeyedSubtree(
@@ -2495,6 +2505,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     List<ReactionGroup> reactions = const [],
     Map<String, CoordinationEvent> byId = const {},
     String? prevId,
+    List<ToolStep>? marks,
   }) {
     final e = rowItem.event;
     final run = (first: rowItem.first, last: rowItem.last);
@@ -2556,6 +2567,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         chosen: chosen,
         forwarded: msg?.forwarded,
         body: bodyText,
+        marks: marks,
         quote: replyToId == null || adjacent || e.body.startsWith('> ')
             ? null
             : _deskQuote(replyToId, quotedTarget),
@@ -2681,6 +2693,14 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                   )),
                 ),
               )),
+          if (marks != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: PhoneRunTag(
+                  key: ValueKey('marks-${e.eventId}'),
+                  steps: marks,
+                  client: widget.client),
+            ),
           // Variant C drops read ticks; only an in-flight send shows.
           if (mine && receiptSending)
             const Padding(
@@ -2753,6 +2773,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     required ForwardedQuote? forwarded,
     required String body,
     required Widget? quote,
+    List<ToolStep>? marks,
   }) {
     final content = card ??
         ChatMessageWithAttachments(
@@ -2805,6 +2826,15 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                     !_failed.containsKey(e.eventId) &&
                     e.eventId.startsWith('local-'),
                 quote: quote,
+                // Quiet lines after the message: its marks at the right.
+                trailing: marks == null
+                    ? null
+                    : RunTag(
+                        key: ValueKey('marks-${e.eventId}'),
+                        steps: marks,
+                        open: false,
+                        run: 'marks-${e.eventId}',
+                        onTap: () {}),
                 found: _search.open && _search.current == e.eventId,
                 footer: choices.isEmpty
                     ? null
