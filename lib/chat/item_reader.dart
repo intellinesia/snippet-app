@@ -65,9 +65,14 @@ class MessageItems {
 bool _isNote(MessageItem item) => item.isNote;
 bool _isUpload(MessageItem item) => item.isFile;
 
+/// The id a composer gives, which the service also uses as a missing title.
+final _numbered = RegExp(r'^item\d+$');
+
 String messageItemTitle(MessageItem item) {
   final title = item.title?.trim() ?? '';
-  if (title.isNotEmpty) return title;
+  if (title.isNotEmpty && !(title == item.id && _numbered.hasMatch(title))) {
+    return title;
+  }
   if (_isNote(item)) return 'Note';
   return _isUpload(item) ? 'File' : 'From Snippet';
 }
@@ -530,7 +535,9 @@ class _ItemPanelState extends State<_ItemPanel> {
                           style: sans(13,
                               weight: FontWeight.w500, color: AppColors.fg1)),
                       TextSpan(
-                          text: '  ${messageItemKind(item)}',
+                          text: messageItemKind(item) == messageItemTitle(item)
+                              ? ''
+                              : '  ${messageItemKind(item)}',
                           style: sans(12, color: AppColors.fg3)),
                     ]),
                     maxLines: 2,
@@ -568,7 +575,9 @@ Future<void> openMessageItem(
     showAppSheet<void>(
       context,
       title: messageItemTitle(item),
-      subtitle: messageItemKind(item),
+      subtitle: messageItemKind(item) == messageItemTitle(item)
+          ? null
+          : messageItemKind(item),
       child: _ItemContent(
         items: items,
         item: item,
@@ -864,8 +873,9 @@ class _ItemRow extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: sans(kMobile ? 15 : 13, color: AppColors.fg1)),
-                      Text(detail ?? messageItemKind(item),
-                          style: sans(12, color: AppColors.fg2)),
+                      if ((detail ?? messageItemKind(item)) case final said
+                          when said != messageItemTitle(item))
+                        Text(said, style: sans(12, color: AppColors.fg2)),
                     ],
                   ),
                 ),

@@ -124,7 +124,7 @@ class ComposerAttachmentTile extends StatelessWidget {
   final VoidCallback? onRetry;
   bool get _failed => onRetry != null;
 
-  /// Desktop shows the picture itself; anything else is a named chip.
+  /// The picture itself shows; anything else has an icon.
   bool get _shown => isImage && !_failed && !missing;
 
   static const side = 56.0;

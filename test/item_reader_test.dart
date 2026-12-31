@@ -402,4 +402,12 @@ void main() {
       expect(items.items.single.item!.ref, 'artifact:s/report@2');
     });
   }
+
+  test('a note named by its number reads as a note; an agent\'s name stays', () {
+    String title(String id, [String? title]) => messageItemTitle(MessageItem(
+        id: id, title: title ?? id, ref: 'sha256:x.md', kind: 'note'));
+    expect(title('item1'), 'Note');
+    expect(title('checks'), 'checks');
+    expect(title('a', 'item1'), 'item1', reason: 'someone wrote that');
+  });
 }
