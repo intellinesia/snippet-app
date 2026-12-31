@@ -200,14 +200,26 @@ class MkActionCluster extends StatelessWidget {
               onTap: actions.first.onTap)
           : Row(mainAxisSize: MainAxisSize.min, children: buttons);
     }
-    return MkGlass(
-      radius: 22,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Row(mainAxisSize: MainAxisSize.min, children: buttons),
+    // The capsule is drawn as a lone glass button is: 8 smaller than the
+    // 44 targets, so it sits on the same centre line, at the same height and
+    // the same distance from the edge, while each button keeps its 44 target.
+    const inset = (MK.glassButton - _face) / 2;
+    return Stack(alignment: Alignment.center, children: [
+      Positioned.fill(
+        child: Padding(
+          padding: const EdgeInsets.all(inset),
+          child: MkGlass(
+              key: const ValueKey('mk-cluster-glass'),
+              radius: _face / 2,
+              child: const SizedBox.expand()),
+        ),
       ),
-    );
+      Row(mainAxisSize: MainAxisSize.min, children: buttons),
+    ]);
   }
+
+  /// A lone glass button's face: its 44 target less 8.
+  static const double _face = MK.glassButton - 8;
 }
 
 /// Android's connected button group for a bar's icon actions: tonal

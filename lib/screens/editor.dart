@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../mobile_kit/chrome.dart' show MkSheetPage, mkBackButton;
+import '../mobile_kit/controls.dart' show MkAction, MkActionCluster;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:re_editor/re_editor.dart';
@@ -198,51 +199,57 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
+    Future<void> more(BuildContext anchor) async {
+      final pick = await showAppMenu<String>(context, anchor: anchor, items: [
+        if (_controller.canRedo)
+          appMenuRow<String>(value: 'redo', icon: 'redo', label: 'Redo'),
+        appMenuRow<String>(
+            value: 'wrap', icon: 'wrap', label: 'Wrap lines', selected: _wrap),
+      ]);
+      if (!mounted) return;
+      if (pick == 'redo' && _controller.canRedo) _controller.redo();
+      if (pick == 'wrap') setState(() => _wrap = !_wrap);
+    }
+
+    final save = Btn('Save',
+        busy: _saving,
+        small: true,
+        variant: _dirty ? BtnVariant.primary : BtnVariant.secondary,
+        disabled: _saving || !_dirty,
+        onTap: () => _save());
+    final ready = !_loading && _error == null;
     final actions = <Widget>[
-                if (!_loading && _error == null) ...[
-                  _UndoRedo(controller: _controller, compact: kMobile),
-                  if (kMobile)
-                    Builder(
-                      builder: (anchor) => IconBtn('more-horizontal',
-                          size: 36,
-                          iconSize: 18,
-                          tooltip: 'More', onTap: () async {
-                        final pick = await showAppMenu<String>(context,
-                            anchor: anchor,
-                            items: [
-                              if (_controller.canRedo)
-                                appMenuRow<String>(
-                                    value: 'redo', icon: 'redo', label: 'Redo'),
-                              appMenuRow<String>(
-                                  value: 'wrap',
-                                  icon: 'wrap',
-                                  label: 'Wrap lines',
-                                  selected: _wrap),
-                            ]);
-                        if (!mounted) return;
-                        if (pick == 'redo' && _controller.canRedo) {
-                          _controller.redo();
-                        }
-                        if (pick == 'wrap') setState(() => _wrap = !_wrap);
-                      }),
-                    )
-                  else
-                    IconBtn('wrap',
-                        size: 36,
-                        iconSize: 18,
-                        active: _wrap,
-                        tooltip: _wrap ? 'Stop wrapping lines' : 'Wrap lines',
-                        onTap: () => setState(() => _wrap = !_wrap)),
-                  SizedBox(width: S.s4),
-                  Btn('Save', busy: _saving,
-                      small: true,
-                      variant:
-                          _dirty ? BtnVariant.primary : BtnVariant.secondary,
-                      disabled: _saving || !_dirty,
-                      onTap: () => _save()),
-                  SizedBox(width: S.s8),
-                ],
-];
+      if (ready) ...[
+        _UndoRedo(controller: _controller),
+        IconBtn('wrap',
+            size: 36,
+            iconSize: 18,
+            active: _wrap,
+            tooltip: _wrap ? 'Stop wrapping lines' : 'Wrap lines',
+            onTap: () => setState(() => _wrap = !_wrap)),
+        SizedBox(width: S.s4),
+        save,
+        SizedBox(width: S.s8),
+      ],
+    ];
+    // Phone: Undo and More share one pill, as the file viewer's do, then Save.
+    final phoneActions = <Widget>[
+      if (ready) ...[
+        _OnChange(
+          controller: _controller,
+          builder: (context) => Builder(
+            builder: (anchor) => MkActionCluster(actions: [
+              MkAction('undo', 'Undo',
+                  _controller.canUndo ? _controller.undo : null),
+              MkAction('more-horizontal', 'More', () => more(anchor)),
+            ]),
+          ),
+        ),
+        const SizedBox(width: 4),
+        save,
+        const SizedBox(width: 4),
+      ],
+    ];
     final content = <Widget>[
             if (_saving)
               LinearProgressIndicator(
@@ -295,7 +302,8 @@ class _EditorScreenState extends State<EditorScreen> {
               body: MkSheetPage(
                 title: widget.name,
                 leading: mkBackButton(_maybePop),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                trailing:
+                    Row(mainAxisSize: MainAxisSize.min, children: phoneActions),
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -464,10 +472,49 @@ class _Key extends StatelessWidget {
   }
 }
 
-class _UndoRedo extends StatefulWidget {
-  const _UndoRedo({required this.controller, this.compact = false});
+/// Rebuilds when the editor's text changes, after the frame when the change
+/// comes while the frame is being built, as the editor's own changes can.
+class _OnChange extends StatefulWidget {
+  const _OnChange({required this.controller, required this.builder});
   final CodeLineEditingController controller;
-  final bool compact;
+  final WidgetBuilder builder;
+
+  @override
+  State<_OnChange> createState() => _OnChangeState();
+}
+
+class _OnChangeState extends State<_OnChange> {
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
+}
+
+class _UndoRedo extends StatefulWidget {
+  const _UndoRedo({required this.controller});
+  final CodeLineEditingController controller;
 
   @override
   State<_UndoRedo> createState() => _UndoRedoState();
@@ -516,8 +563,7 @@ class _UndoRedoState extends State<_UndoRedo> {
           iconSize: 18,
           tooltip: 'Undo',
           onTap: c.canUndo ? c.undo : null),
-      if (!widget.compact)
-        IconBtn('redo',
+      IconBtn('redo',
             size: 36,
             iconSize: 18,
             tooltip: 'Redo',

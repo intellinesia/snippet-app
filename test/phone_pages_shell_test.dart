@@ -76,6 +76,17 @@ void main() {
     final title = t.getRect(find.text('main.dart'));
     final more = t.getRect(find.bySemanticsLabel('More').first);
     expect(more.center.dy, closeTo(title.center.dy, 1));
+    // The pill sits as a lone round button does: 36 high, on the back
+    // button's centre line, 12 in from the right edge.
+    final pill = t.getRect(find.byKey(const ValueKey('mk-cluster-glass')));
+    final backFace = t.getRect(find
+        .descendant(
+            of: find.bySemanticsLabel('Back').first,
+            matching: find.byType(MkGlass))
+        .first);
+    expect(pill.height, backFace.height);
+    expect(pill.center.dy, closeTo(backFace.center.dy, 0.5));
+    expect(pill.right, 393 - 12);
     // Its language and size sit on the code's edge, at the top of the sheet.
     final meta = t.getRect(find.byKey(const ValueKey('file-meta')));
     expect(meta.left, 0);
@@ -103,6 +114,11 @@ void main() {
     final title = t.getRect(find.text('main.dart'));
     final save = t.getRect(find.text('Save'));
     expect(save.center.dy, closeTo(title.center.dy, 1));
+    // Undo and More share the same pill as the file viewer's, beside Save.
+    final pill = t.getRect(find.byKey(const ValueKey('mk-cluster-glass')));
+    expect(pill.height, 36);
+    expect(pill.right, lessThan(save.left));
+    expect(find.bySemanticsLabel('Undo'), findsWidgets);
     // An edit, then back by the system: it asks first.
     final editor = t.widget<CodeEditor>(find.byType(CodeEditor));
     editor.controller!.text = '$_code// more\n';
