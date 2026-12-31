@@ -2958,7 +2958,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
             ? _attachments.buildBar(context,
                 input: _input, onInsertText: _kit.putBackText)
             : null,
-        items: _attachments,
         onAttach: () => unawaited(_attachments.pickFromSheet(context)),
         onAttachPhotos: () =>
             unawaited(_attachments.pickFiles(imagesOnly: true)),

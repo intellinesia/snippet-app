@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/chat/message_items.dart';
+import 'package:snippet/session_quick_send.dart' show refusalWords;
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/drafts.dart';
@@ -189,22 +190,6 @@ void main() {
   group('the message box', () {
     MessageItemInput box(String text) => MessageItemInput(text: text);
 
-    test('turns selected words into a link once', () {
-      final input = box('Read the plan today')
-        ..selection = const TextSelection(baseOffset: 5, extentOffset: 13);
-      expect(linkSelectedWords(input, 'plan'), isTrue);
-      expect(input.text, 'Read [the plan](meta:plan) today');
-      input.selection = const TextSelection(baseOffset: 6, extentOffset: 14);
-      expect(linkSelectedWords(input, 'other'), isFalse);
-    });
-
-    test('does not link words in code', () {
-      final input = box('Run `make it` now')
-        ..selection = const TextSelection(baseOffset: 5, extentOffset: 9);
-      expect(linkSelectedWords(input, 'a'), isFalse);
-      expect(input.text, 'Run `make it` now');
-    });
-
     test('Backspace at the end of a link leaves plain words', () {
       final input = box('Read [plan](meta:a)');
       input.value = const TextEditingValue(
@@ -283,9 +268,20 @@ void main() {
     expect(tray.checkMessage('Hi [there](meta:gone)'), isFalse);
     expect(tray.checkMessage('Hi [there](meta:a)'), isTrue);
     expect(toasts, [
-      'Add words or attach an item to send.',
-      'A link in your words opens an item that is not here. '
-          'Remove the link or add the item.',
+      'Write something or attach a file to send.',
+      'Some words open something that is no longer attached. Retype them to send.',
     ]);
+  });
+
+  test('a refusal reaches the writer without codes or ids', () {
+    expect(
+        DaemonClient.errorDetail(
+            '{"error":"source_unavailable","message":"upload `ab12` is gone"}'),
+        'An attached file is no longer available. Remove it and add it again.');
+    expect(DaemonClient.errorDetail('{"error":"room is closed"}'),
+        'room is closed');
+    expect(refusalWords('the words link to missing item `item1`', 'missing_item'),
+        isNot(contains('item1')));
+    expect(refusalWords('it is archived'), 'It is archived.');
   });
 }

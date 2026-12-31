@@ -10,15 +10,13 @@ extension _SessionScreenRecorderExt on _SessionScreenState {
     }
     final pick =
         await showAttachMenu(context,
-        anchor: anchor ?? context, items: true, extra: const [
+        anchor: anchor ?? context, extra: const [
       AnchoredMenuItem(value: 'voice', label: 'Voice', icon: 'audio-lines'),
       AnchoredMenuItem(value: 'canvas', label: 'Canvas', icon: 'columns-3'),
       AnchoredMenuItem(value: 'schedule', label: 'Schedule', icon: 'clock'),
     ]);
     if (!mounted) return;
     switch (pick) {
-      case 'note' || 'snippet':
-        await _attachments.pickAttachChoice(context, pick);
       case 'photos':
         await _pickPhotos();
       case 'camera':

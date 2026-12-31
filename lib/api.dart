@@ -3379,7 +3379,9 @@ class DaemonClient {
   static String errorDetail(String body) {
     try {
       final j = jsonDecode(body);
-      if (j is Map && j['error'] is String) return j['error'] as String;
+      if (j is Map && j['error'] is String) {
+        return messageItemRefusal(j['error']) ?? j['error'] as String;
+      }
     } catch (_) {}
     return body.trim();
   }

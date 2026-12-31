@@ -839,7 +839,7 @@ class MacosNotch {
 
   static void _refused(Map<String, dynamic> j) {
     final words = _replies.remove('${j['nonce']}');
-    if (words != null) _notSent(words, refusalWords(j['error']));
+    if (words != null) _notSent(words, refusalWords(j['error'], j['code']));
   }
 
   static void _bannerNotSent(Map<String, dynamic> payload, String why) =>

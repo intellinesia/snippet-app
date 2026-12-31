@@ -547,10 +547,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             text: text,
             mine: mine,
             at: at,
-            onInfo: items.list.isEmpty
-                ? null
-                : () => unawaited(showSessionMessageItems(context,
-                    items: items, text: text)),
+            onInfo: MessageItemList.any(items)
+                ? () =>
+                    unawaited(showSessionMessageItems(context, items: items))
+                : null,
             onQuote: (words) {
               final anchor = kMobile ? null : DeskReplyAnchor.take();
               if (anchor != null) {
@@ -621,8 +621,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               text: text,
               attachments: attachments,
               // Selecting text would take the taps on words that open an item.
-              selectable: selectable && items.list.isEmpty,
-              onLongPress: items.list.isEmpty || !selectable
+              selectable: selectable && !MessageItemList.any(items),
+              onLongPress: !MessageItemList.any(items) || !selectable
                   ? null
                   : () => unawaited(_mineActions(text, items)),
               client: widget.client)
@@ -642,7 +642,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
             text: visibleMessageWords(hideAttachmentMarkers(text))));
         _toast('Copied');
       case 'info':
-        await showSessionMessageItems(context, items: items, text: text);
+        await showSessionMessageItems(context, items: items);
     }
   }
 

@@ -200,17 +200,45 @@ void _checkLinks(String body, List<MessageItem> items) {
 String messageItemProblem(FormatException error) {
   final reason = error.message;
   if (reason == 'nothing_visible')
-    return 'Add words or attach an item to send.';
+    return 'Write something or attach a file to send.';
   if (reason == 'too_many_items')
-    return 'Up to $maxMessageItems items per message.';
+    return 'Up to $maxMessageItems attachments per message.';
   if (reason.startsWith('missing_item')) {
-    return 'A link in your words opens an item that is not here. Remove the link or add the item.';
+    return 'Some words open something that is no longer attached. Retype them to send.';
   }
   if (reason.startsWith('item_cycle')) {
-    return 'Two notes link to each other. Remove one of the links.';
+    return 'Two attached notes open each other. Remove one to send.';
   }
-  return 'An item with this message cannot be sent. Remove it and add it again.';
+  return 'An attachment cannot be sent. Remove it and add it again.';
 }
+
+/// The service's item codes in the writer's words; its own name ids and
+/// sources. Null for any other refusal.
+String? messageItemRefusal(Object? code) => switch (code) {
+      'source_unavailable' ||
+      'item_not_saved' =>
+        'An attached file is no longer available. Remove it and add it again.',
+      'items_unsupported' => 'Attachments cannot be sent here.',
+      'invalid_voice_note' => 'This voice note cannot be sent here.',
+      'nothing_visible' ||
+      'too_many_items' ||
+      'missing_item' ||
+      'missing_id' ||
+      'invalid_id' ||
+      'duplicate_id' ||
+      'missing_source' ||
+      'conflicting_sources' ||
+      'invalid_reference' ||
+      'title_too_long' ||
+      'note_too_large' ||
+      'extra_too_large' ||
+      'source_not_shared' ||
+      'invalid_meta' =>
+        messageItemProblem(FormatException('$code')),
+      'circular_items' =>
+        messageItemProblem(const FormatException('item_cycle')),
+      _ => null,
+    };
 
 /// Words in a message that open an item. [start] and [end] cover the whole
 /// link, [label] is the words as written.

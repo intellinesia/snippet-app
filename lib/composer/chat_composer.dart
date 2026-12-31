@@ -11,7 +11,6 @@ import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../motion.dart';
 import '../platform.dart';
 import '../theme.dart';
-import 'composer_attachments.dart' show ComposerAttachmentController;
 import 'composer_card.dart';
 import 'desk_plus_menu.dart';
 import 'attachment_tile.dart';
@@ -38,7 +37,6 @@ class ChatComposer extends StatelessWidget {
     this.listen,
     required this.onAttach,
     this.onAttachPhotos,
-    this.items,
     this.onAttachFrom,
     this.attach,
     this.deskAttach,
@@ -71,9 +69,6 @@ class ChatComposer extends StatelessWidget {
     this.notSent = '',
     this.lastSent,
   });
-
-  /// What goes with the message; the desktop plus menu adds to it.
-  final ComposerAttachmentController? items;
 
   /// Why the message in the box did not go out. Desktop only.
   final String notSent;
@@ -306,7 +301,6 @@ class ChatComposer extends StatelessWidget {
       }, child: field),
       attach: deskAttach ??
           DeskComposerPlusButton(
-              items: items,
               onFile: onAttach,
               onPhoto: onAttachPhotos,
               enabled: !offline),

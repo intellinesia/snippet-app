@@ -978,9 +978,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
         if (a.active) a.agentId
     };
     final pick = await showAppMenu<String>(context, anchor: anchor, items: [
-      appMenuItem(value: 'note', label: 'Write a note', icon: 'edit'),
-      appMenuItem(value: 'files', label: 'Choose files', icon: 'file'),
-      appMenuItem(value: 'snippet', label: 'From Snippet', icon: 'artifacts'),
+      appMenuItem(value: 'file', label: 'Attach files', icon: 'file'),
       appMenuHeading('Send to'),
       appMenuItem(
           value: 'to:',
@@ -991,8 +989,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
             value: 'to:$id', label: _agentName(id), selected: addressee == id),
     ]);
     if (pick == null || !mounted) return;
-    if (!pick.startsWith('to:')) {
-      await _attachments.pickAttachChoice(context, pick);
+    if (pick == 'file') {
+      await _attachments.pickFiles();
     } else {
       final id = pick.substring(3);
       _update(() => addressee = id.isEmpty ? null : id);

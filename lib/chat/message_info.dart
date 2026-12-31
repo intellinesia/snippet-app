@@ -254,23 +254,21 @@ Widget _messageInfo(DaemonClient client, CoordinationEvent event,
             client: client,
             meta: event.payload['meta'],
             ownerId: event.eventId),
-        body: event.body,
       ),
     ],
   );
 }
 
-/// Every item of a message sent into a session, hidden ones too.
+/// What a session message carries but does not show as a tile.
 Future<void> showSessionMessageItems(
   BuildContext context, {
   required MessageItems items,
-  required String text,
 }) =>
     showAppSheet<void>(
       context,
       title: 'Message info',
       maxHeight: 560,
-      child: MessageItemList(items: items, body: text),
+      child: MessageItemList(items: items),
     );
 
 Future<void> showGroupMessageInfo(

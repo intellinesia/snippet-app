@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -46,8 +47,13 @@ class MessageItems {
     return null;
   }
 
-  Future<MessageItemContent> read(MessageItem item) =>
-      client.readMessageItem(ownerId ?? '', item.id);
+  Future<MessageItemContent> read(MessageItem item) async {
+    // A note still in the composer is not on the service yet.
+    if (item.md case final md?) {
+      return MessageItemContent(utf8.encode(md), 'text/markdown');
+    }
+    return client.readMessageItem(ownerId ?? '', item.id);
+  }
 }
 
 bool _isNote(MessageItem item) => item.isNote;
@@ -57,7 +63,8 @@ String messageItemTitle(MessageItem item) {
   final title = item.title?.trim() ?? '';
   if (title.isNotEmpty) return title;
   if (_isNote(item)) return 'Note';
-  return _isUpload(item) ? 'File' : 'From Snippet';
+  if (_isUpload(item)) return 'File';
+  return item.ref?.startsWith('canvas:') ?? false ? 'Canvas' : 'Artifact';
 }
 
 String messageItemKind(MessageItem item) {
@@ -765,16 +772,16 @@ class WithItems extends StatelessWidget {
   }
 }
 
-/// Every item of a message, hidden ones too, for Message info.
+/// What a message carries but does not show as a tile, for Message info.
 class MessageItemList extends StatelessWidget {
-  const MessageItemList({super.key, required this.items, required this.body});
+  const MessageItemList({super.key, required this.items});
   final MessageItems items;
-  final String body;
+
+  static bool any(MessageItems items) => items.list.any((i) => !i.attach);
 
   @override
   Widget build(BuildContext context) {
-    if (items.list.isEmpty) return const SizedBox.shrink();
-    final linked = {for (final link in messageItemLinks(body)) link.id};
+    if (!any(items)) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -785,15 +792,7 @@ class MessageItemList extends StatelessWidget {
               style: sans(kMobile ? 13 : 12, color: AppColors.fg2)),
         ),
         for (final item in items.list)
-          _ItemRow(
-            items: items,
-            item: item,
-            detail: item.attach
-                ? 'Attached'
-                : linked.contains(item.id)
-                    ? 'In the words'
-                    : 'Hidden',
-          ),
+          if (!item.attach) _ItemRow(items: items, item: item),
       ],
     );
   }
@@ -803,11 +802,9 @@ class _ItemRow extends StatelessWidget {
   const _ItemRow(
       {required this.items,
       required this.item,
-      this.detail,
       this.tile = false});
   final MessageItems items;
   final MessageItem item;
-  final String? detail;
   final bool tile;
 
   @override
@@ -834,7 +831,7 @@ class _ItemRow extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: sans(kMobile ? 15 : 13, color: AppColors.fg1)),
-                      Text(detail ?? messageItemKind(item),
+                      Text(messageItemKind(item),
                           style: sans(12, color: AppColors.fg2)),
                     ],
                   ),
