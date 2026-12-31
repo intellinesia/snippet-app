@@ -189,7 +189,11 @@ void main() {
       Drafts.instance.save(
           _key(id),
           const Draft(text: 'Read this', attachments: [
-            DraftAttachment(name: 'a.txt', remotePath: '/uploads/a.txt'),
+            DraftAttachment(
+                name: 'a.txt',
+                itemId: 'file1',
+                remotePath: '/uploads/a.txt',
+                uploadRef: 'upload:a.txt'),
           ]),
           now: true);
       final socket =
@@ -221,6 +225,95 @@ void main() {
       await tester.pump();
       expect(composer.input.text, 'Read this');
       await tester.pump(const Duration(seconds: 6));
+      await _disposeSession(tester);
+    });
+  }
+
+  testWidgets('a refused message whose item id is taken by now keeps both',
+      (tester) async {
+    const id = 'refused-clash';
+    Drafts.instance.save(
+        _key(id),
+        const Draft(text: 'See [the plan](meta:item1)', attachments: [
+          DraftAttachment(name: 'Plan', itemId: 'item1', item: {
+            'id': 'item1',
+            'title': 'Plan',
+            'md': 'one',
+          }),
+        ]),
+        now: true);
+    final socket =
+        await _pumpSession(tester, client: _UploadDaemon(), sessionId: id);
+    socket.pushRunning(id);
+    await tester.pump();
+    final composer = tester.widget<ChatComposer>(find.byType(ChatComposer));
+    composer.onSend();
+    await tester.pump();
+    final sent = _chatFrames(socket).single;
+    composer.items!
+        .addItem(const MessageItem(id: 'item1', title: 'Later', md: 'two'));
+    socket.controller.add(jsonEncode({
+      'wire': 'refused',
+      'input': sent['kind'],
+      'nonce': sent['nonce'],
+      'error': 'no',
+    }));
+    await tester.pump();
+    await tester.pump();
+    final items = composer.items!.items;
+    expect([for (final a in items) a.itemId], ['item1', 'item2']);
+    expect(composer.input.text, 'See [the plan](meta:item2)');
+    expect(items.last.item!.md, 'one');
+    await tester.pump(const Duration(seconds: 6));
+    await _disposeSession(tester);
+  });
+
+  for (final steer in [false, true]) {
+    testWidgets(
+        'a reconnect resends ${steer ? 'a steer' : 'a message with its items'}',
+        (tester) async {
+      final id = 'resend-$steer';
+      Drafts.instance.save(
+          _key(id),
+          const Draft(text: 'Read this', attachments: [
+            DraftAttachment(
+                name: 'a.txt',
+                itemId: 'file1',
+                remotePath: '/uploads/a.txt',
+                uploadRef: 'upload:a.txt'),
+          ]),
+          now: true);
+      final first =
+          await _pumpSession(tester, client: _UploadDaemon(), sessionId: id);
+      void push(_FakeSocket socket, String status) =>
+          socket.controller.add(jsonEncode({
+            'wire': 'snapshot',
+            'session_id': id,
+            'status': status,
+            'events': [],
+          }));
+      push(first, steer ? 'running' : 'idle');
+      await tester.pump();
+      final composer = tester.widget<ChatComposer>(find.byType(ChatComposer));
+      steer ? composer.onSteer!() : composer.onSend();
+      await tester.pump();
+      final sent = _chatFrames(first).single;
+
+      final second = _FakeSocket();
+      DaemonClient.wsConnector =
+          (uri, {connectTimeout, pingInterval}) => second;
+      await first.controller.close();
+      await tester.pump(const Duration(seconds: 5));
+      // The turn ended while the line was down.
+      push(second, 'idle');
+      await tester.pump();
+      await tester.pump();
+
+      final again = _chatFrames(second).single;
+      expect(again['kind'], 'user_message');
+      expect(again['value'], 'Read this');
+      expect(again['nonce'], sent['nonce']);
+      expect(again['meta'], sent['meta']);
       await _disposeSession(tester);
     });
   }
@@ -262,9 +355,8 @@ void main() {
     tester.widget<ChatComposer>(find.byType(ChatComposer)).onSend();
     await tester.pump();
     final sent = _chatFrames(socket).single;
-    expect(sent['attachments'], [
-      {'path': '/uploads/report.txt'},
-    ]);
+    expect(sent.containsKey('attachments'), isFalse);
+    expect((sent['meta'] as List).single['ref'], 'upload:report.txt');
     await _disposeSession(tester);
   });
 

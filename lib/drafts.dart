@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'chat/message_items.dart' show relinkMessageItem;
+
 /// A finished upload, an inline paste or a local file awaiting Retry.
 class DraftAttachment {
   final String? itemId;
@@ -62,6 +64,31 @@ class DraftAttachment {
         if (remotePath != null) 'remote': remotePath,
         if (pastedText != null) 'pasted': pastedText,
       };
+
+  /// This attachment where the item [from] is now called [to].
+  DraftAttachment renamed(String from, String to) {
+    final item = this.item, note = item?['md'];
+    return DraftAttachment(
+      itemId: itemId == from ? to : itemId,
+      attach: attach,
+      item: item == null
+          ? null
+          : {
+              ...item,
+              if (item['id'] == from) 'id': to,
+              if (note is String) 'md': relinkMessageItem(note, from, to),
+            },
+      uploadRef: uploadRef,
+      name: name,
+      isImage: isImage,
+      isAudio: isAudio,
+      voiceNote: voiceNote,
+      failed: failed,
+      localPath: localPath,
+      remotePath: remotePath,
+      pastedText: pastedText,
+    );
+  }
 
   /// Identity for change detection.
   String get id => itemId != null

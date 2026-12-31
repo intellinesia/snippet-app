@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'composer_attachments.dart' show ComposerAttachmentController;
+import 'composer_card.dart' show ComposerIconButton;
 import '../desk/desk_seam.dart';
 import '../desk/reader/reader_header.dart' show ReaderPressable;
 import '../menu_widgets.dart';
@@ -123,4 +124,24 @@ class DeskComposerPlusButton extends StatelessWidget {
         builder: (anchor) => DeskRoundPlus(
             onTap: enabled ? () => unawaited(_open(anchor)) : null),
       );
+}
+
+/// The + beside a note that goes with something else, such as a hand-off.
+class ItemsPlusButton extends StatelessWidget {
+  const ItemsPlusButton(this.items, {super.key});
+  final ComposerAttachmentController items;
+
+  @override
+  Widget build(BuildContext context) => kMobile
+      ? Builder(
+          builder: (anchor) => ComposerIconButton('plus',
+              tooltip: 'Attach',
+              onTap: () =>
+                  unawaited(items.pickFromSheet(context, anchor: anchor))))
+      : DeskComposerPlusButton(
+          items: items,
+          newSession: false,
+          onPhoto: () => unawaited(items.pickFiles(imagesOnly: true)),
+          onFile: () => unawaited(items.pickFiles()),
+        );
 }

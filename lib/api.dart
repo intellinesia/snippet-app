@@ -1229,15 +1229,20 @@ class DaemonClient {
   }
 
   /// POST /session/handoff — pass the session to [toAgent]. Returns
-  /// `{session, from, to, pending}`; `pending` means it applies at turn end.
+  /// `{id, session, from, to, pending}`; `pending` means it applies at turn
+  /// end. A retry under the same [idempotencyKey] hands over once.
   Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
-      {String? note}) async {
+      {String? note,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     final r = await _post(_uri('/session/handoff'),
         headers: _json,
         body: jsonEncode({
           'session': session,
           'to_agent': toAgent,
           if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          ...sentAttachments(items),
+          if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
         }),
         timeout: _long);
     if (r.statusCode != 200) throw _err('hand off session', r);

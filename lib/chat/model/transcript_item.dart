@@ -127,9 +127,13 @@ class AmbientTurnItem extends TranscriptItem {
 /// The user's own words; [direct] when it arrived as a plain direct message.
 class UserTurnItem extends TranscriptItem {
   const UserTurnItem(super.key, super.index, this.text,
-      {this.direct = false, this.attachments});
+      {this.direct = false, this.attachments, this.meta, this.messageId});
   final String text;
   final bool direct;
+
+  /// The message's items, and the id they open with.
+  final Object? meta;
+  final String? messageId;
 
   /// The event's `attachments` field, when the daemon sent one.
   final Object? attachments;

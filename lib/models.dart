@@ -804,12 +804,26 @@ class Checkpoint {
 class QueuedInput {
   final String id;
   final String text;
-  const QueuedInput({required this.id, required this.text});
+
+  /// Its items, and the id they open with. A message still on its way has no
+  /// id yet, and shows its files from [attachments].
+  final Object? meta;
+  final String? messageId;
+  final Object? attachments;
+  const QueuedInput(
+      {required this.id,
+      required this.text,
+      this.meta,
+      this.messageId,
+      this.attachments});
 
   factory QueuedInput.fromJson(dynamic raw) {
     final j = (raw as Map).cast<String, dynamic>();
     return QueuedInput(
-        id: j['id'] as String? ?? '', text: j['text'] as String? ?? '');
+        id: j['id'] as String? ?? '',
+        text: j['text'] as String? ?? '',
+        meta: j['meta'],
+        messageId: j['message_id'] as String?);
   }
 
   Map<String, dynamic> toJson() => {'id': id, 'text': text};

@@ -114,36 +114,32 @@ extension _SessionScreenSocketExt on _SessionScreenState {
     }
     switch (j['input']) {
       case 'user_message':
-        final at = _pendingNonce.indexOf('$nonce');
+        final sent = _pending
+            .where((p) => !p.steers && p.nonce == nonce)
+            .firstOrNull;
         // A second refusal of a message already put back.
-        if (at < 0) return;
-        final text = _pending[at];
-        _setState(() => _removePendingAt(at));
-        _putBackMessage(text);
+        if (sent == null) return;
+        _setState(() => _pending.remove(sent));
+        _putBackMessage(sent);
       case 'queue':
-        final id = _optimisticQueuedNonce.entries
-            .where((e) => e.value == nonce)
+        final id = _queuedSends.entries
+            .where((e) => e.value.nonce == nonce)
             .firstOrNull
             ?.key;
         if (id == null) return;
-        final held = _optimisticQueued.where((q) => q.id == id).firstOrNull;
-        final at = _pendingNonce.indexOf(_steering[id] ?? '');
-        final text = held?.text ?? (at < 0 ? null : _pending[at]);
+        final sent = _queuedSends[id]!;
         _setState(() {
-          _optimisticQueued.remove(held);
-          _optimisticQueuedBase.remove(id);
-          _optimisticQueuedNonce.remove(id);
-          _steering.remove(id);
-          _removePendingAt(at);
+          _optimisticQueued.removeWhere((q) => q.id == id);
+          _queuedSends.remove(id);
+          final steer = _steering.remove(id);
+          _pending.removeWhere((p) => p.nonce == steer);
         });
-        if (text == null) return;
-        _putBackMessage(text);
+        _putBackMessage(sent);
       case 'steer_queued':
-        final at = _pendingNonce.indexOf('$nonce');
-        if (at < 0) return;
+        if (!_pending.any((p) => p.nonce == nonce)) return;
         // It still waits its turn on the machine.
         _setState(() {
-          _removePendingAt(at);
+          _pending.removeWhere((p) => p.nonce == nonce);
           _queueHidden.removeWhere((id) => _steering[id] == nonce);
           _steering.removeWhere((_, n) => n == nonce);
         });
@@ -299,7 +295,11 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       _queueHidden.removeWhere((id) =>
           !next.queuedInputs.any((item) => item.id == id) &&
           !_optimisticQueued.any((item) => item.id == id));
-      _steering.removeWhere((_, n) => !_pendingNonce.contains(n));
+      _steering.removeWhere((_, n) => !_pending.any((p) => p.nonce == n));
+      _queuedSends.removeWhere((id, _) =>
+          !_steering.containsKey(id) &&
+          !next.queuedInputs.any((item) => item.id == id) &&
+          !_optimisticQueued.any((item) => item.id == id));
       // Held messages live on the daemon (`queued_inputs`) and flush there
       // when the run lands on idle. Clients only display / enqueue / cancel.
       // A pending approval/answer is acknowledged the moment the run leaves
@@ -318,13 +318,11 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       final prevEchoes = cur == null ? null : _userEchoCount(cur.events);
       final nextEchoes = _userEchoCount(next.events);
       if (prevEchoes != null) {
-        var retired = (nextEchoes - prevEchoes).clamp(0, _pending.length);
-        while (retired-- > 0) {
-          _popPendingFront();
-        }
+        _pending.removeRange(
+            0, (nextEchoes - prevEchoes).clamp(0, _pending.length));
       } else if (wire != 'delta') {
         // first-ever snapshot: nothing optimistic predates it
-        _clearPendingAll();
+        _pending.clear();
       }
       if (_pending.isNotEmpty) {
         _retirePendingByBaseline(nextEchoes);
@@ -336,35 +334,47 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       if (_freshConn && (wire != 'delta' || j['resumed'] == true)) {
         _freshConn = false;
         _onLeadUnread();
-        for (var i = 0; i < _pending.length; i++) {
-          final m = _pending[i];
-          final nonce = i < _pendingNonce.length ? _pendingNonce[i] : null;
-          final msg = nonce != null
-              ? {'kind': 'user_message', 'value': m, 'nonce': nonce}
-              : {'kind': 'user_message', 'value': m};
+        final running = next.status == 'running';
+        void again(Map<String, dynamic> frame) {
+          final msg = jsonEncode(frame);
           try {
-            ch.sink.add(jsonEncode(msg));
+            ch.sink.add(msg);
           } catch (_) {
-            _outbox.add(jsonEncode(msg));
+            _outbox.add(msg);
           }
         }
-        final unsent = List<QueuedInput>.of(_optimisticQueued);
-        for (final item in unsent) {
-          final nonce = _optimisticQueuedNonce[item.id] ?? _nextNonce();
-          final Map<String, dynamic> msg;
-          if (next.status == 'running') {
-            msg = {'kind': 'queue', 'value': item, 'nonce': nonce};
+
+        for (final sent in List.of(_pending)) {
+          final id = sent.shown.id;
+          if (!sent.steers || next.queuedInputs.any((q) => q.id == id)) {
+            again(sent.frame);
+            continue;
+          }
+          // Its queueing may be what was lost, so that goes first. One queued
+          // elsewhere has left the queue: it is in the turn.
+          final queued = _queuedSends[id];
+          if (queued != null && running) {
+            again(queued.queueFrame);
+            again(sent.frame);
+          } else {
+            final at = _pending.indexOf(sent);
+            _pending.removeAt(at);
+            _steering.remove(id);
+            if (queued != null) {
+              _pending.insert(at, queued..echoes = sent.echoes);
+              again(queued.frame);
+            }
+          }
+        }
+        for (final item in List.of(_optimisticQueued)) {
+          final queued = _queuedSends[item.id];
+          if (queued == null) continue;
+          if (running) {
+            again(queued.queueFrame);
           } else {
             _optimisticQueued.remove(item);
-            _optimisticQueuedBase.remove(item.id);
-            _optimisticQueuedNonce.remove(item.id);
-            msg = {'kind': 'user_message', 'value': item.text, 'nonce': nonce};
-            _trackPending(item.text, nonce);
-          }
-          try {
-            ch.sink.add(jsonEncode(msg));
-          } catch (_) {
-            _outbox.add(jsonEncode(msg));
+            _trackPending(queued);
+            again(queued.frame);
           }
         }
         // A decision still pending while the snapshot STILL shows the run

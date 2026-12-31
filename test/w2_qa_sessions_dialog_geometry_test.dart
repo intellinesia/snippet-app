@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
+import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/app_dialog.dart';
 import 'package:snippet/chat/stage_bar.dart';
 import 'package:snippet/mobile_kit.dart';
@@ -55,7 +56,9 @@ class _FakeClient extends DaemonClient {
 
   @override
   Future<Map<String, dynamic>> handOffSession(String session, String toAgent,
-          {String? note}) async =>
+          {String? note,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async =>
       {'pending': false};
 }
 

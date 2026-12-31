@@ -715,7 +715,7 @@ class WithItems extends StatelessWidget {
   const WithItems(
       {super.key,
       required this.items,
-      required this.child,
+      this.child,
       this.filesShown = false,
       this.end = false});
   final MessageItems items;
@@ -723,10 +723,13 @@ class WithItems extends StatelessWidget {
 
   /// Tiles sit on the right, under the user's own bubble.
   final bool end;
-  final Widget child;
+
+  /// Null when the message is only its attached items.
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) {
+    final child = this.child ?? const SizedBox.shrink();
     if (items.list.isEmpty) return child;
     final words = ItemScope(items: items, child: child);
     if (MessageItemTiles.of(items, filesShown: filesShown).isEmpty) {
@@ -737,8 +740,7 @@ class WithItems extends StatelessWidget {
           end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        words,
-        const SizedBox(height: 8),
+        if (this.child != null) ...[words, const SizedBox(height: 8)],
         MessageItemTiles(items: items, filesShown: filesShown),
       ],
     );

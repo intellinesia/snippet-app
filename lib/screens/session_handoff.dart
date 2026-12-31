@@ -1,7 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../error_text.dart';
 import '../api.dart';
+import '../composer/composer_attachments.dart'
+    show ComposerAttachmentController;
+import '../composer/desk_plus_menu.dart' show ItemsPlusButton;
+import '../composer/message_item_strip.dart' show MessageItemInput;
+import '../open_threads/open_thread.dart' show RequestKeys;
 import '../desk/desk_lines.dart';
 import '../models.dart';
 import '../mochi.dart';
@@ -85,7 +92,15 @@ class SessionHandOffPanel extends StatefulWidget {
 }
 
 class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
-  final _note = TextEditingController();
+  final _note = MessageItemInput();
+  final _keys = RequestKeys();
+  late final _items = ComposerAttachmentController(
+    client: widget.client,
+    onToast: (m, {bool danger = false}) {
+      if (mounted) toast(context, m, danger: danger);
+    },
+    takesItems: true,
+  );
   List<CoordinationAgent> _agents = const [];
   String? _selected;
   bool _loading = true;
@@ -101,6 +116,7 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   @override
   void dispose() {
     _note.dispose();
+    _items.dispose();
     super.dispose();
   }
 
@@ -144,13 +160,19 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
   Future<void> _handOff() async {
     final to = _selected;
     if (to == null || _busy) return;
+    final note = _items.bodyWith(_note.text);
+    if (!_items.checkMessage(note, optional: true, voiceNotes: false)) return;
+    final files = _items.outgoing(note);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final res = await widget.client
-          .handOffSession(widget.sessionId, to, note: _note.text);
+      final res = await widget.client.handOffSession(widget.sessionId, to,
+          note: note,
+          items: files,
+          idempotencyKey: _keys.take('handoff',
+              jsonEncode([to, note, for (final f in files) f.toSend()])));
       if (!mounted) return;
       final name =
           _agents.where((a) => a.id == to).firstOrNull?.displayName ?? to;
@@ -165,6 +187,23 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
       }
     }
   }
+
+  /// The note [field] with what goes along: a strip over it, a + beside it.
+  Widget _noteBox(Widget field) => ListenableBuilder(
+        listenable: _items,
+        builder: (context, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_items.isNotEmpty) _items.buildBar(context, input: _note),
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              ItemsPlusButton(_items),
+              const SizedBox(width: 6),
+              Expanded(child: field),
+            ]),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -218,12 +257,12 @@ class _SessionHandOffPanelState extends State<SessionHandOffPanel> {
               ]),
             ),
           const SizedBox(height: 12),
-          AppField(
+          _noteBox(AppField(
             controller: _note,
             hint: 'Note for ${_pickedName ?? 'the new owner'} (optional)',
             minLines: 1,
             maxLines: 3,
-          ),
+          )),
           if (_error != null) ...[
             const SizedBox(height: 8),
             ErrorText(_error!,

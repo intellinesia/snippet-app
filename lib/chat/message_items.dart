@@ -298,6 +298,16 @@ String unlinkMessageItem(String body, String id) {
   return body;
 }
 
+/// [body] with the links to [from] opening [to] instead.
+String relinkMessageItem(String body, String from, String to) {
+  for (final link in messageItemLinks(body).reversed) {
+    if (link.id == from) {
+      body = body.replaceRange(link.start, link.end, '[${link.label}](meta:$to)');
+    }
+  }
+  return body;
+}
+
 /// An opened item: a note's Markdown or a file's bytes.
 class MessageItemContent {
   const MessageItemContent(this.bytes, this.type);

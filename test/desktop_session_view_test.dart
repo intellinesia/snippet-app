@@ -523,7 +523,10 @@ void main() {
       Drafts.keyFor('http://127.0.0.1:9090', id),
       Draft(attachments: [
         for (var i = 1; i <= 8; i++)
-          DraftAttachment(name: '$i.txt', remotePath: '/u/$i.txt'),
+          DraftAttachment(
+              name: '$i.txt',
+              remotePath: '/u/$i.txt',
+              uploadRef: 'upload:$i.txt'),
       ]),
       now: true,
     );
@@ -541,9 +544,9 @@ void main() {
     await t.pump();
     final queued = socket.sent.map(jsonDecode).singleWhere(
         (frame) => frame['kind'] == 'queue');
-    expect(queued['attachments'], [
-      for (var i = 1; i <= 8; i++) {'path': '/u/$i.txt'},
-    ]);
+    expect(queued.containsKey('attachments'), isFalse);
+    expect([for (final item in queued['meta'] as List) item['ref']],
+        [for (var i = 1; i <= 8; i++) 'upload:$i.txt']);
     await _disposeSession(t);
   });
 }

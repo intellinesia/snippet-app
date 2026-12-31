@@ -260,6 +260,19 @@ Widget _messageInfo(DaemonClient client, CoordinationEvent event,
   );
 }
 
+/// Every item of a message sent into a session, hidden ones too.
+Future<void> showSessionMessageItems(
+  BuildContext context, {
+  required MessageItems items,
+  required String text,
+}) =>
+    showAppSheet<void>(
+      context,
+      title: 'Message info',
+      maxHeight: 560,
+      child: MessageItemList(items: items, body: text),
+    );
+
 Future<void> showGroupMessageInfo(
   BuildContext context, {
   required DaemonClient client,

@@ -159,7 +159,7 @@ class ComposerAttachmentController extends ChangeNotifier {
   /// and the plus button offers nothing it would lose.
   final bool takesItems;
 
-  final DaemonClient client;
+  DaemonClient client;
   final void Function(String message, {bool danger}) onToast;
   final Future<List<PickedLocalFile>> Function()? pickFilesOverride;
 
@@ -354,13 +354,17 @@ class ComposerAttachmentController extends ChangeNotifier {
       );
 
   /// [upload] lets a voice note reuse the upload begun when recording stopped.
+  /// [voicePaths] are shared files that were recorded, not picked.
   Future<void> ingest(List<PickedAttachment> picked,
-          {Future<MessageUpload> Function(Uint8List bytes, String name)?
+          {Set<String> voicePaths = const {},
+          Future<MessageUpload> Function(Uint8List bytes, String name)?
               upload}) =>
-      _ingest(picked, upload: upload, voiceNote: false);
+      _ingest(picked,
+          upload: upload, voiceNote: false, voicePaths: voicePaths);
 
   Future<void> _ingest(List<PickedAttachment> picked,
       {required bool voiceNote,
+      Set<String> voicePaths = const {},
       Future<MessageUpload> Function(Uint8List bytes, String name)?
           upload}) async {
     if (_disposed) return;
@@ -378,7 +382,7 @@ class ComposerAttachmentController extends ChangeNotifier {
               name: p.name,
               isImage: isImageName(p.name),
               isAudio: isAudioAttachmentPath(p.name),
-              voiceNote: voiceNote,
+              voiceNote: voiceNote || voicePaths.contains(p.localPath),
               localPath: p.localPath,
               readBytes: p.readBytes,
               uploadOverride: upload,
@@ -503,6 +507,12 @@ class ComposerAttachmentController extends ChangeNotifier {
       } on FormatException {
         // An unreadable item stays in place as one that cannot be sent.
       }
+      final remote = d.remotePath;
+      // The service still has a file whose copy here is gone.
+      final local = d.localPath != null &&
+              (remote == null || File(d.localPath!).existsSync())
+          ? d.localPath
+          : null;
       return ComposerAttachment(
         name: d.name,
         itemId: d.itemId,
@@ -511,8 +521,8 @@ class ComposerAttachmentController extends ChangeNotifier {
         isImage: d.isImage,
         isAudio: d.isAudio,
         voiceNote: d.voiceNote,
-        localPath: d.localPath,
-        remotePath: d.remotePath,
+        localPath: local,
+        remotePath: remote,
         uploadRef: d.uploadRef,
         // A file saved before uploads had a name has to be uploaded again.
         failed: d.failed ||
@@ -520,13 +530,32 @@ class ComposerAttachmentController extends ChangeNotifier {
                 item == null &&
                 d.uploadRef == null &&
                 d.pastedText == null,
-        readBytes:
-            d.localPath == null ? null : () => File(d.localPath!).readAsBytes(),
+        readBytes: local != null
+            ? () => File(local).readAsBytes()
+            : remote != null
+                ? () => client.downloadFile(remote)
+                : null,
         pastedText: d.pastedText,
         uploading: false,
       );
     }));
     notifyListeners();
+  }
+
+  /// Puts what [sent] carried back beside anything added since, and returns
+  /// its words. An item whose id is taken by now gets another.
+  String takeBack(Draft sent) {
+    var text = sent.text;
+    var back = sent.attachments;
+    for (final a in sent.attachments) {
+      final id = a.itemId;
+      if (id == null || !items.any((x) => x.itemId == id)) continue;
+      final to = newItemId([for (final b in back) b.itemId]);
+      text = relinkMessageItem(text, id, to);
+      back = [for (final b in back) b.renamed(id, to)];
+    }
+    restore(back);
+    return text;
   }
 
   List<DraftAttachment> readyDrafts() => [
@@ -570,10 +599,17 @@ class ComposerAttachmentController extends ChangeNotifier {
   }
 
   /// Whether [body] and the items can go as one message; says why not.
-  bool checkMessage(String body) {
+  /// [optional] lets nothing at all through, and [voiceNotes] is off where the
+  /// service takes none.
+  bool checkMessage(String body,
+      {bool optional = false, bool voiceNotes = true}) {
     if (!checkSendable() || !checkSendLimit()) return false;
+    if (!voiceNotes && items.any((a) => a.voiceNote)) {
+      onToast('A voice note cannot go here. Remove it to send.');
+      return false;
+    }
     try {
-      if (takesItems) {
+      if (takesItems && !(optional && items.isEmpty)) {
         validateMessageItems(body, [for (final a in outgoing(body)) a.item!]);
       }
       return true;
@@ -602,8 +638,8 @@ class ComposerAttachmentController extends ChangeNotifier {
   }
 
   /// Short, so the link stays readable where it is shown as written.
-  String newItemId() {
-    final used = {for (final a in items) a.itemId};
+  String newItemId([Iterable<String?> taken = const []]) {
+    final used = {for (final a in items) a.itemId, ...taken};
     var n = 1;
     while (used.contains('item$n')) {
       n++;

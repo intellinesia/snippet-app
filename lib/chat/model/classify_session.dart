@@ -5,6 +5,7 @@ import '../../clock.dart';
 import '../../envelope.dart' show stripHarnessEnvelopes;
 import '../../models.dart' show LaneInfo;
 import '../../needs_you.dart' show modelErrorIsLatest;
+import '../message_items.dart' show hasAttachedItem;
 import '../../notification_text.dart'
     show ApprovalSummary, fullApprovalCommand;
 import '../../screens/lead/lead_state.dart';
@@ -271,7 +272,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
           break;
         }
         final visibleText = stripHarnessEnvelopes(text);
-        if (visibleText.isEmpty) break;
+        if (visibleText.isEmpty && !hasAttachedItem(e['meta'])) break;
         final when = eventTime(e);
         if (when != null && (lastDay == null || !_sameDay(lastDay, when))) {
           lastDay = when;
@@ -282,7 +283,9 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         add(isDeskStatusPing(visibleText)
             ? AgentReplyItem(key, idx, visibleText, quiet: true)
             : UserTurnItem(key, idx, visibleText,
-                attachments: e['attachments']));
+                attachments: e['attachments'],
+                meta: e['meta'],
+                messageId: e['message_id'] as String?));
       case 'assistant_text':
         var reply = _s(e['text']).trim();
         if (idx + 1 < events.length &&
@@ -420,6 +423,14 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       case 'profile_switched':
         add(SignalItem(key, idx, SignalKind.profileSwitched, e));
       case 'session_handoff':
+        // The switch itself shows what came along, so the wait before it
+        // need not.
+        if (e['pending'] == true &&
+            e['meta'] != null &&
+            events.skip(idx + 1).any((later) =>
+                later['kind'] == 'session_handoff' && later['id'] == e['id'])) {
+          break;
+        }
         add(SignalItem(key, idx, SignalKind.handoff, e));
       case 'task_dispatched':
         add(SignalItem(key, idx, SignalKind.taskDispatched, e));
