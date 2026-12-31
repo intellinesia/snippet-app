@@ -10,6 +10,7 @@ import 'keyboard_moves.dart';
 import 'screens/artifact_viewer.dart' show MermaidDiagram, canRenderMermaid;
 import 'mobile_kit/tokens.dart' show kAndroidLook;
 import 'platform.dart';
+import 'markdown_preview.dart' show unTable;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -49,7 +50,8 @@ class MarkdownPreview extends StatelessWidget {
   });
 
   static String plain(String md) {
-    var t = md.replaceAll(RegExp(r'```[a-zA-Z0-9_-]*'), '');
+    var t = unTable(md);
+    t = t.replaceAll(RegExp(r'```[a-zA-Z0-9_-]*'), '');
     t = t.replaceAllMapped(
         RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m.group(1) ?? '');
     t = t.replaceAllMapped(RegExp(r'^\s{0,3}#{1,6}\s+(.*)$', multiLine: true),
