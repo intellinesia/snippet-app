@@ -20,6 +20,7 @@ import 'package:snippet/screens/tasks/task_detail_screen.dart';
 
 import 'task_checklist_test.dart' show ChecklistDaemon;
 import 'support/uploads.dart';
+import 'package:snippet/chat/pdf_files.dart';
 
 const _marker = '[attached file — Q4 report.pdf; read it at this exact path: '
     '/tmp/uploads/0a1b.pdf]';
@@ -231,9 +232,14 @@ void main() {
         allOf(containsPair('ref', 'upload:$id.pdf'),
             containsPair('title', title), containsPair('attach', true)),
     ]);
-    // The room renders the sent files as chips with their original names.
-    expect(find.text('Q4 report.pdf'), findsOneWidget);
-    expect(find.text('appendix.pdf'), findsOneWidget);
+    // The room shows the sent PDFs by their first page, known by their
+    // original names.
+    expect(
+        t
+            .widget<MessagePdfStack>(find.byType(MessagePdfStack))
+            .items
+            .map((i) => i.caption),
+        ['Q4 report.pdf', 'appendix.pdf']);
     expect(find.textContaining('attached file'), findsNothing);
     await t.pump(const Duration(seconds: 5));
   });
