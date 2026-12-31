@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:markdown/markdown.dart' as md;
 
 import '../canvas/canvas_link.dart';
@@ -310,13 +311,35 @@ String relinkMessageItem(String body, String from, String to) {
 
 /// An opened item: a note's Markdown or a file's bytes.
 class MessageItemContent {
-  const MessageItemContent(this.bytes, this.type);
+  const MessageItemContent(this.bytes, this.type, {this.path});
   final List<int> bytes;
+
+  /// Where the service keeps a file, for the app's own viewer.
+  final String? path;
 
   /// The media type, without parameters.
   final String type;
 
   String get text => utf8.decode(bytes, allowMalformed: true);
+}
+
+/// What an untitled note is called: its first words, never its id.
+String noteTitle(String markdown) {
+  for (final raw in visibleMessageWords(markdown).split('\n')) {
+    final line = raw
+        .replaceFirst(RegExp(r'^[\s#>*-]+'), '')
+        .replaceAll(RegExp(r'[*`]'), '')
+        .trim();
+    if (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(line)) continue;
+    final chars = line.characters;
+    return chars.length <= 60 ? line : '${'${chars.take(59)}'.trimRight()}…';
+  }
+  return 'Note';
+}
+
+/// Its message has not reached the service, which is where it opens from.
+class MessageItemPending implements Exception {
+  const MessageItemPending();
 }
 
 /// Deleted or not shared with this reader; the service does not say which.

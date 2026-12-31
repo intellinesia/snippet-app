@@ -9,8 +9,12 @@ import '../canvas/canvas_link.dart';
 import '../canvas/canvas_models.dart' show CanvasSnapshot, CanvasFrame;
 import '../chat/item_reader.dart';
 import '../chat/message_items.dart';
-import '../components.dart' show Spinner;
-import '../dialog_widgets.dart' show showAppSheet;
+import '../components.dart' show BoneSweep, Skeleton;
+import '../dialog_widgets.dart' show AppField, showAppSheet;
+import '../app_dialog.dart'
+    show AppDialogButton, AppDialogButtons, AppDialogCard;
+import '../desk/desk_search_field.dart';
+import '../mobile_kit/search.dart' show MkSearchInput;
 import '../menu_widgets.dart';
 import '../plain_error.dart';
 import '../platform.dart';
@@ -298,24 +302,21 @@ class _MessageItemStripState extends State<MessageItemStrip> {
         range.textInside(_text).trim().isNotEmpty;
     return Row(children: [
       Expanded(
-        child: !picked
-            ? _say('Select the words that open ${wanted.name}.')
-            : Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  icon: AppIcon('link', size: 14, color: AppColors.fg1),
-                  label: Text('Open ${wanted.name} from here'),
-                  onPressed: () {
-                    if (!_link(wanted)) {
-                      _all.onToast('Pick words outside code and other links.');
-                    }
-                  },
-                ),
-              ),
-      ),
-      TextButton(
-          onPressed: () => setState(() => _linking = null),
-          child: const Text('Cancel')),
+          child: _say(picked
+              ? 'These words will open ${wanted.name}.'
+              : 'Select the words that open ${wanted.name}.')),
+      Btn('Cancel',
+          small: true,
+          variant: BtnVariant.ghost,
+          onTap: () => setState(() => _linking = null)),
+      if (picked) ...[
+        const SizedBox(width: 8),
+        Btn('Link', small: true, variant: BtnVariant.secondary, onTap: () {
+          if (!_link(wanted)) {
+            _all.onToast('Pick words outside code and other links.');
+          }
+        }),
+      ],
     ]);
   }
 
@@ -344,12 +345,14 @@ class _StateButton extends StatelessWidget {
   final String state;
   final void Function(BuildContext anchor) onTap;
 
+  // Under an 84 tile on a phone there is room for two short words.
   Widget _face(Color color) => Row(mainAxisSize: MainAxisSize.min, children: [
         Flexible(
-            child: Text(state,
+            child: Text(kMobile && state == 'In your words' ? 'In words' : state,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: sans(13, height: 20 / 13, color: color))),
+                style: sans(kMobile ? 12 : 13,
+                    height: kMobile ? 16 / 12 : 20 / 13, color: color))),
         const SizedBox(width: 3),
         AppIcon('down', size: 11, color: color),
       ]);
@@ -377,11 +380,12 @@ class _StateButton extends StatelessWidget {
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onTap(context),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, maxWidth: 140),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: _face(AppColors.fg2),
+        child: SizedBox(
+          height: 40,
+          // Like the tile it sits under, it never outgrows its place.
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: Center(child: _face(AppColors.fg2)),
           ),
         ),
       ),
@@ -421,7 +425,7 @@ Future<void> writeMessageNote(
   }
   attachments.addItem(MessageItem(
       id: attachments.newItemId(),
-      title: note.title.isEmpty ? null : note.title,
+      title: note.title,
       md: note.md));
 }
 
@@ -436,59 +440,105 @@ class _NoteEditor extends StatefulWidget {
 class _NoteEditorState extends State<_NoteEditor> {
   late final _title = TextEditingController(text: widget.item?.title);
   late final _note = TextEditingController(text: widget.item?.md);
+  final _noteFocus = FocusNode();
   String? _error;
 
   @override
   void dispose() {
+    _noteFocus.dispose();
     _title.dispose();
     _note.dispose();
     super.dispose();
   }
 
+  void _refuse(String why) {
+    setState(() => _error = why);
+    _noteFocus.requestFocus();
+  }
+
   void _save() {
     final md = _note.text;
     if (md.trim().isEmpty) {
-      setState(() => _error = 'Write a note first.');
+      _refuse('Write a note first.');
     } else if (utf8.encode(md).length > maxMessageNoteBytes) {
-      setState(() => _error = 'This note is too long. Keep it under 32 KB.');
+      _refuse('This note is too long. Keep it under 32 KB.');
     } else {
-      Navigator.pop(context, (title: _title.text.trim(), md: md));
+      final title = _title.text.trim();
+      Navigator.pop(
+          context, (title: title.isEmpty ? noteTitle(md) : title, md: md));
     }
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        scrollable: true,
-        backgroundColor: AppColors.surface1,
-        insetPadding: const EdgeInsets.all(16),
-        title: Text(widget.item == null ? 'Write a note' : 'Edit note',
-            style: sans(16, weight: FontWeight.w500, color: AppColors.fg1)),
-        content: SizedBox(
-          width: 460,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-                controller: _title,
-                decoration:
-                    const InputDecoration(labelText: 'Title, if it needs one')),
-            const SizedBox(height: 12),
-            TextField(
-                controller: _note,
-                autofocus: true,
-                minLines: 5,
-                maxLines: 12,
-                decoration:
-                    InputDecoration(labelText: 'Note', errorText: _error)),
-          ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-              onPressed: _save,
-              child: Text(widget.item == null ? 'Add' : 'Save')),
-        ],
-      );
+  Widget build(BuildContext context) {
+    final heading = widget.item == null ? 'Write a note' : 'Edit note';
+    final confirm = widget.item == null ? 'Add' : 'Save';
+    void cancel() => Navigator.pop(context);
+    final fields = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppField(
+            label: 'Title',
+            hint: 'Optional',
+            controller: _title,
+            maxLength: 200),
+        const SizedBox(height: 12),
+        AppField(
+            label: 'Note',
+            controller: _note,
+            focusNode: _noteFocus,
+            autofocus: true,
+            minLines: 5,
+            maxLines: 12,
+            keyboardType: TextInputType.multiline,
+            error: _error),
+      ],
+    );
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.all(16),
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: kMobile
+          ? AppDialogCard(
+              title: heading,
+              middle: fields,
+              buttons: AppDialogButtons(
+                  cancel: AppDialogButton('Cancel', onTap: cancel),
+                  confirm:
+                      AppDialogButton(confirm, primary: true, onTap: _save)),
+            )
+          : Material(
+              color: AppColors.surface2,
+              borderRadius: BorderRadius.circular(14),
+              clipBehavior: Clip.antiAlias,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(heading,
+                        style: sans(14,
+                            weight: FontWeight.w500, color: AppColors.fg1)),
+                    const SizedBox(height: 14),
+                    fields,
+                    const SizedBox(height: 14),
+                    Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      Btn('Cancel',
+                          small: true,
+                          variant: BtnVariant.ghost,
+                          onTap: cancel),
+                      const SizedBox(width: 8),
+                      Btn(confirm, small: true, onTap: _save),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
 }
 
 /// Adds something already in Snippet at the version shown now.
@@ -519,6 +569,25 @@ class _SnippetPickerState extends State<_SnippetPicker> {
   ArtifactCard? _canvas;
   Future<List<CanvasFrame>>? _frames;
   String _query = '';
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kMobile) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _searchFocus.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
 
   Future<List<ArtifactCard>> _load() async => [
         for (final json in await widget.client.getArtifactCards())
@@ -549,15 +618,14 @@ class _SnippetPickerState extends State<_SnippetPicker> {
     }
   }
 
-  Widget _row(String icon, String title, String detail, VoidCallback onTap) =>
-      InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: ConstrainedBox(
+  Widget _row(String icon, String title, String detail, VoidCallback onTap) {
+    Widget face(Color? fill) => Container(
           constraints: BoxConstraints(minHeight: kMobile ? 56 : 44),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+              color: fill, borderRadius: BorderRadius.circular(8)),
           child: Row(children: [
-            const SizedBox(width: 4),
-            AppIcon(icon, size: 18, color: AppColors.fg2),
+            AppIcon(icon, size: kMobile ? 18 : 16, color: AppColors.fg2),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -576,27 +644,57 @@ class _SnippetPickerState extends State<_SnippetPicker> {
               ),
             ),
           ]),
+        );
+    if (!kMobile) {
+      return DeskPress(
+        label: '$title, $detail',
+        onTap: onTap,
+        builder: (_, press) => DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: deskFocusRing(press.focus, 8) ?? const BoxDecoration(),
+          child: face(
+              press.hover ? AppColors.fg1.withValues(alpha: 0.06) : null),
         ),
       );
+    }
+    return Semantics(
+      button: true,
+      child: TapDetector(
+          behavior: HitTestBehavior.opaque, onTap: onTap, child: face(null)),
+    );
+  }
 
+  /// [none] stands in for an empty list and [failed] names what did not load.
   Widget _list<T>(Future<List<T>> load, VoidCallback again, String none,
-          Widget Function(T) row) =>
+          String failed, Widget Function(T) row,
+          {bool Function(T)? where}) =>
       FutureBuilder(
         future: load,
         builder: (context, read) {
-          final words = sans(13, color: AppColors.fg2);
+          Widget note(String words) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Text(words,
+                    style: sans(kMobile ? 15 : 13,
+                        height: 1.4, color: AppColors.fg2)),
+              );
           if (read.connectionState != ConnectionState.done) {
-            return const Padding(
-                padding: EdgeInsets.all(16), child: Center(child: Spinner()));
+            return const _PickerBones();
           }
           if (read.hasError) {
+            final plain = plainError(thrownText(read.error!));
             return Row(children: [
-              Expanded(child: Text(thrownText(read.error!), style: words)),
-              TextButton(onPressed: again, child: const Text('Retry')),
+              Expanded(
+                  child: note(plain == null
+                      ? '$failed Try again.'
+                      : '${plain.what}. ${plain.next}')),
+              Btn('Retry',
+                  small: true, variant: BtnVariant.secondary, onTap: again),
             ]);
           }
-          final rows = read.requireData;
-          if (rows.isEmpty) return Text(none, style: words);
+          final all = read.requireData;
+          if (all.isEmpty) return note(none);
+          final rows = where == null ? all : all.where(where).toList();
+          if (rows.isEmpty) return note('No results for “${_query.trim()}”');
           return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [for (final r in rows) row(r)]);
@@ -612,16 +710,19 @@ class _SnippetPickerState extends State<_SnippetPicker> {
         children: [
           Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              icon: AppIcon('back', size: 14, color: AppColors.fg1),
-              label: Text(canvas.displayTitle),
-              onPressed: () => setState(() => _canvas = null),
-            ),
+            child: Btn(canvas.displayTitle,
+                small: true,
+                variant: BtnVariant.ghost,
+                icon: 'chevron-left',
+                onTap: () => setState(() => _canvas = null)),
           ),
           _list<CanvasFrame>(
             _frames!,
-            () => setState(() => _frames = _loadFrames(canvas)),
+            () => setState(() {
+                  _frames = _loadFrames(canvas);
+                }),
             'This canvas has no screens yet.',
+            "The canvas didn't load.",
             (f) => _row(
                 'board',
                 f.title.isEmpty ? f.id : f.title,
@@ -638,23 +739,78 @@ class _SnippetPickerState extends State<_SnippetPicker> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
-          autofocus: !kMobile,
-          onChanged: (query) => setState(() => _query = query),
-          decoration: const InputDecoration(hintText: 'Search'),
-        ),
+        if (kMobile)
+          MkSearchInput(
+              controller: _search,
+              hint: 'Search Snippet',
+              onChanged: (query) => setState(() => _query = query))
+        else
+          DeskSearchField(
+              hint: 'Search Snippet',
+              text: _query,
+              focusNode: _searchFocus,
+              onChanged: (query) => setState(() => _query = query)),
         const SizedBox(height: 8),
         _list<ArtifactCard>(
-          _cards.then((all) => filterArtifactCards(all, query: _query)),
-          () => setState(() => _cards = _load()),
-          _query.isEmpty ? 'Nothing here yet.' : 'Nothing matches.',
+          _cards,
+          () => setState(() {
+                _cards = _load();
+              }),
+          'No artifacts or canvases yet.',
+          "Your artifacts didn't load.",
           (c) => _row(
               c.isCanvas ? 'board' : 'artifacts',
               c.displayTitle,
               c.isCanvas ? c.kindLabel : '${c.kindLabel} · Version ${c.rev}',
               () => _choose(c)),
+          where: (c) => filterArtifactCards([c], query: _query).isNotEmpty,
         ),
       ],
     );
   }
+}
+
+/// Rows the shape of the picker's own while they load.
+class _PickerBones extends StatelessWidget {
+  const _PickerBones();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Loading',
+        container: true,
+        child: BoneSweep(
+          child: Column(children: [
+            for (final width in const [180.0, 140.0, 160.0])
+              SizedBox(
+                height: kMobile ? 56 : 44,
+                child: Row(children: [
+                  const SizedBox(width: 8),
+                  Skeleton(
+                      width: 18,
+                      height: 18,
+                      radius: 5,
+                      color: AppColors.surface3),
+                  const SizedBox(width: 12),
+                  Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Skeleton(
+                          width: width,
+                          height: 9,
+                          radius: 4,
+                          color: AppColors.surface3),
+                      const SizedBox(height: 7),
+                      Skeleton(
+                          width: width * .5,
+                          height: 7,
+                          radius: 3,
+                          color: AppColors.surface3),
+                    ],
+                  ),
+                ]),
+              ),
+          ]),
+        ),
+      );
 }

@@ -287,7 +287,9 @@ class SentAttachmentMedia extends StatelessWidget {
 /// on phones images in the full-screen viewer and everything else in the file
 /// viewer.
 void openMedia(BuildContext context, DaemonClient client, String path,
-    {List<String>? gallery}) {
+    {List<String>? gallery, String? name}) {
+  // An item is stored under its hash; people know it by its name.
+  final title = name == null || name.isEmpty ? baseName(path) : name;
   if (!kMobile) {
     // Images float on the preview canvas, with their neighbours as a gallery.
     if (mediaKindOf(path) == MediaKind.image) {
@@ -300,16 +302,14 @@ void openMedia(BuildContext context, DaemonClient client, String path,
           client: client, images: all, initial: all.indexOf(path));
       return;
     }
-    presentFileOnDesktop(context,
-        client: client, path: path, name: baseName(path));
+    presentFileOnDesktop(context, client: client, path: path, name: title);
     return;
   }
   if (mediaKindOf(path) == MediaKind.image) {
     showImageViewer(context, client: client, path: path, gallery: gallery);
     return;
   }
-  pushFileViewerRoute(context,
-      client: client, path: path, name: baseName(path));
+  pushFileViewerRoute(context, client: client, path: path, name: title);
 }
 
 /// A rounded image thumbnail with a quiet placeholder while it loads and a
@@ -786,7 +786,9 @@ class FileChip extends StatelessWidget {
     final kind = mediaKindOf(path);
     final label = name ?? baseName(path);
     final tap = onTap ??
-        (client == null ? null : () => openMedia(context, client!, path));
+        (client == null
+            ? null
+            : () => openMedia(context, client!, path, name: label));
     if (!kMobile) {
       var bytes = sizeBytes;
       if (bytes == null) {

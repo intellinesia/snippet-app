@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter;
 
 import 'platform.dart';
 import 'glass.dart';
@@ -25,6 +26,9 @@ class AppField extends StatefulWidget {
   final Widget? rightSlot;
   final int minLines;
   final int maxLines;
+
+  /// Typing stops here, with no counter.
+  final int? maxLength;
   final bool enabled;
   final bool autofocus;
   final TextInputType? keyboardType;
@@ -45,6 +49,7 @@ class AppField extends StatefulWidget {
     this.rightSlot,
     this.minLines = 1,
     this.maxLines = 1,
+    this.maxLength,
     this.enabled = true,
     this.autofocus = false,
     this.keyboardType,
@@ -124,6 +129,10 @@ class _AppFieldState extends State<AppField> {
                   minLines: widget.minLines,
                   maxLines: widget.maxLines,
                   autofocus: widget.autofocus,
+                  inputFormatters: [
+                    if (widget.maxLength case final most?)
+                      LengthLimitingTextInputFormatter(most),
+                  ],
                   keyboardType: widget.keyboardType,
                   onSubmitted: widget.onSubmitted,
                   cursorColor: AppColors.accent,

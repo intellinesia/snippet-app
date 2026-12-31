@@ -1,3 +1,5 @@
+import 'dart:io' show SocketException;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +11,7 @@ import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/composer_attachments.dart';
 import 'package:snippet/drafts.dart';
+import 'package:snippet/media_views.dart' show FileChip;
 import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/theme.dart';
 
@@ -16,10 +19,28 @@ class _Daemon extends DaemonClient {
   _Daemon() : super('https://daemon.invalid', 'test');
   final reads = <String>[];
   Object? fails;
+  String? file;
+  final fetched = <bool>[];
+
+  /// The picker's list, or what loading it throws.
+  Object cards = const <Map<String, dynamic>>[];
+  int cardLoads = 0;
 
   @override
-  Future<MessageItemContent> readMessageItem(String ownerId, String itemId) async {
+  Future<List<Map<String, dynamic>>> getArtifactCards() async {
+    cardLoads++;
+    if (cards case final List<Map<String, dynamic>> list) return list;
+    throw cards;
+  }
+
+  @override
+  Future<MessageItemContent> readMessageItem(String ownerId, String itemId,
+      {bool bytes = true}) async {
     reads.add('$ownerId/$itemId');
+    fetched.add(bytes);
+    if (file case final path?) {
+      return MessageItemContent(const [], 'application/pdf', path: path);
+    }
     if (fails case final error?) throw error;
     return MessageItemContent('Stored words'.codeUnits, 'text/plain');
   }
@@ -42,7 +63,8 @@ void _on(String name, TargetPlatform platform, WidgetTesterCallback body) =>
       }
     });
 
-Future<_Daemon> _show(WidgetTester t, String body, List<Object?> meta) async {
+Future<_Daemon> _show(WidgetTester t, String body, List<Object?> meta,
+    {String owner = 'e1'}) async {
   final daemon = _Daemon();
   await t.pumpWidget(MaterialApp(
     theme: buildAppTheme(),
@@ -60,7 +82,7 @@ Future<_Daemon> _show(WidgetTester t, String body, List<Object?> meta) async {
                   body: body,
                   mine: false,
                   meta: meta,
-                  eventId: 'e1'),
+                  eventId: owner),
             ),
           ],
         ),
@@ -253,7 +275,8 @@ void main() {
     await choose('Attached', 'In your words');
     input.selection = const TextSelection(baseOffset: 0, extentOffset: 11);
     await t.pump();
-    await t.tap(find.text('Open costs.csv from here'));
+    expect(find.text('These words will open costs.csv.'), findsOneWidget);
+    await t.tap(find.text('Link'));
     await t.pumpAndSettle();
     expect(input.text, '[Old uploads](meta:costs) grew');
     expect(find.text('In your words'), findsOneWidget);
@@ -271,4 +294,113 @@ void main() {
     expect(input.text, 'Old uploads grew');
     expect(sentAttach(), [null, null]);
   });
+
+  _on('a linked PDF names itself and opens in the viewer, not fetched first',
+      TargetPlatform.android, (t) async {
+    final daemon = await _show(t, 'Sign [the contract](meta:c).', [
+      {
+        'id': 'c',
+        'kind': 'file',
+        'ref': 'sha256:${'a' * 64}.pdf',
+        'title': 'contract.pdf',
+        'size': 2048
+      }
+    ]);
+    daemon.file = '/s/item-files/${'a' * 64}.pdf';
+    await t.tap(_words('the contract'));
+    await t.pumpAndSettle();
+    expect(find.text('This kind of file cannot be shown here.'), findsNothing);
+    final chip = t.widget<FileChip>(find.byType(FileChip));
+    expect(chip.name, 'contract.pdf');
+    expect(chip.path, daemon.file);
+    expect(daemon.fetched, [false]);
+  });
+
+  _on('an item of a message on its way says when it opens',
+      TargetPlatform.android, (t) async {
+    final daemon = await _show(t, 'See [this](meta:n).', [
+      {'id': 'n', 'kind': 'file', 'title': 'rows.csv', 'ref': 'upload:x.csv'}
+    ], owner: 'local-1');
+    await t.tap(_words('this'));
+    await t.pumpAndSettle();
+    expect(find.text('This opens once the message is sent.'), findsOneWidget);
+    expect(daemon.reads, isEmpty);
+  });
+
+  test('an untitled note is called by its first words', () {
+    expect(noteTitle('\n## Release *plan*\n\nMore'), 'Release plan');
+    expect(noteTitle('- See [the rows](meta:rows)'), 'See the rows');
+    expect(noteTitle('नमस्ते दुनिया'), 'नमस्ते दुनिया');
+    expect(noteTitle('---\n***'), 'Note');
+    final long = noteTitle('word ' * 40);
+    expect(long.length, lessThanOrEqualTo(60));
+    expect(long, endsWith('…'));
+  });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.macOS]) {
+    _on('a note without a title goes out under its first words, ${platform.name}',
+        platform, (t) async {
+      final items = ComposerAttachmentController(
+          client: _Daemon(), onToast: (_, {danger = false}) {}, takesItems: true);
+      await t.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+              body: Builder(
+                  builder: (context) => TextButton(
+                      onPressed: () => writeMessageNote(context, items),
+                      child: const Text('open'))))));
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Add'));
+      await t.pump();
+      expect(find.text('Write a note first.'), findsOneWidget);
+      await t.tap(find.byType(TextField).last);
+      await t.pump();
+      await t.enterText(find.byType(TextField).last, 'Buy milk\nand eggs');
+      await t.pump();
+      await t.tap(find.text('Add'));
+      await t.pumpAndSettle();
+      expect(items.items.single.item!.title, 'Buy milk');
+      expect(items.items.single.name, 'Buy milk');
+    });
+
+    _on('the picker loads once and searches what it has, ${platform.name}',
+        platform, (t) async {
+      final daemon = _Daemon()..cards = const SocketException('down');
+      final items = ComposerAttachmentController(
+          client: daemon, onToast: (_, {danger = false}) {}, takesItems: true);
+      await t.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+              body: Center(
+                  child: Builder(
+                      builder: (context) => TextButton(
+                          onPressed: () => pickMessageItem(context, items),
+                          child: const Text('open')))))));
+      await t.tap(find.text('open'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Exception'), findsNothing);
+      daemon.cards = [
+        {'id': 's/report', 'kind': 'document', 'title': 'Report', 'rev': 2},
+        {'id': 's/shot', 'kind': 'image', 'title': 'Sidebar', 'rev': 1},
+      ];
+      await t.tap(find.text('Retry'));
+      await t.pumpAndSettle();
+      expect(find.text('Sidebar'), findsOneWidget);
+      await t.enterText(find.byType(TextField), 'rep');
+      // The next frame already has the answer: nothing loads again.
+      await t.pump();
+      expect(find.text('Report'), findsOneWidget);
+      expect(find.text('Sidebar'), findsNothing);
+      await t.enterText(find.byType(TextField), 'zzz');
+      await t.pump();
+      expect(find.text('No results for “zzz”'), findsOneWidget);
+      expect(daemon.cardLoads, 2);
+      await t.enterText(find.byType(TextField), '');
+      await t.pump();
+      await t.tap(find.text('Report'));
+      await t.pumpAndSettle();
+      expect(items.items.single.item!.ref, 'artifact:s/report@2');
+    });
+  }
 }

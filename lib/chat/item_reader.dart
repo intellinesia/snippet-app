@@ -17,7 +17,7 @@ import '../canvas/canvas_link.dart';
 import '../composer/attachment_hover_preview.dart' show attachmentMetaLine;
 import '../dialog_widgets.dart' show showAppSheet;
 import '../keyboard_moves.dart' show KeyFocusMark;
-import '../media_views.dart' show mediaKindOf, MediaKind;
+import '../media_views.dart' show FileChip, MediaKind, VoiceNote, mediaKindOf;
 import '../platform.dart';
 import '../screens/artifact_viewer.dart' show CsvTable;
 import '../theme.dart';
@@ -46,8 +46,20 @@ class MessageItems {
     return null;
   }
 
-  Future<MessageItemContent> read(MessageItem item) =>
-      client.readMessageItem(ownerId ?? '', item.id);
+  Future<MessageItemContent> read(MessageItem item) async {
+    final id = ownerId ?? '';
+    // Only the service's own id opens anything.
+    if (id.isEmpty || id.startsWith('local-')) throw const MessageItemPending();
+    return client.readMessageItem(id, item.id, bytes: _drawnHere(item));
+  }
+
+  /// Files the reader draws itself; any other opens in the app's viewer.
+  static bool _drawnHere(MessageItem item) =>
+      !item.isFile ||
+      switch (mediaKindOf(item.title ?? '')) {
+        MediaKind.image || MediaKind.text => true,
+        _ => false,
+      };
 }
 
 bool _isNote(MessageItem item) => item.isNote;
@@ -620,7 +632,19 @@ class _ItemContentState extends State<_ItemContent> {
     if (type.startsWith('text/') || mediaKindOf(name) == MediaKind.text) {
       return Text(content.text, style: mono(12.5, color: AppColors.fg1));
     }
-    return _words('This kind of file cannot be shown here.');
+    final path = content.path;
+    if (path == null) return _words('This kind of file cannot be shown here.');
+    if (type.startsWith('audio/') || mediaKindOf(name) == MediaKind.audio) {
+      return VoiceNote(client: widget.items.client, path: path);
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: FileChip(
+          client: widget.items.client,
+          path: path,
+          name: name,
+          sizeBytes: widget.item.size),
+    );
   }
 
   @override
@@ -636,6 +660,9 @@ class _ItemContentState extends State<_ItemContent> {
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Align(alignment: Alignment.centerLeft, child: Spinner()),
           );
+        }
+        if (read.error is MessageItemPending) {
+          return _words('This opens once the message is sent.');
         }
         if (read.error is MessageItemGone) {
           return _words('This is no longer available.');
@@ -812,8 +839,11 @@ class _ItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: tile ? AppColors.surface1 : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        // A tint, so it reads as part of a bubble as well as on the page.
+        color: tile
+            ? AppColors.fg1.withValues(alpha: 0.07)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(kMobile ? 16 : 10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => unawaited(openMessageItem(context, items, item)),

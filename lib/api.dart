@@ -313,8 +313,10 @@ class DaemonClient {
   }
 
   /// Opens one item of a message. Access is checked again on every read.
-  Future<MessageItemContent> readMessageItem(
-      String ownerId, String itemId) async {
+  /// Without [bytes] a file only says where it is, so a large one is not
+  /// fetched just to be named.
+  Future<MessageItemContent> readMessageItem(String ownerId, String itemId,
+      {bool bytes = true}) async {
     final r = await _get(_uri('/coordination/messages/'
         '${Uri.encodeComponent(ownerId)}/items/${Uri.encodeComponent(itemId)}'));
     if (r.statusCode == 404) throw const MessageItemGone();
@@ -324,7 +326,9 @@ class DaemonClient {
       return MessageItemContent(utf8.encode(words), 'text/markdown');
     }
     if (json['file'] case {'path': final String path, 'mime': final String mime}) {
-      return MessageItemContent(await downloadFile(path), mime);
+      return MessageItemContent(
+          bytes ? await downloadFile(path) : const [], mime,
+          path: path);
     }
     throw UnsupportedError('No text or file in item $itemId');
   }
