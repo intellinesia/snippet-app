@@ -137,7 +137,7 @@ class _LaneNoteLineState extends State<LaneNoteLine> {
           behavior: HitTestBehavior.opaque,
           onTap: toggle,
           child: Container(
-            constraints: BoxConstraints(minHeight: kMobile ? 44 : 20),
+            constraints: BoxConstraints(minHeight: kMobile ? kQuietPhoneRow : 20),
             // The focus ring sits 2 outside the icon, room allowing.
             margin: EdgeInsets.only(left: left < 2 ? 0 : left - 2),
             padding: EdgeInsets.only(left: left < 2 ? left : 2, right: 2),
@@ -278,7 +278,7 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
               behavior: HitTestBehavior.opaque,
               onTap: toggle,
               child: Container(
-                constraints: BoxConstraints(minHeight: kMobile ? 44 : 20),
+                constraints: BoxConstraints(minHeight: kMobile ? kQuietPhoneRow : 20),
                 margin: EdgeInsets.only(left: left < 2 ? 0 : left - 2),
                 padding: EdgeInsets.only(left: left < 2 ? left : 2, right: 2),
                 alignment: Alignment.centerLeft,

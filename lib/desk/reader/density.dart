@@ -129,6 +129,24 @@ enum RowKind {
 }
 
 /// The gap above a row of [kind] that follows one of [before].
+/// On the phone a quiet line's tap area runs this far above and below its
+/// words, into the gaps around it, so the gap above it gives that much back.
+const double kQuietTapPad = 4;
+
+/// On the phone, how much room a row keeps inside itself above and below
+/// what you see: a quiet line's tap area, or the space a message keeps
+/// around its words. The gap above a row gives that much back, so the three
+/// gaps hold between what you see.
+double phoneEdge(RowKind? kind) => switch (kind) {
+      RowKind.quiet => kQuietTapPad,
+      RowKind.you || RowKind.said => 4,
+      _ => 0,
+    };
+
+/// How tall a quiet line is on the phone: its 20 point words and the tap
+/// area around them.
+const double kQuietPhoneRow = 20 + 2 * kQuietTapPad;
+
 double rowGap(RowKind? before, RowKind kind) {
   if (before == null) return 0;
   if (before == RowKind.day || kind == RowKind.day) return kGapMedium;

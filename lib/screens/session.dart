@@ -92,6 +92,7 @@ import '../desk/reader/work_log.dart'
         kInlineIconGap,
         RowKind,
         rowGap,
+        phoneEdge,
         kGapSmall,
         kGapMedium,
         kGapLarge,

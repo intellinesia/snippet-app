@@ -53,11 +53,11 @@ class EventLine extends StatelessWidget {
     final lineHeight = MediaQuery.textScalerOf(context).scale(grid ? 18 : 20);
     final tap = onTap;
     Widget row = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: grid ? 20 : 26),
+      constraints: BoxConstraints(minHeight: grid ? 20 : (kMobile ? kQuietPhoneRow : 26)),
       child: Padding(
         padding: grid
             ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1)
-            : EdgeInsets.symmetric(horizontal: side, vertical: 3),
+            : EdgeInsets.symmetric(horizontal: side, vertical: kMobile ? kQuietTapPad : 3),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
               width: grid ? 16 : leadWidth,

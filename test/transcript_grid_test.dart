@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/desk/reader/density.dart' show kGapSmall, kGapMedium, kGapLarge;
 import 'package:snippet/composer/composer_wait_line.dart';
 import 'package:snippet/file_icons.dart' show FileGlyph;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -122,10 +123,11 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  test('one gap inside a run, one bigger gap between speakers', () {
-    expect(kBubbleWorkGap, kBubbleRunGap,
-        reason: 'work beside a message is part of its run');
-    expect(kBubbleTurnGap, greaterThan(kBubbleRunGap));
+  test('bubbles take the three shared gaps', () {
+    expect(kBubbleRunGap, kGapSmall, reason: 'one speaker, one run');
+    expect(kBubbleWorkGap, kGapMedium,
+        reason: 'work sits apart from the message, like a separate row');
+    expect(kBubbleTurnGap, kGapLarge, reason: 'the speaker changes');
   });
 
   testWidgets('every message has the same size and weight', (t) async {

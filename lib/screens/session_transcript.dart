@@ -228,9 +228,12 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     // The row before, for the gap above each row: three gaps, everywhere.
     RowKind? prev;
     double gapTo(RowKind kind) {
-      final g = rowGap(prev, kind);
+      var g = rowGap(prev, kind);
+      // On the phone, rows keep some room inside themselves; the gap gives
+      // it back so it holds between what you see.
+      if (kMobile && prev != null) g -= phoneEdge(prev) + phoneEdge(kind);
       prev = kind;
-      return g;
+      return g < 0 ? 0 : g;
     }
 
     for (final item in view.items) {

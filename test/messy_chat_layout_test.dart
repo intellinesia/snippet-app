@@ -142,6 +142,40 @@ void main() {
     await close(t);
   });
 
+  testWidgets('on the phone, quiet lines in a row sit close, with room to tap',
+      (t) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    Map<String, dynamic> lane(String id, String body) =>
+        {'kind': 'agent_message', 'agent_id': 'lane «$id»', 'body': body};
+    await show(t, width: 393, events: [
+      {'kind': 'assistant_text', 'text': 'First message.'},
+      lane('Rows', 'Rows are tighter now.'),
+      {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
+      lane('Icons', 'Icons export cleanly.'),
+      {'kind': 'assistant_text', 'text': 'Second message.'},
+      {'kind': 'assistant_text', 'text': 'Third message.'},
+    ]);
+    Rect box(String text) =>
+        t.getRect(find.textContaining(text, findRichText: true).first);
+    double gap(String a, String b) => box(b).top - box(a).bottom;
+    for (final (a, b) in [
+      ('Rows are tighter', 'hit its limit'),
+      ('hit its limit', 'Icons export'),
+    ]) {
+      expect(gap(a, b), lessThan(kGapMedium - 2), reason: '$a to $b');
+    }
+    // A message keeps its usual distance from the quiet lines around it.
+    expect(gap('First message.', 'Rows are tighter'), closeTo(kGapMedium, 3));
+    expect(gap('Icons export', 'Second message.'), closeTo(kGapMedium, 3));
+    expect(gap('Second message.', 'Third message.'), closeTo(kGapMedium, 1));
+    // Each line's tap area runs into the gaps beside its words.
+    final line = t.getRect(find.ancestor(
+        of: find.textContaining('Rows are tighter', findRichText: true),
+        matching: find.byType(ConstrainedBox)).first);
+    expect(line.height, greaterThanOrEqualTo(kQuietPhoneRow));
+    await close(t);
+  });
+
   testWidgets('once the run ends, its group is one line beside the message',
       (t) async {
     await show(t, ended: true);
