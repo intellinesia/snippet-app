@@ -9,26 +9,22 @@ import 'desk/desk_press.dart';
 import 'desk_tokens.dart';
 import 'screens/turn_changes_page.dart';
 
-/// End-of-turn summary of what the turn changed on disk. One line until
-/// tapped; each file opens, and the footer opens every change.
+/// End-of-turn summary of what the turn changed on disk: one line, whatever
+/// the count, that opens the full list of changes.
 class TurnChangesCard extends StatefulWidget {
   const TurnChangesCard({
     super.key,
     required this.event,
     this.onOpenFile,
-    this.onOpenChange,
     this.onOpenAll,
   });
 
   final Map<String, dynamic> event;
   final void Function(String path)? onOpenFile;
 
-  /// Phone: one file's changes over the turn.
-  final void Function(TurnFileChange file)? onOpenChange;
-
-  /// Phone: the whole list, on its own page.
+  /// The whole list: its own page on phone, the panel beside the chat on
+  /// desktop.
   final VoidCallback? onOpenAll;
-
 
   @override
   State<TurnChangesCard> createState() => _TurnChangesCardState();
@@ -41,21 +37,19 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
       (widget.event['status'] ?? widget.event['state'] ?? '').toString();
 
   /// Desktop: the tight line on the transcript's grid, the size of a tool
-  /// line. A few files sit under it; more open beside the chat.
+  /// line. Any count, one file too, opens the list beside the chat.
   Widget _desktop(BuildContext context, {required int total}) {
     final e = widget.event;
     final status = _status;
     final reverting = status == 'reverting';
     final reverted = status == 'reverted';
-    final files = turnChangeFiles(e);
     final count = '${groupDigits(total)} ${total == 1 ? 'file' : 'files'}';
     final title = reverting
         ? 'Reverting $count'
         : reverted
             ? 'Reverted $count'
             : '$count changed';
-    final few = total <= _inline && files.length == total;
-    final opens = !few && !reverting && widget.onOpenAll != null;
+    final opens = !reverting && widget.onOpenAll != null;
     final rowHeight = kTightChat ? 20.0 : 28.0;
     Widget line(bool lit) => SizedBox(
           height: rowHeight,
@@ -81,9 +75,8 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
                     overflow: TextOverflow.ellipsis,
                     style: sans(kTightChat ? 12 : 13,
                         height: kTightChat ? 18 / 12 : 20 / 13,
-                        color: lit || reverting
-                            ? AppColors.fg1
-                            : AppColors.fg2)),
+                        color:
+                            lit || reverting ? AppColors.fg1 : AppColors.fg2)),
               ),
               const SizedBox(width: 10),
               if (!reverted) TurnDelta(_n(e['add']), _n(e['del']), size: 12),
@@ -101,64 +94,16 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-        if (opens)
-          DeskPress(
-            label: '$title, open the list',
-            onTap: widget.onOpenAll!,
-            builder: (context, state) => Align(
-                alignment: Alignment.centerLeft, child: line(state.lit)),
-          )
-        else
-          Align(alignment: Alignment.centerLeft, child: line(false)),
-        if (few)
-          for (final f in files)
-            Padding(
-              // Each file's name where the line's words start.
-              padding: EdgeInsets.only(
-                  left: kTightChat ? kGridText - 6 : 36, top: 1),
-              child: DeskPress(
-                key: ValueKey('turn-change-${f.path}'),
-                label: f.path,
-                onTap: widget.onOpenChange == null
-                    ? () => widget.onOpenFile?.call(f.path)
-                    : () => widget.onOpenChange!(f),
-                builder: (context, state) => Container(
-                  height: kTightChat ? 22 : 24,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  decoration: BoxDecoration(
-                    color: state.lit ? Desk.hoverFill : null,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(children: [
-                          TextSpan(
-                              text: f.name,
-                              style: sans(12.5,
-                                  color: f.status == 'deleted'
-                                      ? AppColors.fg3
-                                      : AppColors.fg1)),
-                          if (turnFileNote(f) case final note?)
-                            TextSpan(
-                                text: '  ${note.toLowerCase()}',
-                                style: sans(12, color: AppColors.fg3))
-                          else if (f.folder.isNotEmpty)
-                            TextSpan(
-                                text: '  ${f.folder}',
-                                style: sans(12, color: AppColors.fg3)),
-                        ]),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    TurnDelta(f.add, f.del, size: 12),
-                  ]),
-                ),
-              ),
-            ),
-      ]),
+            opens
+                ? DeskPress(
+                    label: '$title, open the list',
+                    onTap: widget.onOpenAll!,
+                    builder: (context, state) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: line(state.lit)),
+                  )
+                : Align(alignment: Alignment.centerLeft, child: line(false))
+          ]),
     );
   }
 
@@ -181,26 +126,20 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
     return _phone(context, total: total);
   }
 
-  /// Up to this many files show under the line, each a tap from its changes;
-  /// more open on their own page.
-  static const _inline = 3;
-
   /// Phone: one quiet line on the transcript's grid, like the work lines
-  /// around it, with no box. A few files sit under it; more open a page.
+  /// around it, with no box. Any count, one file too, opens the list.
   Widget _phone(BuildContext context, {required int total}) {
     final e = widget.event;
     final status = _status;
     final reverting = status == 'reverting';
     final reverted = status == 'reverted';
-    final files = turnChangeFiles(e);
     final count = '${groupDigits(total)} ${total == 1 ? 'file' : 'files'}';
     final title = reverting
         ? 'Reverting $count'
         : reverted
             ? 'Reverted $count'
             : '$count changed';
-    final few = total <= _inline && files.length == total;
-    final opens = !few && !reverting;
+    final opens = !reverting && widget.onOpenAll != null;
     final line = Row(children: [
       SizedBox(
         width: 15,
@@ -228,63 +167,25 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
     return Padding(
       key: const ValueKey('turn-changes-line'),
       padding: const EdgeInsets.symmetric(vertical: 6),
+      // Sized to the line, wherever it is placed.
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TapDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: opens ? widget.onOpenAll : null,
-            child: ConstrainedBox(
-              // A thumb-sized target around the 18pt line.
-              constraints: const BoxConstraints(minHeight: 32),
-              child: Align(alignment: Alignment.centerLeft, child: line),
-            ),
-          ),
-          if (few)
-            for (final f in files)
-              TapDetector(
-                key: ValueKey('turn-change-${f.path}'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: opens,
+              label: opens ? '$title, open the list' : null,
+              child: TapDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: widget.onOpenChange == null
-                    ? null
-                    : () => widget.onOpenChange!(f),
+                onTap: opens ? widget.onOpenAll : null,
                 child: ConstrainedBox(
+                  // A thumb-sized target around the 18pt line.
                   constraints: const BoxConstraints(minHeight: 32),
-                  child: Padding(
-                    // Under the line's words, as a detail sits.
-                    padding: const EdgeInsets.only(left: 23),
-                    child: Row(children: [
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(children: [
-                            TextSpan(
-                                text: f.name,
-                                style: sans(13.5,
-                                    color: f.status == 'deleted'
-                                        ? AppColors.fg3
-                                        : AppColors.fg1)),
-                            if (turnFileNote(f) case final note?)
-                              TextSpan(
-                                  text: '  ${note.toLowerCase()}',
-                                  style: sans(12.5, color: AppColors.fg3))
-                            else if (f.folder.isNotEmpty)
-                              TextSpan(
-                                  text: '  ${f.folder}',
-                                  style: sans(12.5, color: AppColors.fg3)),
-                          ]),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      TurnDelta(f.add, f.del, size: 12.5),
-                    ]),
-                  ),
+                  child: Align(alignment: Alignment.centerLeft, child: line),
                 ),
               ),
-        ],
-      ),
+            )
+          ]),
     );
   }
 }
