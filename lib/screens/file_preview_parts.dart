@@ -55,6 +55,35 @@ Future<void> openPreviewFileIn(
 
 /// The one preview bar, on the ground itself: close, the name centred and
 /// truncated in the middle, share, more (open in, save, copy path).
+/// A preview's More menu: Edit, Open in, Save to device, Copy path.
+Future<void> previewMoreMenu(BuildContext context, BuildContext anchor,
+    {required DaemonClient client,
+    required String path,
+    required String name,
+    VoidCallback? onSave,
+    VoidCallback? onEdit}) async {
+  final pick = await showAppMenu<String>(context,
+      anchor: anchor,
+      below: true,
+      alignEnd: true,
+      items: [
+        if (onEdit != null)
+          appMenuItem(value: 'edit', icon: 'edit', label: 'Edit'),
+        appMenuItem(value: 'open', icon: 'external-link', label: 'Open in'),
+        if (onSave != null)
+          appMenuItem(value: 'save', icon: 'download', label: 'Save to device'),
+        appMenuItem(value: 'copy', icon: 'copy', label: 'Copy path'),
+      ]);
+  if (!context.mounted) return;
+  if (pick == 'open') openPreviewFileIn(context, client, path, name);
+  if (pick == 'save') onSave?.call();
+  if (pick == 'edit') onEdit?.call();
+  if (pick == 'copy') {
+    await Clipboard.setData(ClipboardData(text: path));
+    if (context.mounted) toast(context, 'Path copied');
+  }
+}
+
 class PreviewTopBar extends StatelessWidget {
   const PreviewTopBar({
     super.key,
@@ -108,30 +137,13 @@ class PreviewTopBar extends StatelessWidget {
             _icon('share', 'Share',
                 () => sharePreviewFile(context, client, path, name)),
             Builder(
-              builder: (a) => _icon('more-horizontal', 'More', () async {
-                final pick = await showAppMenu<String>(context,
-                    anchor: a,
-                    below: true,
-                    alignEnd: true,
-                    items: [
-                      if (onEdit != null)
-                        appMenuItem(value: 'edit', icon: 'edit', label: 'Edit'),
-                      appMenuItem(
-                          value: 'open', icon: 'external-link', label: 'Open in'),
-                      if (onSave != null)
-                        appMenuItem(
-                            value: 'save', icon: 'download', label: 'Save to device'),
-                      appMenuItem(value: 'copy', icon: 'copy', label: 'Copy path'),
-                    ]);
-                if (!context.mounted) return;
-                if (pick == 'open') openPreviewFileIn(context, client, path, name);
-                if (pick == 'save') onSave?.call();
-                if (pick == 'edit') onEdit?.call();
-                if (pick == 'copy') {
-                  await Clipboard.setData(ClipboardData(text: path));
-                  if (context.mounted) toast(context, 'Path copied');
-                }
-              }),
+              builder: (a) => _icon('more-horizontal', 'More',
+                  () => previewMoreMenu(context, a,
+                      client: client,
+                      path: path,
+                      name: name,
+                      onSave: onSave,
+                      onEdit: onEdit)),
             ),
           ]),
         ),

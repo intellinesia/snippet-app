@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../mobile_kit/chrome.dart' show MkSheetPage, mkBackButton;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:re_editor/re_editor.dart';
@@ -196,21 +198,7 @@ class _EditorScreenState extends State<EditorScreen> {
   @override
   Widget build(BuildContext context) {
     Theme.of(context); // Rebuild on theme change
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _maybePop();
-      },
-      child: Scaffold(
-        backgroundColor: AppColors.pageCanvas,
-        body: SafeArea(
-          bottom: false,
-          child: Column(children: [
-            SnAppBar(
-              title: widget.name,
-              subtitle: _folder,
-              onBack: _maybePop,
-              actions: [
+    final actions = <Widget>[
                 if (!_loading && _error == null) ...[
                   _UndoRedo(controller: _controller, compact: kMobile),
                   if (kMobile)
@@ -254,8 +242,8 @@ class _EditorScreenState extends State<EditorScreen> {
                       onTap: () => _save()),
                   SizedBox(width: S.s8),
                 ],
-              ],
-            ),
+];
+    final content = <Widget>[
             if (_saving)
               LinearProgressIndicator(
                   minHeight: 2,
@@ -293,9 +281,51 @@ class _EditorScreenState extends State<EditorScreen> {
               if (kMobile && _focus.hasFocus)
                 _KeyBar(controller: _controller, onDone: _focus.unfocus),
             ],
-          ]),
-        ),
-      ),
+    ];
+    return PopScope(
+      // Unsaved edits ask before going back, by the arrow or the system back.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _maybePop();
+      },
+      child: kMobile
+          // Phone: the Settings shell, the file's folder on top of the code.
+          ? Scaffold(
+              backgroundColor: AppColors.bg,
+              body: MkSheetPage(
+                title: widget.name,
+                leading: mkBackButton(_maybePop),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        key: const ValueKey('editor-folder'),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 2),
+                        child: Text(_folder,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: sans(13, color: AppColors.fg3)),
+                      ),
+                      ...content,
+                    ]),
+              ),
+            )
+          : Scaffold(
+              backgroundColor: AppColors.pageCanvas,
+              body: SafeArea(
+                bottom: false,
+                child: Column(children: [
+                  SnAppBar(
+                    title: widget.name,
+                    subtitle: _folder,
+                    onBack: _maybePop,
+                    actions: actions,
+                  ),
+                  ...content,
+                ]),
+              ),
+            ),
     );
   }
 

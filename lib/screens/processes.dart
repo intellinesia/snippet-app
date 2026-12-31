@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../mobile_kit/chrome.dart' show MkSheetPage, mkBackButton;
+import '../mobile_kit/tokens.dart' show mkTileFill;
+
 import '../api.dart';
 import '../swr.dart';
 import '../desk_tokens.dart';
@@ -246,18 +249,8 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
       if (procs.isEmpty) return note('No background processes');
       return _card(procs);
     }
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(children: [
-          if (kMobile)
-            SnAppBar(
-              title: 'Processes',
-              titleSize: 14,
-              compact: true,
-              onBack: widget.onClose ?? () => Navigator.pop(context),
-            )
-          else
+    final column = Column(children: [
+          if (!kMobile)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
               child: Row(children: [
@@ -297,19 +290,36 @@ class _ProcessesScreenState extends State<ProcessesScreen> {
                     onRefresh: () => _load(),
                     child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.all(S.s16),
+                        // Phone: the rows sit on the sheet as Settings'
+                        // do, 12 in from its sides.
+                        padding: kMobile
+                            ? const EdgeInsets.fromLTRB(12, 12, 12, 32)
+                            : EdgeInsets.all(S.s16),
                         children: [
                           _card(procs),
                         ]))),
-        ]),
-      ),
+        ]);
+    // Phone: the Settings shell.
+    if (kMobile) {
+      return Scaffold(
+        backgroundColor: AppColors.bg,
+        body: MkSheetPage(
+          title: 'Processes',
+          leading:
+              mkBackButton(widget.onClose ?? () => Navigator.maybePop(context)),
+          child: column,
+        ),
+      );
+    }
+    return Scaffold(
+      body: SafeArea(bottom: false, child: column),
     );
   }
 
   Widget _card(List<Map<String, dynamic>> procs) => Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: AppColors.surface1,
+          color: kMobile ? mkTileFill(context) : AppColors.surface1,
           borderRadius: BorderRadius.circular(kMobile ? 18 : R.lg),
         ),
         child: Column(children: [

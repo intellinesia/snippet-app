@@ -31,7 +31,9 @@ import '../media_views.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'editor.dart';
-import '../mobile_kit/controls.dart' show MkSegments;
+import '../mobile_kit/chrome.dart' show MkSheetPage, mkBackButton;
+import '../mobile_kit/controls.dart'
+    show MkAction, MkActionCluster, MkSegments;
 import '../fill_decoration.dart';
 
 /// The surface a phone can show. `onOpenFile` opens the file as a shell TAB,
@@ -503,15 +505,31 @@ class _FileViewerState extends State<FileViewer> {
     final meta = f == null || f.binary || _isMedia
         ? null
         : '${_controller.lineCount} lines · ${formatBytes(f.size)}${f.truncated ? ' · truncated' : ''}';
-    return Scaffold(
-      backgroundColor: widget.embedded && !kMobile
-          ? Colors.transparent
-          : AppColors.pageCanvas,
-      body: SafeArea(
-        bottom: false,
-        child: Column(children: [
+    // Phone: a text or code file opens in the Settings shell. Pictures,
+    // PDFs, video and audio keep the full-screen viewer, which gives the
+    // picture the whole screen to zoom and play in.
+    final shell = !widget.embedded && kMobile && !_isMedia;
+    final column = Column(
+        crossAxisAlignment:
+            shell ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
+        children: [
+          if (shell && meta != null)
+            Padding(
+              key: const ValueKey('file-meta'),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Text(
+                  [
+                    if (languageForExt(_ext) != null) languageForExt(_ext)!,
+                    meta,
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(13, color: AppColors.fg3, tabular: true)),
+            )
+          else if (shell)
+            const SizedBox(height: 10),
           // The Mac window bar has no file actions; other desktops get them from CardTabStrip.
-          if (!widget.embedded && kMobile)
+          if (!widget.embedded && kMobile && !shell)
             PreviewTopBar(
                 client: widget.client,
                 path: widget.path,
@@ -519,7 +537,7 @@ class _FileViewerState extends State<FileViewer> {
                 onClose: widget.onClose ?? () => Navigator.pop(context),
                 onSave: _download,
                 onEdit: editable ? edit : null),
-          if (!widget.embedded && kMobile && meta != null)
+          if (!widget.embedded && kMobile && !shell && meta != null)
             Padding(
               padding: EdgeInsets.fromLTRB(M.gutter, 0, M.gutter, 8),
               child: Text(
@@ -768,8 +786,37 @@ class _FileViewerState extends State<FileViewer> {
                   controller: _controller,
                   marks: _marks),
           ],
-        ]),
-      ),
+        ]);
+    if (shell) {
+      return Scaffold(
+        backgroundColor: AppColors.bg,
+        body: MkSheetPage(
+          title: widget.name,
+          leading:
+              mkBackButton(widget.onClose ?? () => Navigator.maybePop(context)),
+          trailing: Builder(
+            builder: (anchor) => MkActionCluster(actions: [
+              MkAction('share', 'Share',
+                  () => sharePreviewFile(
+                      context, widget.client, widget.path, widget.name)),
+              MkAction('more-horizontal', 'More',
+                  () => previewMoreMenu(context, anchor,
+                      client: widget.client,
+                      path: widget.path,
+                      name: widget.name,
+                      onSave: _download,
+                      onEdit: editable ? edit : null)),
+            ]),
+          ),
+          child: column,
+        ),
+      );
+    }
+    return Scaffold(
+      backgroundColor: widget.embedded && !kMobile
+          ? Colors.transparent
+          : AppColors.pageCanvas,
+      body: SafeArea(bottom: false, child: column),
     );
   }
 }
