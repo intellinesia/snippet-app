@@ -28,7 +28,12 @@ class ComposerCard extends StatefulWidget {
     this.mic,
     this.highlight = false,
     this.quiet = false,
+    this.files,
   });
+
+  /// Phone: attachments inside the card, above the words; with them the
+  /// buttons take a row of their own under the field.
+  final Widget? files;
 
   final Widget field;
   final Widget send;
@@ -131,62 +136,73 @@ class _ComposerCardState extends State<ComposerCard> {
                 child: Center(child: w));
             // Phone: past one line the field takes the width and the controls
             // drop to a footer row (attach, chips, voice, send).
-            final wraps =
-                kMobile && ComposerCard._wraps(box.maxWidth, v.text, context);
+            final files = kMobile ? _w.files : null;
+            final wraps = kMobile &&
+                (files != null ||
+                    ComposerCard._wraps(box.maxWidth, v.text, context));
             if (wraps) {
-              return FlipScope(mode: wraps, child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (banner != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-                      child: banner,
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 1, 10, 0),
-                    child: field,
-                  ),
-                  Row(children: [
-                    if (attach != null) inSlot(attach),
-                    if (trailing != null) inSlot(trailing(false)),
-                    const Spacer(),
-                    if (mic != null) inSlot(mic),
-                    if (!_sendOutside) inSlot(send),
-                  ]),
-                ],
-              ));
-            }
-            return FlipScope(mode: wraps, child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (banner != null)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-                    child: banner,
-                  ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (attach != null) inSlot(attach),
-                    Expanded(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: C7.btn),
-                        child: Align(
-                            alignment: Alignment.centerLeft, child: field),
+              return FlipScope(
+                  mode: wraps,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (banner != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+                          child: banner,
+                        ),
+                      if (files != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+                          child: files,
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 1, 10, 0),
+                        child: field,
                       ),
-                    ),
-                    if (trailing != null) inSlot(trailing(compact)),
-                    if (mic != null) inSlot(mic),
-                    if (!_sendOutside) ...[
-                      const SizedBox(width: 4),
-                      inSlot(send),
+                      Row(children: [
+                        if (attach != null) inSlot(attach),
+                        if (trailing != null) inSlot(trailing(false)),
+                        const Spacer(),
+                        if (mic != null) inSlot(mic),
+                        if (!_sendOutside) inSlot(send),
+                      ]),
                     ],
+                  ));
+            }
+            return FlipScope(
+                mode: wraps,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (banner != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+                        child: banner,
+                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (attach != null) inSlot(attach),
+                        Expanded(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: C7.btn),
+                            child: Align(
+                                alignment: Alignment.centerLeft, child: field),
+                          ),
+                        ),
+                        if (trailing != null) inSlot(trailing(compact)),
+                        if (mic != null) inSlot(mic),
+                        if (!_sendOutside) ...[
+                          const SizedBox(width: 4),
+                          inSlot(send),
+                        ],
+                      ],
+                    ),
                   ],
-                ),
-              ],
-            ));
+                ));
           },
         ),
       )),

@@ -4,7 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/theme.dart';
 
-// v19 CM-04: full-width attachment rows, 56 high, remove target 40.
+// Phone attachments: one row of square tiles that swipes sideways, each with
+// a finger-sized remove target.
 void main() {
   testWidgets('a full phone tray scrolls to the eighth file', (t) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
@@ -28,7 +29,7 @@ void main() {
     ));
     final last = find.text('8.txt').hitTestable();
     expect(last, findsNothing);
-    await t.drag(find.byType(ComposerAttachmentBar), const Offset(0, -500));
+    await t.drag(find.byType(ComposerAttachmentBar), const Offset(-700, 0));
     await t.pumpAndSettle();
     expect(last, findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
@@ -64,15 +65,16 @@ void main() {
           ),
         ));
         final a = t.getRect(find.byKey(const Key('a.txt')));
-        final remove = t.getSize(find.descendant(of: find.byKey(const Key('a.txt')), matching: find.byWidgetPredicate((w) => w is SizedBox && w.width == 40 && w.height == 40)).first);
-        final w = vw - 32;
-        // ignore: avoid_print
-        print('W $vw x$scale tile=${a.width} x ${a.height}');
-        expect(a.width, closeTo(w, 0.1));
-        expect(a.height, 56);
+        final remove = t.getSize(find.byKey(const ValueKey('remove-a.txt')));
+        final b = t.getRect(find.byKey(const Key('b.txt')));
+        expect(a.width, ComposerAttachmentBar.phoneSide);
+        expect(a.height, ComposerAttachmentBar.phoneSide);
+        expect(b.left - a.right, 8, reason: 'tiles sit in one row');
+        expect(b.top, a.top);
         expect(t.takeException(), isNull);
         debugDefaultTargetPlatformOverride = null;
-        expect(remove, const Size(40, 40));
+        expect(remove.width, greaterThanOrEqualTo(44));
+        expect(remove.height, greaterThanOrEqualTo(44));
       });
     }
   }
