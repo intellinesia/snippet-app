@@ -26,7 +26,6 @@ import '../chat/signal_row.dart';
 import '../chat/system_notice.dart';
 import '../chat/woke_row.dart';
 import '../mochi.dart';
-import '../tap_detector.dart';
 import '../clock.dart';
 import 'lead/lead_state.dart'
     show
@@ -865,8 +864,6 @@ class LaneMessageCard extends StatefulWidget {
 }
 
 class _LaneMessageCardState extends State<LaneMessageCard> {
-  bool _open = false;
-  bool _earlier = false;
   Timer? _tick;
 
   @override
@@ -907,8 +904,8 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
 
   String _waitingFor() {
     final at = _eventDate(widget.notes.last.at);
-    return 'Waiting for a reply'
-        '${at == null ? '' : _elapsed(DateTime.now().difference(at))}';
+    final waited = at == null ? '' : _elapsed(DateTime.now().difference(at));
+    return 'Waiting for a reply${waited.isEmpty ? '' : ' \u00b7$waited'}';
   }
 
   /// Nobody is waiting on this lane, so it closes like any other message.
@@ -930,7 +927,7 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
       count: notes.length,
       asked: word == 'asks',
       failed: widget.failed,
-      status: widget.waiting && !kMobile ? _waitingFor() : '',
+      status: widget.waiting ? _waitingFor() : '',
       onOpenLane: widget.onOpenLane,
       inFold: widget.inFold,
       body: _fullNotes(notes, reply, words, quiet),
@@ -973,161 +970,10 @@ class _LaneMessageCardState extends State<LaneMessageCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!widget.waiting || !kMobile) return _closing();
-    final notes = widget.notes;
-    final newest = notes.last;
-    final earlier = notes.sublist(0, notes.length - 1);
-    // Flush with the transcript text: no tile, so nothing to indent past.
-    const indent = 0.0;
-    final faint = AppColors.fg3;
-
-    var status = laneStatusWord(notes: notes);
-    if (status == 'asks') {
-      final at = _eventDate(newest.at);
-      status =
-          'asks · waiting${at == null ? '' : _elapsed(DateTime.now().difference(at))}';
-    }
-
-    final text = sans(kMobile ? 13 : 12.5,
-        height: kMobile ? 20 / 13 : 18 / 12.5,
-        color: kMobile ? AppColors.fg3 : AppColors.fg2);
-    Widget noteBody(LaneNote n, {required bool open}) => open
-        ? CardMarkdownBody(body: n.body.trim())
-        : Text(_plain(n.body),
-            maxLines: 3, overflow: TextOverflow.ellipsis, style: text);
-
-    final header = Row(children: [
-      Expanded(
-        child: Row(children: [
-          Flexible(
-            child: Text(widget.laneTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(13,
-                    weight: FontWeight.w500,
-                    height: 18 / 13,
-                    color: AppColors.fg2)),
-          ),
-          if (status.isNotEmpty) ...[
-            const SizedBox(width: 8),
-            Text(status,
-                style: sans(12,
-                    height: 18 / 12.5,
-                    color: AppColors.run)),
-          ],
-        ]),
-      ),
-    ]);
-
-    final children = <Widget>[header];
-    if (earlier.isNotEmpty) {
-      children.add(Padding(
-        padding: EdgeInsets.only(left: indent),
-        child: TapDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _earlier = !_earlier),
-          child: Row(children: [
-            Container(
-                width: 4,
-                height: 4,
-                decoration:
-                    BoxDecoration(color: faint, shape: BoxShape.circle)),
-            const SizedBox(width: 6),
-            Text(
-                _earlier
-                    ? 'Hide ${earlier.length} earlier'
-                    : '${earlier.length} earlier',
-                style: sans(12, height: 18 / 12, color: AppColors.fg3)),
-          ]),
-        ),
-      ));
-      children.add(Reveal(
-        show: _earlier,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < earlier.length; i++) ...[
-              if (i > 0) const SizedBox(height: 2),
-              Padding(
-                padding: EdgeInsets.only(left: indent),
-                child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: noteBody(earlier[i], open: _open)),
-                      if (formatEventTime(earlier[i].at) case final t?) ...[
-                        const SizedBox(width: 8),
-                        Text(t,
-                            style:
-                                sans(12, height: 20 / 12, color: faint)),
-                      ],
-                    ]),
-              ),
-            ],
-          ],
-        ),
-      ));
-    }
-    children.add(Padding(
-      padding: EdgeInsets.only(left: indent),
-      child: noteBody(newest, open: _open),
-    ));
-    if (widget.onOpenLane != null) {
-      children.add(Padding(
-        padding: EdgeInsets.only(left: indent, top: 6),
-        child: Row(children: [
-          _LaneCardButton(label: 'Open lane', onTap: widget.onOpenLane!),
-        ]),
-      ));
-    }
-
-    return TapDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => setState(() => _open = !_open),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: SizeEase(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(height: 2),
-                children[i],
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  // One line on desktop and phone alike; it opens to the whole note.
+  Widget build(BuildContext context) => _closing();
 }
 
-class _LaneCardButton extends StatelessWidget {
-  const _LaneCardButton({required this.label, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(R.of(10));
-    return Material(
-      color: AppColors.surface3,
-      shape: RoundedRectangleBorder(
-          borderRadius: radius, side: Desk.buttonEdge),
-      child: InkWell(
-        borderRadius: radius,
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 32),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(label, style: sans(13, color: AppColors.fg1)),
-        ),
-      ),
-    );
-  }
-}
 
 class ParentMessageCard extends StatelessWidget {
   const ParentMessageCard({super.key, required this.body});

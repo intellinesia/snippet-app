@@ -2503,7 +2503,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     final topGap = index == 0
         ? 0.0
         : kMobile
-            ? (run.first ? 28.0 : ChatColors.runGap)
+            ? (run.first ? ChatColors.groupGap : ChatColors.runGap)
             : (run.first || stamp != null ? kBubbleTurnGap : kBubbleRunGap);
     if (sys != null) {
       final at = _eventTime(e);

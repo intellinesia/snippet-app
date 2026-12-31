@@ -135,18 +135,18 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(LaneMessageCard), findsNWidgets(3));
     // The tools lane's three notes are one line, showing the newest.
-    expect(find.text('Terminals rendered directly.'), findsOneWidget);
-    expect(find.text('3 notes'), findsOneWidget);
+    expect(find.textContaining('Terminals rendered directly.', findRichText: true), findsOneWidget);
+    expect(find.textContaining('3 notes', findRichText: true), findsOneWidget);
     expect(find.text('Agents page captured.'), findsNothing);
-    await t.tap(find.text('Terminals rendered directly.'));
+    await t.tap(find.textContaining('Terminals rendered directly.', findRichText: true));
     await t.pumpAndSettle();
     expect(find.text('Agents page captured.'), findsOneWidget);
     expect(_card('Terminals rendered directly.').evaluate().toSet().single,
         _card('Agents page captured.').evaluate().toSet().single);
 
     // The reply sits in the asking lane's line, which no longer asks.
-    expect(find.text('Asked'), findsNothing);
-    await t.tap(find.text('Settings: should Approvals open a sheet?'));
+    expect(find.textContaining('Asked', findRichText: true), findsNothing);
+    await t.tap(find.textContaining('Settings: should Approvals', findRichText: true).first);
     await t.pumpAndSettle();
     expect(_card('Round 5 wins.').evaluate().toSet().single,
         _card('Settings: should Approvals open a sheet?').evaluate().toSet().single);
@@ -163,8 +163,14 @@ void main() {
     ], [
       _lane('a', 'Parity: settings pages', 'running'),
     ]);
-    expect(find.text('asks · waiting 2 min'), findsOneWidget);
-    expect(find.text('Open lane'), findsOneWidget);
+    // One line, as on desktop: the ask in its colour and how long it waited.
+    expect(find.textContaining('Asked', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Waiting for a reply \u00b7 2 min', findRichText: true), findsOneWidget);
+    expect(find.text('Open lane'), findsNothing);
+    // It opens to the whole question, with the way into the lane.
+    await t.tap(find.byKey(const ValueKey('lane-line-words')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Open lane'), findsOneWidget);
     await _unmount(t);
   });
 
@@ -174,7 +180,7 @@ void main() {
     ], [
       _lane('a', 'Parity: settings pages', 'completed'),
     ]);
-    expect(find.text('Should the desktop row change too?'), findsOneWidget);
+    expect(find.textContaining('Should the desktop row change too?', findRichText: true), findsOneWidget);
     expect(find.textContaining('waiting'), findsNothing);
     expect(find.text('Open lane'), findsNothing);
     await _unmount(t);

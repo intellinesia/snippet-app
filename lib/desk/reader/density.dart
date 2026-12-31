@@ -93,3 +93,46 @@ class TranscriptGrid {
               ? plain
               : flat;
 }
+
+/// The transcript's three gaps, between the visible edges of two rows, the
+/// same in sessions, chats with one agent, groups and channels.
+///
+/// Small: between quiet lines, such as lanes, files changed, a model switch
+/// and the live line, and between two bubbles of one speaker, whose own
+/// edges already part them.
+const double kGapSmall = 4;
+
+/// Medium: between separate messages written without a bubble, and between
+/// a message and the quiet lines around it. Well above a message's own line
+/// spacing, so two messages never read as one paragraph.
+const double kGapMedium = 12;
+
+/// Large: where the speaker changes between you and an agent.
+const double kGapLarge = 24;
+
+/// What a transcript row is, for the gap above it.
+enum RowKind {
+  /// Your message.
+  you,
+
+  /// An agent's message.
+  said,
+
+  /// A quiet line: a step, a note, a lane, a change of model.
+  quiet,
+
+  /// A card, a picture, a file or a question: it sits like a message.
+  block,
+
+  /// The day.
+  day,
+}
+
+/// The gap above a row of [kind] that follows one of [before].
+double rowGap(RowKind? before, RowKind kind) {
+  if (before == null) return 0;
+  if (before == RowKind.day || kind == RowKind.day) return kGapMedium;
+  if ((before == RowKind.you) != (kind == RowKind.you)) return kGapLarge;
+  if (before == RowKind.quiet && kind == RowKind.quiet) return kGapSmall;
+  return kGapMedium;
+}

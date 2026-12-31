@@ -45,7 +45,9 @@ void main() {
   }
 
   Future<void> show(WidgetTester t,
-      {double width = 1100, bool ended = false}) async {
+      {double width = 1100,
+      bool ended = false,
+      List<Map<String, dynamic>>? events}) async {
     t.view.devicePixelRatio = 1;
     t.view.physicalSize = Size(width, 6000);
     addTearDown(t.view.reset);
@@ -67,7 +69,8 @@ void main() {
         'session_id': 'polish',
         'status': 'running',
         'events': [
-          ...messyChat(),
+          ...?events,
+          if (events == null) ...messyChat(),
           if (ended) ...[
             {
               'kind': 'tool_result',
@@ -92,6 +95,52 @@ void main() {
     await t.pump(const Duration(seconds: 3));
     debugDefaultTargetPlatformOverride = null;
   }
+
+  testWidgets('three gaps set the rhythm between rows', (t) async {
+    Map<String, dynamic> lane(String id, String body) =>
+        {'kind': 'agent_message', 'agent_id': 'lane «$id»', 'body': body};
+    await show(t, events: [
+      {'kind': 'user_input', 'text': 'Tighten the rows.'},
+      {'kind': 'assistant_text', 'text': 'First message.'},
+      {'kind': 'assistant_text', 'text': 'Second message.'},
+      {
+        'kind': 'turn_changes',
+        'status': 'done',
+        'add': 3,
+        'del': 1,
+        'total_files': 1,
+        'files': [
+          {'path': 'lib/a.dart', 'add': 3, 'del': 1}
+        ],
+      },
+      lane('Rows', 'Rows are tighter now.'),
+      {'kind': 'profile_switched', 'from': 'gpt-astra', 'to': 'opus'},
+      {'kind': 'assistant_text', 'text': 'Third message.'},
+      {'kind': 'user_input', 'text': 'Thanks.'},
+    ]);
+    Rect box(String text) =>
+        t.getRect(find.textContaining(text, findRichText: true).first);
+    double gap(String a, String b) => box(b).top - box(a).bottom;
+    // Text boxes carry their line's own leading, so each gap is read
+    // within a point or two of its value.
+    final message = gap('First message.', 'Second message.');
+    expect(message, closeTo(kGapMedium, 1));
+    expect(gap('Second message.', '1 file changed'), closeTo(kGapMedium, 3));
+    expect(gap('hit its limit', 'Third message.'), closeTo(kGapMedium, 3));
+    // Quiet lines sit close together, well under two messages' gap.
+    for (final (a, b) in [
+      ('1 file changed', 'Rows are tighter'),
+      ('Rows are tighter', 'hit its limit'),
+    ]) {
+      expect(gap(a, b), inInclusiveRange(kGapSmall, kGapSmall + 4),
+          reason: '$a to $b');
+    }
+    // A change of speaker stands well apart.
+    expect(gap('Third message.', 'Thanks.'), greaterThanOrEqualTo(kGapLarge));
+    expect(gap('Tighten the rows.', 'First message.'),
+        greaterThanOrEqualTo(kGapLarge));
+    await close(t);
+  });
 
   testWidgets('once the run ends, its group is one line beside the message',
       (t) async {

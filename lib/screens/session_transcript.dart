@@ -225,13 +225,21 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         beside.addAll(r.skip(1).map((e) => e.key));
       }
     }
+    // The row before, for the gap above each row: three gaps, everywhere.
+    RowKind? prev;
+    double gapTo(RowKind kind) {
+      final g = rowGap(prev, kind);
+      prev = kind;
+      return g;
+    }
+
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
       if (laneAt[item.key] case final lanes?) {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-            padding: EdgeInsets.only(top: kMobile ? 6 : kBubbleWorkGap),
+            padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
             child: LaneNotesFold(
               updates: lanes.fold(0, (n, l) => n + math.max(1, l.notes.length)),
               lanes: {for (final l in lanes) l.laneId}.length,
@@ -244,7 +252,10 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       }
       if (stackAt[item.key] case final stack?) {
         out.add(KeyedSubtree(
-            key: ValueKey(item.key), child: _artifactStack(stack)));
+            key: ValueKey(item.key),
+            child: Padding(
+                padding: EdgeInsets.only(top: gapTo(RowKind.block)),
+                child: _artifactStack(stack))));
         before = item;
         continue;
       }
@@ -252,7 +263,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
               child: _liveGroup(item as ToolRunItem, group)),
         ));
         before = item;
@@ -262,7 +273,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
               child: Align(
                   alignment: Alignment.centerRight, child: _groupTag(group))),
         ));
@@ -273,7 +284,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-              padding: const EdgeInsets.only(top: kBubbleRunGap),
+              padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
               child: kMobile
                   ? PhoneRunTag(notes: group, client: widget.client)
                   : _notesRow(group)),
@@ -282,7 +293,9 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         continue;
       }
       if (item is AgentEventItem) {
-        out.add(_agentEventRow(item.event, item.order));
+        out.add(Padding(
+            padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
+            child: _agentEventRow(item.event, item.order)));
         continue;
       }
       // Phone: a message's run and its notes with other agents sit as one
@@ -293,7 +306,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
-            padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
+            padding: EdgeInsets.only(top: gapTo(_kindOf(item))),
             child: Builder(builder: (ctx) {
               final steps = phoneRun?.steps ?? const <ToolStep>[];
               final notes = phoneNotes ?? const <AgentNote>[];
@@ -331,7 +344,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           key: ValueKey(item.key),
           child: Padding(
               padding: EdgeInsets.only(
-                  top: _deskGap(before, item, talking: talking),
+                  top: gapTo(_kindOf(item)),
                   bottom: identical(item, view.items.last) ? 5 : 0),
               child: row),
         ));
@@ -366,7 +379,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       out.add(KeyedSubtree(
         key: ValueKey(item.key),
         child: Padding(
-            padding: EdgeInsets.symmetric(vertical: _rowGap(item) / 2),
+            padding: EdgeInsets.only(top: gapTo(_kindOf(item))),
             child: _transcriptRow(item, events)),
       ));
     }
@@ -416,6 +429,23 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     }
     return out;
   }
+
+  /// What a row is, for the one gap rule every chat shares.
+  RowKind _kindOf(TranscriptItem item) => switch (item) {
+        UserTurnItem() => RowKind.you,
+        AgentReplyItem(:final quiet) => quiet ? RowKind.quiet : RowKind.said,
+        SpeakItem() => RowKind.said,
+        DayItem() => RowKind.day,
+        ArtifactItem() ||
+        PresentedFilesItem() ||
+        SharedArtifactItem() ||
+        SharedCanvasItem() ||
+        QuestionRecordItem() ||
+        LimitItem() ||
+        EnvelopeItem() =>
+          RowKind.block,
+        _ => RowKind.quiet,
+      };
 
   /// Cards that close sit 8 apart; everything else keeps the usual gap.
   double _rowGap(TranscriptItem item) =>
@@ -929,7 +959,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     ];
     if (kMobile) {
       return Padding(
-        padding: EdgeInsets.symmetric(vertical: S.s6),
+        padding: EdgeInsets.zero,
         child: PhoneBubbleWidth(
           child: PhoneArtifactRow(
             client: widget.client,
@@ -942,7 +972,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       );
     }
     return Padding(
-      padding: EdgeInsets.fromLTRB(_sessionGrid.card, 10, 0, 10),
+      padding: EdgeInsets.only(left: _sessionGrid.card),
       child: Center(
         child: ArtifactStack(
           client: widget.client,
@@ -1276,7 +1306,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         // What the agent showed, as one stack in the middle of the chat:
         // no bubble or name, between the text line and the right edge.
         return Padding(
-          padding: EdgeInsets.fromLTRB(_sessionGrid.card, 10, 0, 10),
+          padding: EdgeInsets.only(left: _sessionGrid.card),
           child: Center(
             child: PictureStack(
               client: widget.client,
@@ -1296,8 +1326,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Padding(
           // Tight: a file or artifact starts on the text line.
           padding: kTightChat && !kMobile
-              ? EdgeInsets.fromLTRB(_sessionGrid.card, 3, 0, 3)
-              : EdgeInsets.symmetric(vertical: S.s6),
+              ? EdgeInsets.only(left: _sessionGrid.card)
+              : EdgeInsets.zero,
           child: PhoneBubbleWidth(
             child: PresentedFiles(
               client: widget.client,
@@ -1310,8 +1340,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         return Padding(
           // Tight: a file or artifact starts on the text line.
           padding: kTightChat && !kMobile
-              ? EdgeInsets.fromLTRB(_sessionGrid.card, 3, 0, 3)
-              : EdgeInsets.symmetric(vertical: S.s6),
+              ? EdgeInsets.only(left: _sessionGrid.card)
+              : EdgeInsets.zero,
           child: PhoneBubbleWidth(
             child: a.newest && artifactShowsInline(a.kind, a.display)
                 ? ArtifactInline(

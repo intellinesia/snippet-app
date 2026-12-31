@@ -65,7 +65,6 @@ class _LaneNoteLineState extends State<LaneNoteLine> {
             : '';
     final ink = widget.failed ? DeskStatusInk.blocked : DeskStatusInk.needs;
     final lit = _hover || _focus;
-    final dot = Text('  \u00b7  ', style: style.copyWith(color: AppColors.fg3));
     final line = Row(children: [
       SizedBox(
           width: _iconBox,
@@ -74,42 +73,36 @@ class _LaneNoteLineState extends State<LaneNoteLine> {
                   size: kMobile ? 15 : 14,
                   color: lit ? AppColors.fg1 : AppColors.fg2))),
       const SizedBox(width: kInlineIconGap),
-      Flexible(
-        flex: 0,
-        child: Text(widget.name,
-            key: const ValueKey('lane-line-name'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style.copyWith(
-                color: AppColors.fg1, fontWeight: weightFor(FontWeight.w500))),
-      ),
-      if (word.isNotEmpty) ...[
-        const SizedBox(width: 6),
-        Text(word,
-            key: const ValueKey('lane-line-status'),
-            style: style.copyWith(color: ink)),
-      ],
-      if (widget.status.isNotEmpty) ...[
-        dot,
-        Text(widget.status, style: style.copyWith(color: AppColors.fg3)),
-      ],
-      if (widget.count > 1) ...[
-        dot,
-        Text('${widget.count} notes',
-            style: style.copyWith(color: AppColors.fg3)),
-      ],
-      if (widget.preview.isNotEmpty) ...[
-        dot,
-        Expanded(
-          child: Text(widget.preview,
-              key: const ValueKey('lane-line-preview'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style.copyWith(
-                  color: lit ? AppColors.fg1 : AppColors.fg2)),
+      // One run of words, cut at its end: the name always shows, the note
+      // gives way.
+      Expanded(
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(
+                text: widget.name,
+                style: style.copyWith(
+                    color: AppColors.fg1,
+                    fontWeight: weightFor(FontWeight.w500))),
+            if (word.isNotEmpty)
+              TextSpan(text: '  $word', style: style.copyWith(color: ink)),
+            for (final part in [
+              if (widget.status.isNotEmpty) widget.status,
+              if (widget.count > 1) '${widget.count} notes',
+            ])
+              TextSpan(
+                  text: '  \u00b7  $part',
+                  style: style.copyWith(color: AppColors.fg3)),
+            if (widget.preview.isNotEmpty)
+              TextSpan(
+                  text: '  \u00b7  ${widget.preview}',
+                  style: style.copyWith(
+                      color: lit ? AppColors.fg1 : AppColors.fg2)),
+          ]),
+          key: const ValueKey('lane-line-words'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
-      ] else
-        const Spacer(),
+      ),
       const SizedBox(width: 6),
       DisclosureChevron(
           open: _open,
@@ -144,7 +137,7 @@ class _LaneNoteLineState extends State<LaneNoteLine> {
           behavior: HitTestBehavior.opaque,
           onTap: toggle,
           child: Container(
-            constraints: BoxConstraints(minHeight: kMobile ? 44 : 24),
+            constraints: BoxConstraints(minHeight: kMobile ? 44 : 20),
             // The focus ring sits 2 outside the icon, room allowing.
             margin: EdgeInsets.only(left: left < 2 ? 0 : left - 2),
             padding: EdgeInsets.only(left: left < 2 ? left : 2, right: 2),
@@ -285,7 +278,7 @@ class _LaneNotesFoldState extends State<LaneNotesFold> {
               behavior: HitTestBehavior.opaque,
               onTap: toggle,
               child: Container(
-                constraints: BoxConstraints(minHeight: kMobile ? 44 : 24),
+                constraints: BoxConstraints(minHeight: kMobile ? 44 : 20),
                 margin: EdgeInsets.only(left: left < 2 ? 0 : left - 2),
                 padding: EdgeInsets.only(left: left < 2 ? left : 2, right: 2),
                 alignment: Alignment.centerLeft,

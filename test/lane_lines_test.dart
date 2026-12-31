@@ -29,8 +29,8 @@ void main() {
       body: const Text('Blocked on the omitted original brief. Full words.'),
       onOpenLane: () => opened++,
     )));
-    expect(find.text('Metadata reader'), findsOneWidget);
-    expect(find.text('Blocked on the omitted original brief.'), findsOneWidget);
+    expect(find.textContaining('Metadata reader', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Blocked on the omitted original brief.', findRichText: true), findsOneWidget);
     // No "1 note", no button until it opens.
     expect(find.textContaining('note'), findsNothing);
     expect(find.byKey(const ValueKey('lane-line-open')), findsNothing);
@@ -38,7 +38,7 @@ void main() {
         find.bySemanticsLabel(
             'Lane Metadata reader, Blocked on the omitted original brief.'),
         findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('lane-line-name')));
+    await t.tap(find.byKey(const ValueKey('lane-line-words')));
     await t.pump();
     expect(find.text('Blocked on the omitted original brief. Full words.'),
         findsOneWidget);
@@ -65,9 +65,9 @@ void main() {
           body: SizedBox(),
           failed: true),
     ])));
-    expect(find.text('Asked'), findsOneWidget);
-    expect(find.text('Failed'), findsOneWidget);
-    expect(find.text('3 notes'), findsOneWidget);
+    expect(find.textContaining('Asked', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Failed', findRichText: true), findsOneWidget);
+    expect(find.textContaining('3 notes', findRichText: true), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -81,12 +81,12 @@ void main() {
             inFold: true),
     ])));
     expect(find.text('5 updates from 4 lanes'), findsOneWidget);
-    expect(find.text('A words'), findsNothing);
+    expect(find.textContaining('A words', findRichText: true), findsNothing);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await t.pump();
-    expect(find.text('A words'), findsOneWidget);
-    expect(find.text('B words'), findsOneWidget);
+    expect(find.textContaining('A words', findRichText: true), findsOneWidget);
+    expect(find.textContaining('B words', findRichText: true), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 

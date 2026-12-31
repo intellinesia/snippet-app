@@ -16,11 +16,11 @@ import 'reader_markdown.dart' show readerStrong;
 
 /// Above a message: from another sender, and from the same one.
 /// Between two speakers: a clear step more than inside one run.
-const double kBubbleTurnGap = kTightChat ? 12 : 16;
-const double kBubbleRunGap = kTightChat ? 3 : 4;
+const double kBubbleTurnGap = kGapLarge;
+const double kBubbleRunGap = kGapSmall;
 
 /// Between a message and the work beside it.
-const double kBubbleWorkGap = kTightChat ? 3 : 8;
+const double kBubbleWorkGap = kGapMedium;
 
 /// An agent's bubble never gets wider, so its lines stay readable.
 const double kAgentBubbleWidth = kTightChat ? 700 : 640;
