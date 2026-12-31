@@ -491,7 +491,7 @@ class _PrReaderState extends State<_PrReader> {
       key: ValueKey('pr-tab-${tab.name}'),
       label: label,
       selected: on,
-      radius: 9,
+      radius: Desk.buttonRadius(30),
       fill: on ? Desk.tabSelected : null,
       hoverFill: Desk.tabSelected.fade( on ? 1 : 0.5),
       onTap: () => _go(tab),

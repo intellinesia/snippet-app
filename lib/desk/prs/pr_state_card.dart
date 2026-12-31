@@ -26,13 +26,14 @@ class _PrButton extends StatelessWidget {
     return ReaderPressable(
       label: label,
       onTap: onTap,
-      radius: 9,
+      radius: Desk.buttonRadius(28),
       fill: fill,
       outlined: !primary,
       hoverFill: fill.fade(0.86),
       child: Stack(children: [
         if (primary && onTap != null)
-          const Positioned.fill(child: ReaderPrimaryEdge(radius: 9)),
+          Positioned.fill(
+              child: ReaderPrimaryEdge(radius: Desk.buttonRadius(28))),
         ConstrainedBox(
           // Small, as a Mac's buttons are.
           constraints: const BoxConstraints(minHeight: 28, minWidth: 28),
