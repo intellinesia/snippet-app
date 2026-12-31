@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/canvas/canvas_link.dart' show CanvasCardSegment;
 import 'package:snippet/canvas/artifact_link_card.dart' show LinkedPreviews;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
@@ -322,10 +323,14 @@ void main() {
     await close(t);
   });
 
+  // Drawn as its preview, the same way a canvas shows in any chat.
   final canvasCard = find.byWidgetPredicate((w) =>
-      w is CanvasLinkCard &&
-      w.title == 'Checkout board' &&
-      w.canvasRef.format() == 'canvas:board-1/frame-2');
+      w is LinkedPreviews &&
+      w.segments.length == 1 &&
+      w.segments.first is CanvasCardSegment &&
+      (w.segments.first as CanvasCardSegment).title == 'Checkout board' &&
+      (w.segments.first as CanvasCardSegment).ref.format() ==
+          'canvas:board-1/frame-2');
 
   for (final (name, share, card) in [
     ('an artifact', _shareArtifact(3), find.byType(SharedArtifactLine)),
