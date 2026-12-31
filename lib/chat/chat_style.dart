@@ -658,6 +658,44 @@ String chatDayLabel(DateTime t, {DateTime? now}) {
   return '$day, $date';
 }
 
+/// The phone's short day: "Today", "Yesterday", a weekday this week, else
+/// "3 Mar", with the year when it isn't this one.
+String phoneDayLabel(DateTime t, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final days = DateTime(n.year, n.month, n.day)
+      .difference(DateTime(t.year, t.month, t.day))
+      .inDays;
+  if (days == 0) return 'Today';
+  if (days == 1) return 'Yesterday';
+  if (days > 1 && days < 7) return _dayNames[t.weekday - 1];
+  final date = '${t.day} ${_monthNames[t.month - 1].substring(0, 3)}';
+  return t.year == n.year ? date : '$date ${t.year}';
+}
+
+/// The day marker, the same in sessions, DMs, groups and channels: on the
+/// phone the short day, one quiet 12 point line; on the desktop
+/// [ChatDayDivider].
+class ChatDayLine extends StatelessWidget {
+  const ChatDayLine(this.at, {super.key});
+  final DateTime at;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!kMobile) return ChatDayDivider(chatDayLabel(at));
+    return Semantics(
+      header: true,
+      child: SizedBox(
+        height: 28,
+        child: Center(
+          child: Text(phoneDayLabel(at),
+              key: const ValueKey('chat-day-line'),
+              style: sans(12, color: AppColors.fg3, tabular: true)),
+        ),
+      ),
+    );
+  }
+}
+
 /// Desktop day marker: a 28-high line with the label alone, centred. No
 /// rules: the space around it is the break.
 class ChatDayDivider extends StatelessWidget {

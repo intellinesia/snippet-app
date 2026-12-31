@@ -1825,9 +1825,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   static String _clockLabel(DateTime t) => wallClock(t);
 
   /// The day marker.
-  static Widget _stampLine(DateTime at) => kMobile
-      ? ChatSystemLine(_dayLabel(at))
-      : ChatDayDivider(chatDayLabel(at));
+  static Widget _stampLine(DateTime at) => ChatDayLine(at);
 
   static String _dayLabel(DateTime t) {
     final now = DateTime.now();

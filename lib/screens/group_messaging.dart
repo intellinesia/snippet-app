@@ -2129,7 +2129,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   static DateTime? _eventTime(CoordinationEvent e) =>
       DateTime.tryParse(e.createdAt)?.toLocal();
 
-  static (String, String) _dayTimeStamp(DateTime t) {
+  static (String, String, DateTime) _dayTimeStamp(DateTime t) {
     final now = DateTime.now();
     final days = DateTime(now.year, now.month, now.day)
         .difference(DateTime(t.year, t.month, t.day))
@@ -2144,7 +2144,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 ? '${t.day} ${_months[t.month - 1]}'
                 : '${t.day} ${_months[t.month - 1]} ${t.year}',
           };
-    return (day, wallClock(t));
+    return (day, wallClock(t), t);
   }
 
   ({
@@ -2501,7 +2501,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     ThreadItem rowItem, {
     Widget? card,
     required int index,
-    required (String, String)? stamp,
+    required (String, String, DateTime)? stamp,
     List<ReactionGroup> reactions = const [],
     Map<String, CoordinationEvent> byId = const {},
     String? prevId,
@@ -2526,7 +2526,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (stamp != null) _dayDivider(stamp),
+            if (stamp != null) _dayDivider(stamp.$3),
             GroupNotice(
               text: sys,
               handoffBrief: groupHandoffBrief(e),
@@ -2644,7 +2644,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         crossAxisAlignment:
             mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
-          if (stamp != null) _dayDivider(stamp),
+          if (stamp != null) _dayDivider(stamp.$3),
           if (quoteFirst)
             Padding(
               padding: const EdgeInsets.only(top: 2),
@@ -2766,7 +2766,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     CoordinationEvent e, {
     required Widget? card,
     required bool mine,
-    required (String, String)? stamp,
+    required (String, String, DateTime)? stamp,
     required double topGap,
     required bool first,
     required List<ReactionGroup> reactions,
@@ -2794,7 +2794,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (stamp != null) _dayDivider(stamp),
+          if (stamp != null) _dayDivider(stamp.$3),
           MessageBubbleInteractive(
             text: e.body,
             mine: mine,
@@ -2904,14 +2904,8 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         child: ChatBubble(mine: true, first: first, tail: tail, child: body),
       );
 
-  /// Phone: the day alone, one 12pt line, 16 above and below.
-  Widget _dayDivider((String, String) stamp) => kMobile
-      ? Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Center(
-              child: Text(stamp.$1,
-                  style: sans(12, color: AppColors.fg3, tabular: true))))
-      : ChatDayDivider(stamp.$1);
+  /// The day marker, as in every chat.
+  Widget _dayDivider(DateTime at) => ChatDayLine(at);
 
   // Cards share the bubbles' lane: same avatar column, same width cap.
   Widget _rowFor({

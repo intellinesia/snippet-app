@@ -217,7 +217,7 @@ Set<String> _widgetsFor(TranscriptItem item, {required bool phone}) =>
         },
       AmbientTurnItem() => {'AmbientTurnCard', 'LeadUserBubble'},
       UserTurnItem() => phone ? {'Bubble', 'LeadUserBubble'} : {'ReaderBubble'},
-      DayItem() => {phone ? '_PhoneDayLine' : 'ChatDayDivider'},
+      DayItem() => {phone ? 'ChatDayLine' : 'ChatDayDivider'},
       AgentReplyItem(:final quiet) => {
           quiet
               ? 'QuietAside'

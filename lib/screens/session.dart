@@ -9,7 +9,7 @@ import '../composer/composer_attachments.dart'
     show ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
 import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/chat_style.dart'
-    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
+    show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords, ChatDayLine;
 import '../chat/unread_divider.dart' show JumpToLatest;
 import '../chat/state_card.dart';
 import '../chat/event_line.dart' show EventLine;
