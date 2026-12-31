@@ -15,13 +15,16 @@ const _chipHeight = 32.0;
 final _targets = Expando<_DesktopTileState>();
 void focusFailedAttachment(Object file) => _targets[file]?.reveal(retry: true);
 
-/// Clips the scrolling row just past the 4px a focus ring reaches outside it.
+/// Clips the scrolling row just past the 4px a focus ring reaches outside it,
+/// and at the row itself on a side that fades.
 class _RingClip extends CustomClipper<Rect> {
-  const _RingClip();
+  const _RingClip(this.left, this.right);
+  final bool left, right;
   @override
-  Rect getClip(Size size) => (Offset.zero & size).inflate(4);
+  Rect getClip(Size size) => Rect.fromLTRB(
+      left ? 0 : -4, -4, size.width + (right ? 0 : 4), size.height + 4);
   @override
-  bool shouldReclip(_RingClip old) => false;
+  bool shouldReclip(_RingClip old) => left != old.left || right != old.right;
 }
 
 class _AttachmentStrip extends StatefulWidget {
@@ -159,7 +162,7 @@ class _AttachmentStripState extends State<_AttachmentStrip> {
             policy: WidgetOrderTraversalPolicy(),
             child: Stack(clipBehavior: Clip.none, children: [
               ClipRect(
-                  clipper: const _RingClip(),
+                  clipper: _RingClip(left, right),
                   child: _faded(ScrollConfiguration(
                       behavior: ScrollConfiguration.of(context)
                           .copyWith(scrollbars: false),
