@@ -685,18 +685,19 @@ extension _DeskTaskView on _TaskDetailScreenState {
                   key: ValueKey('task-review-mark'),
                   state: WorkState.waiting))),
       const SizedBox(width: kInlineIconGap),
+      // The hint moves to a line of its own when it doesn't fit beside the
+      // ask, so a lone word never wraps.
       Expanded(
-        child: Text.rich(
+        child: Wrap(
           key: const ValueKey('task-review-words'),
-          TextSpan(children: [
-            TextSpan(
-                text: 'Ready for your review',
+          spacing: 8,
+          children: [
+            Text('Ready for your review',
                 style: sans(13, height: 20 / 13, color: AppColors.fg1)),
-            const TextSpan(text: '  '),
-            TextSpan(
-                text: hint,
+            Text(hint,
+                key: const ValueKey('task-review-hint'),
                 style: sans(12, height: 20 / 12, color: AppColors.fg3)),
-          ]),
+          ],
         ),
       ),
     ]);

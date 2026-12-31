@@ -31,7 +31,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   }
 
-  for (final width in [1100.0, 700.0, 520.0]) {
+  for (final width in [1100.0, 960.0, 860.0, 700.0, 520.0]) {
     testWidgets('the mark starts on the text edge at ${width.round()} wide',
         (t) async {
       await showDetail(t, _ReviewDaemon(), phone: false, width: width);
@@ -44,6 +44,15 @@ void main() {
       expect(w.left, greaterThan(m.right));
       // On the first line's centre.
       expect(m.center.dy, moreOrLessEquals(w.top + 10, epsilon: 1));
+      // Beside the ask the hint fits on its line; otherwise it takes a line
+      // of its own, so no lone word wraps under it.
+      final ask = t.getRect(find.text('Ready for your review'));
+      final hint = t.getRect(find.byKey(const ValueKey('task-review-hint')));
+      if (hint.top == ask.top) {
+        expect(hint.height, moreOrLessEquals(20, epsilon: .5));
+      } else {
+        expect(hint.left, moreOrLessEquals(ask.left, epsilon: .5));
+      }
       expect(find.text('Approve'), findsOneWidget);
       expect(find.text('Send back'), findsOneWidget);
       await done(t);

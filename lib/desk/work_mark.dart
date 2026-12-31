@@ -163,7 +163,10 @@ class _WorkPainter extends CustomPainter {
     final s = size.width / kWorkMark;
     switch (look) {
       case null:
-        canvas.drawCircle(c, 3.5 * s, Paint()..color = color);
+        // Its left side where the first of the three dots starts, so it sits
+        // on the same edge as the working mark it replaces.
+        canvas.drawCircle(
+            c + Offset((-5.5 - 1.5 + 3.5) * s, 0), 3.5 * s, Paint()..color = color);
       case WorkLook.breath:
         // In and out over the whole period; still at its fullest.
         final t = phase == null ? 1.0 : .5 - .5 * math.cos(phase! * 2 * math.pi);
