@@ -233,13 +233,17 @@ void main() {
         t,
         const SizedBox(
             width: 300,
-            height: 92,
+            height: 112,
             child: ArtifactTextPreview(kind: 'markdown', text: text)));
     final clip = t.renderObject<RenderLineFitClip>(find.byType(LineFitClip));
     final heading = find.text('What to show', findRichText: true);
     expect(heading, findsOneWidget);
     final top = t.getTopLeft(heading).dy -
         t.getTopLeft(find.byType(LineFitClip)).dy;
+    final bottom = t.getBottomLeft(heading).dy -
+        t.getTopLeft(find.byType(LineFitClip)).dy;
+    expect(bottom, lessThan(clip.size.height),
+        reason: 'the heading itself would fit');
     expect(clip.cut, lessThanOrEqualTo(top + 0.5),
         reason: 'the cut ends above the lone heading');
     expect(clip.cut, greaterThan(0));

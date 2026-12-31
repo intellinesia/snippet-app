@@ -448,7 +448,7 @@ class _PictureStackState extends State<PictureStack>
     // outshine the one in front.
     final back = depth.clamp(0.0, 1.0), further = (depth - 1).clamp(0.0, 1.0);
     final dim = (dark ? AppColors.pageCanvas : Colors.white).withValues(
-        alpha: (dark ? .62 : .5) * back + (dark ? .18 : .2) * further);
+        alpha: (dark ? .78 : .62) * back + (dark ? .12 : .18) * further);
     final own = widget.cover?.call(item, small, (s) => _sized(item, s));
     final framed = _framed && !_isPlain(item);
     final pic = own ??
