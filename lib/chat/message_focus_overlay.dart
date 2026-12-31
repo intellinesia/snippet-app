@@ -1,7 +1,10 @@
+import 'dart:async';
+import 'dart:ui' show lerpDouble;
 import 'dart:math' as math;
 
 import '../app_popover.dart' show DeskGlass;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../platform.dart';
 import 'package:flutter/services.dart';
 import '../snippet_icons.dart';
@@ -45,16 +48,19 @@ Future<void> showMessageFocusOverlay(
   VoidCallback? onTrack,
   List<String> quickReactions = const [],
   List<(String, String)> moreReactions = const [],
+  Rect? Function()? liveRect,
+  ValueChanged<bool>? onLifted,
 }) async {
   HapticFeedback.lightImpact();
   final hasCopy = text.trim().isNotEmpty;
   final showReactions = onReact != null && quickReactions.isNotEmpty;
-  final outcome =
-      await Navigator.of(context, rootNavigator: true).push<FocusOutcome>(
-    _FocusOverlayRoute<FocusOutcome>(
-      builder: (routeContext, animation) => MessageFocusOverlay(
+  final route = _FocusOverlayRoute<FocusOutcome>(
+      builder: (routeContext, animation) => _LiveRect(
+        first: bubbleRect,
+        read: liveRect,
+        builder: (rect) => MessageFocusOverlay(
         animation: animation,
-        bubbleRect: bubbleRect,
+        bubbleRect: rect,
         bubbleBuilder: bubbleBuilder,
         mine: mine,
         showReply: onReply != null,
@@ -67,8 +73,14 @@ Future<void> showMessageFocusOverlay(
         onDismiss: () => Navigator.of(routeContext).pop(),
         onPick: (result) => Navigator.of(routeContext).pop(result),
       ),
-    ),
+      ),
   );
+  // The message hides from the first frame of its copy until the copy has
+  // gone, so it never shows twice and never blinks out.
+  onLifted?.call(true);
+  unawaited(route.completed.whenComplete(() => onLifted?.call(false)));
+  final outcome =
+      await Navigator.of(context, rootNavigator: true).push<FocusOutcome>(route);
   switch (outcome) {
     case FocusReply():
       onReply?.call();
@@ -205,6 +217,53 @@ class _ReactionTile extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Reads where the message sits on every frame, so the lifted copy and its
+/// menu stay on it when the list moves (a new row, the keyboard closing).
+class _LiveRect extends StatefulWidget {
+  const _LiveRect(
+      {required this.first, required this.read, required this.builder});
+
+  final Rect first;
+  final Rect? Function()? read;
+  final Widget Function(Rect rect) builder;
+
+  @override
+  State<_LiveRect> createState() => _LiveRectState();
+}
+
+class _LiveRectState extends State<_LiveRect>
+    with SingleTickerProviderStateMixin {
+  late Rect _rect = widget.first;
+  Ticker? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.read == null) return;
+    _ticker = createTicker((_) {
+      final next = widget.read!();
+      if (next == null || !mounted) return;
+      if ((next.top - _rect.top).abs() < 0.25 &&
+          (next.left - _rect.left).abs() < 0.25 &&
+          (next.height - _rect.height).abs() < 0.25 &&
+          (next.width - _rect.width).abs() < 0.25) {
+        return;
+      }
+      setState(() => _rect = next);
+    })
+      ..start();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_rect);
 }
 
 class _FocusOverlayRoute<T> extends PageRoute<T> {
@@ -504,6 +563,9 @@ class MessageFocusOverlay extends StatelessWidget {
   }
 }
 
+/// Room beside the lifted copy for what hangs past the bubble's sides.
+const double _overhang = 16;
+
 extension on MessageFocusOverlay {
   // Phone: the lifted bubble plus one Quiet menu anchored to its edge.
   Widget _buildPhone(BuildContext context, bool calm, Size screen,
@@ -570,8 +632,14 @@ extension on MessageFocusOverlay {
                   : Motion.enter.transform(raw);
               final menuOpacity =
                   calm ? t : const Interval(0.0, 0.72).transform(t);
-              final bubbleScale = calm ? 1.0 : 0.96 + 0.04 * curveT;
               final menuScale = calm ? 1.0 : 0.9 + 0.1 * curveT;
+              // The copy starts exactly on the message and, only where the
+              // menu needs room, slides to its place; closing reverses it.
+              final shown = calm ? t : curveT;
+              final copyTop = lerpDouble(bubbleRect.top, bubbleTop, shown)!;
+              final copyLeft = lerpDouble(bubbleRect.left, bubbleLeft, shown)!;
+              final copyH =
+                  lerpDouble(bubbleRect.height, displayBubbleH, shown)!;
 
               final unbounded = OverflowBox(
                 alignment: Alignment.topCenter,
@@ -584,18 +652,18 @@ extension on MessageFocusOverlay {
                   child: SizedBox(width: bubbleW, child: bubbleBuilder(context)),
                 ),
               );
-              final bubble = ClipRect(
+              final bubble = SizedBox.expand(
                 child: clipped
                     ? ShaderMask(
                         blendMode: BlendMode.dstIn,
-                        shaderCallback: (bounds) => const LinearGradient(
+                        shaderCallback: (bounds) => LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          stops: [0.0, 0.78, 1.0],
+                          stops: const [0.0, 0.78, 1.0],
                           colors: [
                             Colors.white,
                             Colors.white,
-                            Colors.transparent
+                            Colors.white.withValues(alpha: 1 - shown),
                           ],
                         ).createShader(bounds),
                         child: unbounded,
@@ -615,19 +683,21 @@ extension on MessageFocusOverlay {
                       child: backdrop,
                     ),
                   ),
+                  // Wider than the bubble by what may hang past its sides,
+                  // such as a reaction badge, so the clip spares it.
                   Positioned(
-                    left: bubbleLeft,
-                    top: bubbleTop,
-                    width: bubbleW,
-                    height: displayBubbleH,
+                    left: copyLeft - _overhang,
+                    top: copyTop,
+                    width: bubbleW + _overhang * 2,
+                    height: copyH,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () {},
                       child: IgnorePointer(
-                        child: Opacity(
-                          opacity: t,
-                          child: Transform.scale(
-                            scale: bubbleScale,
+                        child: ClipRect(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: _overhang),
                             child: bubble,
                           ),
                         ),

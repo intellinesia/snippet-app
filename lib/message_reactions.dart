@@ -1001,6 +1001,32 @@ class _SheetAction extends StatelessWidget {
   }
 }
 
+class _LiftScope extends InheritedWidget {
+  const _LiftScope({required this.lifted, required super.child});
+
+  final bool lifted;
+
+  @override
+  bool updateShouldNotify(_LiftScope old) => old.lifted != lifted;
+}
+
+/// Holds the part of a message that the phone menu lifts: give it the
+/// builder's bubble key. While the lifted copy shows, this part paints
+/// nothing, so the message never shows twice.
+class MessageLiftSlot extends StatelessWidget {
+  const MessageLiftSlot({required GlobalKey super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final lifted =
+        context.dependOnInheritedWidgetOfExactType<_LiftScope>()?.lifted ??
+            false;
+    return Opacity(opacity: lifted ? 0 : 1, child: child);
+  }
+}
+
 /// Holding a message opens the focused overlay (phone) or context menu
 /// (desktop); on phone, swiping right replies.
 class MessageBubbleInteractive extends StatefulWidget {
@@ -1053,6 +1079,7 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
 
   final GlobalKey _bubbleKey = GlobalKey();
   final GlobalKey _contentKey = GlobalKey();
+  bool _lifted = false;
   final ValueNotifier<String> _selection = ValueNotifier('');
   late final AnimationController _spring;
 
@@ -1219,6 +1246,17 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
     showMessageFocusOverlay(
       context,
       bubbleRect: rect,
+      // The copy rides on the message if the list moves under the menu.
+      liveRect: () {
+        final b = (_bubbleKey.currentContext ?? _contentKey.currentContext)
+            ?.findRenderObject() as RenderBox?;
+        if (b == null || !b.attached || !b.hasSize) return null;
+        return b.localToGlobal(Offset.zero) & b.size;
+      },
+      // The message itself steps aside while its copy is lifted.
+      onLifted: (up) {
+        if (mounted && _lifted != up) setState(() => _lifted = up);
+      },
       bubbleBuilder: widget.focusBuilder ??
           (ctx) => widget.builder(ctx, () {}, GlobalKey()),
       mine: widget.mine,
@@ -1263,9 +1301,12 @@ class _MessageBubbleInteractiveState extends State<MessageBubbleInteractive>
         ),
     };
 
-    final child = KeyedSubtree(
-      key: _contentKey,
-      child: widget.builder(context, _open, _bubbleKey),
+    final child = _LiftScope(
+      lifted: _lifted,
+      child: KeyedSubtree(
+        key: _contentKey,
+        child: widget.builder(context, _open, _bubbleKey),
+      ),
     );
     final progress = (_dragOffset / _swipeTrigger).clamp(0.0, 1.0);
     final armed = _dragOffset >= _swipeTrigger;
