@@ -45,17 +45,11 @@ class EmptyCanvasClient implements CanvasClient {
     required double dx,
     required double dy,
     required String text,
-    List<Map<String, Object?>> meta = const [],
-    String? idempotencyKey,
   }) =>
       throw UnimplementedError();
   @override
   Future<CanvasPin> patchPin(String pinId,
-          {String? status,
-          String? reply,
-          String? text,
-          List<Map<String, Object?>> meta = const [],
-          String? idempotencyKey}) =>
+          {String? status, String? reply, String? text}) =>
       throw UnimplementedError();
   @override
   Future<List<CanvasOpBatch>> fetchOps({int since = 0}) async => const [];

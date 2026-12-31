@@ -804,17 +804,12 @@ class Checkpoint {
 class QueuedInput {
   final String id;
   final String text;
-
-  /// Its items as the daemon holds them; not part of what is sent here.
-  final Object? meta;
-  const QueuedInput({required this.id, required this.text, this.meta});
+  const QueuedInput({required this.id, required this.text});
 
   factory QueuedInput.fromJson(dynamic raw) {
     final j = (raw as Map).cast<String, dynamic>();
     return QueuedInput(
-        id: j['id'] as String? ?? '',
-        text: j['text'] as String? ?? '',
-        meta: j['meta']);
+        id: j['id'] as String? ?? '', text: j['text'] as String? ?? '');
   }
 
   Map<String, dynamic> toJson() => {'id': id, 'text': text};

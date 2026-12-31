@@ -11,8 +11,6 @@ import 'package:share_plus/share_plus.dart';
 
 import '../error_text.dart';
 import '../api.dart';
-import '../composer/composer_attachments.dart'
-    show ComposerAttachmentController;
 import '../desk/desk_button.dart';
 import '../media_views.dart' show DaemonScope;
 import '../mobile_kit/chrome.dart' show showMkSheet;
@@ -138,19 +136,6 @@ class _CanvasScreenState extends State<CanvasScreen>
   bool _takeFocus = false;
   bool _offeredQuestion = false;
   final Map<String, CanvasDraft> _drafts = {};
-
-  CanvasDraft _draftFor(String key) => _drafts.putIfAbsent(key, () {
-        final client = _client;
-        return CanvasDraft(
-            attachments: client is DaemonCanvasClient
-                ? ComposerAttachmentController(
-                    client: client.daemon,
-                    onToast: (message, {danger = false}) =>
-                        toast(context, message, danger: danger))
-                : null);
-      });
-
-  void _forget(String key) => _drafts.remove(key)?.attachments?.dispose();
   CanvasPinMemory? _memory;
   Timer? _pinPoll;
 
@@ -319,9 +304,6 @@ class _CanvasScreenState extends State<CanvasScreen>
     _revSub?.cancel();
     _reconnectSub?.cancel();
     _animController.dispose();
-    for (final draft in _drafts.values) {
-      draft.attachments?.dispose();
-    }
     _keys.dispose();
     _pointer.dispose();
     _lineTimer?.cancel();
@@ -1460,8 +1442,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     }
   }
 
-  Future<bool> _submitPendingPin(
-      PendingPinAnchor anchor, String text, CanvasDraft draft,
+  Future<bool> _submitPendingPin(PendingPinAnchor anchor, String text,
       {bool? asks}) async {
     final client = _client;
     if (client == null) {
@@ -1475,15 +1456,6 @@ class _CanvasScreenState extends State<CanvasScreen>
         dx: anchor.dx,
         dy: anchor.dy,
         text: text,
-        meta: draft.meta,
-        idempotencyKey: draft.keyFor([
-          anchor.frame.id,
-          anchor.element?.id,
-          anchor.dx,
-          anchor.dy,
-          text,
-          draft.meta,
-        ]),
       );
       if (!mounted) return false;
       if (asks != null) _pinMemory.setAsks(created, asks);
@@ -1513,19 +1485,13 @@ class _CanvasScreenState extends State<CanvasScreen>
       // A thread takes the new message alone. The phone page and services
       // without threads show one reply body, so earlier words go with it.
       final existing = pin.reply?.trim() ?? '';
-      final draft = _draftFor(pin.id), meta = draft.meta;
-      // Earlier words may link to items this reply does not carry.
-      final next = meta.isNotEmpty || !kMobile && pin.comments.isNotEmpty
+      final next = !kMobile && pin.comments.isNotEmpty
           ? text
           : existing.isEmpty
               ? 'You: $text'
               : '$existing\n\nYou: $text';
-      final updated = await client.patchPin(pin.id,
-          reply: next,
-          meta: meta,
-          idempotencyKey: draft.keyFor([pin.id, text, meta]));
+      final updated = await client.patchPin(pin.id, reply: next);
       if (!mounted) return;
-      draft.sent();
       _putPin(updated);
     } catch (e) {
       if (!mounted) return;
@@ -1569,7 +1535,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       if (_client == null) return false;
       await _sendPinReply(pin, text);
       _reanswering = false;
-      _forget(pin.id);
+      _drafts.remove(pin.id);
       _keys.requestFocus();
       return true;
     } catch (_) {
@@ -1692,7 +1658,7 @@ class _CanvasScreenState extends State<CanvasScreen>
         await _togglePinResolve(pin);
         onChanged?.call();
       },
-      draft: _draftFor(pin.id),
+      draft: _drafts.putIfAbsent(pin.id, CanvasDraft.new),
       onPostReply: (text) async {
         await _sendPinReply(pin, text);
         onChanged?.call();
@@ -2169,7 +2135,7 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   Future<void> _showPinComposerSheet(PendingPinAnchor anchor) async {
     final key = 'new:${anchor.frame.id}:${anchor.element?.id ?? ''}';
-    final draft = _draftFor(key);
+    final draft = _drafts.putIfAbsent(key, CanvasDraft.new);
     void close(BuildContext sheet) {
       FocusManager.instance.primaryFocus?.unfocus();
       Navigator.of(sheet).pop();
@@ -2208,8 +2174,8 @@ class _CanvasScreenState extends State<CanvasScreen>
                 draft: draft,
                 onCancel: () => close(sheetCtx),
                 onSubmit: (text) async {
-                  final saved = await _submitPendingPin(anchor, text, draft);
-                  if (saved) _forget(key);
+                  final saved = await _submitPendingPin(anchor, text);
+                  if (saved) _drafts.remove(key);
                   if (saved && sheetCtx.mounted) close(sheetCtx);
                   return saved;
                 },
@@ -2820,7 +2786,7 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   Widget _composerCard(PendingPinAnchor pending) {
-    final draft = _draftFor('');
+    final draft = _drafts.putIfAbsent('', CanvasDraft.new);
     final at = _viewport.worldToScreen(_pendingWorld(pending));
     final asks = draft.asks ?? readsAsQuestion(draft.text);
     return Stack(children: [
@@ -2842,10 +2808,10 @@ class _CanvasScreenState extends State<CanvasScreen>
               if (now != asks) setState(() {});
             },
             onSubmit: (text, asks) async {
-              final saved = await _submitPendingPin(_pendingPin!, text, draft,
-                  asks: asks);
+              final saved =
+                  await _submitPendingPin(_pendingPin!, text, asks: asks);
               if (saved && mounted) {
-                _forget('');
+                _drafts.remove('');
                 _keys.requestFocus();
               }
               return saved;
@@ -2862,7 +2828,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     if (frame == null) return const SizedBox.shrink();
     final waiting = _toAnswer;
     final answering = thread.needsYou || _reanswering;
-    final draft = _draftFor(pin.id);
+    final draft = _drafts.putIfAbsent(pin.id, CanvasDraft.new);
     final place = waiting.indexWhere((p) => p.id == pin.id);
     return CanvasPinCard(
       at: _viewport.worldToScreen(pinWorldAnchor(pin, frame, _layouts)),

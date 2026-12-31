@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../api.dart' show DaemonClient;
 import '../models.dart';
 import '../mochi.dart';
 import '../platform.dart';
@@ -46,9 +45,6 @@ class GroupNotice extends StatelessWidget {
     this.kind = GroupNoticeKind.plain,
     this.time,
     this.handoffBrief,
-    this.client,
-    this.meta,
-    this.eventId,
     this.fromAgent,
     this.toAgent,
   });
@@ -57,11 +53,6 @@ class GroupNotice extends StatelessWidget {
   final GroupNoticeKind kind;
   final String? time;
   final String? handoffBrief;
-
-  /// The brief's items and the event they are read back with.
-  final DaemonClient? client;
-  final Object? meta;
-  final String? eventId;
 
   /// Turn passes show both agents around the swap icon.
   final String? fromAgent;
@@ -115,8 +106,7 @@ class GroupNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final brief = handoffBrief;
     if (brief != null) {
-      return HandoffBriefCard(
-          body: brief, client: client, meta: meta, eventId: eventId);
+      return HandoffBriefCard(body: brief);
     }
     if (!kMobile) return _desk();
     final style = sans(kMobile ? 13 : 12, color: AppColors.fg2);

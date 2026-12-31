@@ -2,69 +2,11 @@ part of 'canvas_desk.dart';
 
 /// Words written on a card. They outlive it, so closing never loses them.
 class CanvasDraft {
-  CanvasDraft({this.attachments});
-  final ComposerAttachmentController? attachments;
   String text = '';
-  String? _fingerprint;
-  String? _key;
-
-  bool get hasItems => attachments?.isNotEmpty ?? false;
-
-  List<Map<String, Object?>> get meta => [
-        if (attachments case final controller?)
-          for (final item in controller.outgoing()) item.toSend(),
-      ];
-
-  String keyFor(List<Object?> parts) {
-    final fingerprint = jsonEncode(parts);
-    if (_fingerprint != fingerprint) {
-      _fingerprint = fingerprint;
-      _key = 'pin-${DateTime.now().microsecondsSinceEpoch}';
-    }
-    return _key!;
-  }
-
-  bool check(String words) {
-    final items = attachments;
-    if (items == null || items.isEmpty) return words.isNotEmpty;
-    return items.checkMessage(words);
-  }
-
-  void sent() {
-    _key = _fingerprint = null;
-    text = '';
-    choice = null;
-    attachments?.clear();
-  }
-
-  Widget editor(TextEditingController input, {required bool busy}) =>
-      switch (attachments) {
-        final items? =>
-          MessageItemAdd(attachments: items, input: input, busy: busy),
-        null => const SizedBox.shrink(),
-      };
 
   /// Set once the Comment or Question switch was used.
   bool? asks;
   int? choice;
-}
-
-Widget canvasCommentBody(CanvasComment message, DaemonClient? client,
-    {required Widget plain, bool showAuthor = false}) {
-  final meta = message.meta;
-  if (client == null || meta is! List || meta.isEmpty) return plain;
-  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    if (showAuthor)
-      Text(message.author, style: _text(13, line: 18, strong: true)),
-    ChatMessageWithAttachments(
-      client: client,
-      meta: meta,
-      eventId: message.id,
-      surface: MessageItemSurface.canvas,
-      body: message.text,
-      mine: message.byUser,
-    ),
-  ]);
 }
 
 /// A card beside a pin: under it, or under [clear] so that frame stays in view.
@@ -386,7 +328,7 @@ class CanvasComposer extends StatefulWidget {
 }
 
 class _CanvasComposerState extends State<CanvasComposer> {
-  late final _text = MessageItemInput(text: widget.draft.text);
+  late final _text = TextEditingController(text: widget.draft.text);
   ApprovalSend _state = ApprovalSend.ready;
 
   bool get _asks => widget.draft.asks ?? readsAsQuestion(_text.text);
@@ -399,7 +341,7 @@ class _CanvasComposerState extends State<CanvasComposer> {
 
   Future<void> _send() async {
     final text = _text.text.trim();
-    if (_state == ApprovalSend.sending || !widget.draft.check(text)) return;
+    if (text.isEmpty || _state == ApprovalSend.sending) return;
     setState(() => _state = ApprovalSend.sending);
     final sent = await widget.onSubmit(text, _asks);
     if (!mounted || sent) return;
@@ -410,7 +352,7 @@ class _CanvasComposerState extends State<CanvasComposer> {
   Widget build(BuildContext context) {
     final sending = _state == ApprovalSend.sending;
     final failed = _state == ApprovalSend.failedApprove;
-    final empty = _text.text.trim().isEmpty && !widget.draft.hasItems;
+    final empty = _text.text.trim().isEmpty;
     return _inset(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -431,7 +373,6 @@ class _CanvasComposerState extends State<CanvasComposer> {
                 widget.onKind(_asks);
               }),
         ),
-        widget.draft.editor(_text, busy: sending),
         if (failed)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -528,7 +469,7 @@ class CanvasAnswerCard extends StatefulWidget {
 }
 
 class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
-  late final _own = MessageItemInput(text: widget.draft.text);
+  late final _own = TextEditingController(text: widget.draft.text);
   ApprovalSend _state = ApprovalSend.ready;
   String _last = '';
 
@@ -546,13 +487,12 @@ class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
   String? get _answer {
     final own = _own.text.trim();
     if (own.isNotEmpty) return own;
-    if (widget.draft.choice == null && widget.draft.hasItems) return '';
     final at = widget.draft.choice;
     return at == null || at >= _choices.length ? null : _said(at);
   }
 
   Future<void> _send(String? text) async {
-    if (text == null || _sending || !widget.draft.check(text)) return;
+    if (text == null || _sending) return;
     _last = text;
     setState(() => _state = ApprovalSend.sending);
     final sent = await widget.onAnswer(text);
@@ -583,11 +523,8 @@ class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
             state: const NeedsMark('Needs your answer'),
             note: widget.place ?? _age(t.last.at),
             onClose: widget.onClose)),
-        _inset(canvasCommentBody(t.opener, widget.draft.attachments?.client,
-            plain: _question(t.opener.text))),
-        if (t.messages.length > 1)
-          _inset(
-              _Messages(t.messages.skip(1), widget.draft.attachments?.client)),
+        _inset(_question(t.opener.text)),
+        if (t.messages.length > 1) _inset(_Messages(t.messages.skip(1))),
         if (_choices.isNotEmpty) ...[
           const SizedBox(height: 6),
           _Choices(
@@ -613,7 +550,6 @@ class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
               if (v.trim().isNotEmpty) widget.draft.choice = null;
               setState(() => _state = ApprovalSend.ready);
             })),
-        _inset(widget.draft.editor(_own, busy: _sending)),
         _inset(_CardFooter(start: [
           if (failed)
             _failed("Couldn't send your answer")
@@ -786,8 +722,7 @@ class _ChoicesState extends State<_Choices> with KeyFocusMark {
 
 /// What was said after the first message.
 class _Messages extends StatelessWidget {
-  const _Messages(this.messages, this.client);
-  final DaemonClient? client;
+  const _Messages(this.messages);
   final Iterable<CanvasComment> messages;
 
   @override
@@ -801,17 +736,15 @@ class _Messages extends StatelessWidget {
               decoration: BoxDecoration(
                   border: Border(
                       left: BorderSide(color: AppColors.border2, width: 2))),
-              child: canvasCommentBody(m, client,
-                  showAuthor: true,
-                  plain: Text.rich(TextSpan(children: [
-                    TextSpan(
-                        text: '${m.author}: ',
-                        style: _text(13, line: 18, strong: true)),
-                    TextSpan(
-                        text: m.byUser && m.text.startsWith('You: ')
-                            ? m.text.substring(5)
-                            : m.text),
-                  ], style: _text(13, line: 18)))),
+              child: Text.rich(TextSpan(children: [
+                TextSpan(
+                    text: '${m.author}: ',
+                    style: _text(13, line: 18, strong: true)),
+                TextSpan(
+                    text: m.byUser && m.text.startsWith('You: ')
+                        ? m.text.substring(5)
+                        : m.text),
+              ], style: _text(13, line: 18))),
             ),
         ],
       );
@@ -847,7 +780,7 @@ class CanvasThreadCard extends StatefulWidget {
 }
 
 class _CanvasThreadCardState extends State<CanvasThreadCard> {
-  late final _reply = MessageItemInput(text: widget.draft.text);
+  late final _reply = TextEditingController(text: widget.draft.text);
   TextEditingController? _edit;
   bool _busy = false;
   String? _error;
@@ -877,7 +810,7 @@ class _CanvasThreadCardState extends State<CanvasThreadCard> {
 
   Future<void> _sendReply() async {
     final text = _reply.text.trim();
-    if (_busy || !widget.draft.check(text)) return;
+    if (text.isEmpty) return;
     if (!await _run(() => widget.onReply(text), "Couldn't send your reply")) {
       return;
     }
@@ -904,7 +837,7 @@ class _CanvasThreadCardState extends State<CanvasThreadCard> {
     final canEdit = t.mine && t.messages.length == 1 && !resolved;
     // A question in flight is not talked over; everything else takes a reply.
     final replies = !resolved && !t.answeredByYou && !t.waiting;
-    final typed = _reply.text.trim().isNotEmpty || widget.draft.hasItems;
+    final typed = _reply.text.trim().isNotEmpty;
     return _inset(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -941,10 +874,8 @@ class _CanvasThreadCardState extends State<CanvasThreadCard> {
             ),
           )
         else ...[
-          canvasCommentBody(t.opener, widget.draft.attachments?.client,
-              plain: _question(t.opener.text)),
-          if (t.messages.length > 1)
-            _Messages(t.messages.skip(1), widget.draft.attachments?.client),
+          _question(t.opener.text),
+          if (t.messages.length > 1) _Messages(t.messages.skip(1)),
           if (replies)
             _CardField(
                 hint: 'Reply',
@@ -955,7 +886,6 @@ class _CanvasThreadCardState extends State<CanvasThreadCard> {
                   widget.draft.text = v;
                   setState(() => _error = null);
                 }),
-          if (replies) widget.draft.editor(_reply, busy: _busy),
         ],
         if (_error != null)
           Padding(

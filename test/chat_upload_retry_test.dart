@@ -60,6 +60,7 @@ _Fixture _fixture({bool teardown = true}) {
   final daemon = _ControlledDaemon();
   final toasts = <_Toast>[];
   final tray = ComposerAttachmentController(
+    takesItems: true,
     client: daemon,
     onToast: (message, {danger = false}) =>
         toasts.add((message: message, danger: danger)),

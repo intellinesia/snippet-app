@@ -77,7 +77,17 @@ class ComposerAttachmentTile extends StatelessWidget {
     this.bytes,
     this.attachmentId,
     this.onPutBack,
+    this.icon,
+    this.detail,
+    this.state,
   });
+
+  /// Set for a note or something from Snippet, which have no file type.
+  final String? icon;
+  final String? detail;
+
+  /// How it shows with the message, as a control; null where it cannot change.
+  final Widget? state;
 
   final bool missing;
   final bool voiceNote;
@@ -193,14 +203,16 @@ class ComposerAttachmentTile extends StatelessWidget {
             ? 'Upload failed'
             : pastedText != null
                 ? '${pastedText!.length} chars'
-                : (_effectiveSizeBytes != null
-                    ? _bytes(_effectiveSizeBytes!)
-                    : (isImage ? 'Image' : 'File'));
-    final icon = pastedText != null
-        ? 'file-text'
-        : isImage
-            ? 'image'
-            : (mediaKindOf(name) == MediaKind.pdf ? 'pdf' : 'file');
+                : detail ??
+                    (_effectiveSizeBytes != null
+                        ? _bytes(_effectiveSizeBytes!)
+                        : (isImage ? 'Image' : 'File'));
+    final icon = this.icon ??
+        (pastedText != null
+            ? 'file-text'
+            : isImage
+                ? 'image'
+                : (mediaKindOf(name) == MediaKind.pdf ? 'pdf' : 'file'));
     return Container(
       height: 56,
       decoration: BoxDecoration(
@@ -258,6 +270,7 @@ class ComposerAttachmentTile extends StatelessWidget {
             child: Spinner(size: 14, color: AppColors.fg2),
           ),
         if (_failed) _retryBtn(),
+        if (state case final state?) state,
         Semantics(
           button: true,
           label: 'Remove $name',

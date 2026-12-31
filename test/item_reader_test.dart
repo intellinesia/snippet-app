@@ -8,7 +8,8 @@ import 'package:snippet/chat/item_reader.dart';
 import 'package:snippet/chat/message_body.dart';
 import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/composer_attachments.dart';
-import 'package:snippet/composer/message_item_section.dart';
+import 'package:snippet/drafts.dart';
+import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/theme.dart';
 
 class _Daemon extends DaemonClient {
@@ -17,8 +18,7 @@ class _Daemon extends DaemonClient {
   Object? fails;
 
   @override
-  Future<MessageItemContent> readMessageItem(String ownerId, String itemId,
-      {MessageItemSurface surface = MessageItemSurface.message}) async {
+  Future<MessageItemContent> readMessageItem(String ownerId, String itemId) async {
     reads.add('$ownerId/$itemId');
     if (fails case final error?) throw error;
     return MessageItemContent('Stored words'.codeUnits, 'text/plain');
@@ -204,13 +204,18 @@ void main() {
     expect(find.text('Attached'), findsOneWidget);
   });
 
-  _on('the compose section says what is hidden and attaches on request',
+  _on('each item in the strip has one state, and files start attached',
       TargetPlatform.linux, (t) async {
-    final daemon = _Daemon();
     final tray = ComposerAttachmentController(
-        client: daemon, onToast: (_, {danger = false}) {})
+        takesItems: true,
+        client: _Daemon(),
+        onToast: (_, {danger = false}) {})
+      ..restore([
+        const DraftAttachment(
+            name: 'costs.csv', itemId: 'costs', uploadRef: 'upload:a')
+      ])
       ..addItem(const MessageItem(id: 'why', title: 'Why now', md: 'x'));
-    final input = MessageItemInput();
+    final input = MessageItemInput(text: 'Old uploads grew');
     addTearDown(tray.dispose);
     addTearDown(input.dispose);
     await t.pumpWidget(MaterialApp(
@@ -219,18 +224,51 @@ void main() {
             body: Center(
                 child: SizedBox(
                     width: 480,
-                    child: MessageItemSection(
-                        attachments: tray, input: input))))));
-    expect(find.text('Add words or attach an item to send.'), findsOneWidget);
-    input.text = 'Hello';
+                    child:
+                        MessageItemStrip(attachments: tray, input: input))))));
+    expect(find.text('Attached'), findsOneWidget);
+    expect(find.text('Hidden'), findsOneWidget);
+    Future<void> choose(String from, String to) async {
+      await t.tap(find.text(from).first);
+      await t.pumpAndSettle();
+      await t.tap(find.text(to).last);
+      await t.pumpAndSettle();
+    }
+
+    const hiddenHint =
+        'Hidden is not private. Anyone in this chat can open it.';
+    Object? sentAttach() =>
+        tray.outgoing(input.text).map((a) => a.toSend()['attach']).toList();
+    expect(find.text(hiddenHint), findsOneWidget);
+    expect(sentAttach(), [true, null]);
+
+    // Stopping halfway changes nothing.
+    await choose('Attached', 'In your words');
+    expect(find.text('Select the words that open costs.csv.'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(input.text, 'Old uploads grew');
+    expect(sentAttach(), [true, null]);
+
+    await choose('Attached', 'In your words');
+    input.selection = const TextSelection(baseOffset: 0, extentOffset: 11);
     await t.pump();
-    expect(find.text('Hidden is not private. Anyone in this chat can open it.'),
-        findsOneWidget);
-    await t.tap(find.text('Hidden'));
+    await t.tap(find.text('Open costs.csv from here'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Attached'));
+    expect(input.text, '[Old uploads](meta:costs) grew');
+    expect(find.text('In your words'), findsOneWidget);
+    expect(sentAttach(), [null, null], reason: 'no tile beside its words');
+
+    // Losing the words puts the item back where it was.
+    input.text = 'grew';
     await t.pumpAndSettle();
-    expect(tray.outgoing().single.toSend()['attach'], isTrue);
-    expect(find.textContaining('Hidden is not private'), findsNothing);
+    expect(find.text('Attached'), findsOneWidget);
+    expect(sentAttach(), [true, null]);
+
+    input.text = '[Old uploads](meta:costs) grew';
+    await t.pumpAndSettle();
+    await choose('In your words', 'Hidden');
+    expect(input.text, 'Old uploads grew');
+    expect(sentAttach(), [null, null]);
   });
 }

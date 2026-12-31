@@ -295,6 +295,15 @@ class _DesktopTileState extends State<_DesktopTile> {
                       color:
                           state.hover ? AppColors.fg1 : Desk.listText))));
 
+  Widget _picture() {
+    final state = t.state;
+    if (state == null) return _image();
+    return Container(
+        decoration: BoxDecoration(
+            color: Desk.secondaryFill, borderRadius: BorderRadius.circular(8)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [_image(), state]));
+  }
+
   Widget _image() {
     final side = 56 * scale;
     return Stack(children: [
@@ -394,6 +403,7 @@ class _DesktopTileState extends State<_DesktopTile> {
               _say('Retry', t.onRetry!,
                   focus: retry, spoken: 'Retry ${t.name}'),
             if (putBack != null) _say('Put back as text', putBack),
+            if (t.state case final state?) state,
             if (bad) ...[
               _say('Remove', remove, spoken: 'Remove ${t.name}'),
               const SizedBox(width: 4),
@@ -419,7 +429,7 @@ class _DesktopTileState extends State<_DesktopTile> {
   Widget build(BuildContext context) => CallbackShortcuts(bindings: {
         const SingleActivator(LogicalKeyboardKey.delete): remove,
         const SingleActivator(LogicalKeyboardKey.backspace): remove
-      }, child: t._shown ? _image() : _file());
+      }, child: t._shown ? _picture() : _file());
 }
 
 String _shortName(

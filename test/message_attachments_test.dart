@@ -41,6 +41,7 @@ _Fixture _fixture() {
   final daemon = _UploadDaemon();
   final toasts = <_Toast>[];
   final tray = ComposerAttachmentController(
+    takesItems: true,
     client: daemon,
     onToast: (message, {danger = false}) =>
         toasts.add((message: message, danger: danger)),
@@ -95,6 +96,7 @@ void main() {
 
     test('recorded take keeps its origin through draft, send and reply preview; a picked M4A does not', () async {
       final tray = ComposerAttachmentController(
+        takesItems: true,
         client: DaemonClient('https://daemon.invalid', 'test'),
         onToast: (message, {danger = false}) {},
       );
@@ -114,8 +116,8 @@ void main() {
         tray.clear();
         tray.restore([draft]);
         final sent = tray.outgoing().single;
-        expect((sent.toSend()['extra'] as Map?)?['voice_note'],
-            recorded ? 'true' : null);
+        expect(sent.toSend()['voice_note'],
+            recorded ? true : null);
         final echoed = parseAttachmentMarkers(sent.marker).single;
         expect(echoed.label, recorded ? 'Voice note' : 'Audio');
         expect(describeAttachments(sent.marker, field: [sent.toJson()]), echoed.label);
@@ -135,7 +137,7 @@ void main() {
       final sent = f.tray.outgoing().single.toSend();
       expect(sent['ref'], 'upload:1-a.pdf');
       expect(sent['title'], 'a.pdf');
-      expect(sent.containsKey('attach'), isFalse);
+      expect(sent['attach'], isTrue);
       expect('$sent', isNot(contains('/tmp/')));
     });
   });
@@ -289,8 +291,8 @@ void main() {
 
       final sent = f.tray.outgoing();
       expect(sent.map((a) => a.name), ['picked.m4a', 'take.m4a', 'after.pdf']);
-      expect(sent.map((a) => (a.toSend()['extra'] as Map?)?['voice_note']),
-          [null, 'true', null]);
+      expect(sent.map((a) => a.toSend()['voice_note']),
+          [null, true, null]);
       expect(sent[1].label, 'Voice note');
       expect(sent[0].label, 'Audio');
     });

@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/chat/fold_card.dart';
+import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/desktop_pick.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
@@ -68,10 +68,7 @@ class _RoomDaemon extends ChecklistDaemon {
       'actor_id': actorId,
       'payload': {
         'body': body,
-        'attachments': [
-          for (final a in attachments)
-            if (a.isVisibleFile) a.toJson()
-        ],
+        'attachments': [for (final a in attachments) a.toJson()],
       },
     });
   }
@@ -106,15 +103,6 @@ void _on(String name, TargetPlatform plat,
         debugDefaultTargetPlatformOverride = null;
       }
     });
-
-Future<void> _attachFirst(WidgetTester t) async {
-  await t.tap(find.text('Hidden').first);
-  await t.pump(const Duration(milliseconds: 400));
-  await t.pump(const Duration(milliseconds: 400));
-  await t.tap(find.text('Attached').last);
-  await t.pump(const Duration(milliseconds: 400));
-  await t.pump(const Duration(milliseconds: 400));
-}
 
 void main() {
   final client = DaemonClient('https://daemon.invalid', 'test');
@@ -216,12 +204,11 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('Choose files'));
+    await t.tap(find.text('Attach files'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Q4 report.pdf'), findsWidgets);
     expect(find.text('appendix.pdf'), findsWidgets);
-    await _attachFirst(t);
     await t.enterText(
         find.byType(TextField), 'see this');
     await t.tap(
@@ -232,15 +219,13 @@ void main() {
     expect(c.posts, hasLength(1));
     final (body, files) = c.posts.single;
     expect(body, 'see this');
-    expect([
-      for (final a in files) (a.toSend()['ref'], a.toSend()['title'])
-    ], [
-      ('upload:0a1b.pdf', 'Q4 report.pdf'),
-      ('upload:upload-2.pdf', 'appendix.pdf'),
+    expect(files.map((a) => a.toSend()), [
+      {'path': '/tmp/uploads/0a1b.pdf', 'name': 'Q4 report.pdf'},
+      {'path': '/tmp/uploads/upload-2.pdf', 'name': 'appendix.pdf'},
     ]);
-    // Only the attached one shows with the note.
+    // The room renders the sent files as chips with their original names.
     expect(find.text('Q4 report.pdf'), findsOneWidget);
-    expect(find.text('appendix.pdf'), findsNothing);
+    expect(find.text('appendix.pdf'), findsOneWidget);
     expect(find.textContaining('attached file'), findsNothing);
     await t.pump(const Duration(seconds: 5));
   });
@@ -269,10 +254,9 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('Choose files'));
+    await t.tap(find.text('Attach files'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await _attachFirst(t);
     await t.enterText(
         find.byType(TextField), 'see this');
     final send =

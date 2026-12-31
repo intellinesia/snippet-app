@@ -1,4 +1,3 @@
-import '../chat/message_items.dart' show MessageItemSurface;
 import 'reader/density.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -6,8 +5,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../api.dart' show DaemonClient;
-import '../chat/message_body.dart' show ChatMessageWithAttachments;
 import '../approval_answers.dart';
 import '../components.dart' show Spinner;
 import '../desk_tokens.dart';
@@ -313,43 +310,16 @@ typedef ApprovalWords = ({
   int at,
 });
 
-Widget? approvalProse({
-  required DaemonClient? client,
-  required Object? meta,
-  required String? eventId,
-  required String title,
-  required String reason,
-  MessageItemSurface surface = MessageItemSurface.approval,
-}) {
-  if (client == null || meta is! List || meta.isEmpty) return null;
-  return ChatMessageWithAttachments(
-    client: client,
-    body: [title, reason].where((s) => s.isNotEmpty).join('\n\n'),
-    mine: false,
-    eventId: eventId,
-    surface: surface,
-    meta: meta,
-  );
-}
-
 /// The approval in its chat, with every word of it. Without [footer] it is a
 /// request a newer one replaced, which cannot be answered.
 class ApprovalCard extends StatefulWidget {
   const ApprovalCard(
       {super.key,
       required this.words,
-      this.client,
-      this.meta,
-      this.eventId,
-      this.surface = MessageItemSurface.approval,
       this.footer,
       this.focusNode,
       this.inStep = false});
   final ApprovalWords words;
-  final DaemonClient? client;
-  final Object? meta;
-  final String? eventId;
-  final MessageItemSurface surface;
 
   /// It sits under the step it holds up, which already says it waits on you.
   final bool inStep;
@@ -453,19 +423,7 @@ class _ApprovalCardState extends State<ApprovalCard>
   @override
   Widget build(BuildContext context) {
     final w = widget.words;
-    final prose = widget.footer == null
-        ? null
-        : approvalProse(
-            client: widget.client,
-            meta: widget.meta,
-            eventId: widget.eventId,
-            surface: widget.surface,
-            title: w.title,
-            reason: w.reason,
-          );
-    if (prose == null && kTightChat && widget.inStep && widget.footer != null) {
-      return _tight(w);
-    }
+    if (kTightChat && widget.inStep && widget.footer != null) return _tight(w);
     final small = sans(12, height: 16 / 12, color: AppColors.fg3);
     final note = sans(13, height: 20 / 13, color: AppColors.fg2);
     final gone = widget.footer == null;
@@ -493,10 +451,7 @@ class _ApprovalCardState extends State<ApprovalCard>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (prose != null)
-                  Padding(
-                      padding: const EdgeInsets.only(left: 24), child: prose)
-                else if (w.reason.isNotEmpty && !gone)
+                if (w.reason.isNotEmpty && !gone)
                   Padding(
                       padding: const EdgeInsets.only(left: 24),
                       child: Text(w.reason, style: note)),
@@ -551,7 +506,7 @@ class _ApprovalCardState extends State<ApprovalCard>
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(prose == null ? w.title : 'Needs your OK',
+                    child: Text(w.title,
                         style: sans(13, height: 20 / 13, color: AppColors.fg1)),
                   ),
                   if (w.count != null && !gone) ...[
@@ -561,7 +516,7 @@ class _ApprovalCardState extends State<ApprovalCard>
                   if (gone) ...[
                     const SizedBox(width: 12),
                     Text('Replaced by a newer request', style: small),
-                  ] else if (prose == null) ...[
+                  ] else ...[
                     const SizedBox(width: 12),
                     Text('Needs your OK',
                         style: sans(12, height: 16 / 12, color: Desk.needsLabel)),

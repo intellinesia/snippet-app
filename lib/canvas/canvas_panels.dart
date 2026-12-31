@@ -4,7 +4,6 @@ import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import '../composer/message_item_section.dart' show MessageItemInput;
 import 'canvas_desk.dart' show CanvasDraft;
 import 'canvas_models.dart';
 
@@ -48,8 +47,8 @@ class PinComposerView extends StatefulWidget {
 
 class _PinComposerViewState extends State<PinComposerView> {
   late final TextEditingController _controller =
-      MessageItemInput(text: widget.draft?.text)
-        ..addListener(() => widget.draft?.text = _controller.text);
+      TextEditingController(text: widget.draft?.text)
+    ..addListener(() => widget.draft?.text = _controller.text);
   bool _saving = false;
   bool _failed = false;
 
@@ -61,7 +60,7 @@ class _PinComposerViewState extends State<PinComposerView> {
 
   Future<void> _submit() async {
     final text = _controller.text.trim();
-    if (_saving || !(widget.draft?.check(text) ?? text.isNotEmpty)) return;
+    if (text.isEmpty || _saving) return;
     setState(() {
       _saving = true;
       _failed = false;
@@ -146,8 +145,6 @@ class _PinComposerViewState extends State<PinComposerView> {
             ),
             onSubmitted: (_) => _submit(),
           ),
-          if (widget.draft case final draft?)
-            draft.editor(_controller, busy: _saving),
           if (_failed) ...[
             SizedBox(height: S.s8),
             Text("Couldn't save the pin. Your words are kept.",

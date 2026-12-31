@@ -27,7 +27,7 @@ import '../chat/choices.dart';
 import '../glass.dart';
 import '../api.dart';
 import '../chat/message_items.dart' show visibleMessageWords;
-import '../composer/message_item_section.dart';
+import '../composer/message_item_strip.dart';
 import '../agent_directory.dart' show watchCoordinationAgents;
 import '../open_threads/open_thread.dart' show RequestKeys, isTransientFailure;
 import '../open_threads/track_message.dart';
@@ -726,6 +726,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
 
   late final ComposerAttachmentController _attachments =
       ComposerAttachmentController(
+        takesItems: true,
     client: widget.client,
     onToast: (msg, {bool danger = false}) {
       if (mounted) toast(context, msg, danger: danger);
@@ -1314,7 +1315,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     if (!_attachments.checkSendLimit()) return;
     var body = _attachments.bodyWith(_input.text);
     if (!_attachments.checkMessage(body)) return;
-    final files = _attachments.outgoing();
+    final files = _attachments.outgoing(body);
     if (body.isEmpty && files.isEmpty) return;
     final replyWords = _replyTo == null ? '' : _replyWords;
     if (replyWords.isNotEmpty) body = '${quoteWords(replyWords)}\n\n$body';
@@ -2233,9 +2234,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         children: [
           if (showStamp && at != null) _stampLine(at),
           GroupNotice(
-            client: widget.client,
-            meta: e.payload['meta'],
-            eventId: e.eventId,
             text: item.text,
             handoffBrief: groupHandoffBrief(e),
             kind: kind,

@@ -20,7 +20,6 @@ import 'open_cards.dart';
 import 'signal_row.dart' show agentDisplayName;
 import 'inline_refs.dart';
 import 'item_reader.dart';
-import 'message_items.dart' show MessageItemSurface;
 import 'link_preview.dart';
 export 'link_preview.dart'
     show LinkPreviewData, LinkPreviewLoader, linkPreviewLoader, linkPreviewClient;
@@ -693,7 +692,6 @@ class ChatMessageBody extends StatelessWidget {
     this.attachments,
     this.meta,
     this.eventId,
-    this.surface = MessageItemSurface.message,
     this.blockGap,
   });
 
@@ -712,7 +710,6 @@ class ChatMessageBody extends StatelessWidget {
   /// The message's items, and the id they are read back with.
   final Object? meta;
   final String? eventId;
-  final MessageItemSurface surface;
 
   /// Rewrites the visible text before it is rendered, e.g. to bold mentions.
   final String Function(String text)? markdown;
@@ -791,7 +788,7 @@ class ChatMessageBody extends StatelessWidget {
       );
     }
     final items = MessageItems(
-        client: client, meta: meta, ownerId: eventId, surface: surface);
+        client: client, meta: meta, ownerId: eventId);
     if (textWidget != null) {
       textWidget = withRefResolver(context, client, textWidget);
       if (items.list.isNotEmpty) {
@@ -937,7 +934,6 @@ class ChatMessageWithAttachments extends StatelessWidget {
     this.attachments,
     this.meta,
     this.eventId,
-    this.surface = MessageItemSurface.message,
     this.quote,
   });
 
@@ -953,7 +949,6 @@ class ChatMessageWithAttachments extends StatelessWidget {
   /// The message's items, and the id they are read back with.
   final Object? meta;
   final String? eventId;
-  final MessageItemSurface surface;
 
   /// Structured forward origin; see [ChatMessageBody.forwarded].
   final ForwardedQuote? forwarded;
@@ -981,7 +976,6 @@ class ChatMessageWithAttachments extends StatelessWidget {
         forwarded: forwarded,
         meta: meta,
         eventId: eventId,
-        surface: surface,
       );
       return messageBody;
     }
@@ -1031,7 +1025,6 @@ class ChatMessageWithAttachments extends StatelessWidget {
                       softLineBreak: softLineBreak,
                       meta: meta,
                       eventId: eventId,
-                      surface: surface,
                     ))),
                 final ChatCardPiece card => Padding(
                     padding: EdgeInsets.only(top: i == 0 ? 2 : 4, bottom: 4),
@@ -1048,7 +1041,7 @@ class ChatMessageWithAttachments extends StatelessWidget {
     final hasMedia =
         SentAttachmentMedia.hasAttachments(body, field: attachments);
     final items = MessageItems(
-        client: client, meta: meta, ownerId: eventId, surface: surface);
+        client: client, meta: meta, ownerId: eventId);
     final hasTiles =
         MessageItemTiles.of(items, filesShown: hasMedia).isNotEmpty;
     if (!hasMedia && !hasTiles) return withQuote(textOrPieces());

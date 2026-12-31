@@ -10,14 +10,12 @@ import 'package:flutter/services.dart';
 
 import 'chat/brief_disclosure.dart';
 import 'chat/handoff_brief_card.dart';
-import 'chat/message_items.dart' show MessageItemSurface;
 import 'chat/tool_call_row.dart';
 import 'chat/tool_output_sheet.dart';
 import 'chat/signal_row.dart';
 import 'api.dart' show DaemonClient;
 import 'crew_widgets.dart' show AgentProviderMark;
 import 'desk/reader/work_log.dart';
-import 'media_views.dart' show DaemonScope;
 import 'mobile_kit/morph.dart' show MkMorph;
 import 'mochi.dart';
 import 'models.dart';
@@ -1730,11 +1728,7 @@ class HandoffNotice extends StatelessWidget {
           if (showBrief)
             Padding(
               padding: EdgeInsets.fromLTRB(S.s12, S.s8, S.s12, 0),
-              child: HandoffBriefCard(
-                  body: rawNote,
-                  client: DaemonScope.maybeOf(context),
-                  meta: event['meta'],
-                  surface: MessageItemSurface.session),
+              child: HandoffBriefCard(body: rawNote),
             ),
           if (quote.isNotEmpty)
             Padding(

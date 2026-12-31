@@ -21,7 +21,7 @@ class DraftAttachment {
   const DraftAttachment({
     required this.name,
     this.itemId,
-    this.attach = false,
+    bool? attach,
     this.item,
     this.uploadRef,
     this.isImage = false,
@@ -31,11 +31,11 @@ class DraftAttachment {
     this.localPath,
     this.remotePath,
     this.pastedText,
-  });
+  }) : attach = attach ?? item == null;
 
   factory DraftAttachment.fromJson(Map<String, dynamic> j) => DraftAttachment(
         itemId: j['item_id'] as String?,
-        attach: j['attach'] == true,
+        attach: j['attach'] as bool?,
         item: j['item'] as Map<String, dynamic>?,
         uploadRef: j['ref'] as String?,
         name: j['name'] as String? ?? '',
@@ -50,7 +50,7 @@ class DraftAttachment {
 
   Map<String, dynamic> toJson() => {
         if (itemId != null) 'item_id': itemId,
-        if (attach) 'attach': true,
+        'attach': attach,
         if (item != null) 'item': item,
         if (uploadRef != null) 'ref': uploadRef,
         'name': name,

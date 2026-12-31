@@ -24,15 +24,9 @@ abstract class CanvasClient {
     required double dx,
     required double dy,
     required String text,
-    List<Map<String, Object?>> meta,
-    String? idempotencyKey,
   });
   Future<CanvasPin> patchPin(String pinId,
-      {String? status,
-      String? reply,
-      String? text,
-      List<Map<String, Object?>> meta,
-      String? idempotencyKey});
+      {String? status, String? reply, String? text});
   Future<List<CanvasOpBatch>> fetchOps({int since = 0});
   Future<int> revertBatch(String batchId);
   Stream<CanvasRevEvent> get revEvents;
@@ -226,12 +220,8 @@ class DaemonCanvasClient implements CanvasClient, CanvasCardClient {
     required double dx,
     required double dy,
     required String text,
-    List<Map<String, Object?>> meta = const [],
-    String? idempotencyKey,
   }) async {
     final json = await daemon.postCanvasPin({
-      if (meta.isNotEmpty) 'meta': meta,
-      if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
       'frame_id': frameId,
       if (elId != null && elId.isNotEmpty) 'el_id': elId,
       'dx': dx,
@@ -246,22 +236,12 @@ class DaemonCanvasClient implements CanvasClient, CanvasCardClient {
 
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status,
-      String? reply,
-      String? text,
-      List<Map<String, Object?>> meta = const [],
-      String? idempotencyKey}) async {
-    final json = await daemon.patchCanvasPin(
-        pinId,
-        {
-          if (reply != null && meta.isNotEmpty) 'meta': meta,
-          if (reply != null && idempotencyKey != null)
-            'idempotency_key': idempotencyKey,
-          if (status != null) 'status': status,
-          if (reply != null) 'reply': reply,
-          if (text != null) 'text': text,
-        },
-        canvasId: canvasId);
+      {String? status, String? reply, String? text}) async {
+    final json = await daemon.patchCanvasPin(pinId, {
+      if (status != null) 'status': status,
+      if (reply != null) 'reply': reply,
+      if (text != null) 'text': text,
+    }, canvasId: canvasId);
     final payload = json['pin'] is Map
         ? (json['pin'] as Map).cast<String, dynamic>()
         : json;

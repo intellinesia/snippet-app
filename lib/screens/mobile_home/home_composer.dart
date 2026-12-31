@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import '../../composer/message_item_section.dart';
+import '../../composer/message_item_strip.dart';
 
 import 'package:flutter/material.dart';
 
@@ -59,6 +59,7 @@ class _HomeComposerState extends State<HomeComposer> {
 
   late final ComposerAttachmentController _attachments =
       ComposerAttachmentController(
+        takesItems: true,
     client: widget.client,
     onToast: (msg, {bool danger = false}) {
       if (mounted) toast(context, msg, danger: danger);
@@ -124,7 +125,7 @@ class _HomeComposerState extends State<HomeComposer> {
     if (!mounted || !_attachments.checkSendable()) return;
     final body = _attachments.bodyWith(_input.text);
     if (!_attachments.checkMessage(body)) return;
-    final files = _attachments.outgoing();
+    final files = _attachments.outgoing(body);
     if (body.isEmpty && files.isEmpty) return;
     final fingerprint = jsonEncode([
       widget.agentId,

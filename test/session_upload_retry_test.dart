@@ -6,10 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/api.dart';
-import 'package:snippet/composer/attachment_tile.dart'
-    show ComposerAttachmentTile;
+import 'package:snippet/chat/message_items.dart';
+import 'package:snippet/composer/attachment_tile.dart';
 import 'package:snippet/composer/chat_composer.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/screens/session.dart';
@@ -172,7 +171,8 @@ List<Map<String, dynamic>> _chatFrames(_FakeSocket socket) => [
             frame,
     ];
 
-final _retry = find.text('Retry');
+ComposerAttachmentTile _tile(WidgetTester tester) =>
+    tester.widget(find.byType(ComposerAttachmentTile));
 
 dynamic _sessionState(WidgetTester tester) =>
     tester.state(find.byType(SessionScreen));
@@ -198,36 +198,28 @@ void main() {
     socket.pushRunning(id);
     await tester.pump();
 
-    expect(find.text('Upload failed'), findsOneWidget);
+    var tile = _tile(tester);
+    expect(tile.missing, isFalse);
+    expect(tile.onRetry, isNotNull);
+    expect(tile.attachmentId, isNotNull);
 
     tester.widget<ChatComposer>(find.byType(ChatComposer)).onSend();
     await tester.pump();
     expect(_chatFrames(socket), isEmpty);
     expect(daemon.uploads, isEmpty);
 
-    await tester.tap(_retry);
+    tile.onRetry!();
     await _io(tester);
     expect(daemon.uploads, ['report.txt']);
-    expect(_retry, findsNothing);
-
-    // A file on its own has to show, or the message would say nothing.
-    tester.widget<ChatComposer>(find.byType(ChatComposer)).onSend();
-    await tester.pump();
-    expect(_chatFrames(socket), isEmpty);
-    await tester.tap(find.text('Hidden'));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.text('Attached').last);
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 400));
+    tile = _tile(tester);
+    expect(tile.remotePath, '/uploads/report.txt');
 
     tester.widget<ChatComposer>(find.byType(ChatComposer)).onSend();
     await tester.pump();
     final sent = _chatFrames(socket).single;
-    final item = (sent['meta'] as List).single as Map;
-    expect(item['ref'], 'upload:report.txt');
-    expect(item['attach'], isTrue);
-    expect(sent.containsKey('attachments'), isFalse);
+    expect(sent['attachments'], [
+      {'path': '/uploads/report.txt'},
+    ]);
     await _disposeSession(tester);
   });
 
@@ -248,8 +240,9 @@ void main() {
     socket.pushRunning(id);
     await tester.pump();
 
-    expect(find.text('File not found'), findsOneWidget);
-    expect(_retry, findsNothing);
+    final tile = _tile(tester);
+    expect(tile.missing, isTrue);
+    expect(tile.onRetry, isNull);
     tester.widget<ChatComposer>(find.byType(ChatComposer)).onSend();
     await tester.pump();
     expect(_chatFrames(socket), isEmpty);
@@ -269,7 +262,7 @@ void main() {
 
     await _io(
         tester, _sessionState(tester).debugIngestFiles([file]) as Future<void>);
-    expect(_retry, findsOneWidget);
+    expect(_tile(tester).onRetry, isNotNull);
 
     await _disposeSession(tester);
     final saved = Drafts.instance.of(_key(id))!.attachments.single;

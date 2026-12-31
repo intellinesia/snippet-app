@@ -18,6 +18,18 @@ class MessageAttachment {
   final String path;
   bool get isVisibleFile => path.isNotEmpty && (item?.attach ?? true);
 
+  /// A file on its way out where the service takes no items yet.
+  factory MessageAttachment.local(String path,
+      {String? name, bool voiceNote = false}) {
+    final shown = (name ?? '').trim();
+    return MessageAttachment(
+      path: path,
+      name: shown.isEmpty ? attachmentBaseName(path) : shown,
+      kind: attachmentKindOf(shown.isEmpty ? path : shown),
+      voiceNote: voiceNote,
+    );
+  }
+
   /// An item on its way out. [path] is where the app itself previews a file.
   factory MessageAttachment.of(MessageItem item,
           {String? path, String name = '', bool voiceNote = false}) =>
@@ -77,13 +89,21 @@ class MessageAttachment {
         if (fromJson(j) case final a?) a,
   ];
 
-  /// The `meta` entry. The service works out kind and size, and refuses both.
-  Map<String, dynamic> toSend() => {
-    ...item!.toJson()
-      ..remove('kind')
-      ..remove('size'),
-    if (voiceNote) 'voice_note': true,
-  };
+  /// The send shape: a `meta` entry for an item, otherwise `{path, name?}`,
+  /// name only when the stored file differs.
+  Map<String, dynamic> toSend() => item != null
+      ? {
+          // The service works out kind and size, and refuses both.
+          ...item!.toJson()
+            ..remove('kind')
+            ..remove('size'),
+          if (voiceNote) 'voice_note': true,
+        }
+      : {
+          'path': path,
+          if (voiceNote && isAudio) 'voice_note': true,
+          if (name.isNotEmpty && name != attachmentBaseName(path)) 'name': name,
+        };
 
   /// The read shape, used for optimistic local rows before the daemon echoes.
   Map<String, Object> toJson() => {
@@ -173,13 +193,20 @@ List<MessageAttachment> messageAttachments(Object? field, String body) {
 }
 
 /// An uploaded file as an item. [ref] is the service's name for it.
-// TODO(service): confirm how a recorded voice note is marked.
 MessageItem uploadItem(String id, String ref, String name,
-        {required bool attach, required bool voiceNote}) =>
+        {required bool attach}) =>
     MessageItem(
-      id: id,
-      title: name.isEmpty ? null : name,
-      ref: ref,
-      attach: voiceNote || attach,
-      extra: voiceNote ? const {'voice_note': 'true'} : null,
-    );
+        id: id,
+        title: name.isEmpty ? null : name,
+        ref: ref,
+        attach: attach);
+
+/// The request field [files] travel in. One send never carries both.
+Map<String, dynamic> sentAttachments(List<MessageAttachment> files) =>
+    files.isEmpty
+        ? const {}
+        : {
+            files.first.item != null ? 'meta' : 'attachments': [
+              for (final a in files) a.toSend()
+            ]
+          };

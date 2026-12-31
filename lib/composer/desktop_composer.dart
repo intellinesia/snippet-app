@@ -492,18 +492,7 @@ class DeskComposerCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (files != null) ...[
-                // Room for a line of words stays under a long list.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                      maxHeight: math.max(
-                          0,
-                          ReaderBox.heightOf(context) * 0.4 -
-                              MediaQuery.textScalerOf(context).scale(64))),
-                  child: files!,
-                ),
-                const SizedBox(height: 8),
-              ],
+              if (files != null) ...[files!, const SizedBox(height: 8)],
               Flexible(
                 child: LayoutBuilder(
                   builder: (context, box) => ComposerLayout(

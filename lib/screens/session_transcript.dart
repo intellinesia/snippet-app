@@ -321,10 +321,7 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
                   text: e.body,
                   mine: false,
                   at: DateTime.tryParse(e.createdAt)?.toLocal(),
-                  attachments: e.payload['attachments'],
-                  meta: e.payload['meta'],
-                  eventId: e.eventId,
-                  surface: MessageItemSurface.message),
+                  attachments: e.payload['attachments']),
               if (e.payload['artifact'] case final Map a)
                 SharedArtifactLine(
                   client: widget.client,
@@ -489,8 +486,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           mine: true,
           at: eventTime(events[item.index]),
           attachments: attachments,
-          meta: events[item.index]['meta'],
-          eventId: _itemOwner(events[item.index]),
         );
       case AgentReplyItem(:final text, quiet: false):
         return _deskPost(
@@ -498,8 +493,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           text: text,
           mine: false,
           at: eventTime(events[item.index]),
-          meta: events[item.index]['meta'],
-          eventId: _itemOwner(events[item.index]),
           // The face and name lead a run: after your turn or other work.
           firstOfRun:
               run != null ? !run : !(before is AgentReplyItem && !before.quiet),
@@ -529,9 +522,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     required bool mine,
     DateTime? at,
     Object? attachments,
-    Object? meta,
-    String? eventId,
-    MessageItemSurface surface = MessageItemSurface.session,
     bool firstOfRun = true,
     ToolRunItem? steps,
     List<AgentNote>? notes,
@@ -583,9 +573,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
               text: text,
               mine: mine,
               attachments: attachments,
-              meta: meta,
-              eventId: eventId,
-              surface: surface,
               found: found,
               firstOfRun: firstOfRun,
               at: at,
@@ -603,9 +590,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     required bool mine,
     bool sending = false,
     Object? attachments,
-    Object? meta,
-    String? eventId,
-    MessageItemSurface surface = MessageItemSurface.session,
     bool found = false,
     bool firstOfRun = true,
     DateTime? at,
@@ -618,9 +602,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       body: text,
       mine: mine,
       attachments: attachments,
-      meta: meta,
-      eventId: eventId,
-      surface: surface,
     );
     final agent = (_meAgentName ?? '').trim();
     return ReaderBubble(
@@ -923,32 +904,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     ));
   }
 
-  /// The id a session event's items are read back with.
-  // TODO(service): confirm which field names a session event.
-  String? _itemOwner(Map<String, dynamic> event) =>
-      (event['event_id'] ?? event['id'])?.toString();
-
   Widget _transcriptRow(
       TranscriptItem item, List<Map<String, dynamic>> events) {
-    final row = _plainRow(item, events);
-    if (item.index < 0 || item.index >= events.length) return row;
-    final event = events[item.index];
-    if (event['meta'] == null) return row;
-    return WithItems(
-      items: MessageItems(
-          client: widget.client,
-          meta: event['meta'],
-          ownerId: _itemOwner(event),
-          surface: MessageItemSurface.session),
-      filesShown:
-          messageAttachments(event['attachments'], '${event['text'] ?? ''}')
-              .isNotEmpty,
-      end: item is UserTurnItem,
-      child: row,
-    );
-  }
-
-  Widget _plainRow(TranscriptItem item, List<Map<String, dynamic>> events) {
     final leadPhone = kMobile && isDedicatedLeadSession(widget.sessionId);
     switch (item) {
       case QuietWakesItem(:final run):

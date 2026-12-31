@@ -229,8 +229,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
   List<TaskUpdate> get _updates => taskUpdates(log, [
         for (final e in room?.visibleEvents ?? const <CoordinationEvent>[])
           if (_verdictLine(e) != null ||
-              (e.payload['meta'] is List &&
-                  (e.payload['meta'] as List).isNotEmpty) ||
               e.body.trim().isNotEmpty ||
               SentAttachmentMedia.hasAttachments('',
                   field: e.payload['attachments']))
@@ -832,16 +830,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
   }
 
   Widget _deskMessage(CoordinationEvent e, {required bool first}) {
-    final hasItems =
-        e.payload['meta'] is List && (e.payload['meta'] as List).isNotEmpty;
     if (_verdictLine(e) case final line?) {
-      if (hasItems)
-        return ChatMessageBody(
-            client: widget.client,
-            body: line,
-            mine: false,
-            meta: e.payload['meta'],
-            eventId: e.eventId);
       return Text(line, style: sans(13, height: 18 / 13, color: Desk.time));
     }
     final mine = e.actorKind == 'human';
@@ -850,7 +839,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final to = e.addressedTo.map(_agentName).join(', ');
     final asks = _asks(e);
     // The user's own words, and a question someone may answer, stay open.
-    if (!mine && !asks && !hasItems) {
+    if (!mine && !asks) {
       return _deskFold(
           id: e.eventId,
           agentId: by,
@@ -877,8 +866,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
           client: widget.client,
           body: e.body,
           attachments: e.payload['attachments'],
-          meta: e.payload['meta'],
-          eventId: e.eventId,
           mine: mine),
     );
   }
@@ -935,7 +922,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
     final to = _noteFor;
     bool has() => _composer.text.trim().isNotEmpty || _attachments.isNotEmpty;
     bool canSend() =>
-        !_restoringRecipient &&
         !_postingNote &&
         room != null &&
         (has() || _voice.isActive) &&
@@ -957,7 +943,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
             : IgnorePointer(
                 ignoring: _postingNote,
                 child: _attachments.buildBar(context,
-                    input: _composer, onInsertText: _kit.putBackText)),
+                    onInsertText: _kit.putBackText)),
         onAttach: () => unawaited(_attachments.pickFiles()),
         deskAttach: Builder(
           builder: (anchor) => DeskRoundPlus(
@@ -978,22 +964,24 @@ extension _DeskTaskView on _TaskDetailScreenState {
       for (final a in roster)
         if (a.active) a.agentId
     };
-    final pick = await showAppMenu<String>(context, anchor: anchor, items: [
-      appMenuItem(value: 'note', label: 'Write a note', icon: 'edit'),
-      appMenuItem(value: 'files', label: 'Choose files', icon: 'file'),
-      appMenuItem(value: 'snippet', label: 'From Snippet', icon: 'artifacts'),
-      appMenuHeading('Send to'),
-      appMenuItem(
-          value: 'to:',
-          label: 'Everyone on this task',
-          selected: addressee == null),
-      for (final id in {...members, 'lead'})
-        appMenuItem(
-            value: 'to:$id', label: _agentName(id), selected: addressee == id),
-    ]);
+    final pick = await showAppMenu<String>(context,
+        anchor: anchor,
+        items: [
+          appMenuItem(value: 'file', label: 'Attach files', icon: 'file'),
+          appMenuHeading('Send to'),
+          appMenuItem(
+              value: 'to:',
+              label: 'Everyone on this task',
+              selected: addressee == null),
+          for (final id in {...members, 'lead'})
+            appMenuItem(
+                value: 'to:$id',
+                label: _agentName(id),
+                selected: addressee == id),
+        ]);
     if (pick == null || !mounted) return;
-    if (!pick.startsWith('to:')) {
-      await _attachments.pickAttachChoice(context, pick);
+    if (pick == 'file') {
+      await _attachments.pickFiles();
     } else {
       final id = pick.substring(3);
       _update(() => addressee = id.isEmpty ? null : id);

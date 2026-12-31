@@ -16,7 +16,10 @@ import '../plain_error.dart';
 import '../platform.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'attachment_hover_preview.dart' show attachmentMetaLine;
+import '../desk/desk_press.dart';
+import '../desk/desk_rail.dart' show deskFocusRing;
+import '../tap_detector.dart';
+import 'attachment_tile.dart';
 import 'composer_attachments.dart';
 
 /// A message box that shows an item link as its words with a dotted line.
@@ -132,92 +135,84 @@ bool linkSelectedWords(TextEditingController input, String id) {
   return true;
 }
 
-final _rows = Expando<_MessageItemSectionState>();
-
-/// Moves focus to a file that is holding up the send.
-void focusFailedItem(ComposerAttachment file) => _rows[file]?._reveal(file);
-
-/// Files, notes and things from Snippet that go with the message, each with
-/// how it shows.
-class MessageItemSection extends StatefulWidget {
-  const MessageItemSection(
-      {super.key, required this.attachments, required this.input});
+/// What goes with the message, in one row above the words. Each file, note or
+/// thing from Snippet says how it shows and can change it.
+class MessageItemStrip extends StatefulWidget {
+  const MessageItemStrip(
+      {super.key,
+      required this.attachments,
+      this.input,
+      this.onInsertText});
   final ComposerAttachmentController attachments;
-  final TextEditingController input;
+
+  /// The words that can open an item. Off where the chat takes files only.
+  final TextEditingController? input;
+  final void Function(String text)? onInsertText;
 
   @override
-  State<MessageItemSection> createState() => _MessageItemSectionState();
+  State<MessageItemStrip> createState() => _MessageItemStripState();
 }
 
-class _MessageItemSectionState extends State<MessageItemSection> {
+class _MessageItemStripState extends State<MessageItemStrip> {
   /// Waiting for the words that open this item.
   String? _linking;
 
   ComposerAttachmentController get _all => widget.attachments;
-  final _stops = <ComposerAttachment, FocusNode>{};
 
-  FocusNode _stop(ComposerAttachment a) {
-    _rows[a] = this;
-    return _stops.putIfAbsent(a, FocusNode.new);
-  }
+  String get _text => widget.input?.text ?? '';
 
-  void _reveal(ComposerAttachment a) {
-    final stop = _stops[a];
-    if (stop == null || stop.context == null) return;
-    stop.requestFocus();
-    unawaited(Scrollable.ensureVisible(stop.context!));
-  }
+  Set<String> get _linked =>
+      {for (final link in messageItemLinks(_text)) link.id};
 
-  @override
-  void dispose() {
-    for (final stop in _stops.values) {
-      stop.dispose();
-    }
-    super.dispose();
+  bool _link(ComposerAttachment a) {
+    if (!linkSelectedWords(widget.input!, a.itemId)) return false;
+    setState(() => _linking = null);
+    return true;
   }
 
   Future<void> _choose(BuildContext anchor, ComposerAttachment a) async {
-    final linked = _linked.contains(a.itemId);
+    final now = _state(a, _linked);
     final pick = await showAppMenu<String>(
       anchor,
       anchor: anchor,
       alignEnd: true,
       title: a.name,
       items: [
-        for (final (value, label, detail, on) in [
-          (
-            'hidden',
-            'Hidden',
-            'Nothing shows in the message',
-            !a.attach && !linked
-          ),
-          ('words', 'In your words', 'Opens from words you pick', linked),
-          ('attached', 'Attached', 'Shows with the message', a.attach),
+        for (final (label, detail) in const [
+          ('Attached', 'Shows with the message'),
+          ('In your words', 'Opens from words you pick'),
+          ('Hidden', 'Nothing shows in the message'),
         ])
-          appMenuItem(value: value, label: label, detail: detail, selected: on),
+          appMenuItem(
+              value: label, label: label, detail: detail, selected: now == label),
       ],
     );
     if (!mounted || pick == null) return;
-    switch (pick) {
-      case 'hidden':
-        a.attach = false;
-        widget.input.text = unlinkMessageItem(widget.input.text, a.itemId);
-      case 'attached':
-        a.attach = !a.attach;
-      case 'words':
-        if (!linkSelectedWords(widget.input, a.itemId)) {
-          setState(() => _linking = a.itemId);
-        }
+    setState(() => _linking = null);
+    if (pick == now) return;
+    if (pick == 'In your words') {
+      setState(() => _linking = a.itemId);
+      return;
     }
+    a.attach = pick == 'Attached';
+    _unlink(a);
     _all.changed();
   }
 
-  Set<String> get _linked =>
-      {for (final link in messageItemLinks(widget.input.text)) link.id};
+  static String _state(ComposerAttachment a, Set<String> linked) =>
+      linked.contains(a.itemId)
+          ? 'In your words'
+          : a.attach
+              ? 'Attached'
+              : 'Hidden';
+
+  void _unlink(ComposerAttachment a) {
+    final text = unlinkMessageItem(_text, a.itemId);
+    if (text != _text) widget.input?.text = text;
+  }
 
   void _remove(ComposerAttachment a) {
-    final text = unlinkMessageItem(widget.input.text, a.itemId);
-    if (text != widget.input.text) widget.input.text = text;
+    _unlink(a);
     for (final other in _all.items) {
       final note = other.item;
       if (note?.md == null) continue;
@@ -226,221 +221,172 @@ class _MessageItemSectionState extends State<MessageItemSection> {
     _all.remove(a);
   }
 
-  Widget _row(ComposerAttachment a, Set<String> linked) {
+  void _open(ComposerAttachment a) {
     final item = a.item;
-    final note = item?.md != null;
-    final failed = a.failed;
-    final state = [
-      if (a.attach) 'Attached',
-      if (linked.contains(a.itemId)) 'In your words',
-    ];
-    final shown = state.isEmpty ? 'Hidden' : state.join(', ');
-    final quiet = sans(12, color: AppColors.fg2);
-    void open() => note
-        ? unawaited(writeMessageNote(context, _all, a))
-        : item == null
-            ? unawaited(_all.preview(context, a))
-            : unawaited(openMessageItem(
+    unawaited(item == null
+        ? _all.preview(context, a,
+            onInsertText: widget.onInsertText, onRemove: _remove)
+        : item.md != null
+            ? writeMessageNote(context, _all, a)
+            : openMessageItem(
                 context,
                 MessageItems(client: _all.client, meta: [item.toJson()]),
                 item));
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: kMobile ? 52 : 44),
-      child: Row(children: [
-        Expanded(
-          child: InkWell(
-            focusNode: failed && !a.retryable ? _stop(a) : null,
-            borderRadius: BorderRadius.circular(8),
-            onTap: open,
-            child: Row(children: [
-              if (a.isImage && !failed && _picture(a) != null)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: Image(
-                      image: ResizeImage(_picture(a)!, width: 96),
-                      width: 32,
-                      height: 32,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) =>
-                          const SizedBox.square(dimension: 32)),
-                )
-              else
-                SizedBox.square(
-                  dimension: 32,
-                  child: Center(
-                    child: a.uploading
-                        ? const Spinner(size: 14)
-                        : AppIcon(
-                            failed
-                                ? 'warn'
-                                : item == null
-                                    ? 'file'
-                                    : messageItemIcon(item),
-                            size: 18,
-                            color: AppColors.fg2),
-                  ),
-                ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(a.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(kMobile ? 15 : 13, color: AppColors.fg1)),
-                    Text(
-                        failed
-                            ? (a.missing ? 'File not found' : 'Upload failed')
-                            : a.uploading
-                                ? 'Uploading'
-                                : item == null
-                                    ? attachmentMetaLine(name: a.name)
-                                    : messageItemKind(item),
-                        style: failed
-                            ? quiet.copyWith(color: AppColors.danger)
-                            : quiet),
-                  ],
-                ),
-              ),
-            ]),
-          ),
-        ),
-        if (a.retryable)
-          TextButton(
-              focusNode: _stop(a),
-              onPressed: () => _all.retry(a),
-              child: const Text('Retry'))
-        else if (!failed)
-          Builder(
-            builder: (anchor) => Semantics(
-              button: true,
-              label: '${a.name}: $shown. Change how it shows',
-              excludeSemantics: true,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => unawaited(_choose(anchor, a)),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                      minHeight: kMobile ? 48 : 32, maxWidth: 150),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Flexible(
-                          child: Text(shown,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(13, color: AppColors.fg2))),
-                      const SizedBox(width: 4),
-                      AppIcon('down', size: 12, color: AppColors.fg3),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        IconBtn('x',
-            tooltip: 'Remove ${a.name}',
-            size: kMobile ? 44 : 28,
-            iconSize: 14,
-            onTap: () => _remove(a)),
-      ]),
+  }
+
+  Widget _tile(ComposerAttachment a, Set<String> linked) {
+    final item = a.item, pasted = a.pastedText, remote = a.remotePath;
+    final insert = widget.onInsertText;
+    return ComposerAttachmentTile(
+      name: a.name,
+      isImage: a.isImage,
+      isAudio: a.isAudio,
+      uploading: a.uploading,
+      progress: a.progress,
+      missing: a.missing,
+      voiceNote: a.voiceNote,
+      remotePath: remote,
+      client: _all.client,
+      bytes: a.bytes,
+      attachmentId: a,
+      localPath: a.localPath,
+      pastedText: pasted,
+      imageProvider: remote == null ? null : _all.client.imageProvider(remote),
+      icon: item == null ? null : messageItemIcon(item),
+      detail: item == null ? null : messageItemKind(item),
+      state: !_all.takesItems || pasted != null || a.voiceNote || a.failed
+          ? null
+          : _StateButton(
+              name: a.name,
+              state: _state(a, linked),
+              onTap: (anchor) => unawaited(_choose(anchor, a))),
+      body: pasted == null ? null : PastedAttachmentBody(text: pasted),
+      onOpen: () => _open(a),
+      onRemove: () => _remove(a),
+      onRetry: a.retryable ? () => _all.retry(a) : null,
+      onPutBack: pasted == null || insert == null
+          ? null
+          : () {
+              _all.remove(a);
+              insert(pasted);
+            },
     );
   }
 
-  ImageProvider? _picture(ComposerAttachment a) => switch (a) {
-        ComposerAttachment(:final bytes?) => MemoryImage(bytes),
-        ComposerAttachment(:final remotePath?) =>
-          _all.client.imageProvider(remotePath),
-        _ => null,
-      };
-
-  Widget? _hint(List<ComposerAttachment> rows, Set<String> linked) {
-    final style = sans(12, height: 16 / 12, color: AppColors.fg2);
-    final wanted = rows.where((a) => a.itemId == _linking).firstOrNull;
-    if (wanted != null && !linked.contains(_linking)) {
-      final range = widget.input.selection;
-      final words = range.isValid &&
-              !range.isCollapsed &&
-              range.end <= widget.input.text.length
-          ? range.textInside(widget.input.text).trim()
-          : '';
-      if (words.isEmpty) {
-        return Text('Select the words that open ${wanted.name}.', style: style);
-      }
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          icon: AppIcon('link', size: 14, color: AppColors.fg1),
-          label: Text('Open ${wanted.name} from here'),
-          onPressed: () {
-            if (linkSelectedWords(widget.input, wanted.itemId)) {
-              setState(() => _linking = null);
-            } else {
-              _all.onToast('Pick words outside code and other links.');
-            }
-          },
-        ),
+  Widget _say(String words) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        child: Text(words,
+            style: sans(12, height: 16 / 12, color: AppColors.fg2)),
       );
+
+  /// Picking the words for an item, or what Hidden does not mean.
+  Widget? _hint(Set<String> linked) {
+    final wanted = _all.items.where((a) => a.itemId == _linking).firstOrNull;
+    if (wanted == null) {
+      final hidden = _all.takesItems &&
+          _all.items.any((a) =>
+              a.pastedText == null &&
+              !a.failed &&
+              _state(a, linked) == 'Hidden');
+      return hidden
+          ? _say('Hidden is not private. Anyone in this chat can open it.')
+          : null;
     }
-    final hidden =
-        rows.any((a) => !a.attach && !linked.contains(a.itemId) && !a.failed);
-    if (hidden &&
-        widget.input.text.trim().isEmpty &&
-        !_all.items.any((a) => a.attach || a.pastedText != null)) {
-      return Text('Add words or attach an item to send.', style: style);
-    }
-    return hidden
-        ? Text('Hidden is not private. Anyone in this chat can open it.',
-            style: style)
-        : null;
+    final range = widget.input!.selection;
+    final picked = range.isValid &&
+        range.end <= _text.length &&
+        range.textInside(_text).trim().isNotEmpty;
+    return Row(children: [
+      Expanded(
+        child: !picked
+            ? _say('Select the words that open ${wanted.name}.')
+            : Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: AppIcon('link', size: 14, color: AppColors.fg1),
+                  label: Text('Open ${wanted.name} from here'),
+                  onPressed: () {
+                    if (!_link(wanted)) {
+                      _all.onToast('Pick words outside code and other links.');
+                    }
+                  },
+                ),
+              ),
+      ),
+      TextButton(
+          onPressed: () => setState(() => _linking = null),
+          child: const Text('Cancel')),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Listenable.merge([widget.input, _all]),
         builder: (context, _) {
-          final rows = [
-            for (final a in _all.items)
-              if (a.pastedText == null && !a.voiceNote) a,
-          ];
-          if (rows.isEmpty) return const SizedBox.shrink();
           final linked = _linked;
-          final hint = _hint(rows, linked);
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-            decoration: BoxDecoration(
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            constraints: BoxConstraints(
-                maxHeight: (MediaQuery.sizeOf(context).height -
-                        MediaQuery.viewInsetsOf(context).bottom) *
-                    0.4),
-            child: Material(
-              type: MaterialType.transparency,
-              child: SingleChildScrollView(
-                primary: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('With this message',
-                        style: sans(12, color: AppColors.fg2)),
-                    for (final a in rows) _row(a, linked),
-                    if (hint != null)
-                      Padding(
-                          padding: const EdgeInsets.only(top: 4, right: 8),
-                          child: hint),
-                  ],
-                ),
-              ),
-            ),
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ComposerAttachmentBar(
+                  tiles: [for (final a in _all.items) _tile(a, linked)]),
+              if (_hint(linked) case final hint?) hint,
+            ],
           );
         },
       );
+}
+
+class _StateButton extends StatelessWidget {
+  const _StateButton(
+      {required this.name, required this.state, required this.onTap});
+  final String name;
+  final String state;
+  final void Function(BuildContext anchor) onTap;
+
+  Widget _face(Color color) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(
+            child: Text(state,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: sans(13, height: 20 / 13, color: color))),
+        const SizedBox(width: 3),
+        AppIcon('down', size: 11, color: color),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final label = '$name: $state. Change how it shows';
+    if (!kMobile) {
+      return DeskPress(
+        label: label,
+        onTap: () => onTap(context),
+        builder: (_, press) => Container(
+          constraints: const BoxConstraints(minHeight: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          foregroundDecoration: deskFocusRing(press.focus, 6),
+          child: _face(press.hover ? AppColors.fg1 : AppColors.fg2),
+        ),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: () => onTap(context),
+      child: TapDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => onTap(context),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, maxWidth: 140),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: _face(AppColors.fg2),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 MessageItem _withNote(MessageItem item, String md, {String? title}) =>
@@ -711,53 +657,4 @@ class _SnippetPickerState extends State<_SnippetPicker> {
       ],
     );
   }
-}
-
-/// The section and its plus button, for a form with no composer around it.
-/// Adding never submits the form.
-class MessageItemAdd extends StatelessWidget {
-  const MessageItemAdd(
-      {super.key,
-      required this.attachments,
-      required this.input,
-      this.busy = false});
-  final ComposerAttachmentController attachments;
-  final TextEditingController input;
-  final bool busy;
-
-  Future<void> _open(BuildContext anchor) async {
-    if (kMobile) {
-      await attachments.pickFromSheet(anchor, anchor: anchor);
-      return;
-    }
-    final choice = await showAppMenu<String>(anchor, anchor: anchor, items: [
-      appMenuItem(value: 'note', label: 'Write a note', icon: 'edit'),
-      appMenuItem(value: 'files', label: 'Choose files', icon: 'filetext'),
-      appMenuItem(value: 'snippet', label: 'From Snippet', icon: 'artifacts'),
-    ]);
-    if (anchor.mounted) await attachments.pickAttachChoice(anchor, choice);
-  }
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-        ignoring: busy,
-        child: ListenableBuilder(
-          listenable: attachments,
-          builder: (context, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (attachments.isNotEmpty)
-                attachments.buildBar(context, input: input),
-              Builder(
-                builder: (anchor) => IconBtn('plus',
-                    tooltip: 'Add to this message',
-                    size: kMobile ? 48 : 28,
-                    iconSize: 16,
-                    onTap: busy ? null : () => unawaited(_open(anchor))),
-              ),
-            ],
-          ),
-        ),
-      );
 }

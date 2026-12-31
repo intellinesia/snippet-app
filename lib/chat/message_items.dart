@@ -11,7 +11,7 @@ final _id = RegExp(r'^[a-z0-9_-]{1,32}$');
 final _upload = RegExp(r'^upload:[^\s/]+$');
 
 /// A stored file: where the app previews it, and the name a message uses.
-typedef MessageUpload = ({String path, String ref});
+typedef MessageUpload = ({String path, String? ref});
 
 /// Whether [ref] is an upload the service named, never a file path.
 bool isUploadRef(String ref) => _upload.hasMatch(ref);
@@ -165,9 +165,8 @@ void validateMessageItems(String body, List<MessageItem> items) {
     item._check(false);
   }
   _checkLinks(body, items);
-  if (items.isNotEmpty &&
-      !items.any((item) => item.attach) &&
-      messageItemLinks(body).isEmpty) {
+  if (!items.any((item) => item.attach) &&
+      visibleMessageWords(body).trim().isEmpty) {
     throw const FormatException('nothing_visible');
   }
 }
@@ -201,7 +200,7 @@ void _checkLinks(String body, List<MessageItem> items) {
 String messageItemProblem(FormatException error) {
   final reason = error.message;
   if (reason == 'nothing_visible')
-    return 'Link an item in your words, or show it as attached.';
+    return 'Add words or attach an item to send.';
   if (reason == 'too_many_items')
     return 'Up to $maxMessageItems items per message.';
   if (reason.startsWith('missing_item')) {
@@ -298,9 +297,6 @@ String unlinkMessageItem(String body, String id) {
   }
   return body;
 }
-
-/// What an item belongs to. Only messages have a published reader so far.
-enum MessageItemSurface { message, session, approval, canvas }
 
 /// An opened item: a note's Markdown or a file's bytes.
 class MessageItemContent {

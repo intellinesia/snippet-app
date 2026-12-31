@@ -16,7 +16,7 @@ import 'package:snippet/chat/choices.dart';
 import 'package:snippet/chat/chat_style.dart' show ChatBubble;
 import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/chat/message_body.dart';
-import 'package:snippet/composer/message_item_section.dart';
+import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/composer/composer_card.dart';
 import 'package:snippet/desktop_pick.dart';
 import 'package:snippet/message_reactions.dart';
@@ -707,7 +707,6 @@ void main() {
 
       expect(client.uploads, hasLength(1));
       expect(find.text('notes.txt'), findsOneWidget);
-      await _attach(tester);
 
       await tester.tap(find.byType(DeskSendButton));
       for (var i = 0; i < 8; i++) {
@@ -719,7 +718,7 @@ void main() {
       final item = client.groupPosts.single.attachments.single.toSend();
       expect(item['ref'], 'upload:notes.txt');
       expect(item['attach'], isTrue);
-      expect(find.byType(MessageItemSection), findsNothing);
+      expect(find.byType(MessageItemStrip), findsNothing);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -785,7 +784,6 @@ void main() {
           await tester.enterText(input, 'first draft');
           await _chooseFiles(tester);
           await frames();
-          await _attach(tester);
           await tester.tap(send);
           await frames();
           expect(client.groupPosts, hasLength(1));
@@ -951,7 +949,6 @@ void main() {
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
-      await _attach(tester);
 
       await tester.tap(find.byType(DeskSendButton));
       for (var i = 0; i < 8; i++) {
@@ -1185,18 +1182,6 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   });
-}
-
-/// Makes the first picked file show with the message.
-Future<void> _attach(WidgetTester tester) async {
-  await tester.tap(find.text('Hidden').first);
-  for (var i = 0; i < 8; i++) {
-    await tester.pump(const Duration(milliseconds: 60));
-  }
-  await tester.tap(find.text('Attached').last);
-  for (var i = 0; i < 8; i++) {
-    await tester.pump(const Duration(milliseconds: 60));
-  }
 }
 
 /// The desktop + opens its menu; Choose files picks them.

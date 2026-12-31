@@ -118,7 +118,7 @@ void main() {
     await tester.tap(find.text('Moss'));
     await tester.pump();
     expect(_handoffLabel('Hand off to Moss'), findsOneWidget);
-    expect(find.text('Note for Moss'), findsOneWidget);
+    expect(find.text('Note for Lead'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }

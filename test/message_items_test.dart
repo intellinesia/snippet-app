@@ -8,7 +8,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/chat/message_items.dart';
 import 'package:snippet/composer/composer_attachments.dart';
-import 'package:snippet/composer/message_item_section.dart';
+import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/drafts.dart';
 import 'package:snippet/open_threads/open_thread.dart';
 
@@ -22,6 +22,7 @@ Matcher _refuses(String reason) => throwsA(isA<FormatException>()
 
 ComposerAttachmentController _tray([List<String>? toasts]) {
   final tray = ComposerAttachmentController(
+    takesItems: true,
       client: DaemonClient('https://daemon.invalid', 'test'),
       onToast: (message, {danger = false}) => toasts?.add(message));
   addTearDown(tray.dispose);
@@ -117,16 +118,13 @@ void main() {
           'canvas:c1/home@3');
     });
 
-    test('needs one item linked or attached', () {
+    test('needs words or an attached item', () {
       const hidden = MessageItem(id: 'a', md: 'x');
       const shown = MessageItem(id: 'a', md: 'x', attach: true);
       expect(() => validateMessageItems('', [hidden]),
           _refuses('nothing_visible'));
       validateMessageItems('', [shown]);
-      expect(() => validateMessageItems('Hello', [hidden]),
-          _refuses('nothing_visible'));
-      validateMessageItems('[Hello](meta:a)', [hidden]);
-      validateMessageItems('Hello', const []);
+      validateMessageItems('Hello', [hidden]);
       expect(() => validateMessageItems('[x](meta:gone)', [hidden]),
           _refuses('missing_item'));
     });
@@ -246,7 +244,7 @@ void main() {
         ]);
 
       expect([for (final a in again.outgoing()) a.toSend()], before);
-      expect(before.map((m) => m['attach']), [null, true, null]);
+      expect(before.map((m) => m['attach']), [null, true, true]);
       expect(before[1]['ref'], 'canvas:c1/home@3');
     });
 
@@ -285,7 +283,7 @@ void main() {
     expect(tray.checkMessage('Hi [there](meta:gone)'), isFalse);
     expect(tray.checkMessage('Hi [there](meta:a)'), isTrue);
     expect(toasts, [
-      'Link an item in your words, or show it as attached.',
+      'Add words or attach an item to send.',
       'A link in your words opens an item that is not here. '
           'Remove the link or add the item.',
     ]);

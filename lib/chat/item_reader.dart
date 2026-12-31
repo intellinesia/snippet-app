@@ -32,13 +32,11 @@ class MessageItems {
     required this.client,
     required Object? meta,
     this.ownerId,
-    this.surface = MessageItemSurface.message,
   }) : list = storedMessageItems(meta);
 
   final DaemonClient client;
   final List<MessageItem> list;
   final String? ownerId;
-  final MessageItemSurface surface;
 
   MessageItem? operator [](String id) {
     for (final item in list) {
@@ -48,7 +46,7 @@ class MessageItems {
   }
 
   Future<MessageItemContent> read(MessageItem item) =>
-      client.readMessageItem(ownerId ?? '', item.id, surface: surface);
+      client.readMessageItem(ownerId ?? '', item.id);
 }
 
 bool _isNote(MessageItem item) => item.isNote;

@@ -5,9 +5,9 @@ import '../snippet_icons.dart';
 import '../toast_avoid.dart';
 import '../quiet.dart'
     show QuietRow, QuietNeedsYou, quietAmber, QuietRecoveredLine;
-import '../composer/message_item_section.dart';
 import '../composer/composer_attachments.dart'
-    show ComposerAttachment, ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
+    show ComposerAttachmentController, showAttachMenu, guardedPick, failedFileNotice, missingFileNotice;
+import 'artifacts_screen.dart' show openArtifactsList;
 import '../chat/chat_style.dart'
     show ChatDayDivider, PhoneBubbleWidth, chatDayLabel, quoteWords;
 import '../chat/unread_divider.dart' show JumpToLatest;
@@ -42,12 +42,9 @@ import '../chat/send_flight.dart';
 import '../chat/shared_artifact_line.dart';
 import '../chat/activity_sheet.dart';
 import '../chat/anchored_scroll.dart';
-import '../chat/item_reader.dart' show MessageItems, WithItems, messageItemTitle;
 import '../chat/message_body.dart' show ChatMessageWithAttachments;
-import '../chat/message_items.dart' show MessageItemSurface, isUploadRef, storedMessageItems;
 import '../clock.dart' show wallClock;
 import '../chat/message_enter.dart';
-import '../open_threads/open_thread.dart' show newRequestKey;
 
 import '../chat/chat_card.dart';
 import '../chat/stage_bar.dart';
@@ -144,6 +141,7 @@ import 'pull_requests.dart';
 import 'workspace_popovers.dart';
 import '../github_models.dart';
 import 'presented_file_card.dart';
+import '../composer/attachment_preview.dart';
 import '../composer/attachment_tile.dart';
 import '../composer/chat_composer.dart';
 import '../composer/composer_card.dart';
@@ -200,8 +198,6 @@ part 'session_composer.dart';
 part 'session_transcript.dart';
 part 'session_term.dart';
 part 'session_approval.dart';
-
-typedef _Attachment = ComposerAttachment;
 
 /// Height of the phone composer zone's top fade, which veils rows behind it.
 const double _composerFade = 24;
@@ -562,7 +558,7 @@ class _SessionScreenState extends State<SessionScreen>
   int _mentionIndex = 0;
   bool _mentionLoading = false;
 
-  final _input = MessageItemInput();
+  final _input = TextEditingController();
   final _inputFocus = FocusNode();
   final _scroll = AnchoredScrollController();
   final _runMotion = <String, RunMotion>{};
@@ -788,7 +784,7 @@ class _SessionScreenState extends State<SessionScreen>
         text: _input.text,
         attachments: [
           for (final a in _attachments)
-            if (a.draftable) a.toDraft()
+            if (a.savedInDraft) a.toDraft()
         ],
       );
 
@@ -802,7 +798,7 @@ class _SessionScreenState extends State<SessionScreen>
   String _savedAttachmentIds = '';
   void _syncDraftAttachments() {
     final ids = _attachments
-        .where((a) => a.draftable)
+        .where((a) => a.savedInDraft)
         .map((a) => a.toDraft().id)
         .join('|');
     if (ids == _savedAttachmentIds) return;
@@ -823,10 +819,14 @@ class _SessionScreenState extends State<SessionScreen>
       _lastInput = draft.text;
     }
     if (_attachments.isEmpty && draft.attachments.isNotEmpty) {
-      _items.restore(draft.attachments);
+      for (final d in draft.attachments) {
+        final a = _Attachment.fromDraft(d);
+        if (a.failed && !a.missing) _armAttachmentRetry(a);
+        _attachments.add(a);
+      }
     }
     _savedAttachmentIds = _attachments
-        .where((a) => a.draftable)
+        .where((a) => a.savedInDraft)
         .map((a) => a.toDraft().id)
         .join('|');
   }
@@ -868,7 +868,7 @@ class _SessionScreenState extends State<SessionScreen>
     _restoringInput = false;
     _lastInput = prev;
     if (inserted.length <= _pasteFileChars) {
-      setState(() => _attachments.add(_Attachment(name: 'Pasted text', isImage: false, isAudio: false, pastedText: inserted, uploading: false)));
+      setState(() => _attachments.add(_Attachment.pasted(inserted)));
       return;
     }
     final name = 'paste-${++_pasteN}.txt';
@@ -884,19 +884,17 @@ class _SessionScreenState extends State<SessionScreen>
 
   // Pending attachments (images + files, up to 8): each uploads to the daemon
   // and is referenced in the next message. Images → view_image, files → bash.
-  late ComposerAttachmentController _items = _newItems();
-  ComposerAttachmentController _newItems() => ComposerAttachmentController(
-    client: widget.client,
-    onToast: (text, {bool danger = false}) => _toast(text),
-  )..addListener(_itemsChanged);
-
-  void _itemsChanged() {
-    if (mounted && !_closed) setState(() {});
-  }
-
-  List<_Attachment> get _attachments => _items.items;
+  final List<_Attachment> _attachments = [];
   int _attachmentGeneration = 0;
   bool get _anyUploading => _attachments.any((a) => a.uploading);
+
+  /// Distinguishes a user removal from the list clear on a session switch: a
+  /// late upload for the former is dropped, while the latter joins its draft.
+  void _removeAttachment(_Attachment? a) {
+    if (a == null) return;
+    a.removed = true;
+    _attachments.remove(a);
+  }
 
   final Map<String, bool> _toolRunOpen = {};
 
@@ -1778,9 +1776,11 @@ class _SessionScreenState extends State<SessionScreen>
       // while switching tabs. Never carry composer/upload state across sessions.
       // Invalidate completions from an upload started by the previous session.
       _attachmentGeneration++;
-      _items.beginBackgroundUploads(Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId));
-      _items.dispose();
-      _items = _newItems();
+      if (mounted) {
+        setState(() => _attachments.clear());
+      } else {
+        _attachments.clear();
+      }
       _optimisticQueued.clear();
       _queueHidden.clear();
       _clearPendingAll();
@@ -2094,8 +2094,6 @@ class _SessionScreenState extends State<SessionScreen>
     _input.dispose();
     _inputFocus.dispose();
     _scroll.dispose();
-    _items.beginBackgroundUploads(_draftKey);
-    _items.dispose();
     _voice.dispose();
     super.dispose();
   }
@@ -2182,7 +2180,6 @@ class _SessionScreenState extends State<SessionScreen>
                 s?.pendingQuestion == null &&
                 _pendingApproval(events)
             ? ApprovalBar(
-                client: widget.client,
                 key: const ValueKey('desk-ask-approval'),
                 inStep: askInStep || kTightChat,
                 events: events,
@@ -2315,7 +2312,6 @@ class _SessionScreenState extends State<SessionScreen>
                                                     _sessionAgentId ??
                                                         'snippet'),
                                                 child: ApprovalBar(
-                                                    client: widget.client,
                                                     events: events,
                                                     onSend: _sendDecision,
                                                     agentId: _sessionAgentId,

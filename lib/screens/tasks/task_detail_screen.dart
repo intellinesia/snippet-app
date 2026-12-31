@@ -1,6 +1,4 @@
 import '../../error_text.dart';
-import '../../composer/message_item_section.dart';
-import 'task_note_attempt.dart';
 import '../../desk/approval_card.dart' show DeskNeedsButton;
 import '../../desk/reader/density.dart' show kGridIcon, kGridText, kTightChat;
 import '../../composer/desk_plus_menu.dart' show DeskRoundPlus;
@@ -16,8 +14,7 @@ import '../../chat/open_cards.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
-import '../../chat/message_body.dart'
-    show ChatMessageBody, ChatMessageWithAttachments;
+import '../../chat/message_body.dart' show ChatMessageBody;
 import '../../composer/chat_composer.dart';
 import '../../composer/thread_composer_kit.dart';
 import '../../composer/voice_note.dart';
@@ -130,7 +127,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool busy = false;
 
   CoordinationThreadState? room;
-  final _composer = MessageItemInput();
+  final _composer = TextEditingController();
   bool _postingNote = false;
   late final ComposerAttachmentController _attachments =
       ComposerAttachmentController(
@@ -146,19 +143,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   void _update(VoidCallback change) => setState(change);
-
-  late final _attempt = TaskNoteAttempt(_kit.draftKey);
-  bool _restoringRecipient = false;
-
-  Future<void> _restoreRecipient(Draft draft) async {
-    _restoringRecipient = true;
-    try {
-      final to = await _attempt.recipient(draft);
-      if (mounted && Drafts.instance.of(_kit.draftKey) == draft) addressee = to;
-    } finally {
-      if (mounted) setState(() => _restoringRecipient = false);
-    }
-  }
 
   // Desktop only.
   final _scroll = ScrollController();
@@ -216,10 +200,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
     if (!kMobile) {
       session = widget.sessions[widget.seed?.sessionId];
-    }
-    _kit.start();
-    if (Drafts.instance.of(_kit.draftKey) case final draft?) {
-      unawaited(_restoreRecipient(draft));
+      _kit.start();
     }
     _load();
   }
@@ -243,8 +224,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     _taskUpdates.dispose();
     room?.removeListener(_onRoomChanged);
     room?.dispose();
-    _kit.dispose();
-    _voice.dispose();
+    if (!kMobile) {
+      _kit.dispose();
+      _voice.dispose();
+    }
     _scroll.dispose();
     _noteFocus.dispose();
     _composer.dispose();
@@ -603,7 +586,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return Align(
       alignment: Alignment.centerLeft,
       child: InkWell(
-        onTap: _postingNote || _restoringRecipient ? null : _pickAddressee,
+        onTap: _pickAddressee,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 40),
           child: Padding(
@@ -796,8 +779,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   Future<void> _send() async {
-    if (_postingNote || _restoringRecipient || !_attachments.checkSendable())
-      return;
+    if (_postingNote || !_attachments.checkSendable()) return;
     if (!kMobile && _voice.isActive) {
       if (_attachments.fileCount >= 8) {
         toast(context, 'Remove a file to add this recording');
@@ -819,43 +801,33 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
     if (!_attachments.checkSendable()) return;
     final body = _attachments.bodyWith(text);
-    if (!_attachments.checkMessage(body)) return;
     final files = _attachments.outgoing();
-    final draft = Draft(text: typed, attachments: _attachments.readyDrafts());
-    final to = addressee;
+    // Keep the draft intact until it is accepted. A second submit must not
+    // clear or restore attachments from the first outstanding send.
     setState(() => _postingNote = true);
-    try {
-      Drafts.instance.save(_kit.draftKey, draft, now: true);
-      final key = await _attempt.begin(draft, to, body, files);
-      if (!mounted) return;
-      final sent = await room.send(
-        to: to == null ? const [] : [to],
-        actorKind: 'human',
-        actorId: 'local',
-        body: body,
-        attachments: files,
-        idempotencyKey: key,
-      );
-      if (sent == null) {
-        if (mounted && room.error != null)
-          toast(context, room.error!, danger: true);
-        return;
-      }
-      if (!mounted) return;
+    final to = addressee;
+    final sent = await room.send(
+      to: to == null ? const [] : [to],
+      actorKind: 'human',
+      actorId: 'local',
+      body: body,
+      attachments: files,
+      // Stable per attempt so a retried send cannot double-post.
+      idempotencyKey:
+          'task-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    if (!mounted) return;
+    setState(() => _postingNote = false);
+    if (sent == null) {
+      if (room.error != null) toast(context, room.error!, danger: true);
+    } else {
       // Keep anything typed while it was on its way.
-      if (_composer.text.startsWith(typed)) {
-        _composer.text = _composer.text.substring(typed.length);
-      }
+      final now = _composer.text;
+      now.startsWith(typed)
+          ? _composer.text = now.substring(typed.length)
+          : _composer.clear();
       _attachments.clear();
-      addressee = null;
-      Drafts.instance.save(_kit.draftKey,
-          Draft(text: _composer.text, attachments: _attachments.readyDrafts()),
-          now: true);
-      await _attempt.accepted(key);
-    } catch (error) {
-      if (mounted) toast(context, thrownText(error), danger: true);
-    } finally {
-      if (mounted) setState(() => _postingNote = false);
+      setState(() => addressee = null);
     }
   }
 
@@ -1290,35 +1262,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           itemBuilder: (_, i) {
             final e = events[i];
             final mine = e.actorKind == 'human';
-            if (e.payload['meta'] case List(isNotEmpty: true)) {
-              final verdict = _verdictLine(e);
-              final message = ChatMessageWithAttachments(
-                client: widget.client,
-                body: verdict ?? e.body,
-                mine: mine,
-                attachments: e.payload['attachments'],
-                meta: e.payload['meta'],
-                eventId: e.eventId,
-              );
-              return Padding(
-                padding: EdgeInsets.only(bottom: S.of(18)),
-                child: Column(
-                    crossAxisAlignment: mine
-                        ? CrossAxisAlignment.end
-                        : CrossAxisAlignment.start,
-                    children: [
-                      if (!mine && verdict == null) ...[
-                        Row(children: [
-                          AgentMochi(_speakerId(e), size: 18),
-                          SizedBox(width: S.s8),
-                          _speaker(e, 13)
-                        ]),
-                        SizedBox(height: S.s6),
-                      ],
-                      mine ? _addressed(e, message) : message,
-                    ]),
-              );
-            }
             final raw = e.payload['body']?.toString() ?? '';
             final body = hideAttachmentMarkers(raw).trim();
             final field = e.payload['attachments'];
@@ -1408,7 +1351,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Widget _attachButton() => Builder(
         builder: (anchor) => ComposerIconButton('plus',
-            tooltip: 'Attach', target: 48, onTap: () {
+            tooltip: 'Attach', target: 36, onTap: () {
           if (!_postingNote) {
             unawaited(_attachments.pickFromSheet(context, anchor: anchor));
           }
@@ -1425,7 +1368,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               IgnorePointer(
                 ignoring: _postingNote,
                 child: _attachments.buildBar(context,
-                    input: _composer, onInsertText: _kit.putBackText),
+                    onInsertText: _kit.putBackText),
               ),
               row,
             ]);

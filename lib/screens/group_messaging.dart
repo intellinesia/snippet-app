@@ -20,7 +20,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../chat/message_items.dart' show visibleMessageWords;
-import '../composer/message_item_section.dart';
+import '../composer/message_item_strip.dart';
 import '../open_threads/open_thread.dart' show RequestKeys;
 import '../open_threads/track_message.dart';
 import '../chat/choices.dart';
@@ -1142,6 +1142,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
 
   late final ComposerAttachmentController _attachments =
       ComposerAttachmentController(
+        takesItems: true,
     client: widget.client,
     onToast: (msg, {bool danger = false}) {
       if (mounted) toast(context, msg, danger: danger);
@@ -1719,7 +1720,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         _attachments.bodyWith(typed),
       ].join('\n\n');
       if (!_attachments.checkMessage(body)) return;
-      final files = _attachments.outgoing();
+      final files = _attachments.outgoing(body);
       final mentions = extractGroupMentions(_input.text, _mentionIds);
       failBody = body;
       failMentions = mentions.isEmpty ? null : mentions;
@@ -2538,9 +2539,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           children: [
             if (stamp != null) _dayDivider(stamp),
             GroupNotice(
-              client: widget.client,
-              meta: e.payload['meta'],
-              eventId: e.eventId,
               text: sys,
               handoffBrief: groupHandoffBrief(e),
               kind: kind,
