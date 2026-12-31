@@ -320,6 +320,10 @@ void main() {
           reason: 'the working mark leaves the box edge in $name');
       expect(x(find.byKey(const ValueKey('live-line-words'))),
           closeTo(grid.afterIcon, 0.5));
+      // The approval's mark is the same still mark, on the box edge.
+      final ask = find.byKey(const ValueKey('work-mark-waiting'));
+      expect(ask, findsOneWidget);
+      expect(x(ask), closeTo(grid.iconStart, 0.5));
       // Icons: on the message box's edge, before their words.
       for (final icon in ['info', 'volume', 'file-diff']) {
         final f = find.byWidgetPredicate((w) => w is AppIcon && w.name == icon);
@@ -327,13 +331,39 @@ void main() {
         expect(cx(f), closeTo(grid.icon, 0.5),
             reason: '$icon off the icon line in $name');
       }
-      // Right edge: the agent's rows end where its bubbles may, and the
-      // round icons sit beyond, beside the message, at the column's edge.
+      // Right edge: every row's right side ends on the message box's right
+      // edge, where a bubble's round icons and count end: a row's time, its
+      // chevron, its count and its buttons. Nothing runs past it.
       final right = grid.right(_width);
       for (final key in ['row-note', 'row-woke', 'row-aloud', 'row-lane']) {
         expect(t.getTopRight(find.byKey(ValueKey(key))).dx - left,
-            lessThanOrEqualTo(right + 0.5),
-            reason: '$key runs past the agent\u2019s right edge in $name');
+            lessThanOrEqualTo(_width + 0.5),
+            reason: '$key runs past the box\u2019s right edge in $name');
+      }
+      for (final (what, f) in [
+        ('the wake\u2019s time', find.text('Thu 14:43')),
+        ('Deny', find.text('Deny')),
+        ('the lane\u2019s chevron',
+            find.descendant(
+                of: find.byKey(const ValueKey('row-lane')),
+                matching: find.byWidgetPredicate(
+                    (w) => w is AppIcon && w.name.contains('chevron')))),
+      ]) {
+        expect(f, findsWidgets, reason: what);
+        final r = t.getRect(f.last).right - left;
+        // Text ends on the edge; a button's or an icon's box may hold its
+        // own few points of padding inside it.
+        expect(r, closeTo(_width, what == 'Deny' ? 14 : 6),
+            reason: '$what is off the box\u2019s right edge in $name');
+      }
+      for (final e in find
+          .descendant(of: find.byKey(origin), matching: find.byType(RichText))
+          .evaluate()) {
+        final b = e.renderObject;
+        if (b is! RenderBox || !b.hasSize || b.size.isEmpty) continue;
+        expect(b.localToGlobal(Offset(b.size.width, 0)).dx - left,
+            lessThanOrEqualTo(_width + 0.5),
+            reason: '"${(e.widget as RichText).text.toPlainText()}" runs past the right edge in $name');
       }
       final marks = t.getRect(find.byKey(const ValueKey('marks')));
       expect(marks.right - left, closeTo(_width, 0.5), reason: 'marks edge');

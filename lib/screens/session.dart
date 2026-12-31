@@ -70,7 +70,7 @@ import '../composer/desk_plus_menu.dart';
 import '../composer/desktop_composer.dart' show DeskModelChip;
 import 'inference_profile_editor.dart';
 import '../approval_answers.dart';
-import '../desk/work_mark.dart' show WorkMark, kWorkMark;
+import '../desk/work_mark.dart' show WorkMark, WorkState, kWorkMark;
 import '../desk/approval_card.dart';
 import '../desk/escape_closes.dart';
 import '../desk/desk_list.dart' show DeskRetry;

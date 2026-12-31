@@ -289,8 +289,11 @@ class _RenderGridPad extends RenderProxyBox {
       (child?.getMaxIntrinsicHeight(width) ?? 0) + _padding.vertical;
 }
 
-/// An agent's row that is not a bubble (a note, an ask, a lane, a file)
-/// ends on the same right edge as the agent's bubbles: [TranscriptGrid.right].
+/// An agent's row that is not a bubble (a note, an ask, a lane, a file):
+/// its right side ends on the message box's right edge, where a bubble's
+/// round icons and count end, so a row's time, chevron, count and buttons
+/// line up with them. Only a bubble's own words stop sooner, at
+/// [TranscriptGrid.right], to stay readable and leave room for its icons.
 class AgentEdge extends StatelessWidget {
   const AgentEdge({super.key, required this.child});
   final Widget child;
@@ -302,18 +305,7 @@ class AgentEdge extends StatelessWidget {
           : TranscriptGrid.of(context).right(width);
 
   @override
-  Widget build(BuildContext context) {
-    if (context.dependOnInheritedWidgetOfExactType<_AgentEdged>() != null) {
-      return child;
-    }
-    return LayoutBuilder(builder: (context, box) {
-      final w = box.maxWidth;
-      final cut = w.isFinite ? w - TranscriptGrid.of(context).right(w) : 0.0;
-      return Padding(
-          padding: EdgeInsets.only(right: math.max(0, cut)),
-          child: _AgentEdged(child: child));
-    });
-  }
+  Widget build(BuildContext context) => _AgentEdged(child: child);
 }
 
 class _AgentEdged extends InheritedWidget {

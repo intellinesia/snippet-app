@@ -1,4 +1,5 @@
 import 'reader/density.dart';
+import 'work_mark.dart' show WorkMark, WorkState, kWorkMark;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -369,15 +370,10 @@ class _ApprovalCardState extends State<ApprovalCard>
                 padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconStart),
                 child: Row(children: [
                   SizedBox(
-                    width: 16,
+                    width: kWorkMark,
                     height: 18,
-                    child: Center(
-                      child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                              color: Desk.needsLabel, shape: BoxShape.circle)),
-                    ),
+                    // The still mark for "waiting on you", on the box edge.
+                    child: Center(child: WorkMark(state: WorkState.waiting)),
                   ),
                   const SizedBox(width: kInlineIconGap),
                   Expanded(
@@ -493,16 +489,11 @@ class _ApprovalCardState extends State<ApprovalCard>
                 Row(children: [
                   // The dot sits where a step's icon does.
                   SizedBox(
-                    width: 16,
+                    width: kWorkMark,
+                    // The still mark for "waiting on you", on the box edge.
                     child: Center(
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                            color: gone ? AppColors.fg3 : Desk.needsLabel,
-                            shape: BoxShape.circle),
-                      ),
-                    ),
+                        child: WorkMark(
+                            state: gone ? WorkState.stopped : WorkState.waiting)),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
