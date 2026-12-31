@@ -39,6 +39,7 @@ bool _isGitToolName(String tool) =>
 
 /// Lucide-ish glyph name for a tool (resolved via [iconFor]).
 String toolIcon(String tool) {
+  if (tool.startsWith(kQuietStepPrefix)) return quietStepIcon(tool);
   final base = toolBaseName(tool);
   return switch (base) {
     'change_files' => 'edit',

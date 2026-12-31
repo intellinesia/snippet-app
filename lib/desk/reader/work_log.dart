@@ -224,6 +224,15 @@ List<WorkRow> _rowsOf(String id, ToolStep s, WorkState state) {
 }
 
 Iterable<WorkRow> _makeRows(String id, ToolStep s, WorkState state) sync* {
+  if (isQuietStep(s)) {
+    yield WorkRow(
+        id: id,
+        state: WorkState.done,
+        icon: quietStepIcon(s.tool),
+        verb: '${(s.args as Map?)?['text'] ?? ''}',
+        step: s);
+    return;
+  }
   final name = toolBaseName(s.tool);
   final args = s.args is Map ? s.args as Map : const {};
   final took = stepTook(s);
@@ -721,6 +730,7 @@ class _Line extends StatelessWidget {
 const _scriptTools = {'code_run', 'code_resume'};
 
 String _iconOf(String name) => switch (name) {
+      _ when name.startsWith(kQuietStepPrefix) => quietStepIcon(name),
       'bash' => 'terminal',
       'change_files' => 'edit',
       'web' || 'web_read' || 'web_search' => 'globe',

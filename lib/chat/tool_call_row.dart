@@ -308,10 +308,13 @@ String toolGroupSummary(List<ToolStep> all,
       .length;
   final edits =
       steps.where((s) => toolBaseName(s.tool) == 'change_files').length;
-  final other = steps.length - commands - reads - searches - edits;
+  // Lane notes, model switches and system notes shown among the tools.
+  final updates = steps.where(isQuietStep).length;
+  final other = steps.length - commands - reads - searches - edits - updates;
   String plural(int n, String one, String many) =>
       n == 1 && article ? 'a $one' : '$n ${n == 1 ? one : many}';
   String kindOf(ToolStep s) => switch (toolBaseName(s.tool)) {
+        _ when isQuietStep(s) => 'update',
         'bash' => 'cmd',
         'change_files' => 'edit',
         'read_file' || 'view_file' || 'list_dir' || 'view_image' => 'read',
@@ -339,11 +342,12 @@ String toolGroupSummary(List<ToolStep> all,
     if (other > 0)
       'other':
           '${running ? 'Using' : 'Used'} ${plural(other, 'tool', 'tools')}',
+    if (updates > 0) 'update': '$updates ${updates == 1 ? 'update' : 'updates'}',
   };
   // The phone sentence follows the order the work happened in.
   final order = article
       ? <String>{for (final s in steps) kindOf(s)}.toList()
-      : const ['cmd', 'edit', 'read', 'search', 'other'];
+      : const ['cmd', 'edit', 'read', 'search', 'other', 'update'];
   final parts = <String>[
     for (final k in order)
       if (byKind[k] != null) byKind[k]!,

@@ -568,14 +568,16 @@ class _RailStep extends StatelessWidget {
     }
     final image = _railImage(context, step);
     final saved = isOutputSavedNotice(step) ? _stepSub(step, '') : null;
+    // A lane's note, a switch or a system note is its words: nothing to open.
+    final quiet = isQuietStep(step);
     final rail = AppColors.fg1.withValues(alpha: 0.09);
     return Semantics(
-      button: true,
+      button: !quiet,
       label: [stepTitle(step), if (note != null) note].join(', '),
       excludeSemantics: true,
       child: TapDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: quiet ? null : onTap,
         child: IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SizedBox(
@@ -610,7 +612,7 @@ class _RailStep extends StatelessWidget {
                             child: Row(children: [
                               Flexible(
                                 child: Text(stepTitle(step),
-                                    maxLines: edit ? 1 : 2,
+                                    maxLines: edit ? 1 : (quiet ? 4 : 2),
                                     overflow: TextOverflow.ellipsis,
                                     style: sans(16,
                                         height: 1.35, color: AppColors.fg1)),
@@ -633,13 +635,15 @@ class _RailStep extends StatelessWidget {
                                         sans(15, height: 1.43, tabular: true)),
                             ]),
                           ),
-                          const SizedBox(width: 10),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: AppIcon('chevron-right',
-                                key: const ValueKey('rail-step-chevron'),
-                                size: 16, color: AppColors.fg3),
-                          ),
+                          if (!quiet) ...[
+                            const SizedBox(width: 10),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: AppIcon('chevron-right',
+                                  key: const ValueKey('rail-step-chevron'),
+                                  size: 16, color: AppColors.fg3),
+                            ),
+                          ],
                         ]),
                     if (note != null)
                       Padding(

@@ -242,6 +242,25 @@ bool isOutputSavedNotice(ToolStep step) =>
 String? outputSavedPath(ToolStep step) =>
     _outputSavedPath.firstMatch(_outputNoticeText(step))?.group(1);
 
+/// A quiet row of a session shown among the tools in a message's marks: a
+/// lane's note, a model switch, a system note. Its words are its whole row.
+const kQuietStepPrefix = 'snippet_quiet_';
+
+ToolStep quietStep(String kind, String text) => ToolStep(
+    tool: '$kQuietStepPrefix$kind',
+    args: {'text': text},
+    result: const {'data': <String, Object?>{}});
+
+bool isQuietStep(ToolStep s) => s.tool.startsWith(kQuietStepPrefix);
+
+/// The glyph of a quiet step's kind.
+String quietStepIcon(String tool) => switch (tool.substring(
+        tool.startsWith(kQuietStepPrefix) ? kQuietStepPrefix.length : 0)) {
+      'lane' => 'layers',
+      'switch' => 'repeat',
+      _ => 'info',
+    };
+
 String toolBaseName(String tool) => tool.startsWith('mcp__')
     ? tool.substring(tool.lastIndexOf('__') + 2)
     : tool;
@@ -352,6 +371,9 @@ bool titleGivesInput(String title, String input) {
 
 (String, String) toolSentenceParts(ToolStep step, {bool? running}) {
   if (step.skipped) return (skippedTitle(step), '');
+  if (isQuietStep(step)) {
+    return ('${(step.args as Map?)?['text'] ?? ''}', '');
+  }
   final isRunning = running ?? step.running;
   final name = toolBaseName(step.tool);
   if (name == 'change_files') return _changeParts(step, isRunning);

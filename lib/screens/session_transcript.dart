@@ -111,10 +111,17 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         // By the answer to it, past a run between; else the message before.
         var at = j;
         if (at < items.length && items[at] is ToolRunItem) at++;
+        final before = i >= 1 ? items[i - 1] : null;
         if (host(at)) {
           notesAt[items[at].key] = group;
         } else if (host(i - 1)) {
           notesAt[items[i - 1].key] = group;
+        } else if (before is AgentReplyItem &&
+            !before.quiet &&
+            notesAt.containsKey(before.key)) {
+          // Notes after a message that already holds some, in the same
+          // turn, join them: one count by the message, not a row of its own.
+          notesAt[before.key] = [...notesAt[before.key]!, ...group];
         } else if (i >= 2 && items[i - 1] is ToolRunItem && host(i - 2)) {
           notesAt[items[i - 2].key] = group;
         } else {
@@ -208,21 +215,70 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         }
       }
     }
-    // Several lanes' quiet notes in a row fold into one line.
-    final laneAt = <String, List<LaneThreadItem>>{};
+    // Quiet rows between two messages (lane notes, model switches, system
+    // notes, loose tools) join the round marks of the agent's message just
+    // before them, or else the one just after, in one count. A lane that
+    // asks or failed keeps its own line.
+    final extraSteps = <String, List<ToolStep>>{};
     {
-      List<LaneThreadItem>? run;
+      String? host;
+      final pending = <TranscriptItem>[];
+      void attach(String to, TranscriptItem m) {
+        final group = groupAlone.remove(m.key);
+        final notes = notesAlone.remove(m.key);
+        beside.add(m.key);
+        if (!kMobile && kStepsRight && kNotesRight) {
+          final g = groupAt[to] ??= [if (ledTo.remove(to) case final r?) r];
+          if (group != null) {
+            g.addAll(group);
+          } else {
+            g.add(m);
+          }
+          return;
+        }
+        if (m is ToolRunItem) {
+          (extraSteps[to] ??= []).addAll(m.steps);
+        } else if (notes != null) {
+          (notesAt[to] ??= []).addAll(notes);
+        } else if (_quietStepOf(m) case final q?) {
+          (extraSteps[to] ??= []).add(q);
+        }
+      }
+
+      // Desktop: a message's marks are one group from the start, so they
+      // keep their place, and stay open, as quiet rows join them.
+      if (!kMobile && kStepsRight && kNotesRight && kGlassSteps) {
+        for (final e in ledTo.entries.toList()) {
+          groupAt.putIfAbsent(e.key, () => [e.value]);
+          ledTo.remove(e.key);
+        }
+      }
       for (final item in view.items) {
-        if (beside.contains(item.key)) continue;
-        if (!_quietLane(item)) {
-          run = null;
+        final head = groupAlone.containsKey(item.key) ||
+            notesAlone.containsKey(item.key);
+        if (beside.contains(item.key) && !head) continue;
+        if (item is AgentReplyItem && !item.quiet) {
+          host = item.key;
+          for (final m in pending) {
+            attach(item.key, m);
+          }
+          pending.clear();
           continue;
         }
-        (run ??= laneAt[item.key] = []).add(item as LaneThreadItem);
-      }
-      laneAt.removeWhere((_, r) => r.length < 2);
-      for (final r in laneAt.values) {
-        beside.addAll(r.skip(1).map((e) => e.key));
+        if (item is UserTurnItem || item is DayItem) {
+          host = null;
+          pending.clear();
+          continue;
+        }
+        final meta = head ||
+            _quietStepOf(item) != null ||
+            (kMobile && item is ToolRunItem && _tagged(item));
+        if (!meta) continue;
+        if (host != null) {
+          attach(host, item);
+        } else {
+          pending.add(item);
+        }
       }
     }
     // The row before, for the gap above each row: three gaps, everywhere.
@@ -238,21 +294,6 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
     for (final item in view.items) {
       if (beside.contains(item.key)) continue;
-      if (laneAt[item.key] case final lanes?) {
-        out.add(KeyedSubtree(
-          key: ValueKey(item.key),
-          child: Padding(
-            padding: EdgeInsets.only(top: gapTo(RowKind.quiet)),
-            child: LaneNotesFold(
-              updates: lanes.fold(0, (n, l) => n + math.max(1, l.notes.length)),
-              lanes: {for (final l in lanes) l.laneId}.length,
-              lines: [for (final l in lanes) _laneCard(l, inFold: true)],
-            ),
-          ),
-        ));
-        before = item;
-        continue;
-      }
       if (stackAt[item.key] case final stack?) {
         out.add(KeyedSubtree(
             key: ValueKey(item.key),
@@ -305,13 +346,17 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       // line of marks under it, on the chat's right edge.
       final phoneRun = kMobile ? ledTo[item.key] : null;
       final phoneNotes = kMobile ? notesAt[item.key] : null;
-      if (phoneRun != null || phoneNotes != null) {
+      final phoneMore = kMobile ? extraSteps[item.key] : null;
+      if (phoneRun != null || phoneNotes != null || phoneMore != null) {
         out.add(KeyedSubtree(
           key: ValueKey(item.key),
           child: Padding(
             padding: EdgeInsets.only(top: gapTo(_kindOf(item))),
             child: Builder(builder: (ctx) {
-              final steps = phoneRun?.steps ?? const <ToolStep>[];
+              final steps = [
+                ...?phoneRun?.steps,
+                ...?phoneMore,
+              ];
               final notes = phoneNotes ?? const <AgentNote>[];
               final tag = PhoneRunTag(
                   steps: steps,
@@ -845,6 +890,26 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
     );
   }
 
+  /// A quiet row that can sit among a message's marks, as a step of its
+  /// own: a lane's note that asks nothing, a model switch, a system note.
+  ToolStep? _quietStepOf(TranscriptItem item) => switch (item) {
+        LaneThreadItem l when _quietLane(l) => quietStep(
+            'lane',
+            l.notes.isEmpty || l.notes.last.body.trim().isEmpty
+                ? l.title
+                : '${l.title}: ${l.notes.last.body.trim().split('\n').first}'),
+        SignalItem(:final kind, :final event)
+            when kind == SignalKind.profileSwitched =>
+          quietStep(
+              'switch',
+              '${prettyProfile(_s(event['from']))} hit its limit'
+                  ' \u00b7 now on ${prettyProfile(_s(event['to']))}'),
+        NoticeItem(:final error, :final text) when !error =>
+          quietStep('note', text),
+        SystemLineItem(:final step) => quietStep('note', step),
+        _ => null,
+      };
+
   /// What another agent said, or this one sent: as a note, else null.
   AgentNote? _noteOf(TranscriptItem item) => switch (item) {
         AgentMessageItem(:final agentId, :final body, :final outbound)
@@ -944,14 +1009,16 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         steps.addAll(item.steps);
       } else if (_noteOf(item) case final n?) {
         notes.add((steps.length, n));
+      } else if (_quietStepOf(item) case final q?) {
+        steps.add(q);
       }
     }
     // With faces, messages alone keep their own tag of faces; without, they
     // are circles like the steps, on the same tag.
-    if (runs.isEmpty && ChatFaces.of(context)) {
+    if (steps.isEmpty && ChatFaces.of(context)) {
       return _noteTag([for (final (_, n) in notes) n]);
     }
-    if (runs.isEmpty) {
+    if (steps.isEmpty) {
       return RunTag(
           key: ValueKey('group-${group.first.key}'),
           steps: const [],
@@ -960,22 +1027,29 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
           run: group.first.key,
           onTap: () {});
     }
-    if (notes.isEmpty && runs.length == 1) {
-      return _runTag(runs.single, stopped: runs.single.stopped);
+    // One key for the marks, whatever joins them, so an open list stays
+    // open as rows arrive.
+    final key = ValueKey('group-${group.first.key}');
+    if (notes.isEmpty &&
+        runs.length == 1 &&
+        steps.length == runs.single.steps.length) {
+      return KeyedSubtree(
+          key: key, child: _runTag(runs.single, stopped: runs.single.stopped));
     }
     var took = Duration.zero;
     for (final r in runs) {
       took += r.took ?? Duration.zero;
     }
-    return RunTag(
-        key: ValueKey('group-${group.first.key}'),
+    return KeyedSubtree(
+        key: key,
+        child: RunTag(
         steps: steps,
         notes: notes,
         open: false,
-        run: runs.first.key,
-        stopped: runs.last.stopped,
+        run: runs.isEmpty ? group.first.key : runs.first.key,
+        stopped: runs.isNotEmpty && runs.last.stopped,
         took: took == Duration.zero ? null : took,
-        onTap: () {});
+        onTap: () {}));
   }
 
   /// The live line for a group with a run under way: the run's step now
@@ -988,6 +1062,8 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
         steps.addAll(item.steps);
       } else if (_noteOf(item) case final n?) {
         notes.add((steps.length, n));
+      } else if (_quietStepOf(item) case final q?) {
+        steps.add(q);
       }
     }
     ensureAgentNames(widget.client);
