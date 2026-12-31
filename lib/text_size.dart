@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'desk/desk_layout.dart' show kMacLightsCentre;
 import 'macos_system.dart';
 import 'platform.dart';
 
@@ -71,7 +72,7 @@ class TextSizeScope extends StatelessWidget {
         // Always wrapped, so a size change never remounts the app below.
         final mq = MediaQuery.of(context);
         final effective = mq.textScaler.scale(1) * scale;
-        if (kMacOS) MacOSSystem.syncTitlebarHeight(52);
+        if (kMacOS) MacOSSystem.syncTitlebarHeight(kMacLightsCentre * 2);
         return MediaQuery(
           data: mq.copyWith(textScaler: TextScaler.linear(effective)),
           child: child!,
