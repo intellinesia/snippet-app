@@ -128,11 +128,8 @@ void main() {
       _lane('b', 'Parity: tools pages', 'running'),
     ]);
 
-    // Three quiet lane rows in a row fold into one line.
-    expect(find.text('5 updates from 2 lanes'), findsOneWidget);
-    expect(find.byType(LaneMessageCard), findsNothing);
-    await t.tap(find.text('5 updates from 2 lanes'));
-    await t.pumpAndSettle();
+    // With no message of the agent's in the turn to hold them, the lanes
+    // keep their own quiet lines.
     expect(find.byType(LaneMessageCard), findsNWidgets(3));
     // The tools lane's three notes are one line, showing the newest.
     expect(find.textContaining('Terminals rendered directly.', findRichText: true), findsOneWidget);
