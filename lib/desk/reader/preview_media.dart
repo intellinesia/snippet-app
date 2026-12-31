@@ -128,6 +128,161 @@ class _PdfFirstPageCoverState extends State<PdfFirstPageCover> {
       );
 }
 
+/// Whether a file is a PDF, by its name.
+bool isPdfName(String name) => name.trim().toLowerCase().endsWith('.pdf');
+
+/// A PDF's first page whose address has to be looked up first, as a file
+/// sent with a message is: the page's shape from the start, the same
+/// loading sheet while it is found, and its icon tile when it can't be.
+class FoundPdfCover extends StatefulWidget {
+  const FoundPdfCover(
+      {super.key,
+      required this.uri,
+      required this.onSize,
+      required this.onLost,
+      this.width = 640});
+  final Future<Uri?> uri;
+  final ValueChanged<Size> onSize;
+  final VoidCallback onLost;
+  final int width;
+
+  @override
+  State<FoundPdfCover> createState() => _FoundPdfCoverState();
+}
+
+class _FoundPdfCoverState extends State<FoundPdfCover> {
+  Uri? _uri;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.onSize(kPdfPageShape);
+    widget.uri.then((uri) {
+      if (!mounted) return;
+      if (uri == null) return widget.onLost();
+      setState(() => _uri = uri);
+    }, onError: (_) {
+      if (mounted) widget.onLost();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = _uri;
+    if (uri == null) {
+      return ColoredBox(
+          key: const ValueKey('pdf-loading'),
+          color: AppColors.surface2,
+          child: Center(child: Spinner(size: 16)));
+    }
+    return PdfFirstPageCover(
+        uri: uri,
+        width: widget.width,
+        onSize: widget.onSize,
+        onLost: widget.onLost);
+  }
+}
+
+/// Draws the first page of a PDF on this device [width] pixels wide, for a
+/// file still in the message box. Null when it is locked or broken.
+typedef LocalPdfFirstPage = Future<ui.Image?> Function(
+    {String? path, Uint8List? bytes, required int width});
+
+@visibleForTesting
+LocalPdfFirstPage localPdfFirstPage = _pdfrxLocalFirstPage;
+
+Future<ui.Image?> _pdfrxLocalFirstPage(
+    {String? path, Uint8List? bytes, required int width}) async {
+  PdfDocument? doc;
+  try {
+    final open = path != null
+        ? PdfDocument.openFile(path,
+            firstAttemptByEmptyPassword: true, passwordProvider: null)
+        : PdfDocument.openData(bytes!,
+            firstAttemptByEmptyPassword: true, passwordProvider: null);
+    doc = await open.timeout(const Duration(seconds: 10));
+    if (doc.pages.isEmpty) return null;
+    final page = doc.pages.first;
+    final scale = width / page.width;
+    final img = await page.render(
+        fullWidth: width.toDouble(),
+        fullHeight: page.height * scale,
+        backgroundColor: 0xFFFFFFFF);
+    if (img == null) return null;
+    final out = await img.createImage();
+    img.dispose();
+    return out;
+  } catch (_) {
+    return null;
+  } finally {
+    await doc?.dispose();
+  }
+}
+
+final _localPdfPages = <String, Future<ui.Image?>>{};
+
+/// The first page of a PDF in the message box, small, from the start of the
+/// page; until it draws, and when it can't, [fallback].
+class LocalPdfThumb extends StatefulWidget {
+  const LocalPdfThumb(
+      {super.key,
+      this.path,
+      this.bytes,
+      required this.width,
+      required this.fallback});
+  final String? path;
+  final Uint8List? bytes;
+  final int width;
+  final Widget fallback;
+
+  @override
+  State<LocalPdfThumb> createState() => _LocalPdfThumbState();
+}
+
+class _LocalPdfThumbState extends State<LocalPdfThumb> {
+  late final Future<ui.Image?> _page;
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.path;
+    final key = path != null
+        ? '$path@${widget.width}'
+        : 'bytes:${identityHashCode(widget.bytes)}:${widget.bytes?.length}@${widget.width}';
+    _page = _localPdfPages.putIfAbsent(
+        key,
+        () => localPdfFirstPage(
+            path: path, bytes: widget.bytes, width: widget.width));
+    _page.then((img) {
+      if (img == null) _localPdfPages.remove(key);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ui.Image?>(
+        future: _page,
+        builder: (context, snap) {
+          final img = snap.data;
+          if (img == null) return widget.fallback;
+          return ColoredBox(
+            color: Colors.white,
+            child: RawImage(
+              key: const ValueKey('pdf-thumb'),
+              image: img,
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+              width: double.infinity,
+              height: double.infinity,
+            ),
+          );
+        },
+      );
+}
+
+/// Forgets the message box's first pages drawn so far.
+@visibleForTesting
+void resetLocalPdfPages() => _localPdfPages.clear();
+
 /// Whether a file named [entry] is a video.
 bool isVideoEntry(String entry) =>
     mediaKindOf(entry) == MediaKind.video ||

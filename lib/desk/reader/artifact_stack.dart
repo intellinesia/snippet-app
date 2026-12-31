@@ -19,6 +19,17 @@ import 'picture_stack.dart';
 import 'preview_fit.dart';
 import 'preview_media.dart';
 
+/// Where a PDF in the stack that is not an artifact is read from. Without
+/// one, a file on the machine is read from its path.
+typedef PdfAt = Future<Uri?> Function(StackItem item);
+
+/// A file in a stack that is a PDF, by its path or its name.
+bool _isPdfFile(StackItem item) =>
+    isPdfName(item.path) || isPdfName(item.caption);
+
+Future<Uri?> _pdfUri(DaemonClient client, PdfAt? at, StackItem item) =>
+    at?.call(item) ?? Future.value(Uri.parse(client.fileUrl(item.path)));
+
 /// An artifact an agent shared, as the stack needs it.
 typedef StackArtifact = ({
   String session,
@@ -148,9 +159,13 @@ class ArtifactStack extends StatefulWidget {
     required this.artifacts,
     required this.onOpenFile,
     this.onDownload,
+    this.pdfAt,
   });
 
   final DaemonClient client;
+
+  /// Where a PDF that is not an artifact is read from.
+  final PdfAt? pdfAt;
 
   /// Everything in order: artifacts by [stackItemOf], files by their path.
   final List<StackItem> items;
@@ -251,6 +266,12 @@ class _ArtifactStackState extends State<ArtifactStack> {
     _soon(this, () => setState(() {}));
   }
 
+  /// Each PDF file's address, looked up once.
+  final _pdfs = <String, Future<Uri?>>{};
+
+  bool _pdfFile(StackItem item) =>
+      _isPdfFile(item) && !_noPreview.contains(item.path);
+
   @override
   Widget build(BuildContext context) {
     if (widget.items case [final item] when _plain(item)) {
@@ -278,7 +299,10 @@ class _ArtifactStackState extends State<ArtifactStack> {
             // with nothing to show keeps its name.
             picture: (item) {
               final a = widget.artifacts[item.path];
-              if (a == null) return mediaKindOf(item.path) == MediaKind.image;
+              if (a == null) {
+                return mediaKindOf(item.path) == MediaKind.image ||
+                    _pdfFile(item);
+              }
               return !_plain(item);
             },
             // Pictures sit in a light print frame; pages, documents and
@@ -302,7 +326,18 @@ class _ArtifactStackState extends State<ArtifactStack> {
                   },
             cover: (item, small, onSize) {
               final a = widget.artifacts[item.path];
-              if (a == null) return null;
+              if (a == null) {
+                // A PDF file shows its first page, as a PDF artifact does;
+                // a locked or broken one keeps its sheet.
+                if (!_pdfFile(item)) return null;
+                return FoundPdfCover(
+                    key: ValueKey('cover ${item.path}'),
+                    uri: _pdfs.putIfAbsent(item.path,
+                        () => _pdfUri(widget.client, widget.pdfAt, item)),
+                    width: small ? 360 : 720,
+                    onSize: onSize,
+                    onLost: () => _lost(item));
+              }
               if (_plain(item)) {
                 // Among previews it takes the stack's size and shows its kind;
                 // its name is under the stack.
@@ -854,10 +889,14 @@ class PhoneArtifactRow extends StatefulWidget {
     required this.items,
     required this.artifacts,
     required this.onOpenFile,
+    this.pdfAt,
   });
 
   final DaemonClient client;
   final List<StackItem> items;
+
+  /// Where a PDF that is not an artifact is read from.
+  final PdfAt? pdfAt;
   final Map<String, StackArtifact> artifacts;
   final void Function(StackItem item) onOpenFile;
 
@@ -890,9 +929,17 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
     }
   }
 
+  /// Each PDF file's address, looked up once.
+  final _pdfs = <String, Future<Uri?>>{};
+
+  bool _pdfFile(StackItem item) =>
+      _isPdfFile(item) && !_noPreview.contains(item.path);
+
   bool _plain(StackItem item) {
     final a = widget.artifacts[item.path];
-    if (a == null) return mediaKindOf(item.path) != MediaKind.image;
+    if (a == null) {
+      return mediaKindOf(item.path) != MediaKind.image && !_pdfFile(item);
+    }
     return !_withPreview.contains(effectiveKind(a)) ||
         _noPreview.contains(item.path);
   }
@@ -941,7 +988,18 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
               _PhonePlain(icon: 'image', name: _name(item), kind: 'Picture'),
         );
       }
-      return _PhonePlain(icon: 'file', name: _name(item), kind: 'File');
+      if (_pdfFile(item)) {
+        return FoundPdfCover(
+            key: ValueKey('phone cover ${item.path}'),
+            uri: _pdfs.putIfAbsent(
+                item.path, () => _pdfUri(widget.client, widget.pdfAt, item)),
+            width: small ? 360 : 720,
+            onSize: (s) => _sized(item, s),
+            onLost: () => _lost(item));
+      }
+      return _isPdfFile(item)
+          ? _PhonePlain(icon: 'pdf', name: _name(item), kind: 'PDF')
+          : _PhonePlain(icon: 'file', name: _name(item), kind: 'File');
     }
     if (_plain(item)) {
       return _PhonePlain(
@@ -1013,9 +1071,9 @@ class _PhoneArtifactRowState extends State<PhoneArtifactRow> {
               child: a == null
                   ? QuietTile(
                       nameKey: const ValueKey('plain-name'),
-                      icon: 'file',
+                      icon: _isPdfFile(item) ? 'pdf' : 'file',
                       name: _name(item),
-                      detail: 'File',
+                      detail: _isPdfFile(item) ? 'PDF' : 'File',
                       onTap: () => _open(item))
                   : _PlainTile(artifact: a, onTap: () => _open(item)),
             );

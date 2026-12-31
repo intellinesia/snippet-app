@@ -18,6 +18,7 @@ import '../canvas/canvas_link.dart';
 import '../composer/attachment_hover_preview.dart' show attachmentMetaLine;
 import '../dialog_widgets.dart' show showAppSheet;
 import '../keyboard_moves.dart' show KeyFocusMark;
+import '../desk/reader/preview_media.dart' show isPdfName;
 import '../media_views.dart' show FileChip, MediaKind, VoiceNote, mediaKindOf;
 import '../platform.dart';
 import '../screens/artifact_viewer.dart' show CsvTable;
@@ -27,6 +28,7 @@ import 'brief_disclosure.dart' show CardMarkdownBody;
 import 'chat_style.dart' show kUserBubbleShare;
 import 'desktop_rich_cards.dart' show DesktopRichButton;
 import 'message_items.dart';
+import 'pdf_files.dart';
 import 'quiet_tile.dart';
 
 /// The items one message carries, and where to read them.
@@ -751,25 +753,78 @@ class MessageItemTiles extends StatelessWidget {
                   child: _column(context))))
       : _column(context);
 
-  Widget _column(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment:
-            end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          for (final (i, item)
-              in of(items, filesShown: filesShown).indexed) ...[
-            if (i > 0) const SizedBox(height: 6),
-            if (_card(item, items) case final card?)
-              card
-            else
-              QuietTile(
-                  icon: messageItemIcon(item),
-                  name: messageItemTitle(item),
-                  detail: messageItemKind(item),
-                  onTap: () => unawaited(openMessageItem(context, items, item))),
-          ],
-        ],
-      );
+  Widget _column(BuildContext context) {
+    final shown = of(items, filesShown: filesShown);
+    // Sent PDFs show their first page, together where the first one is.
+    final pdfs = [
+      for (final item in shown)
+        if (_isPdfUpload(item)) item
+    ];
+    final byKey = {for (final item in pdfs) _pdfKey(items, item): item};
+    final parts = <Widget>[];
+    for (final item in shown) {
+      final Widget part;
+      if (_isPdfUpload(item)) {
+        if (item != pdfs.first) continue;
+        part = MessagePdfStack(
+            client: items.client,
+            end: end,
+            items: [
+              for (final e in byKey.entries)
+                (path: e.key, caption: messageItemTitle(e.value))
+            ],
+            pdfAt: (s) => _pdfAddress(items, byKey[s.path]!),
+            onOpen: (s) =>
+                unawaited(openMessageItem(context, items, byKey[s.path]!)));
+      } else if (_card(item, items) case final card?) {
+        part = card;
+      } else {
+        part = QuietTile(
+            icon: messageItemIcon(item),
+            name: messageItemTitle(item),
+            detail: messageItemKind(item),
+            onTap: () => unawaited(openMessageItem(context, items, item)));
+      }
+      if (parts.isNotEmpty) parts.add(const SizedBox(height: 6));
+      parts.add(part);
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment:
+          end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: parts,
+    );
+  }
+}
+
+bool _isPdfUpload(MessageItem item) =>
+    _isUpload(item) && isPdfName(item.title ?? '');
+
+/// A sent PDF's place in its stack: its message, its id, and its name last,
+/// so the stack knows it by its kind.
+String _pdfKey(MessageItems items, MessageItem item) =>
+    'item:${items.ownerId ?? ''}/${item.id}/${messageItemTitle(item)}';
+
+/// Where each sent PDF is kept, asked once for the session.
+final _pdfAddresses = <String, Future<Uri?>>{};
+
+Future<Uri?> _pdfAddress(MessageItems items, MessageItem item) {
+  final owner = items.ownerId ?? '';
+  // Not on the service yet: its tile shows its icon until it is.
+  if (owner.isEmpty || owner.startsWith('local-')) return Future.value(null);
+  final key = '$owner/${item.id}';
+  return _pdfAddresses.putIfAbsent(key, () async {
+    try {
+      final found =
+          await items.client.readMessageItem(owner, item.id, bytes: false);
+      final path = found.path;
+      if (path == null || path.isEmpty) return null;
+      return Uri.parse(items.client.fileUrl(path));
+    } catch (_) {
+      _pdfAddresses.remove(key);
+      return null;
+    }
+  });
 }
 
 /// Text whose words open its items, with the attached ones under it.

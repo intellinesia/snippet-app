@@ -16,8 +16,10 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'chat/desktop_rich_cards.dart';
+import 'chat/pdf_files.dart';
 import 'chat/quiet_tile.dart';
 import 'desk/desk_lines.dart' show DeskAct;
+import 'desk/reader/preview_media.dart' show isPdfName;
 import 'desk/reader/reader_header.dart' show ReaderIconButton;
 import 'gesture_physics.dart';
 import 'platform.dart';
@@ -223,9 +225,20 @@ class SentAttachmentMedia extends StatelessWidget {
       for (final a in items)
         if (a.kind == MediaKind.audio) a
     ];
+    // PDFs show their first page, as an agent's PDF artifacts do.
+    bool pdf(SentAttachment a) =>
+        isPdfName(a.path) || isPdfName(a.name ?? '');
+    final pdfs = [
+      for (final a in items)
+        if (a.kind != MediaKind.image && a.kind != MediaKind.audio && pdf(a))
+          a
+    ];
     final files = [
       for (final a in items)
-        if (a.kind != MediaKind.image && a.kind != MediaKind.audio) a
+        if (a.kind != MediaKind.image &&
+            a.kind != MediaKind.audio &&
+            !pdf(a))
+          a
     ];
     final width = maxWidth ??
         (MediaQuery.sizeOf(context).width - 32).clamp(160.0, 280.0).toDouble();
@@ -238,6 +251,17 @@ class SentAttachmentMedia extends StatelessWidget {
 
     if (images.isNotEmpty) {
       add(ImageGallery(client: client, paths: images, maxWidth: width));
+    }
+    if (pdfs.isNotEmpty) {
+      final names = {for (final a in pdfs) a.path: a.name ?? baseName(a.path)};
+      add(MessagePdfStack(
+          client: client,
+          end: crossAxisAlignment == CrossAxisAlignment.end,
+          items: [
+            for (final a in pdfs) (path: a.path, caption: names[a.path]!)
+          ],
+          onOpen: (item) =>
+              openMedia(context, client, item.path, name: names[item.path])));
     }
     if (files.isNotEmpty) {
       add(SizedBox(
