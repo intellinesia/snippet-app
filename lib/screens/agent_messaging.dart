@@ -1,7 +1,7 @@
 import '../chat/chat_faces.dart';
 import '../desk/reader/picture_stack.dart' show StackItem;
 import '../desk/reader/density.dart'
-    show kTranscriptSide, kTranscriptTop, kTranscriptEnd;
+    show gapAroundCentred, kTranscriptSide, kTranscriptTop, kTranscriptEnd;
 import '../desk/reader/artifact_stack.dart';
 import '../media_views.dart' show openMedia;
 import '../error_text.dart';
@@ -2015,6 +2015,9 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 : !kMobile
                     ? (first ? kBubbleTurnGap : kBubbleRunGap)
                     : (first ? ChatColors.groupGap : ChatColors.runGap);
+            // A picture or preview in the middle keeps clear room around it.
+            final gap = gapAroundCentred(topGap,
+                row: cards[ev], above: at > 0 ? cards[items[at - 1].event] : null);
             final message = _messageRow(
               item,
               card: cards[ev],
@@ -2042,7 +2045,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                       _bottom.stickToBottom &&
                       !(kMobile && _sendInIds.contains(rowId)),
                   child: Padding(
-                    padding: EdgeInsets.only(top: topGap),
+                    padding: EdgeInsets.only(top: at == 0 ? 0 : gap),
                     child: unreadHere
                         ? Column(
                             mainAxisSize: MainAxisSize.min,

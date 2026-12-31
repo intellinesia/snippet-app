@@ -175,6 +175,23 @@ double phoneEdge(RowKind? kind) => switch (kind) {
 /// area around them.
 const double kQuietPhoneRow = 20 + 2 * kQuietTapPad;
 
+/// Something that sits in the middle of a chat on its own, such as a
+/// picture, a stack of previews with its arrows, a video or an artifact's
+/// preview. The rows around it keep at least [kCentredGap] from it.
+abstract interface class CentredPiece {}
+
+/// The clear room above and below a [CentredPiece]: the gap between
+/// separate messages, so it never reads as part of the bubble beside it.
+const double kCentredGap = kGapMedium;
+
+/// The gap above a chat row, widened to [kCentredGap] where the row or the
+/// one above it is a [CentredPiece]. A gap that is already wider stays, so
+/// the room is never doubled at the start or end of a message.
+double gapAroundCentred(double gap, {required Object? row, Object? above}) =>
+    row is CentredPiece || above is CentredPiece
+        ? math.max(gap, kCentredGap)
+        : gap;
+
 double rowGap(RowKind? before, RowKind kind) {
   if (before == null) return 0;
   if (before == RowKind.day || kind == RowKind.day) return kGapMedium;

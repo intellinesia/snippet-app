@@ -1,7 +1,7 @@
 import '../error_text.dart';
 import '../desk/reader/picture_stack.dart' show StackItem;
 import '../desk/reader/density.dart'
-    show kTranscriptSide, kTranscriptTop, kTranscriptEnd;
+    show gapAroundCentred, kTranscriptSide, kTranscriptTop, kTranscriptEnd;
 import '../desk/reader/artifact_stack.dart' show ArtifactStack, PhoneArtifactRow;
 import '../media_views.dart' show openMedia;
 import '../chat/desk_reply_box.dart';
@@ -2359,6 +2359,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 byId: byId,
                 prevId: i > 0 ? items[i - 1].event.eventId : null,
                 marks: quiet.marks[i],
+                above: i > 0 ? cards[items[i - 1].event] : null,
               ),
             ));
             return KeyedSubtree(
@@ -2502,16 +2503,21 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     Map<String, CoordinationEvent> byId = const {},
     String? prevId,
     List<ToolStep>? marks,
+    Widget? above,
   }) {
     final e = rowItem.event;
     final run = (first: rowItem.first, last: rowItem.last);
     final sys = rowItem is ThreadSystemLine ? rowItem.text : null;
     // Phone rhythm: a hairline inside a run, 28 run to run.
-    final topGap = index == 0
+    final baseGap = index == 0
         ? 0.0
         : kMobile
             ? (run.first ? ChatColors.groupGap : ChatColors.runGap)
             : (run.first || stamp != null ? kBubbleTurnGap : kBubbleRunGap);
+    // A picture or preview in the middle keeps clear room around it.
+    final topGap = index == 0
+        ? 0.0
+        : gapAroundCentred(baseGap, row: card, above: above);
     if (sys != null) {
       final at = _eventTime(e);
       final time = at == null ? null : _dayTimeStamp(at).$2;

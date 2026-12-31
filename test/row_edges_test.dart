@@ -14,7 +14,8 @@ import 'package:snippet/desk/approval_card.dart';
 import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/desk/reader/picture_stack.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
-import 'package:snippet/desk/reader/work_log.dart' show RunTag;
+import 'package:snippet/desk/reader/work_log.dart' show RunTag, WorkFold;
+import 'package:snippet/desk/work_mark.dart';
 import 'package:snippet/models.dart' show ArtifactInfo;
 import 'package:snippet/transcript.dart' show ActivityFold, DenseToolRow;
 import 'package:snippet/theme.dart';
@@ -133,6 +134,21 @@ Widget _rows({required bool plain}) => Column(
                     'attach': true
                   },
                 ])),
+        // The live line: the working mark starts on the text edge, where
+        // the message box starts, and its words follow it.
+        AgentEdge(
+          child: WorkFold(
+              key: const ValueKey('row-live'),
+              steps: [
+                ToolStep(
+                    tool: 'bash',
+                    args: const {'command': 'make test'},
+                    startMs: 1000)
+              ],
+              running: true,
+              open: false,
+              onTap: () {}),
+        ),
         AgentEdge(
           child: EventLine(
               key: const ValueKey('row-note'),
@@ -268,6 +284,16 @@ void main() {
         expect(tile.right - left, lessThanOrEqualTo(grid.right(_width)),
             reason: 'an item tile runs past the right edge in $name');
       }
+      // The working line's mark is a row's first mark, and it starts on the
+      // text edge, never out in the margin; its words come after it.
+      final live = find.descendant(
+          of: find.byKey(const ValueKey('row-live')),
+          matching: find.byType(WorkMark));
+      expect(live, findsOneWidget);
+      expect(x(live), closeTo(grid.text, 0.5),
+          reason: 'the working mark leaves the text edge in $name');
+      expect(x(find.byKey(const ValueKey('live-line-words'))),
+          closeTo(grid.text + kWorkMark + kInlineIconGap, 0.5));
       // Icons: centred in the margin just before the words.
       for (final icon in ['info', 'volume', 'file-diff']) {
         final f = find.byWidgetPredicate((w) => w is AppIcon && w.name == icon);

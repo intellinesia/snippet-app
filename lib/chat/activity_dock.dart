@@ -1,6 +1,7 @@
 // Phone tool calls: a live capsule above the composer while a run works, and
 // one pill in the transcript once it is done. Both open the activity sheet.
 
+import '../desk/work_mark.dart' show WorkMark;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -146,7 +147,7 @@ class _ActivityDockState extends State<ActivityDock> {
               SizedBox(
                 width: 14,
                 height: 14,
-                child: Center(child: Spinner(size: 12, color: AppColors.fg2)),
+                child: Center(child: WorkMark(size: 12, color: AppColors.fg2)),
               ),
               const SizedBox(width: 7),
               Text(label,

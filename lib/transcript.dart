@@ -2,6 +2,7 @@
 // a node and one sentence per step, a single block for detail), lane cards,
 // and styled system rows for watches, goals, and compaction.
 
+import 'desk/work_mark.dart' show WorkMark;
 import 'dart:async';
 import 'chat/event_line.dart';
 
@@ -64,7 +65,7 @@ List<InlineSpan> workSpans(WorkSummary w, TextStyle base) {
   return spans;
 }
 
-/// Work in progress: the shared breathing dots.
+/// Work in progress: the app's one working mark.
 class RunSpinner extends StatelessWidget {
   const RunSpinner({super.key, this.size = 12, this.color});
 
@@ -73,7 +74,7 @@ class RunSpinner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Center(child: Spinner(size: size, color: color ?? AppColors.busy));
+      Center(child: WorkMark(size: size, color: color ?? AppColors.busy));
 }
 
 /// The fold line of a finished run of tool calls: "Worked for 38s", flush
