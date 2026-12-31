@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/canvas/canvas_client.dart';
 import 'package:snippet/canvas/canvas_desk.dart';
 import 'package:snippet/canvas/canvas_models.dart';
@@ -45,6 +46,8 @@ class PinStateCanvasClient extends EmptyCanvasClient {
     required double dx,
     required double dy,
     required String text,
+    List<MessageAttachment> items = const [],
+    String? idempotencyKey,
   }) async {
     final pin = CanvasPin(
         id: 'new-pin', frameId: frameId, dx: dx, dy: dy, text: text);
@@ -72,7 +75,11 @@ class PinStateCanvasClient extends EmptyCanvasClient {
 
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply, String? text}) async {
+      {String? status,
+      String? reply,
+      String? text,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     final index = pins.indexWhere((pin) => pin.id == pinId);
     if (index < 0) throw StateError('missing pin');
     final updated = pins[index].copyWith(status: status, reply: reply);

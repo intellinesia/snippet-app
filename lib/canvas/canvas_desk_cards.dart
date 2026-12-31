@@ -1,14 +1,5 @@
 part of 'canvas_desk.dart';
 
-/// Words written on a card. They outlive it, so closing never loses them.
-class CanvasDraft {
-  String text = '';
-
-  /// Set once the Comment or Question switch was used.
-  bool? asks;
-  int? choice;
-}
-
 /// A card beside a pin: under it, or under [clear] so that frame stays in view.
 class CanvasPinCard extends StatelessWidget {
   const CanvasPinCard(
@@ -131,9 +122,11 @@ class _CardField extends StatefulWidget {
       {required this.hint,
       required this.controller,
       required this.onSend,
+      required this.draft,
       this.onChanged,
       this.focused = false,
       this.enabled = true});
+  final CanvasDraft draft;
   final bool focused;
   final String hint;
   final TextEditingController controller;
@@ -147,12 +140,17 @@ class _CardField extends StatefulWidget {
 
 class _CardFieldState extends State<_CardField> with KeyFocusMark {
   @override
-  Widget build(BuildContext context) => Focus(
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: CanvasItemsField(
+            draft: widget.draft, input: widget.controller, field: _field()),
+      );
+
+  Widget _field() => Focus(
         canRequestFocus: false,
         skipTraversal: true,
         onFocusChange: focusChanged,
         child: Container(
-          margin: const EdgeInsets.only(top: 8),
           constraints: BoxConstraints(minHeight: scaledChrome(context, 36)),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
@@ -328,7 +326,7 @@ class CanvasComposer extends StatefulWidget {
 }
 
 class _CanvasComposerState extends State<CanvasComposer> {
-  late final _text = TextEditingController(text: widget.draft.text);
+  late final _text = MessageItemInput(text: widget.draft.text);
   ApprovalSend _state = ApprovalSend.ready;
 
   bool get _asks => widget.draft.asks ?? readsAsQuestion(_text.text);
@@ -341,7 +339,8 @@ class _CanvasComposerState extends State<CanvasComposer> {
 
   Future<void> _send() async {
     final text = _text.text.trim();
-    if (text.isEmpty || _state == ApprovalSend.sending) return;
+    if (!widget.draft.holds(text) || _state == ApprovalSend.sending) return;
+    if (!widget.draft.check(text)) return;
     setState(() => _state = ApprovalSend.sending);
     final sent = await widget.onSubmit(text, _asks);
     if (!mounted || sent) return;
@@ -352,26 +351,31 @@ class _CanvasComposerState extends State<CanvasComposer> {
   Widget build(BuildContext context) {
     final sending = _state == ApprovalSend.sending;
     final failed = _state == ApprovalSend.failedApprove;
-    final empty = _text.text.trim().isEmpty;
+    final items = widget.draft.items;
     return _inset(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 2),
-        _EnterSends(
-          controller: _text,
-          onSend: _send,
-          child: _PlainField(
-              hint: 'Comment or ask a question',
-              controller: _text,
-              size: 15,
-              lines: 2,
-              enabled: !sending,
-              onChanged: (v) {
-                widget.draft.text = v;
-                setState(() => _state = ApprovalSend.ready);
-                widget.onKind(_asks);
-              }),
+        CanvasItemsField(
+          draft: widget.draft,
+          input: _text,
+          plus: false,
+          field: _EnterSends(
+            controller: _text,
+            onSend: _send,
+            child: _PlainField(
+                hint: 'Comment or ask a question',
+                controller: _text,
+                size: 15,
+                lines: 2,
+                enabled: !sending,
+                onChanged: (v) {
+                  widget.draft.text = v;
+                  setState(() => _state = ApprovalSend.ready);
+                  widget.onKind(_asks);
+                }),
+          ),
         ),
         if (failed)
           Padding(
@@ -381,6 +385,7 @@ class _CanvasComposerState extends State<CanvasComposer> {
             ]),
           ),
         _CardFooter(start: [
+          if (items != null) ItemsPlusButton(items),
           _KindSwitch(
               asks: _asks,
               onChanged: sending
@@ -390,10 +395,15 @@ class _CanvasComposerState extends State<CanvasComposer> {
                       widget.onKind(asks);
                     }),
         ], end: [
-          DeskButton(failed ? 'Retry' : _asks ? 'Ask' : 'Add',
-              primary: true,
-              leading: sending ? _spin : null,
-              onTap: sending || empty ? null : _send),
+          _WithDraft(
+            widget.draft,
+            () => DeskButton(failed ? 'Retry' : _asks ? 'Ask' : 'Add',
+                primary: true,
+                leading: sending ? _spin : null,
+                onTap: sending || !widget.draft.holds(_text.text)
+                    ? null
+                    : _send),
+          ),
         ]),
       ],
     ));
@@ -438,10 +448,23 @@ class _CardHead extends StatelessWidget {
 String? _age(DateTime? at) =>
     at == null ? null : relativeTime(at.millisecondsSinceEpoch ~/ 1000);
 
-Widget _question(String text) => Padding(
+Widget _question(CanvasComment said, DaemonClient? client) => Padding(
       padding: const EdgeInsets.only(top: 4),
-      child: Text(text, style: _text(15, line: 22, strong: true)),
+      child: CanvasCommentBody(said,
+          client: client, style: _text(15, line: 22, strong: true)),
     );
+
+/// Built again when what goes with [draft] changes.
+class _WithDraft extends StatelessWidget {
+  const _WithDraft(this.draft, this.build_);
+  final CanvasDraft draft;
+  final Widget Function() build_;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: Listenable.merge([draft.items]),
+      builder: (_, __) => build_());
+}
 
 /// The answer an agent is waiting for.
 class CanvasAnswerCard extends StatefulWidget {
@@ -453,7 +476,9 @@ class CanvasAnswerCard extends StatefulWidget {
       required this.onAnswer,
       required this.onChoice,
       required this.onClose,
+      this.client,
       this.takeFocus = false});
+  final DaemonClient? client;
   final CanvasThread thread;
   final CanvasDraft draft;
 
@@ -469,7 +494,7 @@ class CanvasAnswerCard extends StatefulWidget {
 }
 
 class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
-  late final _own = TextEditingController(text: widget.draft.text);
+  late final _own = MessageItemInput(text: widget.draft.text);
   ApprovalSend _state = ApprovalSend.ready;
   String _last = '';
 
@@ -488,11 +513,12 @@ class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
     final own = _own.text.trim();
     if (own.isNotEmpty) return own;
     final at = widget.draft.choice;
-    return at == null || at >= _choices.length ? null : _said(at);
+    if (at != null && at < _choices.length) return _said(at);
+    return widget.draft.holds('') ? '' : null;
   }
 
   Future<void> _send(String? text) async {
-    if (text == null || _sending) return;
+    if (text == null || _sending || !widget.draft.check(text)) return;
     _last = text;
     setState(() => _state = ApprovalSend.sending);
     final sent = await widget.onAnswer(text);
@@ -523,8 +549,9 @@ class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
             state: const NeedsMark('Needs your answer'),
             note: widget.place ?? _age(t.last.at),
             onClose: widget.onClose)),
-        _inset(_question(t.opener.text)),
-        if (t.messages.length > 1) _inset(_Messages(t.messages.skip(1))),
+        _inset(_question(t.opener, widget.client)),
+        if (t.messages.length > 1)
+          _inset(_Messages(t.messages.skip(1), widget.client)),
         if (_choices.isNotEmpty) ...[
           const SizedBox(height: 6),
           _Choices(
@@ -537,6 +564,7 @@ class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
           ),
         ],
         _inset(_CardField(
+            draft: widget.draft,
             hint: _choices.isEmpty
                 ? 'Write your answer'
                 : 'Or write your own answer',
@@ -557,12 +585,15 @@ class _CanvasAnswerCardState extends State<CanvasAnswerCard> {
             _Quiet('Let ${t.opener.author} decide',
                 onTap: () => _send(pick < 0 ? 'You decide.' : _said(pick))),
         ], end: [
-          DeskButton(failed ? 'Retry' : 'Send',
-              primary: true,
-              leading: _sending ? _spin : null,
-              onTap: _sending || (!failed && _answer == null)
-                  ? null
-                  : () => _send(failed ? _last : _answer)),
+          _WithDraft(
+            widget.draft,
+            () => DeskButton(failed ? 'Retry' : 'Send',
+                primary: true,
+                leading: _sending ? _spin : null,
+                onTap: _sending || (!failed && _answer == null)
+                    ? null
+                    : () => _send(failed ? _last : _answer)),
+          ),
         ])),
       ],
     );
@@ -722,7 +753,8 @@ class _ChoicesState extends State<_Choices> with KeyFocusMark {
 
 /// What was said after the first message.
 class _Messages extends StatelessWidget {
-  const _Messages(this.messages);
+  const _Messages(this.messages, this.client);
+  final DaemonClient? client;
   final Iterable<CanvasComment> messages;
 
   @override
@@ -736,15 +768,23 @@ class _Messages extends StatelessWidget {
               decoration: BoxDecoration(
                   border: Border(
                       left: BorderSide(color: AppColors.border2, width: 2))),
-              child: Text.rich(TextSpan(children: [
-                TextSpan(
-                    text: '${m.author}: ',
-                    style: _text(13, line: 18, strong: true)),
-                TextSpan(
-                    text: m.byUser && m.text.startsWith('You: ')
-                        ? m.text.substring(5)
-                        : m.text),
-              ], style: _text(13, line: 18))),
+              child: CanvasCommentBody.drawsItems(m, client)
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                          Text(m.author,
+                              style: _text(13, line: 18, strong: true)),
+                          CanvasCommentBody(m, client: client),
+                        ])
+                  : Text.rich(TextSpan(children: [
+                      TextSpan(
+                          text: '${m.author}: ',
+                          style: _text(13, line: 18, strong: true)),
+                      TextSpan(
+                          text: m.byUser && m.words.startsWith('You: ')
+                              ? m.words.substring(5)
+                              : m.words),
+                    ], style: _text(13, line: 18))),
             ),
         ],
       );
@@ -760,8 +800,10 @@ class CanvasThreadCard extends StatefulWidget {
       required this.onEdit,
       required this.onToggleResolve,
       required this.onClose,
+      this.client,
       this.onChange,
       this.onNext});
+  final DaemonClient? client;
   final CanvasThread thread;
   final CanvasDraft draft;
   final Future<bool> Function(String text) onReply;
@@ -780,7 +822,7 @@ class CanvasThreadCard extends StatefulWidget {
 }
 
 class _CanvasThreadCardState extends State<CanvasThreadCard> {
-  late final _reply = TextEditingController(text: widget.draft.text);
+  late final _reply = MessageItemInput(text: widget.draft.text);
   TextEditingController? _edit;
   bool _busy = false;
   String? _error;
@@ -810,7 +852,7 @@ class _CanvasThreadCardState extends State<CanvasThreadCard> {
 
   Future<void> _sendReply() async {
     final text = _reply.text.trim();
-    if (text.isEmpty) return;
+    if (!widget.draft.holds(text) || !widget.draft.check(text)) return;
     if (!await _run(() => widget.onReply(text), "Couldn't send your reply")) {
       return;
     }
@@ -837,7 +879,6 @@ class _CanvasThreadCardState extends State<CanvasThreadCard> {
     final canEdit = t.mine && t.messages.length == 1 && !resolved;
     // A question in flight is not talked over; everything else takes a reply.
     final replies = !resolved && !t.answeredByYou && !t.waiting;
-    final typed = _reply.text.trim().isNotEmpty;
     return _inset(Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -874,10 +915,12 @@ class _CanvasThreadCardState extends State<CanvasThreadCard> {
             ),
           )
         else ...[
-          _question(t.opener.text),
-          if (t.messages.length > 1) _Messages(t.messages.skip(1)),
+          _question(t.opener, widget.client),
+          if (t.messages.length > 1)
+            _Messages(t.messages.skip(1), widget.client),
           if (replies)
             _CardField(
+                draft: widget.draft,
                 hint: 'Reply',
                 controller: _reply,
                 enabled: !_busy,
@@ -915,21 +958,24 @@ class _CanvasThreadCardState extends State<CanvasThreadCard> {
                   onTap: _busy
                       ? null
                       : () => setState(() => _edit =
-                          TextEditingController(text: t.opener.text))),
+                          MessageItemInput(text: t.opener.text))),
           ], end: [
-            if (replies && typed)
-              DeskButton('Reply',
-                  primary: true,
-                  leading: _busy ? _spin : null,
-                  onTap: _busy ? null : _sendReply)
-            else if (widget.onNext != null)
-              DeskButton('Next question', onTap: widget.onNext)
-            else
-              DeskButton(resolved ? 'Reopen' : 'Resolve',
+            _WithDraft(widget.draft, () {
+              if (replies && widget.draft.holds(_reply.text)) {
+                return DeskButton('Reply',
+                    primary: true,
+                    leading: _busy ? _spin : null,
+                    onTap: _busy ? null : _sendReply);
+              }
+              if (widget.onNext != null) {
+                return DeskButton('Next question', onTap: widget.onNext);
+              }
+              return DeskButton(resolved ? 'Reopen' : 'Resolve',
                   onTap: _busy
                       ? null
                       : () => _run(widget.onToggleResolve,
-                          resolved ? "Couldn't reopen" : "Couldn't resolve")),
+                          resolved ? "Couldn't reopen" : "Couldn't resolve"));
+            }),
           ]),
       ],
     ));

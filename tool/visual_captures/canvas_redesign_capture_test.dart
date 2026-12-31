@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/canvas/canvas_client.dart';
 import 'package:snippet/canvas/canvas_models.dart';
 import 'package:snippet/canvas/canvas_screen.dart';
@@ -76,11 +77,17 @@ class CaptureCanvasClient implements CanvasClient {
           String? elId,
           required double dx,
           required double dy,
-          required String text}) =>
+          required String text,
+          List<MessageAttachment> items = const [],
+          String? idempotencyKey}) =>
       throw UnimplementedError();
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply, String? text}) async {
+      {String? status,
+      String? reply,
+      String? text,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     final index = _pins.indexWhere((pin) => pin.id == pinId);
     if (index < 0) throw StateError('missing pin');
     final updated = _pins[index].copyWith(status: status, reply: reply);

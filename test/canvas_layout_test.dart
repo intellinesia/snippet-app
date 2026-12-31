@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/chat/attachment_model.dart';
 import 'package:snippet/canvas/canvas_client.dart';
 import 'package:snippet/canvas/canvas_desk.dart';
 import 'package:snippet/canvas/canvas_models.dart';
@@ -45,11 +46,17 @@ class EmptyCanvasClient implements CanvasClient {
     required double dx,
     required double dy,
     required String text,
+    List<MessageAttachment> items = const [],
+    String? idempotencyKey,
   }) =>
       throw UnimplementedError();
   @override
   Future<CanvasPin> patchPin(String pinId,
-          {String? status, String? reply, String? text}) =>
+          {String? status,
+      String? reply,
+      String? text,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) =>
       throw UnimplementedError();
   @override
   Future<List<CanvasOpBatch>> fetchOps({int since = 0}) async => const [];

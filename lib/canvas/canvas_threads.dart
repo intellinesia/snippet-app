@@ -14,7 +14,7 @@ enum CanvasPinLook { comment, question, answered, needsYou }
 /// Whose turn it is on a pin.
 class CanvasThread {
   CanvasThread(this.pin, {bool? asks})
-      : asks = asks ?? readsAsQuestion(pin.text);
+      : asks = asks ?? readsAsQuestion(pin.words);
   final CanvasPin pin;
   final bool asks;
 
@@ -46,7 +46,7 @@ class CanvasThread {
         asks &&
         opener.byAgent &&
         turn.byAgent &&
-        (identical(turn, opener) || readsAsQuestion(turn.text));
+        (identical(turn, opener) || readsAsQuestion(turn.words));
   }
 
   bool get answeredByYou => opener.byAgent && asks && last.byUser;
@@ -125,7 +125,7 @@ class CanvasPinMemory {
   }
 
   void setAsks(CanvasPin pin, bool asks) {
-    if (asks == readsAsQuestion(pin.text)) {
+    if (asks == readsAsQuestion(pin.words)) {
       if (_asks.remove(pin.id) == null) return;
     } else {
       _asks[pin.id] = asks;

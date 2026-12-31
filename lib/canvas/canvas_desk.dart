@@ -13,12 +13,18 @@ import '../keyboard_moves.dart';
 import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../api.dart' show DaemonClient;
+import '../composer/desk_plus_menu.dart' show ItemsPlusButton;
+import '../composer/message_item_strip.dart' show MessageItemInput;
+import 'canvas_comment.dart';
 import 'canvas_minimap.dart';
 import 'canvas_models.dart';
 import 'canvas_painter.dart' show paintDeskPin;
 import 'canvas_panels.dart' show CanvasPinFilter;
 import 'canvas_threads.dart';
 import 'canvas_viewport.dart';
+
+export 'canvas_comment.dart' show CanvasDraft;
 
 part 'canvas_desk_cards.dart';
 
@@ -968,7 +974,7 @@ class _CanvasPinsListState extends State<CanvasPinsList> {
                 ),
                 if (age != null) Text(age, style: quiet),
               ]),
-              Text(pin.text, style: _text(13, line: 18)),
+              Text(pin.words, style: _text(13, line: 18)),
               if (said != null)
                 Padding(
                     padding: const EdgeInsets.only(top: 2),

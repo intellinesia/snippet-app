@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api.dart' show DaemonClient;
 import '../platform.dart';
 import '../settings_form.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'canvas_client.dart';
-import 'canvas_desk.dart' show CanvasDraft;
+import '../composer/message_item_strip.dart' show MessageItemInput;
+import 'canvas_comment.dart';
 import 'canvas_models.dart';
+import 'canvas_threads.dart' show CanvasThread;
 
 /// A pin's conversation: the note, the agent reply, what changed, and the
 /// decision (Approve or Revert).
@@ -24,7 +27,11 @@ class PinThreadView extends StatelessWidget {
     this.revertBusy = false,
     this.onPostReply,
     this.draft,
+    this.daemon,
   });
+
+  /// Opens the items of a comment.
+  final DaemonClient? daemon;
 
   /// Keeps an unsent reply across a closed sheet.
   final CanvasDraft? draft;
@@ -47,7 +54,7 @@ class PinThreadView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reply = pin.reply?.trim() ?? '';
+    final messages = CanvasThread(pin).messages;
     final who = pin.author.isNotEmpty ? pin.author : 'You';
     final when = pin.createdAt != null
         ? ' · ${formatCanvasRelativeTime(pin.createdAt!)}'
@@ -63,7 +70,8 @@ class PinThreadView extends StatelessWidget {
                 BorderRadius.circular(kMobile ? R.md : Grouped.radiusEnd),
             border: kMobile ? null : Border.all(color: Grouped.cardBorder),
           ),
-          child: Text(pin.text,
+          child: CanvasCommentBody(messages.first,
+              client: daemon,
               style: sans(13,
                   color: Color.lerp(AppColors.fg1, AppColors.fg2, 0.3))),
         ),
@@ -71,7 +79,7 @@ class PinThreadView extends StatelessWidget {
           padding: EdgeInsets.only(top: S.s4, bottom: S.s12),
           child: Text('$who$when', style: sans(12, color: AppColors.fg3)),
         ),
-        if (reply.isNotEmpty) ...[
+        if (messages.length > 1) ...[
           Row(
             children: [
               Text('Replies',
@@ -84,7 +92,17 @@ class PinThreadView extends StatelessWidget {
             ],
           ),
           SizedBox(height: S.s4),
-          Text(reply, style: sans(13, height: 1.4, color: AppColors.fg2)),
+          for (final m in messages.skip(1)) ...[
+            if (pin.comments.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.only(top: S.s8),
+                child: Text(m.author,
+                    style: sans(12, weight: W.label, color: AppColors.fg3)),
+              ),
+            CanvasCommentBody(m,
+                client: daemon,
+                style: sans(13, height: 1.4, color: AppColors.fg2)),
+          ],
         ] else
           Text(
             pin.isResolved
@@ -135,7 +153,7 @@ class PinThreadView extends StatelessWidget {
               Text(
                 'frame $frameTitle\n'
                 '${pin.elId != null ? 'element ${pin.elId}\n' : ''}'
-                'text "${_clip(pin.text)}"',
+                'text "${_clip(pin.words)}"',
                 style: mono(12, height: 1.5, color: AppColors.fg3),
               ),
             ],
@@ -214,7 +232,7 @@ class _PinReplyComposer extends StatefulWidget {
 
 class _PinReplyComposerState extends State<_PinReplyComposer> {
   late final TextEditingController _controller =
-      TextEditingController(text: widget.draft?.text)
+      MessageItemInput(text: widget.draft?.text)
     ..addListener(() => widget.draft?.text = _controller.text);
   bool _sending = false;
   bool _failed = false;
@@ -227,7 +245,8 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
 
   Future<void> _submit() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (_sending || !(widget.draft?.holds(text) ?? text.isNotEmpty)) return;
+    if (!(widget.draft?.check(text) ?? true)) return;
     setState(() {
       _sending = true;
       _failed = false;
@@ -276,7 +295,10 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
             ],
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Expanded(
-                child: TextField(
+                child: CanvasItemsField(
+                  draft: widget.draft,
+                  input: _controller,
+                  field: TextField(
                   controller: _controller,
                   minLines: 1,
                   maxLines: compact ? 2 : 3,
@@ -310,7 +332,7 @@ class _PinReplyComposerState extends State<_PinReplyComposer> {
                     ),
                   ),
                   onSubmitted: (_) => _submit(),
-                ),
+                )),
               ),
               SizedBox(width: S.s8),
               SizedBox(

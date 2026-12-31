@@ -24,9 +24,17 @@ abstract class CanvasClient {
     required double dx,
     required double dy,
     required String text,
+    List<MessageAttachment> items = const [],
+    String? idempotencyKey,
   });
+
+  /// [items] go with [reply].
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply, String? text});
+      {String? status,
+      String? reply,
+      String? text,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey});
   Future<List<CanvasOpBatch>> fetchOps({int since = 0});
   Future<int> revertBatch(String batchId);
   Stream<CanvasRevEvent> get revEvents;
@@ -220,6 +228,8 @@ class DaemonCanvasClient implements CanvasClient, CanvasCardClient {
     required double dx,
     required double dy,
     required String text,
+    List<MessageAttachment> items = const [],
+    String? idempotencyKey,
   }) async {
     final json = await daemon.postCanvasPin({
       'frame_id': frameId,
@@ -227,6 +237,8 @@ class DaemonCanvasClient implements CanvasClient, CanvasCardClient {
       'dx': dx,
       'dy': dy,
       'text': text,
+      ...sentAttachments(items),
+      if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
     }, canvasId: canvasId);
     final payload = json['pin'] is Map
         ? (json['pin'] as Map).cast<String, dynamic>()
@@ -236,11 +248,17 @@ class DaemonCanvasClient implements CanvasClient, CanvasCardClient {
 
   @override
   Future<CanvasPin> patchPin(String pinId,
-      {String? status, String? reply, String? text}) async {
+      {String? status,
+      String? reply,
+      String? text,
+      List<MessageAttachment> items = const [],
+      String? idempotencyKey}) async {
     final json = await daemon.patchCanvasPin(pinId, {
       if (status != null) 'status': status,
       if (reply != null) 'reply': reply,
       if (text != null) 'text': text,
+      ...sentAttachments(items),
+      if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
     }, canvasId: canvasId);
     final payload = json['pin'] is Map
         ? (json['pin'] as Map).cast<String, dynamic>()

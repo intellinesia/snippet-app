@@ -1,3 +1,4 @@
+import 'dart:convert' show jsonEncode;
 import 'dart:async';
 import 'dart:io' show SocketException;
 import 'dart:math' as math;
@@ -21,6 +22,10 @@ import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'canvas_chrome.dart';
+import '../chat/message_items.dart' show visibleMessageWords;
+import '../composer/composer_attachments.dart'
+    show ComposerAttachmentController;
+import '../open_threads/open_thread.dart' show RequestKeys;
 import 'canvas_client.dart';
 import 'canvas_desk.dart';
 import 'canvas_models.dart';
@@ -136,6 +141,33 @@ class _CanvasScreenState extends State<CanvasScreen>
   bool _takeFocus = false;
   bool _offeredQuestion = false;
   final Map<String, CanvasDraft> _drafts = {};
+
+  /// A comment that may have been saved goes out again under its key.
+  final _commentKeys = RequestKeys();
+
+  DaemonClient? get _daemon => switch (_client) {
+        DaemonCanvasClient(:final daemon) => daemon,
+        _ => widget.daemonClient,
+      };
+
+  CanvasDraft _draft(String id) => _drafts.putIfAbsent(id, () {
+        final daemon = _daemon;
+        return CanvasDraft(
+            items: daemon == null
+                ? null
+                : ComposerAttachmentController(
+                    client: daemon,
+                    onToast: (message, {bool danger = false}) {
+                      if (mounted) _showToast(message);
+                    },
+                    takesItems: true));
+      });
+
+  void _dropDraft(String id) => _drafts.remove(id)?.items?.clear();
+
+  static String _commentSignature(
+          String text, List<MessageAttachment> items) =>
+      jsonEncode([text, for (final a in items) a.toSend()]);
   CanvasPinMemory? _memory;
   Timer? _pinPoll;
 
@@ -309,6 +341,9 @@ class _CanvasScreenState extends State<CanvasScreen>
     _lineTimer?.cancel();
     _pinPoll?.cancel();
     _viewport.dispose();
+    for (final draft in _drafts.values) {
+      draft.items?.dispose();
+    }
     _upgradeTimer?.cancel();
     _retryTimer?.cancel();
     _thumbCache.clear();
@@ -1442,13 +1477,15 @@ class _CanvasScreenState extends State<CanvasScreen>
     }
   }
 
-  Future<bool> _submitPendingPin(PendingPinAnchor anchor, String text,
+  Future<bool> _submitPendingPin(
+      PendingPinAnchor anchor, CanvasDraft draft, String text,
       {bool? asks}) async {
     final client = _client;
     if (client == null) {
       _showToast('Connect to a daemon to place pins.');
       return false;
     }
+    final items = draft.items?.outgoing(text) ?? const <MessageAttachment>[];
     try {
       final created = await client.createPin(
         frameId: anchor.frame.id,
@@ -1456,7 +1493,18 @@ class _CanvasScreenState extends State<CanvasScreen>
         dx: anchor.dx,
         dy: anchor.dy,
         text: text,
+        items: items,
+        idempotencyKey: _commentKeys.take(
+            'new',
+            jsonEncode([
+              anchor.frame.id,
+              anchor.element?.id,
+              anchor.dx,
+              anchor.dy,
+              _commentSignature(text, items)
+            ])),
       );
+      _commentKeys.settle('new');
       if (!mounted) return false;
       if (asks != null) _pinMemory.setAsks(created, asks);
       setState(() {
@@ -1470,7 +1518,9 @@ class _CanvasScreenState extends State<CanvasScreen>
       return true;
     } catch (e) {
       if (!mounted) return false;
-      if (kMobile) _showToast('Could not save pin: ${thrownText(e)}');
+      if (kMobile || items.isNotEmpty) {
+        _showToast('Could not save pin: ${thrownText(e)}');
+      }
       return false;
     }
   }
@@ -1481,21 +1531,31 @@ class _CanvasScreenState extends State<CanvasScreen>
       _showToast('Connect to a daemon to reply to pins.');
       return;
     }
+    final draft = _drafts[pin.id];
+    final items = draft?.items?.outgoing(text) ?? const <MessageAttachment>[];
     try {
-      // A thread takes the new message alone. The phone page and services
-      // without threads show one reply body, so earlier words go with it.
+      // A thread takes the new message alone. Services without threads show
+      // one reply body, so earlier words go with it.
       final existing = pin.reply?.trim() ?? '';
-      final next = !kMobile && pin.comments.isNotEmpty
+      final next = pin.comments.isNotEmpty
           ? text
           : existing.isEmpty
               ? 'You: $text'
               : '$existing\n\nYou: $text';
-      final updated = await client.patchPin(pin.id, reply: next);
+      final updated = await client.patchPin(pin.id,
+          reply: next,
+          items: items,
+          idempotencyKey:
+              _commentKeys.take(pin.id, _commentSignature(next, items)));
+      _commentKeys.settle(pin.id);
+      draft?.items?.clear();
       if (!mounted) return;
       _putPin(updated);
     } catch (e) {
       if (!mounted) return;
-      if (kMobile) _showToast('Could not post pin reply: ${thrownText(e)}');
+      if (kMobile || items.isNotEmpty) {
+        _showToast('Could not post pin reply: ${thrownText(e)}');
+      }
       rethrow;
     }
   }
@@ -1535,7 +1595,7 @@ class _CanvasScreenState extends State<CanvasScreen>
       if (_client == null) return false;
       await _sendPinReply(pin, text);
       _reanswering = false;
-      _drafts.remove(pin.id);
+      _dropDraft(pin.id);
       _keys.requestFocus();
       return true;
     } catch (_) {
@@ -1658,7 +1718,8 @@ class _CanvasScreenState extends State<CanvasScreen>
         await _togglePinResolve(pin);
         onChanged?.call();
       },
-      draft: _drafts.putIfAbsent(pin.id, CanvasDraft.new),
+      draft: _draft(pin.id),
+      daemon: _daemon,
       onPostReply: (text) async {
         await _sendPinReply(pin, text);
         onChanged?.call();
@@ -2135,7 +2196,7 @@ class _CanvasScreenState extends State<CanvasScreen>
 
   Future<void> _showPinComposerSheet(PendingPinAnchor anchor) async {
     final key = 'new:${anchor.frame.id}:${anchor.element?.id ?? ''}';
-    final draft = _drafts.putIfAbsent(key, CanvasDraft.new);
+    final draft = _draft(key);
     void close(BuildContext sheet) {
       FocusManager.instance.primaryFocus?.unfocus();
       Navigator.of(sheet).pop();
@@ -2174,8 +2235,8 @@ class _CanvasScreenState extends State<CanvasScreen>
                 draft: draft,
                 onCancel: () => close(sheetCtx),
                 onSubmit: (text) async {
-                  final saved = await _submitPendingPin(anchor, text);
-                  if (saved) _drafts.remove(key);
+                  final saved = await _submitPendingPin(anchor, draft, text);
+                  if (saved) _dropDraft(key);
                   if (saved && sheetCtx.mounted) close(sheetCtx);
                   return saved;
                 },
@@ -2786,7 +2847,7 @@ class _CanvasScreenState extends State<CanvasScreen>
   }
 
   Widget _composerCard(PendingPinAnchor pending) {
-    final draft = _drafts.putIfAbsent('', CanvasDraft.new);
+    final draft = _draft('');
     final at = _viewport.worldToScreen(_pendingWorld(pending));
     final asks = draft.asks ?? readsAsQuestion(draft.text);
     return Stack(children: [
@@ -2809,9 +2870,10 @@ class _CanvasScreenState extends State<CanvasScreen>
             },
             onSubmit: (text, asks) async {
               final saved =
-                  await _submitPendingPin(_pendingPin!, text, asks: asks);
+                  await _submitPendingPin(
+                      _pendingPin!, draft, text, asks: asks);
               if (saved && mounted) {
-                _drafts.remove('');
+                _dropDraft('');
                 _keys.requestFocus();
               }
               return saved;
@@ -2828,7 +2890,7 @@ class _CanvasScreenState extends State<CanvasScreen>
     if (frame == null) return const SizedBox.shrink();
     final waiting = _toAnswer;
     final answering = thread.needsYou || _reanswering;
-    final draft = _drafts.putIfAbsent(pin.id, CanvasDraft.new);
+    final draft = _draft(pin.id);
     final place = waiting.indexWhere((p) => p.id == pin.id);
     return CanvasPinCard(
       at: _viewport.worldToScreen(pinWorldAnchor(pin, frame, _layouts)),
@@ -2843,6 +2905,7 @@ class _CanvasScreenState extends State<CanvasScreen>
               key: ValueKey('answer-${pin.id}-${thread.messages.length}'),
               thread: thread,
               draft: draft,
+              client: _daemon,
               place: place < 0 || waiting.length < 2
                   ? null
                   : '${place + 1} of ${waiting.length}',
@@ -2860,13 +2923,14 @@ class _CanvasScreenState extends State<CanvasScreen>
               key: ValueKey('thread-${pin.id}'),
               thread: thread,
               draft: draft,
+              client: _daemon,
               onReply: (text) => _replyOnCard(pin, text),
               onEdit: (text) => _editPin(pin, text),
               onToggleResolve: () => _togglePinResolve(pin),
               onClose: _closeThread,
               onChange: thread.answeredByYou && !pin.isResolved
                   ? () => setState(() {
-                        final said = thread.last.text;
+                        final said = visibleMessageWords(thread.last.text);
                         _reanswering = true;
                         _takeFocus = true;
                         final at = pin.options

@@ -796,7 +796,7 @@ class InfiniteCanvasPainter extends CustomPainter {
       final rect = Rect.fromCircle(center: screenPos, radius: hitRadius);
       if (!rect.overlaps(canvasBounds)) continue;
       final status = pin.isResolved ? 'resolved' : 'open';
-      final note = pin.text.trim();
+      final note = pin.words.trim();
       final yours = looks[pin.id] == CanvasPinLook.needsYou;
       final label = note.isNotEmpty
           ? 'Pin ${i + 1}, ${yours ? 'needs your answer' : status}: $note'
