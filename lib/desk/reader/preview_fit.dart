@@ -38,9 +38,14 @@ class RenderLineFitClip extends RenderProxyBox {
     if (_headings.isEmpty) return false;
     var found = false;
     o.text.visitChildren((span) {
-      if (span is TextSpan &&
-          span.style != null &&
-          _headings.contains(span.style)) {
+      final st = span is TextSpan ? span.style : null;
+      // Matched by how it looks, since a sheet's styles come back merged.
+      if (st != null &&
+          _headings.any((h) =>
+              h.fontSize == st.fontSize &&
+              h.height == st.height &&
+              h.fontWeight == st.fontWeight &&
+              h.color == st.color)) {
         found = true;
         return false;
       }
@@ -95,7 +100,9 @@ class RenderLineFitClip extends RenderProxyBox {
         leaf = false;
         visit(c);
       });
-      if (leaf && o is RenderBox && o.hasSize) {
+      // An empty gap between blocks shows nothing, so it is no end.
+      final gap = o is RenderConstrainedBox || o is RenderLimitedBox;
+      if (leaf && !gap && o is RenderBox && o.hasSize) {
         // A rule, a picture or an empty cell: whole, or not at all.
         final at = o.getTransformTo(this);
         ends.add((
