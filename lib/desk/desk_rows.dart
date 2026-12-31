@@ -142,8 +142,9 @@ class DeskSectionLabel extends StatelessWidget {
       );
 }
 
-/// "Show 12 more" and the like at the end of a list: a quiet button the
-/// width of the rows, its words centred, with a little room above and below.
+/// "Show 12 more" and the like at the end of a list: a small quiet button at
+/// the rows' text edge. Its light is a snug pill round its words, not the
+/// width of the rows.
 class DeskMoreButton extends StatefulWidget {
   const DeskMoreButton(this.label,
       {super.key, required this.onTap, this.busy = false});
@@ -169,32 +170,35 @@ class _DeskMoreButtonState extends State<DeskMoreButton> {
         onPointerDown: (_) => setState(() => _down = true),
         onPointerUp: (_) => setState(() => _down = false),
         onPointerCancel: (_) => setState(() => _down = false),
-        child: DeskPress(
-          label: widget.busy ? 'Loading' : widget.label,
-          enabled: on,
-          onTap: on ? widget.onTap! : () {},
-          builder: (context, state) => AnimatedContainer(
-            duration: deskFade(context),
-            constraints: const BoxConstraints(minHeight: 30),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: FillDecoration(
-                color: AppColors.fg1.withValues(
-                    alpha: !on
-                        ? 0.03
-                        : _down && state.hover
-                            ? 0.11
-                            : state.hover
-                                ? 0.075
-                                : 0.045),
-                borderRadius: BorderRadius.circular(Desk.buttonRadius(30))),
-            foregroundDecoration:
-                deskFocusRing(state.focus, Desk.buttonRadius(30)),
-            child: Text(widget.busy ? 'Loading' : widget.label,
-                textAlign: TextAlign.center,
-                style: sans(13,
-                    height: 18 / 13,
-                    color: on && state.hover ? AppColors.fg1 : AppColors.fg2)),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: DeskPress(
+            label: widget.busy ? 'Loading' : widget.label,
+            enabled: on,
+            onTap: on ? widget.onTap! : () {},
+            builder: (context, state) => AnimatedContainer(
+              duration: deskFade(context),
+              constraints: const BoxConstraints(minHeight: 30),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: FillDecoration(
+                  color: AppColors.fg1.withValues(
+                      alpha: !on
+                          ? 0
+                          : _down && state.hover
+                              ? 0.11
+                              : state.hover
+                                  ? 0.075
+                                  : 0),
+                  borderRadius: BorderRadius.circular(Desk.buttonRadius(30))),
+              foregroundDecoration:
+                  deskFocusRing(state.focus, Desk.buttonRadius(30)),
+              child: Text(widget.busy ? 'Loading' : widget.label,
+                  style: sans(13,
+                      height: 18 / 13,
+                      color:
+                          on && state.hover ? AppColors.fg1 : AppColors.fg2)),
+            ),
           ),
         ),
       ),

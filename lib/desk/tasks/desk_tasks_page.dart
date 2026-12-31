@@ -797,36 +797,33 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
             onChanged: (q) => _set(() => _query = q)),
       );
 
-  /// In place of a plus in the header: one row that starts a new task.
-  Widget _addRow() => DeskTip(
-        title: 'Add a task',
-        state: 'C',
-        below: true,
+  /// In place of a plus in the header: a small button that starts a new
+  /// task. Its words say what it does, so it has no tip; its light is a snug
+  /// pill round the icon and words, not the whole row.
+  Widget _addRow() => Align(
+        alignment: Alignment.centerLeft,
         child: DeskPress(
           key: const ValueKey('desk-tasks-add'),
           label: 'Add a task',
           onTap: _create,
           builder: (context, state) => AnimatedContainer(
             duration: deskFade(context),
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            height: 30,
+            padding: const EdgeInsets.only(left: 10, right: 12),
             decoration: FillDecoration(
                 color: state.hover ? Desk.hoverFill : Desk.hoverFill.fade(0),
                 borderRadius: BorderRadius.circular(8)),
             foregroundDecoration: deskFocusRing(state.focus, 8),
-            child: Row(children: [
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(
                 width: 14,
                 child: AppIcon('plus', size: 14, color: Desk.secondText),
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: Text('Add a task',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13.5,
-                        color: state.hover ? Desk.listText : Desk.secondText)),
-              ),
+              Text('Add a task',
+                  maxLines: 1,
+                  style: sans(13.5,
+                      color: state.hover ? Desk.listText : Desk.secondText)),
             ]),
           ),
         ),
