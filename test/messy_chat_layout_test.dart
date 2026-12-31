@@ -385,11 +385,12 @@ void main() {
       ]) {
         final f = find.textContaining(words, findRichText: true);
         expect(f, findsWidgets, reason: words);
-        // A line's words start where a message's words do, and its icon
-        // sits in the margin before them, at the icon gap.
-        expect(t.getTopLeft(f.first).dx, closeTo(text, 0.5), reason: words);
+        // A line's icon starts where a message's words do, never in the
+        // margin, and its words follow at the icon gap.
+        expect(t.getTopLeft(f.first).dx, closeTo(text + 16 + kInlineIconGap, 0.5),
+            reason: words);
       }
-      expect(text - icon, closeTo(kInlineIconGap + 8, 0.5));
+      expect(icon - text, closeTo(8, 0.5));
       for (final name in ['image']) {
         expect(iconX(name), closeTo(icon, 0.5), reason: name);
       }

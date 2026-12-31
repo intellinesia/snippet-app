@@ -230,8 +230,10 @@ void main() {
   desktop('rows share the left edge the design gives', (t) async {
     await pump(t, [read('a.dart'), bash('make', out: 'ok')],
         onOpenFile: (_) {});
+    // A step's icon starts on the text line and its words follow it.
     for (final text in ['Read', 'Ran']) {
-      expect(t.getTopLeft(find.text(text)).dx, kGridText, reason: text);
+      expect(t.getTopLeft(find.text(text)).dx, TranscriptGrid.faces.afterIcon,
+          reason: text);
     }
     // Facts end on the transcript's right edge.
     expect(t.getTopRight(find.text('45s')).dx, 800);

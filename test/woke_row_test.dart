@@ -43,7 +43,7 @@ void main() {
     expect(find.text('Wed 09:59'), findsOneWidget);
     // The brief sits under the words, on the grid of the tool rows.
     final words = t.getRect(find.text('Woke on schedule'));
-    expect(words.left, 40 + (kTightChat ? kGridText : 36));
+    expect(words.left, 40 + (kTightChat ? TranscriptGrid.faces.afterIcon : 36));
     expect(t.getRect(brief).left, words.left);
     debugDefaultTargetPlatformOverride = null;
   });

@@ -179,30 +179,25 @@ class _ChurningStatusState extends State<_ChurningStatus> {
       // one there, so a quiet mark stands in for its face.
       final bare = kStepsRight && widget.agentId != 'lead';
       return GridPad(
+        // Tight: the working mark starts on the words' edge, the message
+        // box's left edge, and the words follow at the usual icon gap.
         padding: kTightChat
-            ? EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft, top: 1, bottom: 1)
+            ? EdgeInsets.only(left: TranscriptGrid.of(context).iconStart, top: 1, bottom: 1)
             : const EdgeInsets.only(top: 2, bottom: 6),
-        // The same line as a running step's: a turning ring, the words
-        // under a soft sweep, and the time after a dot.
         child: Row(children: [
           SizedBox(
-              width: kTightChat ? 16 : 20,
+              width: kTightChat ? kWorkMark : 20,
               height: 20,
               child: Center(
                   child: bare
-                      ? LiveRing(
-                          size: 12,
-                          color: AppColors.fg2.withValues(alpha: .85))
+                      ? const WorkMark()
                       : AgentMochi(widget.agentId,
                           size: kTightChat ? 16 : 18,
                           state: AgentCharacterState.working))),
           SizedBox(width: kTightChat ? kInlineIconGap : 8),
-          Shimmer(
-            color: AppColors.fg3,
-            peak: AppColors.fg1,
-            child: SwapText(_verb,
-                maxLines: 1, style: sans(12, height: 18 / 12, color: AppColors.fg2)),
-          ),
+          // Still words: only the mark moves.
+          SwapText(_verb,
+              maxLines: 1, style: sans(12, height: 18 / 12, color: AppColors.fg2)),
           Text(' \u00b7 ',
               style: sans(12, height: 18 / 12, color: AppColors.fg3)),
           Text(_elapsed,

@@ -14,7 +14,8 @@ import 'package:snippet/desk/approval_card.dart';
 import 'package:snippet/desk/reader/density.dart';
 import 'package:snippet/desk/reader/picture_stack.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
-import 'package:snippet/desk/reader/work_log.dart' show RunTag;
+import 'package:snippet/desk/reader/work_log.dart' show RunTag, WorkFold;
+import 'package:snippet/desk/work_mark.dart';
 import 'package:snippet/models.dart' show ArtifactInfo;
 import 'package:snippet/transcript.dart' show ActivityFold, DenseToolRow;
 import 'package:snippet/theme.dart';
@@ -133,6 +134,21 @@ Widget _rows({required bool plain}) => Column(
                     'attach': true
                   },
                 ])),
+        // The live line: the working mark starts on the text edge, where
+        // the message box starts, and its words follow it.
+        AgentEdge(
+          child: WorkFold(
+              key: const ValueKey('row-live'),
+              steps: [
+                ToolStep(
+                    tool: 'bash',
+                    args: const {'command': 'make test'},
+                    startMs: 1000)
+              ],
+              running: true,
+              open: false,
+              onTap: () {}),
+        ),
         AgentEdge(
           child: EventLine(
               key: const ValueKey('row-note'),
@@ -238,10 +254,18 @@ void main() {
       double x(Finder f) => t.getTopLeft(f.first).dx - left;
       double cx(Finder f) => t.getCenter(f.first).dx - left;
 
-      // Words: every row's words start on the text edge.
-      final words = {
+      // Words: a message's words start on the text edge; a quiet line's
+      // follow its icon, which starts on the message box's edge.
+      final saidWords = {
         'name': find.text('Snippet'),
         'message': find.byKey(const ValueKey('said')),
+      };
+      for (final MapEntry(key: kind, value: f) in saidWords.entries) {
+        expect(f, findsWidgets, reason: kind);
+        expect(x(f), closeTo(grid.text, 0.5),
+            reason: '$kind starts off the text edge in $name');
+      }
+      final quiet = {
         'note': find.textContaining('Lead denied', findRichText: true),
         'wake': find.textContaining('Woke on schedule', findRichText: true),
         'what a wake changed':
@@ -252,10 +276,28 @@ void main() {
         'files changed': find.textContaining('changed', findRichText: true),
         'ask': find.textContaining('Push the branch', findRichText: true),
       };
-      for (final MapEntry(key: kind, value: f) in words.entries) {
+      for (final MapEntry(key: kind, value: f) in quiet.entries) {
         expect(f, findsWidgets, reason: kind);
-        expect(x(f), closeTo(grid.text, 0.5),
-            reason: '$kind starts off the text edge in $name');
+        expect(x(f), closeTo(grid.afterIcon, 0.5),
+            reason: '$kind’s words are off the icon rows’ line in $name');
+      }
+      // Nothing starts left of the message box: no words, icon or mark.
+      // Only an agent's face, in a chat that shows faces, may.
+      for (final type in [RichText, AppIcon, WorkMark]) {
+        for (final e in find
+            .descendant(of: find.byKey(origin), matching: find.byType(type))
+            .evaluate()) {
+          final b = e.renderObject;
+          if (b is! RenderBox || !b.hasSize || b.size.isEmpty) continue;
+          final at = b.localToGlobal(Offset.zero).dx - left;
+          final what = e.widget is RichText
+              ? (e.widget as RichText).text.toPlainText()
+              : e.widget is AppIcon
+                  ? 'icon ${(e.widget as AppIcon).name}'
+                  : 'working mark';
+          expect(at, greaterThanOrEqualTo(grid.card - 0.5),
+              reason: '"$what" starts left of the message box in $name');
+        }
       }
       // An item's tile starts on that edge too, under the words it came with.
       expect(x(find.text('Here are the results.')), closeTo(grid.text, 0.5));
@@ -268,20 +310,60 @@ void main() {
         expect(tile.right - left, lessThanOrEqualTo(grid.right(_width)),
             reason: 'an item tile runs past the right edge in $name');
       }
-      // Icons: centred in the margin just before the words.
+      // The working line's mark is a row's first mark, and it starts on the
+      // text edge, never out in the margin; its words come after it.
+      final live = find.descendant(
+          of: find.byKey(const ValueKey('row-live')),
+          matching: find.byType(WorkMark));
+      expect(live, findsOneWidget);
+      expect(x(live), closeTo(grid.iconStart, 0.5),
+          reason: 'the working mark leaves the box edge in $name');
+      expect(x(find.byKey(const ValueKey('live-line-words'))),
+          closeTo(grid.afterIcon, 0.5));
+      // The approval's mark is the same still mark, on the box edge.
+      final ask = find.byKey(const ValueKey('work-mark-waiting'));
+      expect(ask, findsOneWidget);
+      expect(x(ask), closeTo(grid.iconStart, 0.5));
+      // Icons: on the message box's edge, before their words.
       for (final icon in ['info', 'volume', 'file-diff']) {
         final f = find.byWidgetPredicate((w) => w is AppIcon && w.name == icon);
         expect(f, findsWidgets, reason: icon);
-        expect(cx(f), closeTo(grid.text - kInlineIconGap - 8, 0.5),
+        expect(cx(f), closeTo(grid.icon, 0.5),
             reason: '$icon off the icon line in $name');
       }
-      // Right edge: the agent's rows end where its bubbles may, and the
-      // round icons sit beyond, beside the message, at the column's edge.
+      // Right edge: every row's right side ends on the message box's right
+      // edge, where a bubble's round icons and count end: a row's time, its
+      // chevron, its count and its buttons. Nothing runs past it.
       final right = grid.right(_width);
       for (final key in ['row-note', 'row-woke', 'row-aloud', 'row-lane']) {
         expect(t.getTopRight(find.byKey(ValueKey(key))).dx - left,
-            lessThanOrEqualTo(right + 0.5),
-            reason: '$key runs past the agent\u2019s right edge in $name');
+            lessThanOrEqualTo(_width + 0.5),
+            reason: '$key runs past the box\u2019s right edge in $name');
+      }
+      for (final (what, f) in [
+        ('the wake\u2019s time', find.text('Thu 14:43')),
+        ('Deny', find.text('Deny')),
+        ('the lane\u2019s chevron',
+            find.descendant(
+                of: find.byKey(const ValueKey('row-lane')),
+                matching: find.byWidgetPredicate(
+                    (w) => w is AppIcon && w.name.contains('chevron')))),
+      ]) {
+        expect(f, findsWidgets, reason: what);
+        final r = t.getRect(f.last).right - left;
+        // Text ends on the edge; a button's or an icon's box may hold its
+        // own few points of padding inside it.
+        expect(r, closeTo(_width, what == 'Deny' ? 14 : 6),
+            reason: '$what is off the box\u2019s right edge in $name');
+      }
+      for (final e in find
+          .descendant(of: find.byKey(origin), matching: find.byType(RichText))
+          .evaluate()) {
+        final b = e.renderObject;
+        if (b is! RenderBox || !b.hasSize || b.size.isEmpty) continue;
+        expect(b.localToGlobal(Offset(b.size.width, 0)).dx - left,
+            lessThanOrEqualTo(_width + 0.5),
+            reason: '"${(e.widget as RichText).text.toPlainText()}" runs past the right edge in $name');
       }
       final marks = t.getRect(find.byKey(const ValueKey('marks')));
       expect(marks.right - left, closeTo(_width, 0.5), reason: 'marks edge');
@@ -380,14 +462,15 @@ void main() {
     }
   });
 
-  test('every layout keeps a line\u2019s words on the message text edge', () {
+  test('no layout puts an icon left of the message box', () {
     for (final g in [
       TranscriptGrid.faces,
       TranscriptGrid.flat,
       TranscriptGrid.plain
     ]) {
-      expect(g.afterIcon, g.text);
-      expect(g.iconLeft + 16 + kInlineIconGap, g.text);
+      expect(g.iconStart, g.card);
+      expect(g.iconStart, greaterThanOrEqualTo(g.bubbleLeft));
+      expect(g.afterIcon, g.iconStart + 16 + kInlineIconGap);
     }
   });
 }

@@ -16,6 +16,7 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import '../../media_views.dart' show MediaKind, baseName, mediaKindOf;
 import 'picture_stack.dart';
+import 'density.dart' show CentredPiece;
 import 'preview_fit.dart';
 import 'preview_media.dart';
 
@@ -140,7 +141,7 @@ StackItem stackItemOf(StackArtifact a) =>
 /// preview on the front card where the artifact has one, and a plain sheet
 /// with its name where it does not. Files on the machine may sit in the same
 /// stack, in the order they came.
-class ArtifactStack extends StatefulWidget {
+class ArtifactStack extends StatefulWidget implements CentredPiece {
   const ArtifactStack({
     super.key,
     required this.client,
@@ -847,7 +848,7 @@ class ArtifactPlainCard extends StatelessWidget {
 /// peeking in at the edge. No frame and no name under a picture. A document,
 /// code or table keeps its name in a small label on the tile; something with
 /// no preview is its icon and name.
-class PhoneArtifactRow extends StatefulWidget {
+class PhoneArtifactRow extends StatefulWidget implements CentredPiece {
   const PhoneArtifactRow({
     super.key,
     required this.client,

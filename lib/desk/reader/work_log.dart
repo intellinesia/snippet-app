@@ -15,7 +15,7 @@ import '../../chat/model/step_groups.dart';
 import '../../chat/tool_call_row.dart' show toolGroupSummary;
 import '../../desk_tokens.dart';
 import '../../keyboard_moves.dart';
-import '../../motion.dart' show LiveRing, Shimmer;
+import '../work_mark.dart' show WorkMark;
 import '../../panel.dart';
 import '../../screens/file_changes.dart' show FileChangesScreen;
 import '../../theme.dart';
@@ -693,7 +693,7 @@ class _Line extends StatelessWidget {
     final below = scaler.scale(10) > 14;
     return GridPad(
       padding: kTightChat
-          ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1)
+          ? EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconStart, 1, 0, 1)
           : c
               ? const EdgeInsets.symmetric(horizontal: 4, vertical: 1)
               : const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -1487,7 +1487,7 @@ class _WorkFoldState extends State<WorkFold> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: GridPad(
-            padding: EdgeInsets.fromLTRB(kTightChat ? TranscriptGrid.of(context).iconLeft : 0,
+            padding: EdgeInsets.fromLTRB(kTightChat ? TranscriptGrid.of(context).iconStart : 0,
                 kCompactTools ? 1 : 4, 0, kCompactTools ? 1 : 4),
             child: Row(children: [
               SizedBox(
@@ -1595,34 +1595,26 @@ class _WorkFoldState extends State<WorkFold> {
           behavior: HitTestBehavior.opaque,
           onTap: kGlassSteps ? _openLive : null,
           child: GridPad(
-            // The ring starts where a message's words start, and the words
-            // follow at the line's usual icon gap.
+            // The working mark starts where a message's words start, the
+            // message box's left edge, and the words follow at the usual
+            // icon gap.
             padding: EdgeInsets.fromLTRB(
-                TranscriptGrid.of(context).iconLeft, 1, 0, 1),
+                TranscriptGrid.of(context).iconStart, 1, 0, 1),
             child: Row(children: [
-              SizedBox(
-                width: 16,
-                height: 20,
-                // A turning ring alone: the circles at the right already
-                // name the kinds of step, so the tool is not shown twice.
-                child: Center(
-                    child: LiveRing(
-                        size: 12,
-                        color: AppColors.fg2.withValues(alpha: .85))),
-              ),
+              // The mark alone: the circles at the right already name the
+              // kinds of step, so the tool is not shown twice. The words stay
+              // still, so only the mark moves.
+              const SizedBox(
+                  height: 20, child: Center(child: WorkMark())),
               const SizedBox(width: kInlineIconGap),
               Expanded(
                 child: Row(children: [
                   Flexible(
-                    child: Shimmer(
-                      color: AppColors.fg3,
-                      peak: AppColors.fg1,
-                      child: Text(text,
-                          key: const ValueKey('live-line-words'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: quiet.copyWith(color: AppColors.fg2)),
-                    ),
+                    child: Text(text,
+                        key: const ValueKey('live-line-words'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: quiet.copyWith(color: AppColors.fg2)),
                   ),
                   if (from != null) ...[
                     Text(' · ', style: quiet),
@@ -1742,7 +1734,7 @@ class GridNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GridPad(
-        padding: EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconLeft, 1, 0, 1),
+        padding: EdgeInsets.fromLTRB(TranscriptGrid.of(context).iconStart, 1, 0, 1),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SizedBox(
               width: 16,
@@ -1859,7 +1851,6 @@ class StepDot extends StatelessWidget {
   const StepDot(this.icon,
       {super.key,
       this.failed = false,
-      this.ring = false,
       this.fill = 1,
       this.ringed = false});
   final String icon;
@@ -1868,9 +1859,6 @@ class StepDot extends StatelessWidget {
   /// each circle apart from the one under it.
   final bool ringed;
   final bool failed;
-
-  /// The step under way: a soft ring turns around it.
-  final bool ring;
 
   /// How much of the circle's fill shows: it fades as the circle lands.
   final double fill;
@@ -1898,18 +1886,7 @@ class StepDot extends StatelessWidget {
         ),
       ),
     );
-    if (!ring) return dot;
-    return SizedBox.square(
-      dimension: size,
-      child: Stack(alignment: Alignment.center, children: [
-        dot,
-        SizedBox.square(
-          dimension: size,
-          child: CircularProgressIndicator(
-              strokeWidth: 1.4, color: AppColors.fg2.withValues(alpha: .55)),
-        ),
-      ]),
-    );
+    return dot;
   }
 }
 

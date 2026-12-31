@@ -65,4 +65,65 @@ void main() {
     await t.tap(find.text('notes.md'));
     expect(opened?.path, '/w/notes.md');
   });
+
+  // A narrow, tall first picture makes a narrow card; the controls under it
+  // keep their own width, centred on the card, at any count and text size.
+  for (final (count, scale, width, shape) in [
+    (2, 1.0, 700.0, const Size(300, 1100)),
+    (48, 1.0, 700.0, const Size(300, 1100)),
+    (48, 2.0, 700.0, const Size(200, 1400)),
+    (12, 2.0, 320.0, const Size(90, 1600)),
+    (48, 1.0, 700.0, const Size(1600, 200)),
+  ]) {
+    testWidgets(
+        'controls never overflow: $count, text x$scale, ${width.round()} wide, '
+        '${shape.width.round()}x${shape.height.round()}',
+        variant: mac, (t) async {
+      final many = [
+        for (var i = 0; i < count; i++)
+          (path: '/w/shot$i.png', caption: 'Shot $i'),
+      ];
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: MediaQuery(
+          data: MediaQueryData(
+              size: const Size(1200, 900),
+              textScaler: TextScaler.linear(scale)),
+          child: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: PictureStack(
+                  client: DaemonClient('http://127.0.0.1:9', 't'),
+                  items: many,
+                  onOpen: (_) {},
+                  picture: (_) => true,
+                  cover: (item, small, onSize) {
+                    onSize(shape);
+                    return const ColoredBox(color: Color(0xFF808080));
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final controls = find.byKey(const ValueKey('stack-controls'));
+      expect(controls, findsOneWidget);
+      expect(find.text('1 of $count'), findsOneWidget);
+      // The arrows and the count sit on the stack's centre line, or as near
+      // as the row allows, and inside the row.
+      final row = t.getRect(find.byType(PictureStack));
+      final next = t.getRect(find.byTooltip('Next'));
+      final prev = t.getRect(find.byTooltip('Previous'));
+      expect(prev.left, greaterThanOrEqualTo(row.left - .5));
+      expect(next.right, lessThanOrEqualTo(row.right + .5));
+      await t.tap(find.byTooltip('Next'));
+      await t.pumpAndSettle();
+      expect(find.text('2 of $count'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/work_mark.dart' show WorkMark;
 import '../platform.dart';
 import '../theme.dart';
 import '../tool_activity.dart';
@@ -36,7 +37,7 @@ class ToolCallRow extends StatelessWidget {
 
   static Widget stateIcon(ToolStep step, {String? kindIcon}) {
     if (step.running) {
-      return Spinner(size: 13, color: AppColors.fg2);
+      return WorkMark(size: 13, color: AppColors.fg2);
     }
     if (step.skipped) {
       return AppIcon('minus', size: 13, color: AppColors.fg3);
@@ -416,7 +417,7 @@ class _ToolCallGroupState extends State<ToolCallGroup> {
               height: 14,
               child: Center(
                 child: running
-                    ? Spinner(size: 13, color: AppColors.fg2)
+                    ? WorkMark(size: 13, color: AppColors.fg2)
                     : AppIcon('check', size: 13, color: AppColors.fg3),
               ),
             ),

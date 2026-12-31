@@ -3,7 +3,7 @@ import 'dart:convert';
 import '../../error_text.dart';
 import '../../composer/message_item_strip.dart' show MessageItemInput;
 import '../../desk/approval_card.dart' show DeskNeedsButton;
-import '../../desk/reader/density.dart' show kGridIcon, kGridText, kTightChat;
+import '../../desk/reader/density.dart' show kInlineIconGap, kTightChat;
 import '../../composer/desk_plus_menu.dart' show DeskRoundPlus;
 import '../../plain_error.dart';
 import '../session_list_row.dart' show diffLabel;
@@ -61,6 +61,7 @@ import '../agent_thread_cards.dart' show promptTaskReviewFinding;
 import 'task_phone.dart' show priorityWord, taskOwnerAgent;
 import '../artifact_viewer.dart' show artifactIcon, openArtifact;
 import '../../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
+import '../../desk/work_mark.dart' show WorkMark, WorkState;
 
 part '../../desk/tasks/desk_task_view.dart';
 

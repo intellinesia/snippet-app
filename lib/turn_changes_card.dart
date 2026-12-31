@@ -55,7 +55,7 @@ class _TurnChangesCardState extends State<TurnChangesCard> {
           height: rowHeight,
           child: GridPad(
             padding: kTightChat
-                ? EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft)
+                ? EdgeInsets.only(left: TranscriptGrid.of(context).iconStart)
                 : const EdgeInsets.fromLTRB(12, 0, 8, 0),
             child: Row(children: [
               SizedBox(

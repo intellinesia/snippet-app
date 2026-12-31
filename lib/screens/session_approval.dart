@@ -962,18 +962,13 @@ class QuestionBarState extends State<QuestionBar> {
         mainAxisSize: MainAxisSize.min,
         children: [
           GridPad(
-            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconStart),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SizedBox(
-                width: 16,
+                width: kWorkMark,
                 height: 18,
-                child: Center(
-                  child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                          color: Desk.needsLabel, shape: BoxShape.circle)),
-                ),
+                // The still mark for "waiting on you", on the box edge.
+                child: const Center(child: WorkMark(state: WorkState.waiting)),
               ),
               const SizedBox(width: kInlineIconGap),
               Expanded(
@@ -1241,18 +1236,13 @@ class QuestionBarState extends State<QuestionBar> {
             ),
           const SizedBox(height: 4),
           GridPad(
-            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconLeft),
+            padding: EdgeInsets.only(left: TranscriptGrid.of(context).iconStart),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(
-                width: 16,
+                width: kWorkMark,
                 height: 16,
-                child: Center(
-                  child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                          color: Desk.needsLabel, shape: BoxShape.circle)),
-                ),
+                // The still mark for "waiting on you", on the box edge.
+                child: const Center(child: WorkMark(state: WorkState.waiting)),
               ),
               const SizedBox(width: kInlineIconGap),
               Text(_sent ? 'Sending your answer' : 'Waiting for your answer',

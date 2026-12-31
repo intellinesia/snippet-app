@@ -7,6 +7,7 @@ import '../desk_tokens.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'desk_press.dart';
+import 'work_mark.dart' show WorkMark;
 import 'desk_rail.dart' show deskFocusRing;
 import '../fill_decoration.dart';
 
@@ -56,59 +57,29 @@ class DeskStatusGlyph extends StatefulWidget {
   State<DeskStatusGlyph> createState() => _DeskStatusGlyphState();
 }
 
-class _DeskStatusGlyphState extends State<DeskStatusGlyph>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _spin =
-      AnimationController(vsync: this, duration: const Duration(seconds: 2));
-
-  bool get _turns => widget.glyph == DeskGlyph.working;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(DeskStatusGlyph old) {
-    super.didUpdateWidget(old);
-    _sync();
-  }
-
-  void _sync() {
-    final go = _turns && !reduceMotion(context) && TickerMode.valuesOf(context).enabled;
-    if (go && !_spin.isAnimating) {
-      _spin.repeat();
-    } else if (!go && _spin.isAnimating) {
-      _spin.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    super.dispose();
-  }
-
+class _DeskStatusGlyphState extends State<DeskStatusGlyph> {
   @override
   Widget build(BuildContext context) {
     final color = widget.color ?? DeskStatusInk.of(widget.glyph);
-    final paint = CustomPaint(
-      size: Size.square(widget.size),
-      painter: _GlyphPainter(widget.glyph, color, _turns ? _spin : null),
-    );
+    // Working is the app's one working mark, so a row reads the same as the
+    // chat's working line; the other states keep their still glyphs.
+    final child = widget.glyph == DeskGlyph.working
+        ? WorkMark(size: widget.size, color: color)
+        : RepaintBoundary(
+            child: CustomPaint(
+                size: Size.square(widget.size),
+                painter: _GlyphPainter(widget.glyph, color)));
     return SizedBox.square(
         key: ValueKey('glyph-${widget.glyph.name}'),
         dimension: kDeskGlyph,
-        child: Center(child: RepaintBoundary(child: paint)));
+        child: Center(child: child));
   }
 }
 
 class _GlyphPainter extends CustomPainter {
-  _GlyphPainter(this.glyph, this.color, this.spin) : super(repaint: spin);
+  _GlyphPainter(this.glyph, this.color);
   final DeskGlyph glyph;
   final Color color;
-  final Animation<double>? spin;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -123,11 +94,8 @@ class _GlyphPainter extends CustomPainter {
     final box = Rect.fromCircle(center: c, radius: r);
     switch (glyph) {
       case DeskGlyph.working:
-        // A faint ring with a bright arc going round it.
-        canvas.drawCircle(c, r, line..color = color.withValues(alpha: 0.25));
-        line.color = color;
-        final at = (spin?.value ?? 0) * 2 * math.pi - math.pi / 2;
-        canvas.drawArc(box, at, math.pi * 0.7, false, line);
+        // Drawn by [WorkMark].
+        break;
       case DeskGlyph.needs:
         canvas.drawCircle(c, r, line);
         canvas.drawCircle(c, r * 0.42, fill);
@@ -167,7 +135,7 @@ class _GlyphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlyphPainter old) =>
-      old.glyph != glyph || old.color != color || old.spin != spin;
+      old.glyph != glyph || old.color != color;
 }
 
 /// A row's status line: the status in its colour, then a few words.

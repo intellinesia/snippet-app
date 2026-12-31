@@ -2,7 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'density.dart' show TranscriptGrid, kInlineIconGap;
+import 'package:flutter/rendering.dart';
+import 'density.dart' show CentredPiece, TranscriptGrid, kInlineIconGap;
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
@@ -35,7 +36,7 @@ typedef StackItem = ({String path, String caption});
 /// picture large, the next two peeking out behind, arrows, a grid button
 /// and "1 of 10" under it. A click opens the front one at full size; the
 /// grid spreads everything out; flipping sends the front one to the back.
-class PictureStack extends StatefulWidget {
+class PictureStack extends StatefulWidget implements CentredPiece {
   const PictureStack({
     super.key,
     required this.client,
@@ -235,12 +236,11 @@ class _PictureStackState extends State<PictureStack>
     return KeyEventResult.ignored;
   }
 
-  /// A lone picture that could not load: the small line, as before.
-  ///
-  /// The stack starts on the text line, so the line steps back to put its
-  /// icon on the icon line and its words on the text line, as a note's.
-  Widget _failedLine() => Transform.translate(
-      offset: Offset(-(TranscriptGrid.of(context).card - TranscriptGrid.of(context).iconLeft), 0),
+  /// A lone picture that could not load: the small line, as before. Its
+  /// icon starts on the message box's edge, where the stack would, and its
+  /// words follow as a note's do.
+  Widget _failedLine() => Padding(
+      padding: EdgeInsets.zero,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         SizedBox(
             width: 16,
@@ -322,12 +322,13 @@ class _PictureStackState extends State<PictureStack>
                 ),
                 // No name under the cards: the card shows what it is. Only
                 // the arrows and the count, under the front card, centred.
+                // They take their own width, centred under the front card
+                // (or the grid), and never squeeze to a narrow card's width.
                 if (_many)
-                  Padding(
-                    padding: EdgeInsets.only(left: _grid ? 0 : lead),
-                    child: SizedBox(
-                        width: _grid ? c.maxWidth : box.width,
-                        child: Center(child: _controls())),
+                  _CentreOn(
+                    key: const ValueKey('stack-controls'),
+                    x: _grid ? c.maxWidth / 2 : lead + box.width / 2,
+                    child: _controls(),
                   ),
               ]),
         ),
@@ -797,4 +798,50 @@ class StackOffset extends InheritedWidget {
 
   @override
   bool updateShouldNotify(StackOffset old) => old.left != left;
+}
+
+
+/// Lays its child out at its own width and centres it on [x], kept inside
+/// the row where the row is wide enough. As wide as the row, as tall as the
+/// child.
+class _CentreOn extends SingleChildRenderObjectWidget {
+  const _CentreOn({super.key, required this.x, required super.child});
+  final double x;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderCentreOn(x);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderCentreOn r) => r.x = x;
+}
+
+class _RenderCentreOn extends RenderShiftedBox {
+  _RenderCentreOn(this._x) : super(null);
+  double _x;
+  set x(double v) {
+    if (v == _x) return;
+    _x = v;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final c = child;
+    if (c == null) {
+      size = constraints.constrain(Size(constraints.maxWidth, 0));
+      return;
+    }
+    c.layout(const BoxConstraints(), parentUsesSize: true);
+    size = constraints.constrain(Size(constraints.maxWidth, c.size.height));
+    final left = (_x - c.size.width / 2)
+        .clamp(0.0, math.max(0.0, size.width - c.size.width));
+    (c.parentData! as BoxParentData).offset = Offset(left.toDouble(), 0);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      child?.getMinIntrinsicHeight(double.infinity) ?? 0;
+  @override
+  double computeMaxIntrinsicHeight(double width) =>
+      child?.getMaxIntrinsicHeight(double.infinity) ?? 0;
 }

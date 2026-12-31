@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'desk/work_mark.dart' show WorkMark;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -231,7 +232,7 @@ class _StepDetail extends StatelessWidget {
           // command); only an empty one says it is running.
           child: step.running && !toolHasDetail(step)
               ? Row(children: [
-                  Spinner(size: 14, color: AppColors.busy),
+                  WorkMark(size: 14, color: AppColors.busy),
                   SizedBox(width: S.s8),
                   Text('Running…', style: sans(13, color: AppColors.fg3)),
                 ])

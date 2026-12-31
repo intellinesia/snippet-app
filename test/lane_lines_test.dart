@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/chat/chat_faces.dart';
 import 'package:snippet/chat/lane_lines.dart';
 import 'package:snippet/desk/reader/density.dart';
-import 'package:snippet/motion.dart';
+import 'package:snippet/desk/work_mark.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/tool_activity.dart' show ToolStep, liveStepText;
 
@@ -106,25 +106,28 @@ void main() {
       faces = TranscriptGrid.of(c);
       return const SizedBox();
     })));
-    // Words start on the message text edge; the icon sits just before it.
+    // Nothing starts left of the message box: an icon starts on its edge,
+    // the words after it.
     expect(plain.text, 0);
-    expect(plain.iconLeft, -16 - kInlineIconGap);
+    expect(plain.iconStart, 0);
     expect(flat.bubbleLeft, 0);
-    expect(flat.iconLeft, flat.text - 16 - kInlineIconGap);
+    expect(flat.iconStart, 0);
     expect(faces.bubbleLeft, kGridText - 12);
     for (final g in [plain, flat, faces]) {
+      expect(g.iconStart, greaterThanOrEqualTo(g.bubbleLeft));
       expect(g.iconGap, kInlineIconGap);
-      expect(g.afterIcon, g.iconLeft + 16 + kInlineIconGap);
+      expect(g.afterIcon, g.iconStart + 16 + kInlineIconGap);
     }
     debugDefaultTargetPlatformOverride = null;
   });
 
-  testWidgets('the live ring holds still when motion is reduced', (t) async {
+  testWidgets('the working mark holds still when motion is reduced',
+      (t) async {
     await t.pumpWidget(MediaQuery(
         data: const MediaQueryData(disableAnimations: true),
-        child: _app(LiveRing(color: Colors.white))));
-    expect(find.byKey(const ValueKey('live-ring')), findsOneWidget);
-    // Nothing turns: a frame later the ring paints the same.
+        child: _app(const WorkMark())));
+    expect(find.byKey(const ValueKey('work-mark-working')), findsOneWidget);
+    // Nothing moves: a frame later the mark paints the same.
     await t.pump(const Duration(milliseconds: 500));
     expect(t.binding.hasScheduledFrame, isFalse);
   });

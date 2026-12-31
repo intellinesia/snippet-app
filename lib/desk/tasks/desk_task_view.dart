@@ -674,28 +674,31 @@ extension _DeskTaskView on _TaskDetailScreenState {
         : open == 1
             ? '1 checklist item is still open.'
             : '$open checklist items are still open.';
-    // The words start on the chats' text line, like everything under the
-    // title; the dot sits on the icon line to their left, as in the chats.
-    final words = Stack(clipBehavior: Clip.none, children: [
-      Positioned(
-        left: kGridIcon - 3.5 - kGridText,
-        top: 6.5,
-        child: Container(
-            width: 7,
-            height: 7,
-            decoration:
-                BoxDecoration(color: Desk.needsLabel, shape: BoxShape.circle)),
-      ),
-      Text.rich(
-        TextSpan(children: [
-          TextSpan(
-              text: 'Ready for your review',
-              style: sans(13, height: 20 / 13, color: AppColors.fg1)),
-          const TextSpan(text: '  '),
-          TextSpan(
-              text: hint,
-              style: sans(12, height: 20 / 12, color: AppColors.fg3)),
-        ]),
+    // Like the working line: the mark starts on the page's text edge, under
+    // the title, and the words follow at the usual icon gap. The mark is the
+    // working mark's still form for "waiting on you".
+    final words = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(
+          height: 20,
+          child: Center(
+              child: WorkMark(
+                  key: ValueKey('task-review-mark'),
+                  state: WorkState.waiting))),
+      const SizedBox(width: kInlineIconGap),
+      // The hint moves to a line of its own when it doesn't fit beside the
+      // ask, so a lone word never wraps.
+      Expanded(
+        child: Wrap(
+          key: const ValueKey('task-review-words'),
+          spacing: 8,
+          children: [
+            Text('Ready for your review',
+                style: sans(13, height: 20 / 13, color: AppColors.fg1)),
+            Text(hint,
+                key: const ValueKey('task-review-hint'),
+                style: sans(12, height: 20 / 12, color: AppColors.fg3)),
+          ],
+        ),
       ),
     ]);
     // Approve first, as an approval in the chat does.
