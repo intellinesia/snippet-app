@@ -9,9 +9,8 @@ import '../../github_models.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_lights.dart' show deskTopClear;
-import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
+import '../desk_list.dart'
+    show DeskFilterChip, DeskListHeader, DeskNew, DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
 import '../desk_note.dart';
 import '../desk_rows.dart';
@@ -71,21 +70,19 @@ class _PrsListState extends State<PrsList> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(16 + deskTopClear(context), kDeskTopInset, 10, 0),
-              child: Row(children: [
-                Expanded(
-                    child: DeskSearchField(
-                        fieldKey: const ValueKey('prs-search'),
-                        hint: 'Search pull requests',
-                        text: m.query,
-                        onChanged: m.search)),
-                const SizedBox(width: 4),
-                DeskNew(
+            // Its name and Refresh on top, then search, as the other lists.
+            DeskListHeader('Pull requests',
+                action: DeskNew(
                     label: 'Refresh',
                     icon: 'refresh',
-                    onTap: (_) => unawaited(m.load())),
-              ]),
+                    onTap: (_) => unawaited(m.load()))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+              child: DeskSearchField(
+                  fieldKey: const ValueKey('prs-search'),
+                  hint: 'Search pull requests',
+                  text: m.query,
+                  onChanged: m.search),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),

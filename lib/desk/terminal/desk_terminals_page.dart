@@ -15,9 +15,8 @@ import '../../term.dart';
 import '../../text_size.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_lights.dart' show deskTopClear;
-import '../desk_list.dart' show DeskFilterChip, DeskNew, DeskRetry;
+import '../desk_list.dart'
+    show DeskFilterChip, DeskListHeader, DeskNew, DeskRetry;
 import '../desk_list_model.dart' show DeskItem;
 import '../desk_note.dart';
 import '../desk_rows.dart';
@@ -379,20 +378,18 @@ class _DeskTerminalsPageState extends State<DeskTerminalsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Its name and New on top, then search, as the other lists.
+                DeskListHeader('Terminals',
+                    action: DeskNew(
+                        label: 'New terminal', onTap: (_) => _create())),
                 Padding(
-                  padding: EdgeInsets.fromLTRB(16 + deskTopClear(context), kDeskTopInset, 10, 0),
-                  child: Row(children: [
-                    Expanded(
-                      child: DeskSearchField(
-                          fieldKey: const ValueKey('terminals-search'),
-                          hint: 'Search terminals',
-                          text: _query,
-                          focusNode: _searchFocus,
-                          onChanged: (q) => _set(() => _query = q)),
-                    ),
-                    const SizedBox(width: 4),
-                    DeskNew(label: 'New terminal', onTap: (_) => _create()),
-                  ]),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
+                  child: DeskSearchField(
+                      fieldKey: const ValueKey('terminals-search'),
+                      hint: 'Search terminals',
+                      text: _query,
+                      focusNode: _searchFocus,
+                      onChanged: (q) => _set(() => _query = q)),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 10, 0),

@@ -3,15 +3,14 @@ import 'package:flutter/services.dart';
 
 import '../../desk_tokens.dart';
 import '../../keyboard_moves.dart';
-import '../../theme.dart';
 import '../../wake_models.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show kDeskTopInset;
 import '../desk_note.dart' show DeskNote;
 import '../desk_lines.dart';
-import '../desk_press.dart';
-import '../desk_rows.dart' show DeskRaised, DeskSectionLabel;
-import '../reader/reader_header.dart' show ReaderIconButton;
+import '../desk_list.dart' show DeskListHeader, DeskNew;
+import '../desk_list_model.dart' show DeskItem;
+import '../desk_rows.dart'
+    show DeskListRow, DeskSectionLabel, deskRowSecond;
 import 'wake_words.dart';
 import 'wakes_model.dart';
 
@@ -91,21 +90,13 @@ class _WakesListState extends State<WakesList> {
             key: const Key('wakes-list'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(26, kDeskTopInset + 4, 12, 10),
-                child: Row(children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text('Wakes', style: wakeTitleStyle()),
-                    ),
-                  ),
-                  ReaderIconButton('plus',
+              // Its name and New on top, as the other lists.
+              DeskListHeader('Wakes',
+                  action: KeyedSubtree(
                       key: const Key('wake-new'),
-                      tooltip: 'New wake',
-                      onTap: widget.onNew),
-                ]),
-              ),
+                      child: DeskNew(
+                          label: 'New wake', onTap: (_) => widget.onNew()))),
+              const SizedBox(height: 6),
               Expanded(child: _body(m)),
             ],
           ),
@@ -160,75 +151,43 @@ class _WakesListState extends State<WakesList> {
     final failed = e.status == WakeStatus.failed;
     final sub = '$owner \u00b7 ${wakeRhythm(e, m.watch(e))}';
     final time = wakeRowTime(m, e, now);
-    final quiet = selected ? Desk.rowSelectedSecond : Desk.secondText;
-    return DeskPress(
+    // The same row as Sessions and Tasks: the name and the time on top,
+    // who and how often under it.
+    return KeyedSubtree(
       key: ValueKey('wake-row-$key'),
-      label: [title, sub.replaceAll(' \u00b7 ', ', '), if (failed) 'Failed', time]
-          .where((t) => t.isNotEmpty)
-          .join(', '),
-      selected: selected,
-      focusNode: _nodes.putIfAbsent(key, () => FocusNode()),
-      onMenu: (point) => widget.onMenu(context, e, point),
-      onTap: () {
-        widget.onOpen(e);
-        // A pointer picks the row up for the arrow keys too.
-        if (!movingByKeyboard.value) _nodes[key]?.requestFocus();
-      },
-      builder: (context, state) => Stack(children: [
-        Positioned.fill(
-          child: DeskRaised(
-            radius: 10,
-            fill: selected
-                ? Desk.rowSelected
-                : Desk.hoverFill.fade( state.hover ? 1 : 0),
-            shadow: selected ? Desk.rowSelectedShadow : const [],
-            focus: state.focus,
-          ),
-        ),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 54),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(children: [
-              if (failed) ...[
-                AppIcon('alert-circle', size: 16, color: quiet),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: sans(14.5,
-                            height: 21 / 14.5,
-                            weight: W.label,
-                            color:
-                                selected ? Desk.onSelected : Desk.listTitle)),
-                    Text(sub,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: deskLineText(color: quiet)),
-                  ],
-                ),
-              ),
-              if (time.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 150),
-                  child: Text(time,
-                      maxLines: 2,
-                      textAlign: TextAlign.end,
-                      overflow: TextOverflow.ellipsis,
-                      style: deskLineText(size: 12, color: quiet)),
-                ),
-              ],
-            ]),
-          ),
-        ),
-      ]),
+      child: DeskListRow(
+        // Who it wakes, as the small face before the words under the name.
+        item: DeskItem(
+            key: 'wake:$key',
+            title: title,
+            preview: wakeRhythm(e, m.watch(e)),
+            faces: [e.owner]),
+        mark: const SizedBox.shrink(),
+        selected: selected,
+        strong: false,
+        spoken: [
+          title,
+          sub.replaceAll(' \u00b7 ', ', '),
+          if (failed) 'Failed',
+          time
+        ].where((t) => t.isNotEmpty).join(', '),
+        focusNode: _nodes.putIfAbsent(key, () => FocusNode()),
+        onMenu: (point) => widget.onMenu(context, e, point),
+        onOpen: () {
+          widget.onOpen(e);
+          // A pointer picks the row up for the arrow keys too.
+          if (!movingByKeyboard.value) _nodes[key]?.requestFocus();
+        },
+        lead: failed
+            ? AppIcon('alert-circle', size: 14, color: Desk.secondText)
+            : null,
+        titleEnd: time.isEmpty
+            ? null
+            : Text(time,
+                maxLines: 1,
+                style: deskRowSecond(
+                    selected ? Desk.rowSelectedSecond : Desk.secondText)),
+      ),
     );
   }
 }

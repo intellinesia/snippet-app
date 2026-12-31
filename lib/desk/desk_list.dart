@@ -322,8 +322,7 @@ class _DeskListState extends State<DeskList> {
         key: const ValueKey('desk-list-title'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: sans(15, weight: W.label, color: Desk.listTitleStrong)
-            .copyWith(fontWeight: FontWeight.w500));
+        style: deskListTitleStyle());
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 30),
       child: Row(children: [
@@ -664,6 +663,48 @@ class _DeskSearchState extends State<DeskSearch> {
 
 /// The height of a list's top row: its title, and New or Refresh.
 const double kDeskHeaderHeight = 36;
+
+/// The name at the top of every list, in one size and weight.
+TextStyle deskListTitleStyle() =>
+    sans(15, weight: W.label, color: Desk.listTitleStrong)
+        .copyWith(fontWeight: FontWeight.w500);
+
+/// A list's top row: its name where every list has it, level with the Mac's
+/// window buttons, and at most one small button at its end.
+class DeskListHeader extends StatelessWidget {
+  const DeskListHeader(this.title, {super.key, this.titleKey, this.action});
+  final String title;
+  final Key? titleKey;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(
+            16 + deskTopClear(context), kDeskTopInset, 10, 0),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: kDeskHeaderHeight),
+          child: Row(children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Semantics(
+                    header: true,
+                    child: Text(title,
+                        key: titleKey,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: deskListTitleStyle()),
+                  ),
+                ),
+              ),
+            ),
+            if (action != null) ...[const SizedBox(width: 4), action!],
+          ]),
+        ),
+      );
+}
 
 /// The small square button at the end of a list's top row: New, Refresh.
 class DeskNew extends StatelessWidget {

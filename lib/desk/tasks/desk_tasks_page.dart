@@ -17,8 +17,6 @@ import '../../screens/tasks/task_view.dart';
 import '../../shell_panel.dart' show openSessionInTab;
 import '../../theme.dart';
 import '../../widgets.dart';
-import '../desk_layout.dart' show kDeskTopInset;
-import '../desk_lights.dart' show deskTopClear;
 import '../desk_list.dart';
 import '../desk_list_model.dart';
 import '../desk_note.dart';
@@ -735,31 +733,8 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // The page's name where Agents and Sessions have theirs.
-                      Padding(
-                        padding: EdgeInsets.fromLTRB(
-                            16 + deskTopClear(context), kDeskTopInset, 10, 0),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                              minHeight: kDeskHeaderHeight),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 6),
-                              child: Semantics(
-                                header: true,
-                                child: Text('Tasks',
-                                    key: const ValueKey('desk-tasks-title'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: sans(15,
-                                            weight: W.label,
-                                            color: Desk.listTitleStrong)
-                                        .copyWith(fontWeight: FontWeight.w500)),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      const DeskListHeader('Tasks',
+                          titleKey: ValueKey('desk-tasks-title')),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 10, 0),
                         child: _checked.isNotEmpty
