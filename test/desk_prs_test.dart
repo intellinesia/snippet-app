@@ -25,9 +25,11 @@ void main() {
     });
 
     test('says where a pull request stands', () {
-      expect(prRowState(_summary(checks: ['SUCCESS'])), 'Checks passed');
+      // Passing checks say nothing in words; the ring shows them. A failed
+      // check is named (here the check's name is its conclusion).
+      expect(prRowState(_summary(checks: ['SUCCESS'])), 'by ann');
       expect(prRowState(_summary(draft: true, checks: ['FAILURE'])),
-          'Draft, checks failed');
+          'Draft, FAILURE failed');
       expect(prRowState(_summary(review: 'APPROVED')), 'Approved');
       expect(
           prRowState(_summary(state: 'MERGED', checks: ['FAILURE'])), 'Merged');

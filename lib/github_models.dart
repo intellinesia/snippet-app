@@ -452,3 +452,39 @@ Map<String, List<DiffLine>> parseUnifiedDiff(String diff) {
   }
   return out;
 }
+
+/// One folder's part of `POST /github/prs/batch`: its repo's status and,
+/// under the first folder of each repo, its rows or why they failed.
+class PrBatchEntry {
+  const PrBatchEntry(
+      {required this.session,
+      this.status,
+      this.prs,
+      this.next,
+      this.error,
+      this.sameRepo = false});
+  final String session;
+  final GithubStatus? status;
+  final List<PrSummary>? prs;
+  final String? next;
+  final String? error;
+
+  /// Another folder of a repo already in the answer.
+  final bool sameRepo;
+
+  factory PrBatchEntry.fromJson(Map<String, dynamic> j) => PrBatchEntry(
+        session: _s(j['session']),
+        status: j['status'] is Map
+            ? GithubStatus.fromJson(j['status'] as Map<String, dynamic>)
+            : null,
+        prs: j['prs'] is List
+            ? [
+                for (final e in j['prs'] as List)
+                  PrSummary.fromJson(e as Map<String, dynamic>)
+              ]
+            : null,
+        next: j['next_cursor'] is String ? j['next_cursor'] as String : null,
+        error: j['error'] is String ? j['error'] as String : null,
+        sameRepo: j['same_repo'] == true,
+      );
+}

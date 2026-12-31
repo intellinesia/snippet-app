@@ -257,33 +257,49 @@ class _PrStateCardState extends _PrMergeBoxState {
     return (parts: parts, face: face, icon: icon, warn: warn);
   }
 
-  /// The checks' part, which opens them in place under the strip.
+  /// The checks' words, only when one failed: its name in red, which opens
+  /// the checks in place under the strip. Passing and running checks say
+  /// nothing; the ring around the strip's mark shows them.
   Widget? _checksPart() {
-    final checks = _s.checks;
-    if (checks.isEmpty) return null;
-    final failed = checks.where((c) => c.state == ChecksState.failing).length;
-    final running = checks.where((c) => c.state == ChecksState.pending).length;
-    final n = checks.length;
-    final text = failed > 0
-        ? '$failed of $n ${n == 1 ? 'check' : 'checks'} failed'
-        : running > 0
-            ? '$running of $n ${n == 1 ? 'check' : 'checks'} running'
-            : '$n of $n ${n == 1 ? 'check' : 'checks'}';
-    final ink = failed > 0 ? AppColors.danger : AppColors.fg2;
+    final text = _s.state == 'OPEN' ? prChecksWords(_s.checks) : null;
+    if (text == null) return null;
     return DeskPress(
       key: const ValueKey('pr-checks-toggle'),
       label: text,
       onTap: () => setState(() => _checksOpen = !_checksOpen),
       builder: (context, state) => Row(mainAxisSize: MainAxisSize.min, children: [
         Text(text,
-            style: sans(13,
-                height: 18 / 13,
-                color: state.hover && failed == 0 ? AppColors.fg1 : ink)),
+            style: sans(13, height: 18 / 13, color: AppColors.danger)),
         const SizedBox(width: 3),
         AppIcon(_checksOpen ? 'chevron-up' : 'chevron-down',
-            size: 12, color: failed > 0 ? ink : Desk.time),
+            size: 12, color: AppColors.danger),
       ]),
     );
+  }
+
+  bool _passedOpen = false;
+
+  /// The checks under the strip: failed first, then running; two or more
+  /// passed ones fold into one quiet line that opens them.
+  List<Widget> _checkRows() {
+    final checks = _s.checks;
+    final passed = [for (final c in checks) if (c.state == ChecksState.passing) c];
+    final fold = passed.length >= 2 && !_passedOpen;
+    return [
+      for (final c in checks.where((c) => c.state == ChecksState.failing))
+        _prCheckRow(c, _row, onAsk: _askFix),
+      for (final c in checks.where((c) => c.state == ChecksState.pending))
+        _prCheckRow(c, _row, onAsk: _askFix),
+      if (fold)
+        KeyedSubtree(
+          key: const ValueKey('pr-passed-checks'),
+          child: _row('check', '${passed.length} checks passed', '',
+              onTap: () => setState(() => _passedOpen = true),
+              trailing: AppIcon('chevron-down', size: 12, color: Desk.time)),
+        )
+      else
+        for (final c in passed) _prCheckRow(c, _row, onAsk: _askFix),
+    ];
   }
 
   /// The agent this session is, who can be asked to fix a failed check.
@@ -339,19 +355,36 @@ class _PrStateCardState extends _PrMergeBoxState {
         ],
       ),
     );
+    // The checks as a ring around the strip's mark, which opens them.
+    final checksShown = _s.state == 'OPEN' ? _s.checks : const <PrCheck>[];
+    final ring = PrChecksRing(
+      key: const ValueKey('pr-status-ring'),
+      checks: checksShown,
+      size: 26,
+      stroke: 1.75,
+      child: st.face != null
+          ? _PrFace(st.face!, size: 18)
+          : AppIcon(st.icon,
+              size: 13, color: st.warn ? AppColors.danger : Desk.readerIcon),
+    );
     final lead = SizedBox(
       width: kGridText,
       child: Align(
         alignment: Alignment.centerLeft,
-        child: st.face != null
-            ? Padding(
-                padding: const EdgeInsets.only(left: kGridIcon - 10),
-                child: _PrFace(st.face!, size: 20))
-            : Padding(
-                padding: const EdgeInsets.only(left: kGridIconLeft + 1),
-                child: AppIcon(st.icon,
-                    size: 14,
-                    color: st.warn ? AppColors.danger : Desk.readerIcon)),
+        child: Padding(
+          padding: const EdgeInsets.only(left: kGridIcon - 13),
+          child: checksShown.isEmpty
+              ? ring
+              : DeskTip(
+                  title: _checksOpen ? 'Hide the checks' : 'Show the checks',
+                  child: DeskPress(
+                    key: const ValueKey('pr-ring-toggle'),
+                    label: prChecksLabel(checksShown),
+                    onTap: () => setState(() => _checksOpen = !_checksOpen),
+                    builder: (context, state) => ring,
+                  ),
+                ),
+        ),
       ),
     );
     final buttons = Wrap(spacing: 6, runSpacing: 6, children: actions);
@@ -387,8 +420,7 @@ class _PrStateCardState extends _PrMergeBoxState {
                       child: buttons),
               ]);
         }),
-        if (_checksOpen)
-          for (final c in _s.checks) _prCheckRow(c, _row, onAsk: _askFix),
+        if (_checksOpen) ..._checkRows(),
         if (_confirming && v.act != PrAct.none)
           Padding(
               padding: const EdgeInsets.only(left: kGridText),

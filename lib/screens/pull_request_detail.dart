@@ -24,6 +24,7 @@ import '../desk/desk_tip.dart';
 import '../desk/prs/pr_facts.dart';
 import '../desk/prs/prs_list.dart';
 import '../desk/prs/prs_model.dart';
+import '../desk/prs/pr_checks_ring.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_markdown.dart';
 import '../desk/resize_band.dart';
@@ -247,8 +248,12 @@ MarkdownStyleSheet _compactMarkdown(BuildContext context) {
 /// A comment body: markdown, with ```suggestion blocks shown as the change
 /// they propose and `<details>` sections collapsed until tapped.
 class PrCommentBody extends StatelessWidget {
-  const PrCommentBody(this.body, {super.key, this.reader = false});
+  const PrCommentBody(this.body,
+      {super.key, this.reader = false, this.chat = false});
   final String body;
+
+  /// Phone: set at the chats' size, as their messages are.
+  final bool chat;
 
   /// Set as reading text in the desktop reader, like a chat message.
   final bool reader;
@@ -302,7 +307,9 @@ class PrCommentBody extends StatelessWidget {
         }
         out.add(MarkdownBody(
           data: part.trim(),
-          styleSheet: _compactMarkdown(context),
+          styleSheet: chat && kMobile
+              ? agentMarkdownStyle(context)
+              : _compactMarkdown(context),
           onTapLink: (_, href, __) => openMarkdownLink(href, context),
         ));
       }
@@ -1358,7 +1365,380 @@ class _PullRequestScreenState extends State<PullRequestScreen> {
     ]));
   }
 
+  // ---- Phone: the page in the chats' form ----
+
+  static String _names(List<String> who) => switch (who.length) {
+        1 => who.single,
+        2 => '${who[0]} and ${who[1]}',
+        _ => '${who[0]} and ${who.length - 1} others',
+      };
+
+  /// Where it stands, in a few plain parts, as the desktop says it: the
+  /// review, conflicts and checks. True marks a part that is wrong.
+  ({List<(String, bool)> parts, String? face, bool warn}) _phoneStanding(
+      PrDetail pr) {
+    final s = pr.summary;
+    final v = prVerdict(pr);
+    final parts = <(String, bool)>[];
+    String? face;
+    if (s.state != 'OPEN') {
+      parts.add((v.title, false));
+    } else if (s.draft) {
+      parts.add(('Draft', false));
+    } else {
+      final reviews = prReviewStates(pr);
+      List<String> who(String state) =>
+          [for (final (r, st) in reviews) if (st == state) r];
+      final asked = who('Changes requested');
+      final waiting = who('Waiting');
+      final approved = who('Approved');
+      if (asked.isNotEmpty) {
+        parts.add(('Changes requested by ${_names(asked)}', true));
+        face = asked.first;
+      } else if (waiting.isNotEmpty) {
+        parts.add(('Waiting for review from ${_names(waiting)}', false));
+        face = waiting.first;
+      } else if (approved.isNotEmpty) {
+        parts.add(('Approved by ${_names(approved)}', false));
+        face = approved.first;
+      } else if (s.reviewDecision == 'REVIEW_REQUIRED' ||
+          v.title == 'Waiting for a review') {
+        parts.add(('Waiting for review', false));
+      } else if (v.title == 'Ready to merge') {
+        parts.add((v.title, false));
+      }
+      if (v.act == PrAct.auto) parts.add((v.title, false));
+      if (v.act == PrAct.update) parts.add(('Out of date with ${s.base}', false));
+      if (v.title.endsWith('rules are not met yet')) parts.add((v.title, false));
+      parts.add(switch (pr.mergeable) {
+        'MERGEABLE' => ('No conflicts', false),
+        'CONFLICTING' => ('Conflicts with ${s.base}', true),
+        _ => ('Checking for conflicts', false),
+      });
+    }
+    // Checks are the ring around the line's mark; only a failure is said.
+    final failed = s.state == 'OPEN' ? prChecksWords(s.checks) : null;
+    if (failed != null) parts.add((failed, true));
+    return (parts: parts, face: face, warn: parts.any((p) => p.$2));
+  }
+
+  /// One line between two hairlines for the review, conflicts and checks;
+  /// a tap opens all of it in a sheet.
+  Widget _phoneStatusLine(PrDetail pr) {
+    final st = _phoneStanding(pr);
+    final base = sans(14.5, height: 1.4, color: AppColors.fg2);
+    final words = Text.rich(TextSpan(children: [
+      for (final (i, (text, bad)) in st.parts.indexed) ...[
+        if (i > 0) TextSpan(text: '  ·  ', style: base.copyWith(color: AppColors.fg3)),
+        TextSpan(
+            text: text,
+            style: base.copyWith(
+                color: bad
+                    ? AppColors.danger
+                    : i == 0
+                        ? AppColors.fg1
+                        : AppColors.fg2)),
+      ],
+    ]));
+    return Semantics(
+      button: true,
+      label: '${[...st.parts.map((p) => p.$1), if (pr.summary.checks.isNotEmpty) prChecksLabel(pr.summary.checks)].join(', ')}. Opens the status',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const ValueKey('pr-status-line'),
+        onTap: () => _openStatusSheet(pr),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.of(10)),
+          decoration: BoxDecoration(
+              border: Border(
+                  top: BorderSide(color: AppColors.border, width: 0.5),
+                  bottom: BorderSide(color: AppColors.border, width: 0.5))),
+          child: Row(children: [
+            SizedBox(
+              width: 40,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: PrChecksRing(
+                  key: const ValueKey('pr-status-ring'),
+                  checks: pr.summary.state == 'OPEN' ? pr.summary.checks : const [],
+                  size: 30,
+                  stroke: 2,
+                  child: st.face != null
+                      ? prAvatar(st.face!, size: 22)
+                      : AppIcon(st.warn ? 'alert-triangle' : 'git-pull-request-arrow',
+                          size: 14,
+                          color: st.warn ? AppColors.danger : AppColors.fg2),
+                ),
+              ),
+            ),
+            Expanded(child: words),
+            SizedBox(width: S.s8),
+            AppIcon('chevron-right', size: 14, color: AppColors.fg3),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Everything the status line sums up: where merging stands and why,
+  /// each check, and each review.
+  Future<void> _openStatusSheet(PrDetail pr) {
+    final v = prVerdict(pr);
+    // Red only where the status line says something is wrong.
+    final warn = _phoneStanding(pr).warn;
+    final note = phoneMergeNote(pr, widget.status);
+    final checks = pr.summary.checks;
+    final reviews = prReviewStates(pr);
+    final passed = [for (final c in checks) if (c.state == ChecksState.passing) c];
+    final passedOpen = ValueNotifier(false);
+    late void Function(VoidCallback) set;
+    Widget line(Widget lead, String label,
+            {String detail = '', Color? ink, VoidCallback? onTap, Key? key, Widget? trailing}) =>
+        InkWell(
+          key: key,
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: EdgeInsets.symmetric(horizontal: S.s16, vertical: S.s8),
+            child: Row(children: [
+              SizedBox(width: 34, child: Align(alignment: Alignment.centerLeft, child: lead)),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label, style: sans(15, height: 1.35, color: ink ?? AppColors.fg1)),
+                  if (detail.isNotEmpty)
+                    Text(detail, style: sans(13.5, height: 1.35, color: AppColors.fg3)),
+                ]),
+              ),
+              if (trailing != null)
+                trailing
+              else if (onTap != null)
+                AppIcon('external-link', size: 14, color: AppColors.fg3),
+            ]),
+          ),
+        );
+    return showAppSheet<void>(context,
+        title: 'Status',
+        child: StatefulBuilder(builder: (context, setSheet) {
+          set = setSheet;
+          return Column(
+            key: const ValueKey('pr-status-sheet'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              line(
+                  AppIcon(warn ? 'alert-triangle' : 'clock',
+                      size: 16, color: warn ? AppColors.danger : AppColors.fg3),
+                  v.title,
+                  detail: [v.detail, if (note != null) note]
+                      .where((t) => t.isNotEmpty)
+                      .join(' '),
+                  ink: warn ? AppColors.danger : null),
+              // Failed checks first, then running ones; passed ones fold into
+              // one quiet line that opens them.
+              for (final c in [
+                ...checks.where((c) => c.state == ChecksState.failing),
+                ...checks.where((c) => c.state == ChecksState.pending),
+                if (passedOpen.value || passed.length < 2) ...passed,
+              ])
+                line(
+                    AppIcon(
+                        switch (c.state) {
+                          ChecksState.failing => 'x-circle',
+                          ChecksState.pending => 'clock',
+                          _ => 'check',
+                        },
+                        size: 16,
+                        color: switch (c.state) {
+                          ChecksState.failing => AppColors.danger,
+                          ChecksState.pending => AppColors.busy,
+                          _ => AppColors.fg3,
+                        }),
+                    c.workflow.isEmpty ? c.name : '${c.workflow} / ${c.name}',
+                    detail: switch (c.state) {
+                      ChecksState.failing => 'Failed',
+                      ChecksState.pending => 'Running',
+                      _ => 'Passed',
+                    },
+                    ink: c.state == ChecksState.failing ? AppColors.danger : null,
+                    onTap: c.url.isEmpty
+                        ? null
+                        : () => launchUrl(Uri.parse(c.url),
+                            mode: LaunchMode.externalApplication)),
+              if (passed.length >= 2 && !passedOpen.value)
+                line(
+                    PrChecksRing(checks: passed, size: 18, stroke: 1.75),
+                    '${passed.length} checks passed',
+                    ink: AppColors.fg2,
+                    key: const ValueKey('pr-passed-checks'),
+                    onTap: () => set(() => passedOpen.value = true),
+                    trailing: AppIcon('chevron-down', size: 14, color: AppColors.fg3)),
+              for (final (who, state) in reviews)
+                line(prAvatar(who, size: 24), who,
+                    detail: state == 'Waiting' ? 'Review requested' : state,
+                    ink: state == 'Changes requested' ? AppColors.danger : null),
+            ]);
+        }));
+  }
+
+  /// A row of the page's two lists, files and commits, with its count.
+  Widget _phoneCountRow(String label, int n, VoidCallback onTap) => InkWell(
+        key: ValueKey('pr-open-${label.toLowerCase()}'),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: EdgeInsets.symmetric(horizontal: S.s16),
+          child: Row(children: [
+            Expanded(child: Text(label, style: sans(15.5, color: AppColors.fg1))),
+            Text('$n', style: sans(15, color: AppColors.fg3, tabular: true)),
+            SizedBox(width: S.s8),
+            AppIcon('chevron-right', size: 14, color: AppColors.fg3),
+          ]),
+        ),
+      );
+
+  /// One entry of the conversation: the face on the left line, the words
+  /// on the text line, at the chats' size.
+  Widget _phoneItem(String author, String said, String at,
+          {String body = '', Widget? after}) =>
+      Padding(
+        padding: EdgeInsets.fromLTRB(S.s16, S.of(14), S.s16, 0),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(
+            width: 34,
+            child: Align(alignment: Alignment.topLeft, child: prAvatar(author, size: 24)),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: author, style: sans(14, color: AppColors.fg1)),
+                  if (said.isNotEmpty)
+                    TextSpan(text: ' $said', style: sans(14, color: AppColors.fg3)),
+                  if (at.isNotEmpty)
+                    TextSpan(text: '  ${prAgo(at)}', style: sans(13, color: AppColors.fg3)),
+                ])),
+              ),
+              if (body.trim().isNotEmpty) ...[
+                SizedBox(height: S.s4),
+                PrCommentBody(body, chat: true),
+              ],
+              if (after != null) after,
+            ]),
+          ),
+        ]),
+      );
+
+  List<Widget> _phoneConversation(PrDetail pr) {
+    final byReview = <String, List<PrThread>>{};
+    for (final t in pr.threads) {
+      final id = t.comments.isEmpty ? '' : t.comments.first.reviewId;
+      if (id.isNotEmpty) byReview.putIfAbsent(id, () => []).add(t);
+    }
+    final s = pr.summary;
+    return [
+      _phoneItem(s.author, '', pr.createdAt,
+          body: pr.body.trim().isEmpty ? '' : pr.body,
+          after: pr.body.trim().isEmpty
+              ? Text('No description', style: sans(14, color: AppColors.fg3))
+              : null),
+      for (final e in pr.timeline)
+        if (e.kind == PrEventKind.review)
+          _phoneItem(
+              e.author,
+              switch (e.reviewState) {
+                'APPROVED' => 'approved',
+                'CHANGES_REQUESTED' => 'requested changes',
+                'DISMISSED' => 'had a review dismissed',
+                _ => 'reviewed',
+              },
+              e.at,
+              body: e.body,
+              after: (byReview[e.reviewId] ?? const []).isEmpty
+                  ? null
+                  : _threadLink(byReview[e.reviewId]!))
+        else if (e.kind == PrEventKind.comment)
+          _phoneItem(e.author, '', e.at, body: e.body),
+    ];
+  }
+
+  /// "1 comment on sidebar.dart": opens the files at that comment.
+  Widget _threadLink(List<PrThread> threads) {
+    final n = threads.fold<int>(0, (a, t) => a + t.comments.length);
+    final files = {for (final t in threads) t.path.split('/').last};
+    final where = files.length == 1 ? files.single : '${files.length} files';
+    return InkWell(
+      onTap: () => _openFiles(path: threads.first.path),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          AppIcon('message', size: 14, color: AppColors.fg3),
+          SizedBox(width: S.s6),
+          Flexible(
+            child: Text('$n ${n == 1 ? 'comment' : 'comments'} on $where',
+                style: sans(14, color: AppColors.fg2)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _phoneOverview(PrDetail pr) {
+    final s = pr.summary;
+    final meta = sans(13.5, height: 1.45, color: AppColors.fg3);
+    final branch = codeMono(12.5, color: AppColors.fg2);
+    final n = pr.files.length;
+    return ListView(
+      padding: EdgeInsets.only(bottom: S.s24),
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(S.s16, S.s12, S.s16, S.of(10)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(s.title, style: sans(19, height: 1.3, color: AppColors.fg1)),
+            SizedBox(height: S.s6),
+            Text.rich(TextSpan(style: meta, children: [
+              TextSpan(text: '#${s.number} ${s.author} '),
+              TextSpan(
+                  text: switch (s.state) {
+                    'MERGED' => 'merged',
+                    'CLOSED' => 'closed',
+                    _ => s.draft ? 'drafted' : 'opened',
+                  }),
+              TextSpan(text: ' ${prAgo(pr.createdAt)}  ·  '),
+              TextSpan(text: s.head, style: branch),
+              const TextSpan(text: ' into '),
+              TextSpan(text: s.base, style: branch),
+              const TextSpan(text: '  ·  '),
+              TextSpan(text: '+${s.additions}', style: meta.copyWith(color: AppColors.diffAddFg)),
+              TextSpan(text: ' −${s.deletions}', style: meta.copyWith(color: AppColors.diffDelFg)),
+              TextSpan(text: ' in $n ${n == 1 ? 'file' : 'files'}'),
+            ])),
+          ]),
+        ),
+        _phoneStatusLine(pr),
+        if (_open)
+          PrMergeBox(
+            client: widget.client,
+            session: widget.session,
+            pr: pr,
+            status: widget.status,
+            onDone: _load,
+            padding: EdgeInsets.fromLTRB(S.s16, S.s12, S.s16, S.s4),
+          ),
+        SizedBox(height: S.s8),
+        _phoneCountRow('Files', n, _openFiles),
+        _phoneCountRow('Commits', pr.commits.length, _openCommits),
+        Container(
+            height: 0.5,
+            margin: EdgeInsets.only(top: S.s4),
+            color: AppColors.border),
+        ..._phoneConversation(pr),
+      ],
+    );
+  }
+
   Widget _overview(PrDetail pr) {
+    if (kMobile) return _phoneOverview(pr);
     final s = pr.summary;
     final lastCommit = pr.commits.isEmpty ? '' : prAgo(pr.commits.last.date);
     final openedBy = Row(children: [
@@ -1928,12 +2308,15 @@ class _PrMergeBoxState extends State<PrMergeBox> {
           ),
         ]);
 
-  Widget _notice(String icon, Color ink, String title, String detail, {List<Widget> actions = const []}) => Column(
+  /// [bare] keeps only the actions, where the page already says the state.
+  Widget _notice(String icon, Color ink, String title, String detail,
+          {List<Widget> actions = const [], bool bare = false}) =>
+      Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _noticeHead(icon, ink, title, detail),
+          if (!bare) _noticeHead(icon, ink, title, detail),
           if (actions.isNotEmpty) ...[
-            SizedBox(height: S.s12),
+            if (!bare) SizedBox(height: S.s12),
             for (var i = 0; i < actions.length; i++) ...[
               if (i > 0) SizedBox(height: S.s8),
               actions[i],
@@ -1961,8 +2344,10 @@ class _PrMergeBoxState extends State<PrMergeBox> {
         'REBASE' => 'rebase',
         _ => 'merge commit',
       };
+      // The status line above says it merges by itself; this is the act.
       return _notice('git-commit', AppColors.accent, 'Auto-merge enabled',
           'Merges with a $how once every requirement is met${pr.autoMergeBy.isEmpty ? '' : ' · enabled by ${pr.autoMergeBy}'}',
+          bare: kMobile,
           actions: [
             _secondary('Disable auto-merge',
                 () => _run(() => widget.client.mergePr(widget.session, _s.number, disableAuto: true), 'Auto-merge disabled')),
@@ -1971,6 +2356,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     if (_s.draft) {
       return _notice('git-branch', AppColors.fg3, 'This pull request is still a draft',
           'It can be merged once it is marked ready for review.',
+          bare: kMobile,
           actions: [
             _secondary('Ready for review',
                 () => _run(() => widget.client.prState(widget.session, _s.number, 'ready'), 'Marked ready for review')),
@@ -1979,6 +2365,7 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     if (pr.mergeState == 'DIRTY') {
       return _notice('alert-triangle', AppColors.danger, 'This branch has conflicts that must be resolved',
           'Resolve them locally or on GitHub, then push.',
+          bare: kMobile,
           actions: [
             _secondary('Resolve on GitHub',
                 () => launchUrl(Uri.parse('${_s.url}/conflicts'), mode: LaunchMode.externalApplication)),
@@ -1988,8 +2375,9 @@ class _PrMergeBoxState extends State<PrMergeBox> {
     if (pr.mergeState == 'BEHIND') {
       children.add(_notice('alert-triangle', AppColors.busy, 'This branch is out of date with ${_s.base}',
           'Update it so the merge uses the latest ${_s.base}.',
+          bare: kMobile,
           actions: [Builder(builder: (anchor) => _secondary('Update branch', () => _update(anchor)))]));
-      children.add(SizedBox(height: S.of(14)));
+      children.add(SizedBox(height: kMobile ? S.s8 : S.of(14)));
     }
     final blocked = !_ready;
     if (_confirming) {
@@ -2053,8 +2441,10 @@ class _PrMergeBoxState extends State<PrMergeBox> {
                 })
             : null,
       ));
-      children.add(SizedBox(height: S.s8));
-      children.add(Text(
+      // Phone: the status line says why it is held; the reason in full sits
+      // in its sheet, so nothing under the button repeats it.
+      if (!kMobile) children.add(SizedBox(height: S.s8));
+      if (!kMobile) children.add(Text(
         blocked
             ? (widget.status.isAdmin
                 ? 'Requirements aren\'t met; as an admin you can still merge. Long-press to choose the method.'
@@ -2078,6 +2468,21 @@ class _PrMergeBoxState extends State<PrMergeBox> {
       child: SizeEase(child: _content()),
     );
   }
+}
+
+/// Why merging waits, in full, for the phone's status sheet.
+String? phoneMergeNote(PrDetail pr, GithubStatus status) {
+  final ready = const {'CLEAN', 'HAS_HOOKS', 'UNSTABLE'}.contains(pr.mergeState);
+  if (ready || pr.summary.state != 'OPEN' || pr.summary.draft) return null;
+  if (pr.mergeState == 'DIRTY' || pr.autoMergeMethod.isNotEmpty) return null;
+  if (status.isAdmin) {
+    return "Requirements aren't met; as an admin you can still merge. "
+        'Long-press Merge to choose the method.';
+  }
+  if (status.autoMerge) {
+    return 'It will merge by itself once requirements are met.';
+  }
+  return 'Merging is disabled until requirements are met.';
 }
 
 /// Review submission shared by the overview and the files page.
@@ -2561,6 +2966,23 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
                   style: sans(13, color: AppColors.fg3)),
             ),
           ),
+        // Phone: the totals and the viewed count head the list, where they
+        // cover nothing.
+        if (kMobile)
+          SliverToBoxAdapter(
+            child: Padding(
+              key: const ValueKey('pr-files-summary'),
+              padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, S.s4),
+              child: Text.rich(TextSpan(
+                  style: sans(13.5, color: AppColors.fg3),
+                  children: [
+                    TextSpan(text: '${widget.files.length} ${widget.files.length == 1 ? 'file' : 'files'}  ·  '),
+                    TextSpan(text: '+$adds', style: TextStyle(color: AppColors.diffAddFg)),
+                    TextSpan(text: ' −$dels', style: TextStyle(color: AppColors.diffDelFg)),
+                    TextSpan(text: '  ·  $viewed of ${widget.files.length} viewed'),
+                  ])),
+            ),
+          ),
         for (final f in widget.files)
           KeyedSubtree(
             key: _fileKeys.putIfAbsent(f.path, () => GlobalKey()),
@@ -2581,7 +3003,9 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
               onThreadsChanged: _refreshThreads,
             ),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 96)),
+        SliverToBoxAdapter(
+            child: SizedBox(
+                height: kMobile ? 24 + MediaQuery.of(context).padding.bottom : 96)),
       ],
     );
     return Material(
@@ -2609,12 +3033,13 @@ class _PrFilesScreenState extends State<PrFilesScreen> with _AfterTransition {
                         Expanded(child: _ready ? diff : _diffPlaceholder()),
                       ]),
               ),
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: 16 + MediaQuery.of(context).padding.bottom,
-                child: _statsPill(adds, dels, viewed),
-              ),
+              if (!kMobile)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 16 + MediaQuery.of(context).padding.bottom,
+                  child: _statsPill(adds, dels, viewed),
+                ),
             ]),
           ),
         ]),
@@ -2846,16 +3271,19 @@ class _PrFileDiffState extends State<PrFileDiff>
           overflow: TextOverflow.ellipsis,
           style: mono(kMobile ? 13 : 12, color: AppColors.fg1));
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(path.substring(slash + 1),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: mono(13, color: AppColors.fg1)),
-      Text(path.substring(0, slash),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: mono(11, color: AppColors.fg3)),
-    ]);
+    // Phone: the name, then its folder, quiet, on one line; a long one
+    // wraps rather than losing its end.
+    return Text.rich(
+        TextSpan(children: [
+          TextSpan(
+              text: path.substring(slash + 1),
+              style: sans(14.5, height: 1.35, color: AppColors.fg1)),
+          TextSpan(
+              text: '  ${path.substring(0, slash)}',
+              style: sans(12.5, height: 1.35, color: AppColors.fg3)),
+        ]),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis);
   }
 
   Widget _header() {
@@ -2933,6 +3361,24 @@ class _PrFileDiffState extends State<PrFileDiff>
     final line = widget.lines[index];
     final r = _range;
     final selected = r != null && index >= r.$1 && index <= r.$2;
+    if (line.kind == DiffKind.hunk && kMobile) {
+      // Phone: where the hunk starts in plain words, on one quiet line, in
+      // place of the raw @@ header that wraps at phone width.
+      final m = RegExp(r'@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@\s*(.*)')
+          .firstMatch(line.text);
+      final where = m == null
+          ? line.text
+          : ['Line ${m.group(1)}', if ((m.group(2) ?? '').trim().isNotEmpty) m.group(2)!.trim()]
+              .join('  ·  ');
+      return Container(
+        color: AppColors.tint1,
+        padding: EdgeInsets.fromLTRB(S.of(10), S.of(5), S.of(10), S.of(5)),
+        child: Text(where,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: sans(12.5, color: AppColors.fg3)),
+      );
+    }
     if (line.kind == DiffKind.hunk) {
       return Container(
         color: AppColors.accentBg,
@@ -2962,7 +3408,7 @@ class _PrFileDiffState extends State<PrFileDiff>
         onLongPress: kMobile ? () => _extend(index) : null,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(
-            width: 40,
+            width: kMobile ? 34 : 40,
             padding: EdgeInsets.only(right: S.s6),
             color: selected ? AppColors.accent.withValues(alpha: 0.3) : null,
             child: Text('${number ?? ''}',
@@ -2971,7 +3417,7 @@ class _PrFileDiffState extends State<PrFileDiff>
                 style: codeMono(11, height: 18 / 11, color: selected ? AppColors.fg1 : AppColors.fg3)),
           ),
           SizedBox(
-            width: 16,
+            width: kMobile ? 12 : 16,
             child: Text(sign, style: codeMono(12, height: 1.5, color: AppColors.fg3)),
           ),
           Expanded(
@@ -3362,11 +3808,19 @@ class PrCommitsScreen extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // Phone: the title alone keeps the back arrow; the count is the
+          // list itself, and no group line repeats the word.
           prHeader(context,
               title: 'Commits',
-              subtitle: '${commits.length} commit${commits.length == 1 ? '' : 's'}'),
+              subtitle: kMobile
+                  ? ''
+                  : '${commits.length} commit${commits.length == 1 ? '' : 's'}'),
           Expanded(
             child: ListView(padding: EdgeInsets.only(bottom: S.s32), children: [
+              if (kMobile)
+                for (final c in commits.reversed)
+                  _PhoneCommitRow(commit: c, client: client, session: session)
+              else
               for (final entry in groups.entries) ...[
                 Padding(
                   padding: EdgeInsets.fromLTRB(S.s16, S.of(18), S.s16, S.s8),
@@ -3384,6 +3838,62 @@ class PrCommitsScreen extends StatelessWidget {
               ],
             ]),
           ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Phone: one commit as the chats' rows are: its headline, then its short
+/// id, author and age on one quiet line. A tap opens its diff; a long press
+/// copies the full id.
+class _PhoneCommitRow extends StatelessWidget {
+  const _PhoneCommitRow(
+      {required this.commit, required this.client, required this.session});
+  final PrCommit commit;
+  final DaemonClient client;
+  final String session;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = commit;
+    final short = c.oid.length > 7 ? c.oid.substring(0, 7) : c.oid;
+    final quiet = sans(13, height: 1.4, color: AppColors.fg3);
+    return InkWell(
+      key: ValueKey('pr-commit-$short'),
+      onTap: () => Navigator.of(context).push(PrRoute<void>(
+        builder: (_) =>
+            CommitDiffScreen(client: client, session: session, commit: c),
+      )),
+      onLongPress: () {
+        Clipboard.setData(ClipboardData(text: c.oid));
+        toast(context, 'Copied $short');
+      },
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: EdgeInsets.fromLTRB(S.s16, S.of(10), S.s12, S.of(10)),
+        child: Row(children: [
+          SizedBox(
+            width: 34,
+            child: Align(
+                alignment: Alignment.centerLeft,
+                child: prAvatar(c.author, size: 24)),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.headline,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: sans(15, height: 1.35, color: AppColors.fg1)),
+              const SizedBox(height: 2),
+              Text.rich(TextSpan(style: quiet, children: [
+                TextSpan(text: short, style: codeMono(12.5, color: AppColors.fg3)),
+                TextSpan(text: '  ·  ${c.author}  ·  ${prAgo(c.date)}'),
+              ])),
+            ]),
+          ),
+          SizedBox(width: S.s8),
+          AppIcon('chevron-right', size: 14, color: AppColors.fg3),
         ]),
       ),
     );
@@ -3513,15 +4023,39 @@ class _CommitDiffScreenState extends State<CommitDiffScreen> with _AfterTransiti
       child: SafeArea(
         bottom: false,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          prHeader(context,
-              title: c.headline,
-              subtitle: '${c.oid.length > 7 ? c.oid.substring(0, 7) : c.oid} · ${c.author} · ${prAgo(c.date)}'),
+          // Phone: the bar names the commit by its id, and the headline in
+          // full heads the page, so nothing is cut off.
+          kMobile
+              ? prHeader(context,
+                  title: c.oid.length > 7 ? c.oid.substring(0, 7) : c.oid)
+              : prHeader(context,
+                  title: c.headline,
+                  subtitle: '${c.oid.length > 7 ? c.oid.substring(0, 7) : c.oid} · ${c.author} · ${prAgo(c.date)}'),
           Expanded(
             child: _error != null
                 ? prMessage(shownError(_error!))
                 : files == null || !settled
                     ? _diffPlaceholder()
                     : CustomScrollView(slivers: [
+                        if (kMobile)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              key: const ValueKey('pr-commit-head'),
+                              padding: EdgeInsets.fromLTRB(S.s16, S.s8, S.s16, S.s12),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(c.headline,
+                                    style: sans(17, height: 1.35, color: AppColors.fg1)),
+                                if (c.body.trim().isNotEmpty) ...[
+                                  SizedBox(height: S.s6),
+                                  Text(c.body.trim(),
+                                      style: sans(14.5, height: 1.45, color: AppColors.fg2)),
+                                ],
+                                SizedBox(height: S.s6),
+                                Text('${c.author}  ·  ${prAgo(c.date)}',
+                                    style: sans(13, color: AppColors.fg3)),
+                              ]),
+                            ),
+                          ),
                         for (final e in files.entries)
                           PrFileDiff(
                             file: PrFile(
