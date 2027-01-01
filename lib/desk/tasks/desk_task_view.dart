@@ -948,7 +948,11 @@ extension _DeskTaskView on _TaskDetailScreenState {
       builder: (context, dragging, _) => ChatComposer(
         input: _composer,
         focus: _noteFocus,
-        hint: to.isEmpty ? 'Add a note' : 'Add a note to $to',
+        hint: _sendBackTo != null
+            ? _kSendBackHint
+            : to.isEmpty
+                ? 'Add a note'
+                : 'Add a note to $to',
         voice: _voice,
         listen: _attachments,
         highlight: dragging,
