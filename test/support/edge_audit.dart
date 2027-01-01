@@ -87,6 +87,25 @@ List<EdgeIssue> edgeAudit(
           box = u.shift(whole.topLeft).intersect(r);
         }
       }
+      // An icon pushed into a bigger box (a 44pt button) draws its glyph
+      // centred at its own size: measure the glyph.
+      if (e.widget is AppIcon) {
+        RenderBox? glyph;
+        void down(Element x) {
+          if (glyph != null) return;
+          if (x.widget is Icon && x.renderObject is RenderBox) {
+            glyph = x.renderObject as RenderBox;
+            return;
+          }
+          x.visitChildren(down);
+        }
+
+        e.visitChildren(down);
+        final g = glyph;
+        if (g != null && g.hasSize) {
+          box = (g.localToGlobal(Offset.zero) & g.size).intersect(r);
+        }
+      }
       if (box.left < left - slack) {
         issues.add(EdgeIssue(name(e), 'starts left of the edge', left - box.left));
       }

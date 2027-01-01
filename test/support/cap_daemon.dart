@@ -471,12 +471,43 @@ Object? capRoutes(String path, Map<String, String> q) {
   if (path.startsWith('/coordination/threads/') && path.endsWith('/events')) {
     return {'events': []};
   }
+  // A canvas with three frames, by any id.
+  if (path == '/canvas') {
+    return {
+      'canvas_id': q['canvas_id'] ?? 'a-plan',
+      'rev': 5,
+      'tokens_css': '',
+      'frames': [
+        for (final (i, t) in const ['Sidebar 320', 'Sidebar 480', 'Settings'].indexed)
+          {'id': 'f$i', 'title': t, 'x': i * 400.0, 'y': 0, 'w': 360, 'h': 640, 'rev': 5},
+      ],
+    };
+  }
+  // A session's documents, each with one version to read.
+  if (path == '/artifacts' && q['session'] == 'polish') {
+    return {
+      'artifacts': [
+        for (final (id, kind, title) in const [
+          ('a-notes', 'markdown', 'Release notes for alpha.19'),
+          ('a-page', 'html', 'Settings page mock'),
+        ])
+          {
+            'id': id,
+            'title': title,
+            'kind': kind,
+            'versions': [
+              {'n': 1, 'created_at': _now - 600, 'entry': kind == 'html' ? 'index.html' : 'notes.md', 'url': '/artifact-files/$id/1'},
+            ],
+          },
+      ],
+    };
+  }
   if (path == '/artifacts' && (q['session'] ?? '').isEmpty) {
     return {
       'artifacts': [
-        {'id': 'a-notes', 'kind': 'markdown', 'title': 'Release notes for alpha.19', 'session': 'polish', 'updated_at': _now - 600, 'rev': 3, 'author': 'docs'},
+        {'id': 'polish/a-notes', 'kind': 'markdown', 'title': 'Release notes for alpha.19', 'session': 'polish', 'updated_at': _now - 600, 'rev': 3, 'author': 'docs'},
         {'id': 'a-plan', 'kind': 'canvas', 'title': 'Sidebar layout plan', 'session': 'polish', 'updated_at': _now - 3600, 'rev': 5, 'author': 'snippet'},
-        {'id': 'a-page', 'kind': 'html', 'title': 'Settings page mock', 'session': 'polish', 'updated_at': _now - 7200, 'rev': 1, 'author': 'snippet'},
+        {'id': 'polish/a-page', 'kind': 'html', 'title': 'Settings page mock', 'session': 'polish', 'updated_at': _now - 7200, 'rev': 1, 'author': 'snippet'},
       ],
     };
   }
@@ -844,6 +875,14 @@ class CapDaemon {
         await req.response.close();
         return;
       }
+      if (req.uri.path.startsWith('/artifact-files/')) {
+        final html = req.uri.path.contains('a-page');
+        req.response.headers.contentType =
+            html ? ContentType.html : ContentType.text;
+        req.response.write(html ? capPageHtml : capNotesMd);
+        await req.response.close();
+        return;
+      }
       final body = capRoutes(req.uri.path, req.uri.queryParameters);
       req.response.headers.contentType = ContentType.json;
       if (body == null) {
@@ -891,3 +930,29 @@ final capTasks = <Map<String, dynamic>>[
       if (status == 'blocked') 'status_reason': 'Waiting for the signing certificate.',
     },
 ];
+
+/// The sample documents' words.
+const capNotesMd = """# Release notes for alpha.19
+
+## Highlights
+
+- The sidebar rows are 36px with 8px gaps, and collapse to icons under 320px.
+- Section headers fold, and remember it.
+
+## Fixes
+
+1. A pasted block no longer loses its last line.
+2. Reconnecting after sleep keeps the open chat.
+
+| Lane | Tests | Time |
+| --- | --- | --- |
+| Desktop | 1,955 | 9m |
+| Phone | 1,204 | 7m |
+
+```dart
+final gap = kGapMedium; // 12
+```
+""";
+
+const capPageHtml = '<!doctype html><html><body><h1>Settings</h1>'
+    '<p>Machines, models and agents.</p></body></html>';
