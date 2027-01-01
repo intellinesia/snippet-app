@@ -2545,8 +2545,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
       );
     }
     final mine = e.actorKind == 'human';
-    final choices = eventChoices(e);
-    final chosen = choices.isEmpty ? null : chosenReplyFor(e, _events);
+    final choices = openChoices(e, _events);
     // Variant C: both sides bubble on the phone — the agent's turn sits left
     // on s2, yours right on s3.
     final msg = rowItem is ThreadMessage ? rowItem : null;
@@ -2567,7 +2566,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
         first: run.first || stamp != null,
         reactions: reactions,
         choices: choices,
-        chosen: chosen,
         forwarded: msg?.forwarded,
         body: bodyText,
         marks: marks,
@@ -2735,7 +2733,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                     constraints: BoxConstraints(maxWidth: max),
                     child: ChatChoices(
                       choices: choices,
-                      chosen: chosen,
                       onPick: (choice) => unawaited(_sendChoice(e, choice)),
                     ),
                   ),
@@ -2779,7 +2776,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
     required bool first,
     required List<ReactionGroup> reactions,
     required List<String> choices,
-    required String? chosen,
     required ForwardedQuote? forwarded,
     required String body,
     required Widget? quote,
@@ -2853,7 +2849,6 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                     ? null
                     : ChatChoices(
                         choices: choices,
-                        chosen: chosen,
                         onPick: (c) => unawaited(_sendChoice(e, c)),
                       ),
                 child: _dimIf(mine && _failed.containsKey(e.eventId), content)),
