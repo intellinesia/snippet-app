@@ -2308,7 +2308,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     List<ToolStep>? marks,
   }) {
     final e = item.event;
-    final choices = eventChoices(e);
+    final choices = openChoices(e, _events);
     final task = e.payload['about_task'];
     final content = card == null
         ? _dimIf(mine && _failed.containsKey(e.eventId),
@@ -2393,7 +2393,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                   ? null
                   : ChatChoices(
                       choices: choices,
-                      chosen: chosenReplyFor(e, _events),
                       onPick: (c) => unawaited(_sendChoice(e, c)),
                     ),
               child: content),
@@ -2496,8 +2495,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
       _messageKeys[e.eventId] = _keyForEvent(flightId);
     }
     final rowKey = flightId.isEmpty ? null : _keyForEvent(flightId);
-    final choices = eventChoices(e);
-    final chosen = choices.isEmpty ? null : chosenReplyFor(e, _events);
+    final choices = openChoices(e, _events);
 
     // A forward's quote needs the run width, not the reply's.
     final forwards = item is ThreadMessage && item.forwarded != null;
@@ -2701,7 +2699,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                       ),
                       child: ChatChoices(
                         choices: choices,
-                        chosen: chosen,
                         onPick: (choice) => unawaited(_sendChoice(e, choice)),
                       ),
                     ),

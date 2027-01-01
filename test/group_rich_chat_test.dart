@@ -26,7 +26,7 @@ import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/toast.dart';
-import 'package:snippet/widgets.dart' show MarkdownBody;
+import 'package:snippet/widgets.dart' show AppIcon, MarkdownBody;
 
 import 'support/temp_dir.dart';
 import 'support/uploads.dart';
@@ -214,7 +214,7 @@ void main() {
   });
 
   group('ChatChoices', () {
-    testWidgets('renders pills, taps unpicked, disables when chosen',
+    testWidgets('renders outlined pills with a reply arrow, and taps answer',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
 
@@ -235,31 +235,26 @@ void main() {
       expect(find.text('Ship it'), findsOneWidget);
       expect(find.text('Hold off'), findsOneWidget);
       expect(find.text('Need edits'), findsOneWidget);
+      // The pill hugs its words; a finger still gets a taller area.
       final pillBox = tester.getSize(find
           .ancestor(of: find.text('Ship it'), matching: find.byType(InkWell))
           .first);
-      expect(pillBox.height, greaterThanOrEqualTo(40));
+      expect(pillBox.height, lessThanOrEqualTo(32));
+      final reach =
+          tester.getSize(find.byKey(const ValueKey('choice-reach Ship it')));
+      expect(reach.height, greaterThanOrEqualTo(pillBox.height + 8));
 
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is AppIcon && w.name == 'corner-down-right'),
+          findsNWidgets(3));
       await tester.tap(find.text('Hold off'));
       expect(picked, ['Hold off']);
-
-      await tester.pumpWidget(MaterialApp(
-        theme: buildAppTheme(),
-        home: Scaffold(
-          body: ChatChoices(
-            choices: const ['Ship it', 'Hold off', 'Need edits'],
-            chosen: 'Hold off',
-            onPick: picked.add,
-          ),
-        ),
-      ));
-      await tester.tap(find.text('Ship it'));
-      expect(picked, ['Hold off'],
-          reason: 'remaining pills are disabled once chosen');
       debugDefaultTargetPlatformOverride = null;
     });
 
-    test('chosenReplyFor ignores earlier events and reaction events', () {
+    test('a question is answered by a reply to it, tapped or typed, not by '
+        'earlier messages or reactions', () {
       final target = _event('e2', 2, 'agent', 'Which direction?', extra: {
         'choices': ['Option A', 'Option B'],
       });
@@ -270,14 +265,42 @@ void main() {
         _event('e3', 3, 'human', '',
             actorId: 'local',
             extra: {'kind': 'reaction', 'reaction': '👍', 'reply_to': 'e2'}),
-        _event('clarify', 3, 'human', 'Which environment?',
+        _event('other', 3, 'human', 'Unrelated',
+            actorId: 'local', extra: {'in_reply_to': 'elsewhere'}),
+        _event('typed', 4, 'human', 'Which environment?',
             extra: {'in_reply_to': 'e2'}),
-        _event('e4', 4, 'human', '  Option B  ',
-            actorId: 'local', extra: {'in_reply_to': 'e2'}),
       ];
-      expect(
-          chosenReplyFor(target, events.sublist(0, events.length - 1)), isNull);
-      expect(chosenReplyFor(target, events), 'Option B');
+      expect(questionAnswered(target, events.sublist(0, 4)), isFalse);
+      expect(openChoices(target, events.sublist(0, 4)),
+          ['Option A', 'Option B']);
+      expect(questionAnswered(target, events), isTrue);
+      expect(openChoices(target, events), isEmpty);
+      // In a group, answering one question leaves another's open.
+      final other = _event('q2', 5, 'agent', 'And the date?', extra: {
+        'choices': ['Today', 'Tomorrow'],
+      });
+      expect(openChoices(other, [...events, other]), ['Today', 'Tomorrow']);
+    });
+
+    test('a message typed straight in answers the question only while it is '
+        'the last thing an agent posted', () {
+      final q = _event('q', 1, 'agent', 'Which one?', extra: {
+        'choices': ['A', 'B'],
+      });
+      final plain = _event('p', 3, 'human', 'A please', actorId: 'local');
+      expect(questionAnswered(q, [q, plain]), isTrue);
+      // Another agent spoke after the question: a plain message may be for
+      // them, so the buttons stay.
+      final later = _event('l', 2, 'agent', 'Also, the date?');
+      expect(questionAnswered(q, [q, later, plain]), isFalse);
+      // A reply to something else answers nothing.
+      final elsewhere = _event('x', 3, 'human', 'Yes',
+          actorId: 'local', extra: {'in_reply_to': 'zzz'});
+      expect(questionAnswered(q, [q, elsewhere]), isFalse);
+      // A reaction is not an answer.
+      final react = _event('r', 3, 'human', '',
+          actorId: 'local', extra: {'kind': 'reaction', 'reaction': '👍'});
+      expect(questionAnswered(q, [q, react]), isFalse);
     });
 
     testWidgets('GroupThreadScreen tap posts in_reply_to and locks choices',
@@ -299,8 +322,6 @@ void main() {
         _event('e1', 1, 'agent', 'Ready to publish?', extra: {
           'choices': ['Publish now', 'Save draft'],
         }),
-        _event('clarify', 2, 'human', 'Which environment?',
-            actorId: 'local', extra: {'in_reply_to': 'e1'}),
       ]);
 
       await tester.pumpWidget(MaterialApp(
@@ -321,10 +342,10 @@ void main() {
       expect(client.groupPosts.single.groupId, 'g1');
       expect(client.groupPosts.single.body, 'Publish now');
       expect(client.groupPosts.single.inReplyTo, 'e1');
-
-      await tester.tap(find.text('Save draft'));
-      await tester.pump();
-      expect(client.groupPosts, hasLength(1));
+      // Answered: the buttons go, and the answer shows as the person's own.
+      expect(find.byType(ChatChoices), findsNothing);
+      expect(find.text('Save draft'), findsNothing);
+      expect(find.text('Publish now'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
@@ -380,8 +401,6 @@ void main() {
         _event('e1', 1, 'agent', 'Pick a tone:', actorId: 'growth', extra: {
           'choices': ['Direct', 'Warm'],
         }),
-        _event('clarify', 2, 'human', 'Who is the audience?',
-            actorId: 'local', extra: {'reply_to': 'e1'}),
       ]);
 
       await tester.pumpWidget(MaterialApp(
@@ -406,6 +425,8 @@ void main() {
       expect(client.directSent.single.to, 'growth');
       expect(client.directSent.single.body, 'Warm');
       expect(client.directSent.single.replyTo, 'e1');
+      expect(find.byType(ChatChoices), findsNothing);
+      expect(find.text('Direct'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       debugDefaultTargetPlatformOverride = null;
     });
