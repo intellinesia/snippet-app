@@ -261,7 +261,8 @@ void main() {
         _event('e3', 3, 'human', '',
             actorId: 'local',
             extra: {'kind': 'reaction', 'reaction': '👍', 'reply_to': 'e2'}),
-        _event('other', 3, 'human', 'Unrelated', actorId: 'local'),
+        _event('other', 3, 'human', 'Unrelated',
+            actorId: 'local', extra: {'in_reply_to': 'elsewhere'}),
         _event('typed', 4, 'human', 'Which environment?',
             extra: {'in_reply_to': 'e2'}),
       ];
@@ -275,6 +276,27 @@ void main() {
         'choices': ['Today', 'Tomorrow'],
       });
       expect(openChoices(other, [...events, other]), ['Today', 'Tomorrow']);
+    });
+
+    test('a message typed straight in answers the question only while it is '
+        'the last thing an agent posted', () {
+      final q = _event('q', 1, 'agent', 'Which one?', extra: {
+        'choices': ['A', 'B'],
+      });
+      final plain = _event('p', 3, 'human', 'A please', actorId: 'local');
+      expect(questionAnswered(q, [q, plain]), isTrue);
+      // Another agent spoke after the question: a plain message may be for
+      // them, so the buttons stay.
+      final later = _event('l', 2, 'agent', 'Also, the date?');
+      expect(questionAnswered(q, [q, later, plain]), isFalse);
+      // A reply to something else answers nothing.
+      final elsewhere = _event('x', 3, 'human', 'Yes',
+          actorId: 'local', extra: {'in_reply_to': 'zzz'});
+      expect(questionAnswered(q, [q, elsewhere]), isFalse);
+      // A reaction is not an answer.
+      final react = _event('r', 3, 'human', '',
+          actorId: 'local', extra: {'kind': 'reaction', 'reaction': '👍'});
+      expect(questionAnswered(q, [q, react]), isFalse);
     });
 
     testWidgets('GroupThreadScreen tap posts in_reply_to and locks choices',

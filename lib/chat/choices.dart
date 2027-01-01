@@ -32,8 +32,9 @@ String? _eventReplyTo(CoordinationEvent event) {
 }
 
 /// Whether someone has answered [target]: a message of the person's own,
-/// after it, that replies to it. A tapped choice sends one; so does a reply
-/// they type to that question. A message sent here that failed is taken
+/// after it, that replies to it, as a tapped choice or a swiped reply does;
+/// or one typed straight in while the question is still the last thing an
+/// agent posted. A reply to something else answers nothing. A message sent here that failed is taken
 /// back out of [events], so its question opens again.
 bool questionAnswered(
   CoordinationEvent target,
@@ -44,11 +45,21 @@ bool questionAnswered(
       identical(e, target) ||
       (e.eventId.isNotEmpty && e.eventId == target.eventId));
   final start = idx >= 0 ? idx + 1 : 0;
+  // Whether an agent has posted since the question: then only a reply to
+  // it answers it, so another agent's question in a group stays open.
+  var agentSince = false;
   for (var i = start; i < events.length; i++) {
     final e = events[i];
-    if (e.actorKind != 'human' || isReactionEvent(e)) continue;
-    if (_eventReplyTo(e) != target.eventId) continue;
-    if (e.body.trim().isNotEmpty) return true;
+    if (isReactionEvent(e)) continue;
+    if (e.actorKind != 'human') {
+      agentSince = true;
+      continue;
+    }
+    if (e.body.trim().isEmpty) continue;
+    final to = _eventReplyTo(e);
+    if (to == target.eventId) return true;
+    // Typed straight in, with the question the last thing an agent said.
+    if (to == null && !agentSince) return true;
   }
   return false;
 }
