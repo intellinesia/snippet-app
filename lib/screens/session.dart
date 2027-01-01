@@ -180,6 +180,7 @@ import 'files.dart';
 import 'processes.dart';
 import 'session_activity.dart';
 import 'git.dart';
+import '../swr.dart' show DeviceEventHub;
 import 'agent_wake_panel.dart';
 import 'wakes_screen.dart';
 import 'lanes.dart';
@@ -1276,7 +1277,47 @@ class _SessionScreenState extends State<SessionScreen>
     }
   }
 
+  bool get _isWakeDesk =>
+      _isLead || agentIdFromInboxSessionId(widget.sessionId) != null;
+  int _wakeRequest = 0;
+  int? _deskWakeAt;
+
+  Future<void> _refreshDeskWake() async {
+    if (!_isWakeDesk || _parked || _closed) return;
+    final request = ++_wakeRequest;
+    final id = widget.sessionId;
+    final client = widget.client;
+    final lead = _isLead;
+    int? due;
+    try {
+      // Lead's session summary also includes autonomy follow-ups.
+      final row = lead
+          ? (await client.sessions())
+              .where((s) => isDedicatedLeadSession(s.id))
+              .firstOrNull
+          : null;
+      if (row != null) {
+        due = row.nextWakeAt;
+      } else {
+        // Agent inboxes are excluded from /sessions.
+        final book = await client.wakeBook(kind: 'once');
+        for (final w in book.once) {
+          if (lead ? !isDedicatedLeadSession(w.sessionId) : w.sessionId != id) {
+            continue;
+          }
+          final at = w.dueAt;
+          if (at != null && (due == null || at < due)) due = at;
+        }
+      }
+    } catch (_) {
+      return;
+    }
+    if (!mounted || _closed || request != _wakeRequest) return;
+    if (_deskWakeAt != due) setState(() => _deskWakeAt = due);
+  }
+
   void _loadSettled() {
+    unawaited(_refreshDeskWake());
     if (_isLead) {
       _loadMcInFlight();
       return;
@@ -1637,6 +1678,10 @@ class _SessionScreenState extends State<SessionScreen>
     _agentEventsSub?.cancel();
     _agentEventsSub = widget.client.deviceEvents.stream.listen((frame) {
       if (!mounted || _closed) return;
+      if (frame['kind'] == 'recurring' ||
+          frame['kind'] == DeviceEventHub.reconnected) {
+        unawaited(_refreshDeskWake());
+      }
       if (!_parked && _channel == null) {
         _reconnectAttempt = 0;
         _connect();
@@ -1813,6 +1858,10 @@ class _SessionScreenState extends State<SessionScreen>
           Drafts.keyFor(oldWidget.client.baseUrl, oldWidget.sessionId));
       unawaited(_voice.discard());
       _parked = !_live;
+      _me = knownSessions[widget.sessionId];
+      _wakeRequest++;
+      _deskWakeAt = null;
+      unawaited(_refreshDeskWake());
       _title = _isLead ? 'Lead' : widget.title;
       // PageView normally keys each session, but a parent may reuse this State
       // while switching tabs. Never carry composer/upload state across sessions.
@@ -2012,6 +2061,7 @@ class _SessionScreenState extends State<SessionScreen>
     if (!_parked) return;
     _parked = false;
     if (_closed) return;
+    unawaited(_refreshDeskWake());
     _reconnectAttempt = 0;
     _awaitFirstLoad();
     _connect();
