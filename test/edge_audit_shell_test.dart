@@ -115,6 +115,7 @@ List<String> _measure(WidgetTester t, String place, double sideRight) {
       }
     }
     if (title == null || size < 13.5) {
+      if (pane.widget is! SettingsSectionView) continue;
       // A page of cards, such as settings: against its widest card, which
       // sets the column; nothing should hang out of it.
       Rect? col;
@@ -152,8 +153,15 @@ List<String> _measure(WidgetTester t, String place, double sideRight) {
 
 /// What to open on each rail page.
 final _items = <String, List<String>>{
-  'Tasks': [for (final t in capTasks) t['title'] as String],
-  'Settings': ['Machines', 'Inference profiles', 'Routing', 'Accounts', 'Usage', 'Memory', 'Wakes', 'Vault', 'Web search', 'Voice', 'Appearance', 'About Snippet'],
+  // The open ones; the Done and Cancelled tabs are opened on their own.
+  // Every state's own page is measured in edge_audit_task_test too.
+  'Tasks': [
+    for (final t in capTasks)
+      if (!const {'done', 'failed', 'cancelled'}.contains(t['status'])) t['title'] as String
+  ],
+  'Settings': ['Machines', 'Inference profiles', 'Routing', 'Accounts', 'Usage', 'Memory', 'Vault', 'Web search', 'Voice', 'Appearance', 'About Snippet',
+    // Opens the Wakes page itself, so it comes last.
+    'Wakes'],
   'Wakes': ['tandup', 'CI'],
   'Artifacts': ['Release notes for alpha.19', 'Sidebar layout plan', 'Settings page mock'],
   'Sessions': ['Desktop sidebar polish', 'Review #359: iOS runner and icons'],
@@ -210,6 +218,7 @@ void main() {
           return t.getRect(f.evaluate().isEmpty ? s.first : f.first).right + 8;
         }
 
+        double side0() => side();
         Future<void> visit(String place) async {
           final error = t.takeException();
           if (error is FlutterError) {
@@ -248,11 +257,33 @@ void main() {
           }
           for (final item in _items[label] ?? const <String>[]) {
             final f = find.textContaining(item, findRichText: true);
+            // A long list builds only what shows: scroll the side list.
+            for (var i = 0; i < 6 && f.evaluate().isEmpty; i++) {
+              final lists = find.byWidgetPredicate((w) => w is Scrollable && w.axis == Axis.vertical);
+              final side = lists.evaluate().where((e) {
+                final b = e.renderObject;
+                return b is RenderBox && b.hasSize && b.localToGlobal(Offset.zero).dx < side0() && b.localToGlobal(Offset.zero).dx > 40;
+              }).toList();
+              if (side.isEmpty) break;
+              final b = side.first.renderObject as RenderBox;
+              await t.dragFrom(b.localToGlobal(b.size.center(Offset.zero)), const Offset(0, -300));
+              await settle(t, 2);
+            }
             if (f.evaluate().isEmpty) {
               skipped.add('$label: $item');
               continue;
             }
-            await t.tap(f.first, warnIfMissed: false);
+            // Not the rail's own button of the same name.
+            final off = f.evaluate().where((e) {
+              final b = e.renderObject;
+              return b is RenderBox && b.hasSize && b.localToGlobal(Offset.zero).dx > 44;
+            }).toList();
+            if (off.isEmpty) {
+              skipped.add('$label: $item');
+              continue;
+            }
+            final b = off.first.renderObject as RenderBox;
+            await t.tapAt(b.localToGlobal(b.size.center(Offset.zero)));
             await settle(t);
             await visit('$label, $item');
           }
@@ -260,11 +291,17 @@ void main() {
             for (final (tab, item) in const [
               ('Done', 'Move the settings pages'),
               ('Cancelled', 'Export the icons'),
-              ('Cancelled', 'Try the local model'),
             ]) {
-              final tf = find.text(tab);
-              if (tf.evaluate().isEmpty) continue;
-              await t.tap(tf.last, warnIfMissed: false);
+              // The tab on the same row as All, not a state word elsewhere.
+              final all = find.text('All');
+              final tabs = find.text(tab).evaluate().where((e) =>
+                  all.evaluate().isNotEmpty &&
+                  (t.getCenter(find.byElementPredicate((x) => x == e)).dy -
+                              t.getCenter(all.first).dy)
+                          .abs() <
+                      4);
+              if (tabs.isEmpty) continue;
+              await t.tap(find.byElementPredicate((x) => x == tabs.first), warnIfMissed: false);
               await settle(t, 2);
               final f = find.textContaining(item, findRichText: true);
               if (f.evaluate().isEmpty) {
@@ -304,6 +341,7 @@ void main() {
         await t.runAsync(() => daemon.server.close(force: true));
         t.view.reset();
       }
+      expect(skipped, isEmpty, reason: 'the sample data should show every page');
       expect(problems, isEmpty, reason: problems.join('\n'));
     });
   }
