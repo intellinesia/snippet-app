@@ -214,9 +214,9 @@ void main() {
     testWidgets(
         'every desktop page sits on its edges, ${size.width.round()} wide'
         '${scale == 1 ? '' : ', text x$scale'}',
-        // The tab row's reveal trips a debug-only semantics assertion when
-        // many tabs open; it is listed in the report and measured apart.
-        semanticsEnabled: false, (t) async {
+        // With semantics on, as a debug build runs: the tab row's scroll
+        // as tabs open must not leave a frame half laid out.
+        (t) async {
       SharedPreferences.setMockInitialValues({});
       capFlags
         ..clear()
@@ -402,6 +402,23 @@ void main() {
               await settle(t, 6);
               await visit('a file changed');
               problems.addAll(_measureRail(t, 'a file changed'));
+              // Its note sits under the title, as the other pages' notes
+              // do, with Open file beside it.
+              final note = find.textContaining('keeps no copy', findRichText: true);
+              final bar = t.getRect(find.byType(PanelTitleBar).first);
+              if (note.evaluate().isEmpty) {
+                skipped.add('a file changed: its note');
+              } else {
+                final n = t.getRect(note.first);
+                if (n.top - bar.bottom > 24) {
+                  problems.add('a file changed: its note is ${(n.top - bar.bottom).round()} under the title');
+                }
+                final open = find.text('Open file');
+                if (open.evaluate().isEmpty ||
+                    t.getRect(open.first).top > n.bottom + 4) {
+                  problems.add('a file changed: Open file is not beside its note');
+                }
+              }
             }
           }
           // A file from the folder tree, in the file viewer.

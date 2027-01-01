@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../desk/desk_faces.dart' show DeskFaces, DeskWorkingDot;
 import '../desk/desk_rail.dart' show deskFocusRing;
@@ -544,16 +545,19 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     }
 
     // A new tab grows in, so the row is short of its full length on the
-    // first frame: keep it in view on each frame while it grows.
+    // first frame: keep it in view on each frame while it grows. Each
+    // scroll runs at the start of the next frame, before its layout, so
+    // a frame never ends with the row moved but not laid out (debug
+    // builds stop on that when semantics are on).
     void each(int left) {
       if (!mounted || _revealed != now || _byHand) return;
       bring(again: left < 24);
       if (left > 0) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => each(left - 1));
+        SchedulerBinding.instance.scheduleFrameCallback((_) => each(left - 1));
       }
     }
 
-    WidgetsBinding.instance.addPostFrameCallback((_) => each(24));
+    SchedulerBinding.instance.scheduleFrameCallback((_) => each(24));
   }
 
   @override
