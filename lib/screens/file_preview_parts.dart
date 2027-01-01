@@ -24,18 +24,25 @@ String middleTruncate(String name, int max) {
   return '${name.substring(0, head)}…${name.substring(name.length - (keep - head))}';
 }
 
-Future<File> _toTemp(DaemonClient client, String path, String name) async {
-  final bytes = await client.downloadFile(path);
+Future<File> _toTemp(DaemonClient client, String path, String name,
+    {void Function(double? share)? onProgress,
+    bool Function()? isCancelled}) async {
   final dir = await getTemporaryDirectory();
   final file = File('${dir.path}/snippet-preview-$name');
-  await file.writeAsBytes(bytes, flush: true);
+  await client.downloadToFile(path, file,
+      onProgress: onProgress == null
+          ? null
+          : (received, total) => onProgress(
+              total != null && total > 0 ? received / total : null),
+      isCancelled: isCancelled);
   return file;
 }
 
 Future<void> sharePreviewFile(
-    BuildContext context, DaemonClient client, String path, String name) async {
+    BuildContext context, DaemonClient client, String path, String name,
+    {void Function(double? share)? onProgress}) async {
   try {
-    final f = await _toTemp(client, path, name);
+    final f = await _toTemp(client, path, name, onProgress: onProgress);
     await SharePlus.instance
         .share(ShareParams(files: [XFile(f.path, name: name)]));
   } catch (_) {
@@ -43,15 +50,43 @@ Future<void> sharePreviewFile(
   }
 }
 
+/// What to tell someone when another app couldn't take the file, or null
+/// when one did.
+String? openInProblem(ResultType result) => switch (result) {
+      ResultType.done => null,
+      ResultType.noAppToOpen =>
+        'No app on this phone opens this file. Download it to keep it.',
+      ResultType.permissionDenied =>
+        "This phone didn't let another app open the file.",
+      ResultType.fileNotFound ||
+      ResultType.error =>
+        "Couldn't open this file. Download it to keep it.",
+    };
+
+/// Opens the file in another app on the phone. Says so when none can, as a
+/// file with no ending or of a kind nothing installed reads.
 Future<void> openPreviewFileIn(
-    BuildContext context, DaemonClient client, String path, String name) async {
+    BuildContext context, DaemonClient client, String path, String name,
+    {void Function(double? share)? onProgress,
+    bool Function()? isCancelled}) async {
   try {
-    final f = await _toTemp(client, path, name);
-    await OpenFilex.open(f.path);
+    final f = await _toTemp(client, path, name,
+        onProgress: onProgress, isCancelled: isCancelled);
+    final result = await openFileIn(f.path);
+    final problem = openInProblem(result.type);
+    if (problem != null && context.mounted) toast(context, problem);
+  } on DownloadCancelled {
+    return;
   } catch (_) {
-    if (context.mounted) toast(context, "Couldn't open this file");
+    if (context.mounted) {
+      toast(context, "Couldn't open this file. Download it to keep it.");
+    }
   }
 }
+
+/// Hands a file on this phone to the app that opens its kind.
+@visibleForTesting
+Future<OpenResult> Function(String path) openFileIn = OpenFilex.open;
 
 /// The one preview bar, on the ground itself: close, the name centred and
 /// truncated in the middle, share, more (open in, save, copy path).
@@ -167,7 +202,11 @@ String? languageForExt(String ext) => _languages[ext];
   const archive = {'zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar'};
   const office = {'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'key', 'pages', 'numbers', 'odt', 'ods'};
   if (archive.contains(ext)) {
-    return ('archive', 'Archives cannot be previewed here. Open it in another app.');
+    return ('archive', 'Archives cannot be previewed here.');
+  }
+  if (ext == 'apk') {
+    // Only the Files app may install it: this app has no right to.
+    return ('package', 'To install it, download it and open it from Files.');
   }
   if (office.contains(ext)) {
     return ('file-text', 'Office documents cannot be previewed here yet.');
@@ -184,6 +223,7 @@ class PreviewNotice extends StatelessWidget {
     this.line,
     this.actions = const [],
     this.progress,
+    this.working = false,
   });
 
   final String icon;
@@ -194,9 +234,12 @@ class PreviewNotice extends StatelessWidget {
   /// A determinate bar under the title; null hides it.
   final double? progress;
 
+  /// Work under way with no known share: the bar runs without a value.
+  final bool working;
+
   @override
   Widget build(BuildContext context) {
-    final bar = progress == null
+    final bar = progress == null && !working
         ? null
         : SizedBox(
             width: 160,
@@ -212,14 +255,18 @@ class PreviewNotice extends StatelessWidget {
           );
     final buttons = actions.isEmpty
         ? null
-        : Row(mainAxisSize: MainAxisSize.min, children: [
-            for (final (i, a) in actions.indexed) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Btn(a.$1,
-                  variant: a.$3 ? BtnVariant.primary : BtnVariant.secondary,
-                  onTap: a.$2),
+        // Three buttons wrap onto a second line on a narrow phone.
+        : Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final a in actions)
+                Btn(a.$1,
+                    variant: a.$3 ? BtnVariant.primary : BtnVariant.secondary,
+                    onTap: a.$2),
             ],
-          ]);
+          );
     if (!kMobile) return DeskNote(title, line, action: buttons ?? bar);
     return Center(
       child: Padding(

@@ -19,7 +19,8 @@ import '../composer/attachment_hover_preview.dart' show attachmentMetaLine;
 import '../dialog_widgets.dart' show showAppSheet;
 import '../keyboard_moves.dart' show KeyFocusMark;
 import '../desk/reader/preview_media.dart' show isPdfName;
-import '../media_views.dart' show FileChip, MediaKind, VoiceNote, mediaKindOf;
+import '../media_views.dart'
+    show FileChip, MediaKind, VoiceNote, mediaKindOf, openMedia;
 import '../platform.dart';
 import '../screens/artifact_viewer.dart' show CsvTable;
 import '../theme.dart';
@@ -580,6 +581,32 @@ class _ItemPanelState extends State<_ItemPanel> {
 
 /// Opens [item] over the page: a sheet on a phone. Back returns to the words.
 Future<void> openMessageItem(
+    BuildContext context, MessageItems items, MessageItem item) async {
+  // On a phone, a file the reader can't draw opens straight in the file
+  // viewer, where it can be downloaded, with no sheet holding only its chip
+  // first. A voice note still plays in the sheet.
+  if (kMobile &&
+      item.isFile &&
+      !MessageItems._drawnHere(item) &&
+      mediaKindOf(item.title ?? '') != MediaKind.audio) {
+    try {
+      final content = await items.read(item);
+      final path = content.path;
+      if (path != null &&
+          !content.type.startsWith('audio/') &&
+          context.mounted) {
+        openMedia(context, items.client, path, name: messageItemTitle(item));
+        return;
+      }
+    } catch (_) {
+      // The sheet says why it can't be opened.
+    }
+  }
+  if (!context.mounted) return;
+  return _openItemSheet(context, items, item);
+}
+
+Future<void> _openItemSheet(
         BuildContext context, MessageItems items, MessageItem item) =>
     showAppSheet<void>(
       context,
