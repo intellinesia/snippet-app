@@ -2,6 +2,7 @@ import 'diagnostics.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pdfrx/pdfrx.dart' show pdfrxFlutterInitialize;
 
 import 'drafts.dart';
 import 'pins.dart';
@@ -50,6 +51,12 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   applyMemoryBudget();
   await Diag.init();
+  // First-page previews open PDFs before any viewer can initialise pdfrx.
+  try {
+    await pdfrxFlutterInitialize();
+  } catch (error) {
+    Diag.crumb('PDF initialisation failed: $error');
+  }
   // Keep a build failure inside a tool panel visible and dismissible instead of
   // leaving only the modal barrier over the previous screen.
   ErrorWidget.builder = _buildErrorWidget;
