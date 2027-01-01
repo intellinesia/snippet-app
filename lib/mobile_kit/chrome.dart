@@ -117,8 +117,13 @@ class _MkPageState extends State<MkPage> {
     return false;
   }
 
+  // A page carries its own Material, so its rows' ink works wherever it
+  // is shown, a drawer or sheet included, not only under a Scaffold.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Material(
+      type: MaterialType.transparency, child: _page(context));
+
+  Widget _page(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
     final a = kAndroidLook;
     final barH = a ? 64.0 : 50.0;

@@ -109,6 +109,21 @@ class ActionRow extends StatelessWidget {
   final Widget? trailing;
   final Widget? child;
 
+  /// The label's first line, in its own style at the reader's text size.
+  double _line(BuildContext context) {
+    final style = dense || (sheet && kMobile)
+        ? sans(15, weight: W.label)
+        : TS.rowTitle(AppColors.fg1);
+    final p = TextPainter(
+      text: TextSpan(text: 'Ag', style: style),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final h = p.height;
+    p.dispose();
+    return h;
+  }
+
   @override
   Widget build(BuildContext context) {
     final detail = this.detail;
@@ -144,10 +159,17 @@ class ActionRow extends StatelessWidget {
                                 ? S.s4
                                 : S.of(14),
                     vertical: dense ? S.s8 : kMobile ? S.of(11) : 0),
-                child: Row(children: [
+                // With a line under the label, a bare icon stays on the
+                // label's own line, not between the two lines.
+                child: Row(
+                    crossAxisAlignment: detail != null && !dense
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
+                    children: [
                   if (sheet && kMobile)
                     SizedBox(
                       width: 28,
+                      height: detail != null ? _line(context) : null,
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: AppIcon(icon,
@@ -167,9 +189,14 @@ class ActionRow extends StatelessWidget {
                       child: AppIcon(icon, size: 16, color: AppColors.fg2),
                     )
                   else
-                    AppIcon(icon,
-                        size: kMobile ? 19 : 17,
-                        color: danger ? AppColors.danger : AppColors.fg3),
+                    SizedBox(
+                      height: detail != null ? _line(context) : null,
+                      child: Center(
+                        child: AppIcon(icon,
+                            size: kMobile ? 19 : 17,
+                            color: danger ? AppColors.danger : AppColors.fg3),
+                      ),
+                    ),
                   SizedBox(width: dense || sheet ? 12 : kMobile ? 14 : 12),
                   Expanded(
                     child: Column(
@@ -214,8 +241,13 @@ class ActionRow extends StatelessWidget {
                   if (trailing != null)
                     trailing
                   else if (expandable || (kMobile && onTap != null))
-                    AppIcon(open ? 'chevron-down' : 'chevron-right',
-                        size: 15, color: AppColors.fg3),
+                    SizedBox(
+                      height: detail != null && !dense ? _line(context) : null,
+                      child: Center(
+                        child: AppIcon(open ? 'chevron-down' : 'chevron-right',
+                            size: 15, color: AppColors.fg3),
+                      ),
+                    ),
                 ]),
               ),
             ),

@@ -7,6 +7,7 @@ import '../../desk_prefs.dart' show DeskPrefs;
 import '../../desk_tokens.dart';
 import '../desk_lines.dart';
 import '../reader/reader_header.dart';
+import '../reader/density.dart' show kInlineIconGap;
 import '../reader/reader_markdown.dart' show readerStrong;
 import 'wake_words.dart';
 import 'wakes_model.dart';
@@ -172,22 +173,31 @@ class WakeReader extends StatelessWidget {
                           children: [
                             if (failed) ...[
                               const SizedBox(height: 14),
-                              Stack(clipBehavior: Clip.none, children: [
-                                Positioned(
-                                  // Its icon hangs in the margin.
-                                  left: -20,
-                                  top: 2,
-                                  child: AppIcon('alert-circle',
-                                      size: 14, color: AppColors.danger),
-                                ),
-                                Text(status!,
-                                    style: sans(13,
-                                        height: 18 / 13,
-                                        color: AppColors.danger)),
-                              ]),
+                              // Its icon starts on the title's line and
+                              // the words follow it, as every row's do.
+                              Row(
+                                  key: const Key('wake-failed'),
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SizedBox(
+                                        width: 16,
+                                        height: 18,
+                                        child: Center(
+                                            child: AppIcon('alert-circle',
+                                                size: 14,
+                                                color: AppColors.danger))),
+                                    const SizedBox(width: kInlineIconGap),
+                                    Expanded(
+                                      child: Text(status!,
+                                          style: sans(13,
+                                              height: 18 / 13,
+                                              color: AppColors.danger)),
+                                    ),
+                                  ]),
                               if (e.error case final reason?)
                                 Padding(
-                                  padding: const EdgeInsets.only(top: 2),
+                                  padding: const EdgeInsets.only(
+                                      top: 2, left: 16 + kInlineIconGap),
                                   child: Text(reason,
                                       style: sans(12.5,
                                           height: 18 / 12.5,

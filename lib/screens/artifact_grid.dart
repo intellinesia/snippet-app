@@ -735,7 +735,11 @@ class _TypeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(10),
+        // A short tile, such as a row's, or large text: the picture and its
+        // words shrink to fit together, never spilling off the tile's foot.
         child: Center(
+          child: FittedBox(
+          fit: BoxFit.scaleDown,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             glyph ??
                 AppIcon(artifactIcon(kind), size: 22, color: AppColors.fg3),
@@ -750,6 +754,7 @@ class _TypeTile extends StatelessWidget {
                   style: sans(13, height: 1.35, color: AppColors.fg3)),
             ],
           ]),
+          ),
         ),
       );
 }

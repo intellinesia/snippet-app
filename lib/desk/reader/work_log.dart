@@ -1355,6 +1355,14 @@ class WorkFold extends StatefulWidget {
 }
 
 class _WorkFoldState extends State<WorkFold> {
+  Route<void>? _glassRoute;
+
+  @override
+  void dispose() {
+    closeGlassOf(_glassRoute);
+    super.dispose();
+  }
+
   bool _hover = false;
   final _dots = GlobalKey();
 
@@ -1371,6 +1379,7 @@ class _WorkFoldState extends State<WorkFold> {
         : at.right;
     final live = _liveSteps = ValueNotifier(widget.steps);
     await showStepsGlass(context,
+        onRoute: (r) => _glassRoute = r,
         from: at.inflate(3),
         right: right,
         steps: const [],
@@ -2041,6 +2050,8 @@ class RunTag extends StatefulWidget {
 
 class _RunTagState extends State<RunTag>
     with SingleTickerProviderStateMixin, OneLit {
+  Route<void>? _glassRoute;
+
   bool _hover = false;
   bool _focus = false;
   AnimationController? _glide;
@@ -2085,6 +2096,7 @@ class _RunTagState extends State<RunTag>
         : at.right;
     setState(() => _glass = true);
     await showStepsGlass(context,
+        onRoute: (r) => _glassRoute = r,
         from: at.inflate(3),
         right: right,
         took: widget.took,
@@ -2096,6 +2108,7 @@ class _RunTagState extends State<RunTag>
 
   @override
   void dispose() {
+    closeGlassOf(_glassRoute);
     _glide?.dispose();
     super.dispose();
   }
@@ -2718,11 +2731,12 @@ Future<void> showStepsGlass(
   bool atFailure = false,
   List<(int, AgentNote)> notes = const [],
   bool? faces,
+  ValueChanged<Route<void>>? onRoute,
 }) {
   // The glass floats over the chat, outside it: it takes the chat's word on
   // faces with it.
   final show = faces ?? ChatFaces.of(context);
-  return Navigator.of(context).push(_GlassRoute(
+  final route = _GlassRoute(
     from: from,
     right: right,
     builder: (appear) => ChatFaces(
@@ -2734,7 +2748,15 @@ Future<void> showStepsGlass(
             live: live,
             notes: notes,
             atFailure: atFailure)),
-  ));
+  );
+  onRoute?.call(route);
+  return Navigator.of(context).push(route);
+}
+
+/// Takes a glass down when what opened it goes away, such as when its chat
+/// closes, so it never floats over another page.
+void closeGlassOf(Route<void>? route) {
+  if (route != null && route.isActive) route.navigator?.removeRoute(route);
 }
 
 /// Any floating glass grown out of a small cluster at [from]: tool steps,

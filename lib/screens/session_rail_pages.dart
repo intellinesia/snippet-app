@@ -234,7 +234,15 @@ extension _RailPages on _SessionRailState {
   /// One turn's files, and a file's changes one level under them.
   Widget _turnPage() {
     final t = sessionRailTurn.value;
-    if (t == null) return _empty('Nothing to show.');
+    // This page fills the panel itself, outside the pages' padded column,
+    // so its words take the panel's whole text inset.
+    if (t == null) {
+      return Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: kPanelRowSide),
+              child: _empty('Nothing to show.')));
+    }
     final f = t.file;
     if (f == null) {
       return TurnChangesList(
@@ -250,19 +258,24 @@ extension _RailPages on _SessionRailState {
     final to = t.event['to']?.toString() ?? '';
     if (from.isEmpty || to.isEmpty) {
       // An older service keeps no snapshots: show the file as it is now.
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(kPanelBleed, 8, kPanelBleed, 0),
-        child: DeskLineNote(
-          f.status == 'deleted'
-              ? '${f.name} was deleted in this turn.'
-              : 'The computer keeps no copy of this turn\u2019s changes.',
-          side: 0,
-          action: f.status == 'deleted' || widget.onOpenFile == null
-              ? null
-              : DeskAct('Open file',
-                  onTap: () => widget.onOpenFile!(_fullPath(f.path), f.name)),
-        ),
-      );
+      // Under the title, as the other pages' notes are, not in the middle
+      // of the panel this page fills.
+      return Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: kPanelSide),
+            child: DeskLineNote(
+              f.status == 'deleted'
+                  ? '${f.name} was deleted in this turn.'
+                  : 'The computer keeps no copy of this turn\u2019s changes.',
+              side: 0,
+              action: f.status == 'deleted' || widget.onOpenFile == null
+                  ? null
+                  : DeskAct('Open file',
+                      onTap: () =>
+                          widget.onOpenFile!(_fullPath(f.path), f.name)),
+            ),
+          ));
     }
     return GitFileDiffView(
       key: ValueKey('rail-turn-${f.path}'),

@@ -214,6 +214,18 @@ class _SheetRowBody extends StatelessWidget {
   final bool danger;
   final bool selected;
 
+  /// The height of the label's first line, which the icon centres on.
+  double _labelLine(BuildContext context) {
+    final p = TextPainter(
+      text: TextSpan(text: 'Ag', style: sans(15, weight: FontWeight.w400)),
+      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final h = p.height;
+    p.dispose();
+    return h;
+  }
+
   @override
   Widget build(BuildContext context) {
     final lead = leading ??
@@ -241,10 +253,16 @@ class _SheetRowBody extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
           child: Row(
+            // With a line under the label, the icon stays on the label's
+            // own line, as every other row's icon does, not between the two.
+            crossAxisAlignment: detail == null
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
             children: [
               if (lead != null) ...[
                 SizedBox(
                     width: 28,
+                    height: detail == null ? null : _labelLine(context),
                     // Icons are decoration; the row's words carry the meaning.
                     child: ExcludeSemantics(
                         child: Align(

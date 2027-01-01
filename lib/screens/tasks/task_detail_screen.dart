@@ -65,6 +65,9 @@ import '../../desk/work_mark.dart' show WorkMark, WorkState;
 
 part '../../desk/tasks/desk_task_view.dart';
 
+/// The message box's hint while Send back waits for its note.
+const _kSendBackHint = 'What should change? Sending returns the task';
+
 /// One task: its state, its roster, its links, and its own message room.
 ///
 /// The room is the whole point of a task owning a thread. Agents assigned to
@@ -163,9 +166,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (_noteSignature(to) == held) addressee = to;
   }
 
+  final _noteFocus = FocusNode(debugLabel: 'task-note');
   // Desktop only.
   final _scroll = ScrollController();
-  final _noteFocus = FocusNode(debugLabel: 'task-note');
   final _openAutomatic = <int>{};
   List<ArtifactInfo> _artifacts = const [];
   Map<String, String> _loadedNames = const {};
@@ -372,16 +375,31 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// Desktop: a finding that did not send.
   String _unsentFinding = '';
 
-  Future<void> _setStatus(TaskStatus status, {bool sendBack = false}) async {
+  /// Where Send back will return the task once a note is written: set
+  /// while the message box asks for it, null otherwise.
+  TaskStatus? _sendBackTo;
+
+  Future<void> _setStatus(TaskStatus status,
+      {bool sendBack = false, bool asked = false}) async {
     final before = task;
     if (before == null || busy) return;
     if (status == TaskStatus.done && before.checklistCompletionHold != null)
       return;
+    if (!sendBack && _sendBackTo != null) setState(() => _sendBackTo = null);
     String? finding;
-    // Desktop: a note already written in the composer goes back with it.
-    final note = sendBack && !kMobile && _attachments.isEmpty
+    // Desktop: a note already written in the composer goes back with it,
+    // and so does the note the message box asked for, on either.
+    final note = sendBack && (!kMobile || asked) && _attachments.isEmpty
         ? _composer.text.trim()
         : '';
+    // With no note and no checklist, ask for the note first: the cursor
+    // goes to the message box with a hint, and the task goes back when
+    // the note is sent.
+    if (sendBack && !before.hasChecklist && note.isEmpty) {
+      setState(() => _sendBackTo = status);
+      _noteFocus.requestFocus();
+      return;
+    }
     if (sendBack && before.hasChecklist && note.isNotEmpty) {
       finding = note;
     } else if (sendBack && before.hasChecklist) {
@@ -798,6 +816,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Future<void> _send() async {
     if (_postingNote || !_attachments.checkSendable()) return;
+    // The note Send back asked for: the task goes back with it.
+    final back = _sendBackTo;
+    if (back != null) {
+      if (_composer.text.trim().isEmpty) return;
+      setState(() => _sendBackTo = null);
+      await _setStatus(back, sendBack: true, asked: true);
+      return;
+    }
     if (!kMobile && _voice.isActive) {
       if (_attachments.fileCount >= 8) {
         toast(context, 'Remove a file to add this recording');
@@ -1455,6 +1481,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               Expanded(
                 child: TextField(
                   controller: _composer,
+                  focusNode: _noteFocus,
                   readOnly: _postingNote,
                   minLines: 1,
                   maxLines: 4,
@@ -1463,7 +1490,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   cursorColor: AppColors.accent,
                   decoration: InputDecoration(
                     border: InputBorder.none,
-                    hintText: 'Add a note…',
+                    hintText: _sendBackTo != null
+                        ? _kSendBackHint
+                        : 'Add a note…',
                     hintStyle: sans(16, color: AppColors.fg3),
                   ),
                 ),

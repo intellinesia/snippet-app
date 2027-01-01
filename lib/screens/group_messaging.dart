@@ -72,7 +72,8 @@ import '../chat/unread_divider.dart';
 import '../chat/chat_empty_intro.dart';
 import 'agent_card.dart' show AgentRowShell, LitTile, TeamRow, agentRowTime;
 import '../chat/decided_card.dart' show DecidedCard;
-import 'agent_thread_cards.dart' show agentThreadEventCard, artifactStackPart;
+import 'agent_thread_cards.dart'
+    show DeskApprovalCard, agentThreadEventCard, artifactStackPart;
 import 'tasks/tasks_panel.dart' show openTasksPage, openTaskCountFor;
 import '../tap_detector.dart';
 import '../chat/unsend.dart';
@@ -2827,7 +2828,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
                 key: bubbleKey,
                 mine: mine,
                 boxed: card == null,
-                wide: card is ArtifactStack,
+                wide: card is ArtifactStack || card is DeskApprovalCard,
                 faceId: mine ? null : e.actorId,
                 firstOfRun: first,
                 time: _eventTime(e) == null ? null : wallClock(_eventTime(e)!),

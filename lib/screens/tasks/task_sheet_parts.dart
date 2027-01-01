@@ -87,9 +87,11 @@ class TaskStatusLine extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // As tall as the first line at any text size, so the mark stays
+          // on its centre.
           SizedBox(
             width: 22,
-            height: 24,
+            height: MediaQuery.textScalerOf(context).scale(_big) * 1.45,
             child: Center(child: _mark()),
           ),
           const SizedBox(width: 14),
