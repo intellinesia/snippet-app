@@ -290,8 +290,17 @@ class PreviewNotice extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: sans(13, color: AppColors.fg3)),
           ],
-          if (bar != null) ...[const SizedBox(height: 12), bar],
-          if (buttons != null) ...[const SizedBox(height: 16), buttons],
+          // With buttons under it, the bar sits in the gap above them, so
+          // the card keeps its height and nothing moves when work starts.
+          if (bar != null && buttons != null) ...[
+            const SizedBox(height: 6),
+            bar,
+            const SizedBox(height: 6),
+            buttons,
+          ] else ...[
+            if (bar != null) ...[const SizedBox(height: 12), bar],
+            if (buttons != null) ...[const SizedBox(height: 16), buttons],
+          ],
         ]),
       ),
     );

@@ -105,9 +105,12 @@ void main() {
       return done.future;
     };
     await _show(t, _viewer(_Client()));
+    final title = t.getRect(find.text('APK · 52.0 MB'));
     await t.tap(find.text('Download'));
     await t.pump();
     expect(find.text('Downloading…'), findsOneWidget);
+    // Nothing on the card moves when the download starts.
+    expect(t.getRect(find.text('APK · 52.0 MB')), title);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     steps.add(.42);
     await t.pump();
