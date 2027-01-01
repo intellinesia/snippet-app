@@ -15,6 +15,8 @@ import 'package:snippet/screens/agent_messaging.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/desk/reader/preview_media.dart'
+    show pdfFirstPage, resetPdfPages;
 
 CoordinationEvent _ev(
   String id,
@@ -232,6 +234,13 @@ Future<void> _pump(
 }
 
 void main() {
+  // No PDF engine runs in these tests: a PDF keeps its icon tile with its
+  // name, as one that can't be opened does.
+  setUp(() {
+    resetPdfPages();
+    pdfFirstPage = (_, __) async => null;
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
 

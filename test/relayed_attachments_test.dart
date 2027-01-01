@@ -21,6 +21,8 @@ import 'package:snippet/screens/tasks/task_detail_screen.dart';
 import 'task_checklist_test.dart' show ChecklistDaemon;
 import 'support/uploads.dart';
 import 'package:snippet/chat/pdf_files.dart';
+import 'package:snippet/desk/reader/preview_media.dart'
+    show pdfFirstPage, resetPdfPages;
 
 const _marker = '[attached file — Q4 report.pdf; read it at this exact path: '
     '/tmp/uploads/0a1b.pdf]';
@@ -110,6 +112,13 @@ void _on(String name, TargetPlatform plat,
     });
 
 void main() {
+  // No PDF engine runs in these tests: a PDF keeps its icon tile with its
+  // name, as one that can't be opened does.
+  setUp(() {
+    resetPdfPages();
+    pdfFirstPage = (_, __) async => null;
+  });
+
   final client = DaemonClient('https://daemon.invalid', 'test');
 
   for (final plat in [TargetPlatform.android, TargetPlatform.macOS]) {
