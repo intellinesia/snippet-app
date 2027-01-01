@@ -90,78 +90,87 @@ class ChatChoices extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (choices.isEmpty) return const SizedBox.shrink();
-    final minH = kMobile ? 40.0 : 28.0;
-    final vPad = kMobile ? 9.0 : 0.0;
-    return Wrap(
-      spacing: kMobile ? 6 : 8,
-      runSpacing: kMobile ? 6 : 8,
-      children: [
-        for (final choice in choices)
-          _ChoicePill(
-            label: choice,
-            minHeight: minH,
-            verticalPadding: vPad,
-            onTap: onPick == null ? null : () => onPick!(choice),
-          ),
-      ],
+    final pills = [
+      for (final choice in choices)
+        _ChoicePill(
+          label: choice,
+          onTap: onPick == null ? null : () => onPick!(choice),
+        ),
+    ];
+    if (!kMobile) return Wrap(spacing: 8, runSpacing: 8, children: pills);
+    // Each phone pill answers a finger a little above and below what shows,
+    // so the rows sit in that room and no gap is added: 8 between rows.
+    return Transform.translate(
+      offset: const Offset(0, -_reach),
+      child: Wrap(spacing: 6, runSpacing: 0, children: pills),
     );
   }
 }
 
+/// How far past a phone pill's outline, above and below, a tap still counts.
+const double _reach = 4;
+
 class _ChoicePill extends StatelessWidget {
-  const _ChoicePill({
-    required this.label,
-    required this.minHeight,
-    required this.verticalPadding,
-    this.onTap,
-  });
+  const _ChoicePill({required this.label, this.onTap});
 
   final String label;
-  final double minHeight;
-  final double verticalPadding;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    // On the phone the pill hugs its words: 13 type with 6 above and below,
+    // 30 high; a tap counts [_reach] past it. The desktop keeps its 28.
+    final minHeight = kMobile ? 30.0 : 28.0;
     final radius =
         BorderRadius.circular(kMobile ? R.pill : Desk.buttonRadius(minHeight));
-    return Pressable(
-      kind: PressKind.button,
-      enabled: onTap != null,
-      child: Material(
-        color: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(color: AppColors.border2),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: minHeight),
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(kMobile ? S.of(12) : 10,
-                  verticalPadding, kMobile ? S.of(14) : 12, verticalPadding),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AppIcon('corner-down-right',
-                      size: kMobile ? 14 : 12, color: AppColors.fg2),
-                  SizedBox(width: kMobile ? S.s6 : 5),
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: sans(kMobile ? 13 : 12,
-                          weight: W.body, color: AppColors.fg1),
-                    ),
+    final pill = Material(
+      color: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+            color: kMobile ? AppColors.fgDisabled : AppColors.border2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Padding(
+            padding: kMobile
+                ? const EdgeInsets.fromLTRB(10, 6, 12, 6)
+                : const EdgeInsets.fromLTRB(10, 0, 12, 0),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon('corner-down-right', size: 12, color: AppColors.fg2),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: sans(kMobile ? 13 : 12,
+                        height: 18 / 13, weight: W.body, color: AppColors.fg1),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
       ),
+    );
+    return Pressable(
+      kind: PressKind.button,
+      enabled: onTap != null,
+      child: kMobile
+          ? GestureDetector(
+              key: ValueKey('choice-reach $label'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: _reach),
+                  child: pill),
+            )
+          : pill,
     );
   }
 }

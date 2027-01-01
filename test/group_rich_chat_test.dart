@@ -235,10 +235,14 @@ void main() {
       expect(find.text('Ship it'), findsOneWidget);
       expect(find.text('Hold off'), findsOneWidget);
       expect(find.text('Need edits'), findsOneWidget);
+      // The pill hugs its words; a finger still gets a taller area.
       final pillBox = tester.getSize(find
           .ancestor(of: find.text('Ship it'), matching: find.byType(InkWell))
           .first);
-      expect(pillBox.height, greaterThanOrEqualTo(40));
+      expect(pillBox.height, lessThanOrEqualTo(32));
+      final reach =
+          tester.getSize(find.byKey(const ValueKey('choice-reach Ship it')));
+      expect(reach.height, greaterThanOrEqualTo(pillBox.height + 8));
 
       expect(
           find.byWidgetPredicate(
