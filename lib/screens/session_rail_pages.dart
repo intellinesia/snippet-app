@@ -234,7 +234,13 @@ extension _RailPages on _SessionRailState {
   /// One turn's files, and a file's changes one level under them.
   Widget _turnPage() {
     final t = sessionRailTurn.value;
-    if (t == null) return _empty('Nothing to show.');
+    // This page fills the panel itself, outside the pages' padded column,
+    // so its words take the panel's whole text inset.
+    if (t == null) {
+      return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kPanelRowSide),
+          child: _empty('Nothing to show.'));
+    }
     final f = t.file;
     if (f == null) {
       return TurnChangesList(
@@ -251,7 +257,7 @@ extension _RailPages on _SessionRailState {
     if (from.isEmpty || to.isEmpty) {
       // An older service keeps no snapshots: show the file as it is now.
       return Padding(
-        padding: const EdgeInsets.fromLTRB(kPanelBleed, 8, kPanelBleed, 0),
+        padding: const EdgeInsets.fromLTRB(kPanelSide, 8, kPanelSide, 0),
         child: DeskLineNote(
           f.status == 'deleted'
               ? '${f.name} was deleted in this turn.'

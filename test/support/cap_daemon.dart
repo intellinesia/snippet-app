@@ -471,6 +471,73 @@ Object? capRoutes(String path, Map<String, String> q) {
   if (path.startsWith('/coordination/threads/') && path.endsWith('/events')) {
     return {'events': []};
   }
+  // Background jobs, the worktree's changes and its folders.
+  if (path == '/bg') {
+    return {
+      'processes': [
+        {'id': 'j1', 'command': 'flutter test --no-pub test/sidebar_test.dart', 'running': true, 'started_at': _now - 90},
+        {'id': 'j2', 'command': 'dart format lib', 'running': false, 'exit_code': 0, 'started_at': _now - 900, 'ended_at': _now - 880},
+        {'id': 'j3', 'command': 'flutter build linux', 'running': false, 'exit_code': 1, 'started_at': _now - 1800, 'ended_at': _now - 1700},
+      ],
+    };
+  }
+  if (path == '/git/status') {
+    return {
+      'ok': true,
+      'branch': 'sidebar-polish',
+      'upstream': 'origin/sidebar-polish',
+      'ahead': 2,
+      'behind': 0,
+      'clean': false,
+      'files': [
+        {'path': 'lib/screens/sidebar.dart', 'x': 'M', 'y': ' ', 'staged': true},
+        {'path': 'lib/screens/sidebar_header.dart', 'x': ' ', 'y': 'M', 'unstaged': true},
+        {'path': 'test/sidebar_rows_test.dart', 'x': '?', 'y': '?', 'untracked': true},
+        {'path': 'lib/screens/a_rather_long_folder_name/with_a_long_file_name_for_the_row.dart', 'x': ' ', 'y': 'M', 'unstaged': true},
+      ],
+    };
+  }
+  if (path == '/git/diff') {
+    return {
+      'diff': 'diff --git a/lib/screens/sidebar.dart b/lib/screens/sidebar.dart\n'
+          '--- a/lib/screens/sidebar.dart\n+++ b/lib/screens/sidebar.dart\n'
+          '@@ -10,4 +10,5 @@ class Sidebar {\n   final rows = <Row>[];\n'
+          '-  static const height = 32.0;\n+  static const height = 36.0;\n'
+          '+  static const gap = 8.0;\n   void build() {}\n',
+    };
+  }
+  if (path == '/fs') {
+    final at = q['path'] ?? '/home/saurav/snippet-app';
+    final root = at == '/home/saurav/snippet-app';
+    return {
+      'path': at,
+      'parent': root ? '/home/saurav' : '/home/saurav/snippet-app',
+      'entries': [
+        if (root) ...[
+          {'name': 'lib', 'path': '$at/lib', 'is_dir': true},
+          {'name': 'test', 'path': '$at/test', 'is_dir': true},
+          {'name': 'README.md', 'path': '$at/README.md', 'size': 2048, 'modified': _now - 86400},
+          {'name': 'pubspec.yaml', 'path': '$at/pubspec.yaml', 'size': 1400, 'modified': _now - 3600, 'git_status': 'M'},
+        ] else ...[
+          {'name': 'sidebar.dart', 'path': '$at/sidebar.dart', 'size': 18000, 'modified': _now - 600, 'git_status': 'M'},
+          {'name': 'sidebar_header.dart', 'path': '$at/sidebar_header.dart', 'size': 4000, 'modified': _now - 900},
+        ],
+      ],
+    };
+  }
+  if (path == '/fs/files') {
+    return {'files': ['lib/screens/sidebar.dart', 'lib/screens/sidebar_header.dart', 'README.md', 'pubspec.yaml']};
+  }
+  if (path == '/fs/file') {
+    final at = q['path'] ?? '';
+    final md = at.endsWith('.md');
+    final content = md
+        ? capNotesMd
+        : 'class Sidebar {\n  final rows = <Row>[];\n  static const height = 36.0;\n'
+            '  static const gap = 8.0;\n\n  void build() {\n    for (final r in rows) {\n'
+            '      r.layout(height: height, gap: gap);\n    }\n  }\n}\n';
+    return {'path': at, 'content': content, 'size': content.length, 'hash': 'h1'};
+  }
   // A canvas with three frames, by any id.
   if (path == '/canvas') {
     return {
@@ -956,3 +1023,16 @@ final gap = kGapMedium; // 12
 
 const capPageHtml = '<!doctype html><html><body><h1>Settings</h1>'
     '<p>Machines, models and agents.</p></body></html>';
+
+/// A turn's changes, as its card in the transcript carries them.
+final capTurnChanges = _ev('turn_changes', {
+  'status': 'done',
+  'add': 58,
+  'del': 14,
+  'total_files': 3,
+  'files': [
+    {'path': 'lib/screens/sidebar.dart', 'add': 40, 'del': 12},
+    {'path': 'test/sidebar_test.dart', 'add': 18, 'del': 2},
+    {'path': 'lib/screens/a_rather_long_folder_name/with_a_long_file_name_for_the_row.dart', 'add': 0, 'del': 0},
+  ],
+});

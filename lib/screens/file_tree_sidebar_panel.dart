@@ -9,6 +9,7 @@ import '../api.dart';
 import '../file_icons.dart';
 import '../plain_error.dart';
 import '../swr.dart';
+import '../desk/panels/panel_parts.dart' show kPanelSide;
 import '../desktop_pick.dart';
 import '../models.dart';
 import '../platform.dart';
@@ -790,11 +791,13 @@ extension on FileTreeRow {
           borderRadius: BorderRadius.circular(R.sm),
           child: Container(
             height: 26,
+            // The arrow starts on the panel's text edge, under its title.
             padding: EdgeInsets.only(
-                left: S.of(6.0) + depth * kTreeIndentStep, right: S.s8),
+                left: kPanelSide - S.s8 + depth * kTreeIndentStep,
+                right: S.s8),
             child: Row(children: [
               SizedBox(
-                width: 12,
+                width: 11,
                 child: entry.isDir
                     ? (loading
                         ? const Center(child: Spinner(size: 10))
@@ -804,7 +807,7 @@ extension on FileTreeRow {
                             color: hasError ? AppColors.danger : AppColors.fg3))
                     : null,
               ),
-              SizedBox(width: S.of(5)),
+              SizedBox(width: S.of(6)),
               hasError
                   ? AppIcon('folder', size: 14, color: AppColors.danger)
                   : FileGlyph(entry.name,

@@ -15,10 +15,13 @@ import 'package:snippet/desk/wakes/wake_reader.dart' show WakeReader;
 import 'package:snippet/desk/artifacts/artifact_document.dart' show ArtifactDocument;
 import 'package:snippet/desk/artifacts/desk_artifacts_page.dart' show DeskArtifactsPage;
 import 'package:snippet/desk/desk_status_row.dart' show DeskFoldHeading;
+import 'package:snippet/desk/panels/panel_parts.dart' show PanelTitleBar, kPanelSide;
 import 'package:snippet/screens/settings_panel.dart' show SettingsSectionView;
 import 'package:snippet/screens/desktop_shell.dart';
+import 'package:snippet/screens/file_viewer.dart' show FileViewer;
+import 'package:snippet/turn_changes_card.dart' show TurnChangesCard;
 import 'package:snippet/screens/session_rail.dart'
-    show sessionRailCollapsed, sessionRailPageRequest;
+    show setSessionRailCollapsed, sessionRailFloating, sessionRailPageRequest, sessionRailTurn;
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
 
@@ -166,6 +169,40 @@ final _items = <String, List<String>>{
   'Artifacts': ['Release notes for alpha.19', 'Sidebar layout plan', 'Settings page mock'],
   'Sessions': ['Desktop sidebar polish', 'Review #359: iOS runner and icons'],
 };
+
+/// The session's side panel: against its title's left, and as far in
+/// from its right.
+List<String> _measureRail(WidgetTester t, String place) {
+  final bar = find.byType(PanelTitleBar);
+  if (bar.evaluate().isEmpty) return ['$place: no side panel'];
+  final b = t.getRect(bar.first);
+  // The panel's text inset, which its title's words start on.
+  final left = b.left + kPanelSide;
+  final right = b.right - (left - b.left);
+  final panel = find.ancestor(of: bar.first, matching: find.byType(Column)).first;
+  return [
+    for (final i in edgeAudit(t,
+        within: panel,
+        left: left,
+        right: right,
+        exempt: _exempt(t),
+        region: (r) => r.left >= b.left - 1 && r.top >= b.top))
+      '$place (edge: its title): $i',
+  ];
+}
+
+/// The file viewer and editor: its bar, words and status line on the
+/// bar's 12pt edges.
+List<String> _measureFile(WidgetTester t, String place) {
+  final v = find.byType(FileViewer);
+  if (v.evaluate().isEmpty) return ['$place: no file viewer'];
+  final r = t.getRect(v.first);
+  return [
+    for (final i in edgeAudit(t,
+        within: v.first, left: r.left + 12, right: r.right - 12, exempt: _exempt(t)))
+      '$place: $i',
+  ];
+}
 
 void main() {
   for (final (size, scale) in const [
@@ -317,19 +354,88 @@ void main() {
           await settle(t, 2);
         }
         // A busy session with lanes, and its side panel's pages.
+        await t.tap(find.byWidgetPredicate((w) => w is DeskToolButton && w.label == 'Sessions').first, warnIfMissed: false);
+        await settle(t);
         final s = find.text('Desktop sidebar polish');
         if (s.evaluate().isNotEmpty) {
           await t.tap(s.first, warnIfMissed: false);
           await settle(t);
           await visit('a busy session');
-          sessionRailCollapsed.value = false;
+          await t.runAsync(() => setSessionRailCollapsed(false));
           await settle(t);
-          for (final p in ['lanes', 'checkpoints', 'usage']) {
+          if (find.byType(PanelTitleBar).evaluate().isEmpty) {
+            sessionRailFloating.value = true;
+            await settle(t);
+          }
+          for (final p in const [
+            'overview', 'lanes', 'jobs', 'checkpoints', 'wakes', 'usage',
+            'memory', 'changes', 'files',
+          ]) {
             sessionRailPageRequest.value = p;
             await settle(t);
             await visit('the session\u2019s $p');
+            problems.addAll(_measureRail(t, 'the session\u2019s $p'));
           }
-          sessionRailCollapsed.value = true;
+          // A turn's files changed, from its card in the transcript, and
+          // one file's change.
+          // The card may be scrolled out of the built list, so open its
+          // page as the card does, with the same turn.
+          final cards = find.byType(TurnChangesCard);
+          {
+            sessionRailTurn.value = (
+              event: cards.evaluate().isNotEmpty
+                  ? t.widget<TurnChangesCard>(cards.last).event
+                  : capTurnChanges,
+              file: null,
+            );
+            sessionRailPageRequest.value = 'turn';
+            await settle(t);
+            await visit('files changed');
+            problems.addAll(_measureRail(t, 'files changed'));
+            final row = find.descendant(
+                of: find.ancestor(of: find.byType(PanelTitleBar).first, matching: find.byType(Column)).first,
+                matching: find.text('sidebar.dart'));
+            if (row.evaluate().isEmpty) {
+              skipped.add('a file changed');
+            } else {
+              await t.tap(row.first, warnIfMissed: false);
+              await settle(t, 6);
+              await visit('a file changed');
+              problems.addAll(_measureRail(t, 'a file changed'));
+            }
+          }
+          // A file from the folder tree, in the file viewer.
+          sessionRailPageRequest.value = 'files';
+          await settle(t);
+          for (final name in const ['pubspec.yaml', 'README.md']) {
+            // A narrow window floats the panel, and a file tab closes it.
+            sessionRailFloating.value = true;
+            sessionRailPageRequest.value = 'files';
+            await settle(t);
+            final f = find.text(name);
+            if (f.evaluate().isEmpty) {
+              skipped.add('files: $name');
+              continue;
+            }
+            await t.tap(f.last, warnIfMissed: false);
+            await settle(t, 8);
+            await visit('the file $name');
+            problems.addAll(_measureFile(t, 'the file $name'));
+            // Its editor.
+            final edit = find.descendant(of: find.byType(FileViewer), matching: find.text('Edit'));
+            if (edit.evaluate().isEmpty) {
+              skipped.add('edit $name');
+              continue;
+            }
+            await t.tap(edit.first, warnIfMissed: false);
+            await settle(t, 6);
+            await visit('editing $name');
+            problems.addAll(_measureFile(t, 'editing $name'));
+            await t.sendKeyEvent(LogicalKeyboardKey.escape);
+            await settle(t, 2);
+          }
+          await t.runAsync(() => setSessionRailCollapsed(true));
+          sessionRailFloating.value = false;
         }
       } finally {
         await t.pumpWidget(const SizedBox.shrink());
