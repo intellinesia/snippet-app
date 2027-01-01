@@ -208,6 +208,13 @@ class _FileViewerState extends State<FileViewer> {
   FileContent? _f;
   bool _loading = true;
   bool _downloading = false;
+
+  /// A phone fetching a file it can't preview, to save or to open: what
+  /// for, how far along (null when the size isn't known), and how it ended.
+  String? _fetching;
+  double? _fetched;
+  bool _stop = false;
+  String? _fetchEnd;
   String? _error;
   String _initial = '';
   String _hash = '';
@@ -354,22 +361,107 @@ class _FileViewerState extends State<FileViewer> {
   bool get _isMedia => _isImage || _isVideo || _isAudio || _isPdf;
 
   Future<void> _download() async {
-    setState(() => _downloading = true);
+    if (_fetching != null) return;
+    setState(() {
+      _downloading = true;
+      _fetching = 'save';
+      _fetched = null;
+      _stop = false;
+      _fetchEnd = null;
+    });
     try {
-      final message = await downloadRemoteFileWithCancel(
+      final message = await viewerDownload(
         context,
         widget.client,
         path: widget.path,
         name: widget.name,
+        onProgress: _progress,
+        isCancelled: () => _stop,
       );
       if (!mounted) return;
-      setState(() => _downloading = false);
-      if (message != null) toast(context, message);
+      final cancelled = message == 'Download cancelled.';
+      setState(() {
+        _downloading = false;
+        _fetching = null;
+        // Android keeps it in Downloads and says so in a sheet; an iPhone
+        // saves it where the share sheet was told to.
+        _fetchEnd = cancelled
+            ? null
+            : message ??
+                (kMobile && Platform.isAndroid ? 'Saved to Downloads' : null);
+      });
+      // The card for a file with no preview says how it ended; anywhere
+      // else a toast does.
+      final onCard = kMobile && (_f?.binary ?? false) && !_isMedia;
+      if (message != null && !onCard) toast(context, message);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _downloading = false);
+      setState(() {
+        _downloading = false;
+        _fetching = null;
+      });
       toast(context, thrownText(e), danger: true);
     }
+  }
+
+  void _progress(double? share) {
+    if (!mounted || _fetching == null) return;
+    // A frame's worth of change at most, so a fast link doesn't rebuild on
+    // every packet.
+    if (share != null &&
+        _fetched != null &&
+        (share - _fetched!).abs() < .01 &&
+        share < 1) {
+      return;
+    }
+    setState(() => _fetched = share);
+  }
+
+  Future<void> _openIn() async {
+    if (_fetching != null) return;
+    setState(() {
+      _fetching = 'open';
+      _fetched = null;
+      _stop = false;
+      _fetchEnd = null;
+    });
+    await openPreviewFileIn(context, widget.client, widget.path, widget.name,
+        onProgress: _progress, isCancelled: () => _stop);
+    if (mounted) setState(() => _fetching = null);
+  }
+
+  /// The phone's card for a file it can't show: Download first, then the
+  /// other ways to use it. While it comes down, how far along and Cancel.
+  Widget _noPreview(FileContent f) {
+    final (icon, why) = notPreviewable(_ext);
+    final title =
+        '${_ext.isEmpty ? 'File' : _ext.toUpperCase()} · ${formatBytes(f.size)}';
+    final fetching = _fetching;
+    if (fetching != null) {
+      final share = _fetched;
+      final doing = fetching == 'save' ? 'Downloading' : 'Getting it ready';
+      return PreviewNotice(
+          key: const ValueKey('no-preview-working'),
+          icon: icon,
+          title: title,
+          line: share == null ? '$doing…' : '$doing · ${(share * 100).round()}%',
+          progress: share,
+          working: true,
+          actions: [('Cancel', () => setState(() => _stop = true), false)]);
+    }
+    return PreviewNotice(
+        key: const ValueKey('no-preview'),
+        icon: _fetchEnd == null ? icon : 'check',
+        title: title,
+        line: _fetchEnd ?? why,
+        actions: [
+          ('Download', _download, true),
+          ('Open in…', _openIn, false),
+          ('Share',
+              () => sharePreviewFile(
+                  context, widget.client, widget.path, widget.name),
+              false),
+        ]);
   }
 
   @override
@@ -678,21 +770,7 @@ class _FileViewerState extends State<FileViewer> {
                     body: 'Check the connection and try again.',
                     action: Btn('Try again', onTap: _load)))
           else if (f!.binary && kMobile)
-            Expanded(
-                child: PreviewNotice(
-                    icon: notPreviewable(_ext).$1,
-                    title: '${_ext.isEmpty ? 'File' : _ext.toUpperCase()} · ${formatBytes(f.size)}',
-                    line: notPreviewable(_ext).$2,
-                    actions: [
-                  ('Open in…',
-                      () => openPreviewFileIn(
-                          context, widget.client, widget.path, widget.name),
-                      true),
-                  ('Share',
-                      () => sharePreviewFile(
-                          context, widget.client, widget.path, widget.name),
-                      false),
-                ]))
+            Expanded(child: _noPreview(f))
           else if (kMobile && f.content.isEmpty)
             const Expanded(
                 child: PreviewNotice(
@@ -1120,13 +1198,27 @@ class AudioPreviewState extends State<AudioPreview> {
   }
 }
 
+/// How the file viewer saves a file to the device.
+@visibleForTesting
+Future<String?> Function(BuildContext context, DaemonClient client,
+    {required String path,
+    required String name,
+    void Function(double? share)? onProgress,
+    bool Function()? isCancelled}) viewerDownload = downloadRemoteFileWithCancel;
+
 Future<String?> downloadRemoteFileWithCancel(
   BuildContext context,
   DaemonClient client, {
   required String path,
   required String name,
+  void Function(double? share)? onProgress,
+  bool Function()? isCancelled,
 }) {
-  return downloadRemoteFile(context, client, path: path, name: name);
+  return downloadRemoteFile(context, client,
+      path: path,
+      name: name,
+      onProgress: onProgress,
+      isCancelled: isCancelled);
 }
 
 /// Download a remote daemon path to the device. Used by the file viewer and by
@@ -1138,6 +1230,7 @@ Future<String?> downloadRemoteFile(
   required String path,
   required String name,
   bool Function()? isCancelled,
+  void Function(double? share)? onProgress,
 }) async {
   var cancelled = false;
   final progressId = await notifyDownloadStarted(
@@ -1159,8 +1252,10 @@ Future<String?> downloadRemoteFile(
         if (total != null && total > 0) {
           final percent = ((received * 100) ~/ total).clamp(0, 100);
           notifyDownloadProgress(progressId, name, percent);
+          onProgress?.call(received / total);
         } else {
           notifyDownloadProgress(progressId, name, null, received: received);
+          onProgress?.call(null);
         }
       },
       isCancelled: () => cancelled || (isCancelled?.call() ?? false),

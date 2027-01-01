@@ -14,6 +14,7 @@ import 'package:snippet/composer/desk_plus_menu.dart' show ItemsPlusButton;
 import 'package:snippet/composer/message_item_strip.dart';
 import 'package:snippet/screens/artifacts_screen.dart' show ArtifactsScreen;
 import 'package:snippet/theme.dart';
+import 'package:snippet/screens/file_viewer.dart' show FileViewer;
 
 class _Daemon extends DaemonClient {
   _Daemon() : super('https://daemon.invalid', 'test');
@@ -229,9 +230,12 @@ void main() {
     await t.tap(_words('the contract'));
     await t.pumpAndSettle();
     expect(find.text('This kind of file cannot be shown here.'), findsNothing);
-    final chip = t.widget<FileChip>(find.byType(FileChip));
-    expect(chip.name, 'contract.pdf');
-    expect(chip.path, daemon.file);
+    // On a phone it opens straight in the file viewer, with no sheet
+    // holding only its chip first.
+    expect(find.byType(FileChip), findsNothing);
+    final viewer = t.widget<FileViewer>(find.byType(FileViewer));
+    expect(viewer.name, 'contract.pdf');
+    expect(viewer.path, daemon.file);
     expect(daemon.fetched, [false]);
   });
 
