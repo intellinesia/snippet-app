@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +11,8 @@ import 'package:snippet/screens/agent_messaging.dart';
 import 'package:snippet/screens/group_messaging.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/desk/reader/preview_media.dart'
+    show pdfFirstPage, resetPdfPages, resetLocalPdfPages;
 import 'package:snippet/composer/desktop_composer.dart' show DeskComposerCard;
 
 import 'support/edge_audit.dart';
@@ -50,8 +54,16 @@ List<CoordinationEvent> _events(String thread) => [
           thread: thread, min: 5),
       _ev('m4', 8, 'human', {'body': 'Which one?'}, thread: thread, min: 6),
       _ev('m5', 9, 'agent', {'body': 'The service repo. I need to push the fix branch.'}, thread: thread, min: 7),
-      _ev('a1', 10, 'agent', {'body': '', 'approval': {'session': 's1', 'approval_id': 'ap1', 'tool': 'bash', 'command': 'git push origin fix/approval-routing', 'summary': 'Push the branch'}}, thread: thread, min: 7),
+      // PDFs sent with a message: one of the user's, two of an agent's.
+      _ev('f1', 11, 'human', {'body': 'Here is the spec.', 'attachments': [_pdf('Spec.pdf')]},
+          thread: thread, min: 6),
+      _ev('f2', 12, 'agent', {'body': 'Both reports.', 'attachments': [_pdf('One.pdf'), _pdf('Two.pdf')]},
+          thread: thread, min: 7),
+      _ev('a1', 13, 'agent', {'body': '', 'approval': {'session': 's1', 'approval_id': 'ap1', 'tool': 'bash', 'command': 'git push origin fix/approval-routing', 'summary': 'Push the branch'}}, thread: thread, min: 7),
     ];
+
+Map<String, Object> _pdf(String name) =>
+    {'path': '/tmp/up/${name.toLowerCase()}', 'name': name, 'kind': 'file'};
 
 class _Client extends DaemonClient {
   _Client(this.direct, this.group) : super('https://daemon.invalid', 't');
@@ -122,6 +134,18 @@ Rect _box(WidgetTester t) {
 
 void main() {
   SharedPreferences.setMockInitialValues({});
+  late ui.Image page;
+  setUpAll(() async {
+    final r = ui.PictureRecorder();
+    Canvas(r).drawRect(const Rect.fromLTWH(0, 0, 60, 84),
+        Paint()..color = const Color(0xFFFFFFFF));
+    page = await r.endRecording().toImage(60, 84);
+  });
+  setUp(() {
+    resetPdfPages();
+    resetLocalPdfPages();
+    pdfFirstPage = (uri, _) async => page;
+  });
   for (final (desk, size, scale) in const [
     (true, Size(900, 800), 1.0),
     (true, Size(1280, 860), 1.0),
@@ -164,6 +188,14 @@ void main() {
         final issues = edgeAudit(t,
             within: list, left: box.left, right: box.right, exempt: _exempt);
         expect(issues, isEmpty, reason: issues.join('\n'));
+        // The PDFs' first pages, a picture each, inside the box's edges too.
+        final pages = find.byKey(const ValueKey('pdf-first-page'));
+        expect(pages, findsWidgets);
+        for (final e in pages.evaluate()) {
+          final r = t.getRect(find.byElementPredicate((x) => x == e));
+          expect(r.left, greaterThanOrEqualTo(box.left - .5), reason: 'a PDF page starts left of the box: $r');
+          expect(r.right, lessThanOrEqualTo(box.right + .5), reason: 'a PDF page ends right of the box: $r');
+        }
         await t.pumpWidget(const SizedBox());
         debugDefaultTargetPlatformOverride = null;
       });
