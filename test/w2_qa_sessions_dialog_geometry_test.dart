@@ -11,6 +11,7 @@ import 'package:snippet/app_dialog.dart';
 import 'package:snippet/chat/stage_bar.dart';
 import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
+import 'package:snippet/mochi.dart' show AgentMochi;
 import 'package:snippet/screens/mobile_home/sessions_list_phone.dart';
 import 'package:snippet/screens/new_session_draft.dart';
 import 'package:snippet/screens/session.dart';
@@ -160,6 +161,11 @@ void main() {
         expect(t.takeException(), isNull);
 
         final header = find.byType(StageBar);
+        expect(find.descendant(of: header, matching: find.byType(AgentMochi)),
+            findsNothing);
+        final title = find.descendant(
+            of: header, matching: find.text('Wire the wake'));
+        expect(t.widget<Text>(title).overflow, TextOverflow.ellipsis);
         // The shared phone header is a lifted full-width bar, not an inset
         // card: measure the StageBar itself.
         final headerCard = t.getRect(header);

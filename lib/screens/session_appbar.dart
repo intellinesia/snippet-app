@@ -536,6 +536,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
         : (folder.isEmpty ? 'Session' : 'New session in $folder');
     return StageBar(
       framed: false,
+      hideAvatar: true,
       members: [
         StageMember(_sessionAgentId ?? 'snippet',
             state: s?.status == 'running'
