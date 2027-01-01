@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../../api.dart';
 import '../../chat/open_cards.dart';
+import '../../chat/signal_row.dart' show agentDisplayName;
+import '../../coordination/coordination_thread_state.dart';
+import '../../desk/tasks/task_updates.dart';
 import '../../models.dart';
 import '../../motion_routes.dart';
 import '../../panel.dart' show presentScreen;
@@ -46,6 +49,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
   TaskItem? task;
   late final TaskDetailUpdates _taskUpdates;
   List<BoardEntry> log = const [];
+  CoordinationThreadState? _room;
   TaskLinks links = const TaskLinks();
   Map<String, String> titles = const {};
   Map<String, String> agentNames = const {};
@@ -69,7 +73,19 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
   @override
   void dispose() {
     _taskUpdates.dispose();
+    _room?.dispose();
     super.dispose();
+  }
+
+  /// What is said on the task, live, as on the desktop page.
+  void _openRoom(TaskItem t) {
+    if (_room != null || t.threadId.isEmpty) return;
+    _room = CoordinationThreadState(client: widget.client, threadId: t.threadId)
+      ..addListener(() {
+        if (mounted) setState(() {});
+      })
+      ..attachLive();
+    unawaited(_room!.refresh());
   }
 
   Future<T?> _try<T>(Future<T> f) async {
@@ -117,6 +133,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
             : const <ArtifactInfo>[];
         error = null;
       });
+      _openRoom(t);
       unawaited(_loadSessionRow());
     } catch (e) {
       if (mounted) setState(() => error = e);
@@ -343,10 +360,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
       '${priorityWord(t.priority).toLowerCase()} priority',
       if (updated.isNotEmpty) 'updated $updated',
     ].join(' · ');
-    final updates = [
-      for (final e in log)
-        if (taskUpdateText(e).isNotEmpty) e,
-    ];
+    final updates = taskUpdates(log, _room?.visibleEvents ?? const []);
     const fold = 5;
     final shown =
         allUpdates || updates.length <= fold ? updates : updates.take(fold);
@@ -409,11 +423,7 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
         if (updates.isNotEmpty) ...[
           const TaskWavyRule(),
           TaskSheetLabel('Updates', top: 22),
-          for (final e in shown)
-            TaskUpdateLine(
-                agentId: e.agentId,
-                text: taskUpdateText(e),
-                when: taskWhen(e.createdAt)),
+          for (final u in shown) _update(t, u),
           if (updates.length > fold)
             Semantics(
               button: true,
@@ -454,6 +464,26 @@ class _TaskPhoneDetailState extends State<TaskPhoneDetail> {
         ],
       ],
     ));
+  }
+
+  Widget _update(TaskItem t, TaskPost u) {
+    final e = u.event;
+    if (e == null) {
+      return TaskUpdateLine(
+          agentId: u.entry!.agentId,
+          text: taskUpdateText(u.entry!),
+          when: taskWhen(u.at));
+    }
+    final verdict = taskVerdictLine(e, (id) => agentDisplayName(id, agentNames),
+        knownTitle: t.title);
+    return TaskUpdateLine(
+        key: ValueKey('update-${e.eventId}'),
+        agentId: e.actorKind == 'agent' && verdict == null ? e.actorId : '',
+        by: e.actorKind == 'human' && verdict == null ? 'You' : '',
+        text: verdict ?? taskPostText(e.body),
+        attachments: e.payload['attachments'],
+        client: widget.client,
+        when: taskWhen(u.at));
   }
 
   Widget _result(TaskItem t, ArtifactInfo a, String? owner) {

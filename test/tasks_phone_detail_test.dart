@@ -19,6 +19,11 @@ class Fake extends DaemonClient {
   DeviceEventHub get deviceEvents => _hub;
   Map<String, dynamic> row;
   bool refuse;
+  List<CoordinationEvent> said = const [];
+  @override
+  Future<List<CoordinationEvent>> coordinationEvents(String threadId,
+          {int afterSequence = 0, int limit = 100}) async =>
+      [for (final e in said) if (e.sequence > afterSequence) e];
   List<Map<String, dynamic>> entries;
   @override
   Future<TaskItem> getTask(String id) async => TaskItem.fromJson(row);
@@ -95,6 +100,31 @@ Future<void> pump(WidgetTester tester, Fake c, double w, double scale) async {
 }
 
 void main() {
+  phoneTest('updates are what was written, messages too', (tester) async {
+    CoordinationEvent said(int n, String type, String body) =>
+        CoordinationEvent.fromJson({
+          'event_id': 'e$n',
+          'thread_id': 'task:t1',
+          'sequence': n,
+          'event_type': type,
+          'actor_kind': 'agent',
+          'actor_id': 'buddy',
+          'payload': {'body': body},
+          'created_at': '2026-12-01T10:0$n:00Z',
+        });
+    final c = Fake({...row('in_progress'), 'thread_id': 'task:t1'})
+      ..said = [
+        said(1, 'task.agent_assigned', 'Buddy joined'),
+        said(2, 'task.progress', 'Found the cause'),
+        said(3, 'coordination_message.posted', 'Should it also cover tablets?'),
+      ];
+    await pump(tester, c, 393, 1);
+    await tester.scrollUntilVisible(find.textContaining('Found the cause'), 120,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('Should it also cover tablets?'), findsOneWidget);
+    expect(find.textContaining('Buddy joined'), findsNothing);
+  });
+
   for (final w in [360.0, 393.0, 430.0]) {
     for (final scale in [1.0, 1.35, 2.0]) {
       phoneTest('detail w=$w s=$scale', (tester) async {

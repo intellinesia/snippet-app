@@ -2,10 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import '../../chat/fold_card.dart';
+import '../../api.dart';
 import '../../chat/brief_disclosure.dart';
+import '../../chat/message_body.dart' show ChatMessageBody;
 import '../../chat/signal_row.dart';
 
 import '../../clock.dart';
+import '../../media_views.dart' show parseSentAttachments;
 import '../../mobile_kit.dart';
 import '../../models.dart';
 import '../../platform.dart';
@@ -19,15 +22,18 @@ import '../../widgets.dart';
 double get _big => kMobile ? 16 : 14;
 double get _small => kMobile ? 14 : 12.5;
 
-const _automatic = 'Automatic, the session wrote no report: ';
+final _reported = RegExp(r'^Task reported (done|blocked|failed): ');
 final _leadingId = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[—:-]?\s*',
     caseSensitive: false);
 
-/// An update as a sentence: no raw ids, no automatic prefix, first letter up.
+/// An update's words, without what older services put before them.
+String taskPostText(String body) =>
+    body.trim().replaceFirst(_reported, '').trim();
+
+/// An update as a sentence: no raw ids, first letter up.
 String taskUpdateText(BoardEntry e) {
-  var text = e.summary.trim();
-  if (text.startsWith(_automatic)) text = text.substring(_automatic.length);
+  var text = taskPostText(e.summary);
   final id = e.correlationId;
   if (id != null && id.isNotEmpty && text.startsWith(id)) {
     text = text.substring(id.length).replaceFirst(RegExp(r'^\s*[—:-]\s*'), '');
@@ -201,29 +207,53 @@ class _WavePainter extends CustomPainter {
 /// One update: who, the first words and when, until opened.
 class TaskUpdateLine extends StatelessWidget {
   const TaskUpdateLine(
-      {super.key, this.agentId = '', required this.text, required this.when});
+      {super.key,
+      this.agentId = '',
+      this.by = '',
+      required this.text,
+      required this.when,
+      this.client,
+      this.attachments});
   final String agentId;
+
+  /// Who wrote it when it was no agent.
+  final String by;
   final String text;
   final String when;
 
+  /// With [client], the files sent along open under the words.
+  final DaemonClient? client;
+  final Object? attachments;
+
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: AgentNamesBuilder(
-          builder: (_, names) => FoldCard(
-            folds: true,
-            tonal: true,
-            icon: 'message',
-            agentId: agentId,
-            name: agentId.isEmpty ? '' : agentDisplayName(agentId, names),
-            text: firstWords(text),
-            time: when,
-            more: moreThanFirstWords(text),
-            body: (_) => CardMarkdownBody(
-                body: text, blockSpacing: 8, style: FoldCard.bodyStyle),
-          ),
+  Widget build(BuildContext context) {
+    final files =
+        client == null ? 0 : parseSentAttachments('', field: attachments).length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AgentNamesBuilder(
+        builder: (_, names) => FoldCard(
+          folds: true,
+          tonal: true,
+          icon: 'message',
+          agentId: agentId,
+          name: agentId.isEmpty ? by : agentDisplayName(agentId, names),
+          text: firstWords(text),
+          files: files,
+          time: when,
+          more: files > 0 || moreThanFirstWords(text),
+          body: (_) => files > 0
+              ? ChatMessageBody(
+                  client: client!,
+                  body: text,
+                  attachments: attachments,
+                  mine: false)
+              : CardMarkdownBody(
+                  body: text, blockSpacing: 8, style: FoldCard.bodyStyle),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// A resource: an icon in a soft tile, a title and a quiet line.

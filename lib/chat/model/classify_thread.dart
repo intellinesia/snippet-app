@@ -165,12 +165,20 @@ ThreadView classifyThread(List<CoordinationEvent> events, ThreadCtx ctx) {
   );
 }
 
+/// A task changing hands or passing a check. The task's own line in the chat
+/// says where it stands, so these get no row; a written handover keeps its card.
+bool isTaskMove(CoordinationEvent e) =>
+    e.eventType == 'task.verdict' ||
+    (e.eventType == 'task.lease_transferred' && groupHandoffBrief(e) == null);
+
 bool _visible(
   CoordinationEvent e, {
   required bool card,
   required String? Function(CoordinationEvent) system,
 }) {
-  if (isReactionEvent(e) || isQuestionAnswerEcho(e)) return false;
+  if (isReactionEvent(e) || isQuestionAnswerEcho(e) || isTaskMove(e)) {
+    return false;
+  }
   return card ||
       e.body.isNotEmpty ||
       hasAttachedItem(e.payload['meta']) ||
@@ -234,7 +242,7 @@ bool _isLatestForTask(
   if (events.isEmpty) return true;
   CoordinationEvent? latest;
   for (final ev in events) {
-    if (ev.actorKind == 'human') continue;
+    if (ev.actorKind == 'human' || ev.eventType.startsWith('task.')) continue;
     if (eventTaskId(ev) == taskId) latest = ev;
   }
   if (latest == null) return true;

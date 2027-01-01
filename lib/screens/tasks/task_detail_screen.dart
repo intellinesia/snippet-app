@@ -169,7 +169,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   final _noteFocus = FocusNode(debugLabel: 'task-note');
   // Desktop only.
   final _scroll = ScrollController();
-  final _openAutomatic = <int>{};
   List<ArtifactInfo> _artifacts = const [];
   Map<String, String> _loadedNames = const {};
   late final VoiceNoteController _voice = VoiceNoteController(
@@ -1296,7 +1295,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   List<Widget> _roomSlivers() {
     final room = this.room;
     if (room == null) return const [];
-    final events = room.visibleEvents;
+    final events = [
+      for (final e in room.visibleEvents)
+        if (taskRoomPost(e)) e
+    ];
     if (events.isEmpty) {
       return [
         SliverToBoxAdapter(

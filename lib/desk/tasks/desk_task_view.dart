@@ -226,20 +226,12 @@ extension _DeskTaskView on _TaskDetailScreenState {
         }),
       );
 
-  List<TaskUpdate> get _updates => taskUpdates(log, [
-        for (final e in room?.visibleEvents ?? const <CoordinationEvent>[])
-          if (_verdictLine(e) != null ||
-              (e.payload['meta'] is List &&
-                  (e.payload['meta'] as List).isNotEmpty) ||
-              e.body.trim().isNotEmpty ||
-              SentAttachmentMedia.hasAttachments('',
-                  field: e.payload['attachments']))
-            e
-      ]);
+  List<TaskPost> get _updates =>
+      taskUpdates(log, room?.visibleEvents ?? const []);
 
   /// Everything above the updates.
   Widget _deskIntro(TaskItem t,
-      {required bool wide, required List<TaskUpdate> updates}) {
+      {required bool wide, required List<TaskPost> updates}) {
     final review = t.status == TaskStatus.inReview;
     final brief = t.description.trim().isNotEmpty ? t.description : t.plan;
     final note = _note(t);
@@ -738,9 +730,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
   // Updates ----------------------------------------------------------------
 
   /// The agent an update is shown under, null when it names nobody.
-  String? _updateAuthor(TaskUpdate u) {
+  String? _updateAuthor(TaskPost u) {
     final id = switch (u) {
-      TaskAutomatic() => '',
       TaskPost(entry: final e?) => e.agentId,
       TaskPost(:final event) =>
         event!.actorKind == 'human' || _verdictLine(event) != null
@@ -755,15 +746,14 @@ extension _DeskTaskView on _TaskDetailScreenState {
 
   /// Whether update [i] names its author: a new speaker, or a question, which
   /// always says who asks.
-  bool _startsRun(List<TaskUpdate> updates, int i) {
+  bool _startsRun(List<TaskPost> updates, int i) {
     final u = updates[i];
     if (u case TaskPost(:final event?) when _asks(event)) return true;
     final by = _updateAuthor(u);
     return i == 0 || by == null || by != _updateAuthor(updates[i - 1]);
   }
 
-  Widget _deskUpdate(TaskUpdate u, {required bool first}) => switch (u) {
-        TaskAutomatic(:final entries) => _deskAutomatic(entries),
+  Widget _deskUpdate(TaskPost u, {required bool first}) => switch (u) {
         TaskPost(entry: final e?) => _deskFold(
             id: e.id,
             agentId: e.agentId,
@@ -862,7 +852,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
           kind: e.eventType == 'task.lease_transferred'
               ? 'passed the turn to ${_agentName('${e.payload['to_agent_id'] ?? ''}')}'
               : (to.isEmpty ? '' : 'to $to'),
-          body: e.body,
+          body: taskPostText(e.body),
           attachments: e.payload['attachments']);
     }
     return ReaderPost(
@@ -884,44 +874,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
           eventId: e.eventId,
           mine: mine),
     );
-  }
-
-  Widget _deskAutomatic(List<BoardEntry> entries) {
-    final open = _openAutomatic.contains(entries.last.id);
-    final n = entries.length;
-    final quiet = sans(13.5, height: 20 / 13.5, color: Desk.time);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Semantics(
-        expanded: open,
-        child: ReaderPressable(
-          radius: 8,
-          onTap: () => _update(() => open
-              ? _openAutomatic.remove(entries.last.id)
-              : _openAutomatic.add(entries.last.id)),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 28),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const SizedBox(width: kReaderIndent),
-              Flexible(
-                  child: Text('$n automatic ${n == 1 ? 'update' : 'updates'}',
-                      style: quiet)),
-              const SizedBox(width: 6),
-              AppIcon(open ? 'chevron-up' : 'chevron-down',
-                  size: 14, color: Desk.time),
-              const SizedBox(width: 8),
-            ]),
-          ),
-        ),
-      ),
-      if (open)
-        for (final e in entries)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(kReaderIndent, 6, 0, 0),
-            child: Text(
-                '${_agentName(e.agentId)}, ${taskWhen(e.createdAt)}: ${taskUpdateText(e)}',
-                style: quiet),
-          ),
-    ]);
   }
 
   // Composer ---------------------------------------------------------------

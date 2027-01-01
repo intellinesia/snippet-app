@@ -62,7 +62,6 @@ class AgentPanelBody extends StatefulWidget {
     this.agent,
     this.header,
     this.onInbox,
-    this.onBoard,
     this.onMemory,
     this.onTasks,
     this.onDesk,
@@ -100,7 +99,6 @@ class AgentPanelBody extends StatefulWidget {
   /// Shown under the name (Lead's context meter).
   final Widget? header;
   final VoidCallback? onInbox;
-  final VoidCallback? onBoard;
   final VoidCallback? onMemory;
   final VoidCallback? onTasks;
   final VoidCallback? onDesk;
@@ -531,7 +529,6 @@ class _AgentPanelBodyState extends State<AgentPanelBody> {
           ..._today(),
           ..._section('Open', [
             if (w.onInbox != null) page('inbox', 'Inbox', w.onInbox!),
-            if (w.onBoard != null) page('board', 'Board', w.onBoard!),
             if (w.onMemory != null) page('memory', 'Memory', w.onMemory!),
             if (w.onTasks != null) page('tasks', 'Tasks', w.onTasks!),
             if (w.onDesk != null && !_lead)

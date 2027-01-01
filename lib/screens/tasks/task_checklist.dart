@@ -25,6 +25,9 @@ class TaskDetailUpdates {
         if (event is! Map ||
             !const {
               'task.checklist_updated',
+              'task.progress',
+              'task.state_updated',
+              'task.updated',
               'task.reported',
               'task.in_review',
               'task.report_superseded',

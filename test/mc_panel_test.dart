@@ -58,7 +58,6 @@ Future<void> _pump(WidgetTester t, _Client c) async {
           sub: 'Coordinator',
           header: const Text('Context 98k / 556k'),
           onInbox: () {},
-          onBoard: () {},
           onMemory: () {},
           onTasks: () {},
           settings: [AgentSettingRow('activity', 'Automated wakes', () {})],

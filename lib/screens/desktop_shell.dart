@@ -1291,7 +1291,6 @@ class _DesktopShellState extends State<DesktopShell>
       if (!kMobile && _activeAgent != null && !(tab?.isLead ?? false)) ...[
         for (final (id, icon, label) in const [
           ('inbox', 'inbox', 'Inbox'),
-          ('board', 'kanban', 'Board'),
           ('memory', 'book', 'Memory'),
           ('tasks', 'task', 'Tasks'),
         ])

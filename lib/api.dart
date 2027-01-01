@@ -2385,42 +2385,6 @@ class DaemonClient {
     return body['script'] as String? ?? '';
   }
 
-  /// The board with paging, and the dispatches still waiting for a report.
-  /// [outstanding] narrows to those dispatches.
-  /// [group] is `task` or `folder`: one row per group, newest activity first.
-  Future<BoardPage> agentBoardPage(
-    String agentId, {
-    String? contains,
-    String? kind,
-    int? before,
-    bool outstanding = false,
-    int limit = 50,
-    String? group,
-    String? correlationId,
-    String? workspace,
-  }) async {
-    final query = <String, String>{
-      'limit': '$limit',
-      if (group != null) 'group': group,
-      if (correlationId != null) 'correlation_id': correlationId,
-      if (workspace != null) 'workspace': workspace,
-      if (contains != null && contains.isNotEmpty) 'contains': contains,
-      if (kind != null && kind.isNotEmpty) 'kind': kind,
-      if (before != null) 'before': '$before',
-      if (outstanding) 'outstanding': 'true',
-    };
-    final r = await _get(
-        _uri('/agents/${Uri.encodeComponent(agentId)}/board', query));
-    if (r.statusCode != 200) throw _err('load agent board', r);
-    final j = jsonDecode(r.body) as Map<String, dynamic>;
-    return BoardPage(
-      ((j['entries'] as List?) ?? const [])
-          .map((e) => BoardEntry.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      ((j['awaiting'] as List?) ?? const []).map((e) => '$e').toList(),
-    );
-  }
-
   /// One task's running log across everyone who worked on it, newest first.
   Future<List<BoardEntry>> taskLog(String taskId, {int limit = 50}) async {
     final r = await _get(_uri(
