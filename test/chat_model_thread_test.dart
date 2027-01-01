@@ -244,12 +244,19 @@ void main() {
   });
 
   test('a verdict after an update leaves the task its line', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     final done = _ev({'verdict': 'approved', 'by': 'human', 'task_id': 't1'},
         eventType: 'task.verdict', minute: 3);
     final view = classifyThread([_taskOld, _taskNew, done],
         const ThreadCtx(surface: ThreadSurface.group, desktop: true));
     expect([for (final i in view.items) i.kind],
         [ThreadItemKind.plain, ThreadItemKind.card]);
+    expect(
+        agentThreadEventCard(_taskNew,
+            client: DaemonClient('http://127.0.0.1:9090', 'tok'),
+            agentId: 'astra',
+            events: [_taskOld, _taskNew, done]),
+        isNotNull);
   });
 
   test('runs: same sender within five minutes, broken by cards and choices',

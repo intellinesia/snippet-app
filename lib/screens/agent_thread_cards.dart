@@ -2,6 +2,8 @@ import '../desk/reader/artifact_stack.dart';
 import '../desk/reader/picture_stack.dart' show StackItem;
 import '../diagnostics.dart';
 import 'package:flutter/material.dart';
+import '../chat/model/classify_thread.dart'
+    show eventTaskId, isLatestForTask;
 import '../chat/fold_card.dart';
 import '../chat/brief_disclosure.dart';
 import '../plain_error.dart';
@@ -61,32 +63,6 @@ String daemonRelativeUrl(DaemonClient client, String url) {
         'token': client.token,
     },
   ).toString();
-}
-
-String? _eventTaskId(CoordinationEvent e) {
-  final about = '${e.payload['about_task'] ?? ''}'.trim();
-  if (about.isNotEmpty) return about;
-  final tid = '${e.payload['task_id'] ?? ''}'.trim();
-  if (tid.isNotEmpty) return tid;
-  return null;
-}
-
-bool _isLatestForTask(
-  CoordinationEvent e,
-  String taskId,
-  List<CoordinationEvent> events,
-) {
-  if (events.isEmpty) return true;
-  CoordinationEvent? latest;
-  for (final ev in events) {
-    if (ev.actorKind == 'human') continue;
-    if (_eventTaskId(ev) == taskId) latest = ev;
-  }
-  if (latest == null) return true;
-  if (e.eventId.isNotEmpty && latest.eventId.isNotEmpty) {
-    return e.eventId == latest.eventId;
-  }
-  return identical(e, latest) || e.sequence == latest.sequence;
 }
 
 Widget? agentThreadEventCard(
@@ -175,8 +151,8 @@ Widget? agentThreadEventCard(
       );
     }
   }
-  final taskId = _eventTaskId(e);
-  if (taskId != null && _isLatestForTask(e, taskId, events)) {
+  final taskId = eventTaskId(e);
+  if (taskId != null && isLatestForTask(e, taskId, events)) {
     return _TaskThreadCard(
       key: ValueKey('task-card-$taskId-${e.eventId}'),
       event: e,
@@ -1774,7 +1750,7 @@ class TaskResultCard extends StatelessWidget {
         : (fallback.isNotEmpty ? firstWords(fallback) : 'Task result');
     final summary = _s('summary');
     final taskId =
-        _s('task_id').isNotEmpty ? _s('task_id') : (_eventTaskId(event) ?? '');
+        _s('task_id').isNotEmpty ? _s('task_id') : (eventTaskId(event) ?? '');
     final sessionId = _s('session_id');
     final status = _s('status').replaceAll('_', ' ').toLowerCase();
     return TaskGoCard(

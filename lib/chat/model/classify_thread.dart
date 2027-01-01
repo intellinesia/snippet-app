@@ -223,7 +223,7 @@ ThreadCardKind? threadCardKind(
     return ThreadCardKind.toolActivity;
   }
   final taskId = eventTaskId(e);
-  if (taskId != null && _isLatestForTask(e, taskId, events)) {
+  if (taskId != null && isLatestForTask(e, taskId, events)) {
     return ThreadCardKind.taskThread;
   }
   return null;
@@ -236,8 +236,8 @@ String? eventTaskId(CoordinationEvent e) {
   return tid.isNotEmpty ? tid : null;
 }
 
-// Only the newest agent event about a task carries its task card.
-bool _isLatestForTask(
+/// Only the newest agent message about a task carries its task line.
+bool isLatestForTask(
     CoordinationEvent e, String taskId, List<CoordinationEvent> events) {
   if (events.isEmpty) return true;
   CoordinationEvent? latest;

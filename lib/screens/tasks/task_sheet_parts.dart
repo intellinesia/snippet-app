@@ -27,9 +27,14 @@ final _leadingId = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[—:-]?\s*',
     caseSensitive: false);
 
-/// An update's words, without what older services put before them.
-String taskPostText(String body) =>
-    body.trim().replaceFirst(_reported, '').trim();
+final _sentBack = RegExp(r'^\S+ sent the work back \(round \d+\):\s*');
+
+/// An update's words: what it says first, not what the service puts before it.
+String taskPostText(String body) => body
+    .trim()
+    .replaceFirst(_reported, '')
+    .replaceFirst(_sentBack, 'Sent back: ')
+    .trim();
 
 /// An update as a sentence: no raw ids, first letter up.
 String taskUpdateText(BoardEntry e) {
