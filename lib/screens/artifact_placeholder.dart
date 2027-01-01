@@ -185,8 +185,9 @@ class ArtifactPlaceholder extends StatelessWidget {
         ),
       ),
     );
-    // The page is a fixed size, so what is on it is too.
-    return kMobile ? page : MediaQuery.withNoTextScaling(child: page);
+    // The page is a fixed size, so what is on it is too, on the phone as
+    // well: large text there pushed the word off the foot of the page.
+    return MediaQuery.withNoTextScaling(child: page);
   }
 }
 

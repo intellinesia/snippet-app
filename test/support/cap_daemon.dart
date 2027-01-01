@@ -551,7 +551,7 @@ Object? capRoutes(String path, Map<String, String> q) {
     };
   }
   // A session's documents, each with one version to read.
-  if (path == '/artifacts' && q['session'] == 'polish') {
+  if (path == '/artifacts' && (q['session'] ?? '').startsWith('polish')) {
     return {
       'artifacts': [
         for (final (id, kind, title) in const [

@@ -3524,10 +3524,12 @@ class _AppearancePreviewCard extends StatelessWidget {
                 ).createShader(r),
                 child: ClipRect(
                   child: LayoutBuilder(
+                    // A crop: home keeps its own height, which grows with
+                    // large text, and what falls below the fade is cut off.
                     builder: (context, c) => OverflowBox(
                       alignment: Alignment.topCenter,
-                      minHeight: _h,
-                      maxHeight: _h,
+                      minHeight: 0,
+                      maxHeight: double.infinity,
                       child: MediaQuery(
                         data: MediaQuery.of(context)
                             .copyWith(size: Size(c.maxWidth, _h)),
@@ -3547,6 +3549,7 @@ class _AppearancePreviewCard extends StatelessWidget {
   Widget _home(SessionInfo live, SessionInfo row) => Padding(
         padding: EdgeInsets.only(top: S.s4),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
