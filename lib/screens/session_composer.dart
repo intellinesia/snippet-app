@@ -476,9 +476,11 @@ extension _SessionScreenComposerExt on _SessionScreenState {
                 : 'Waiting for $who to reset',
           ));
         }
-        final at = _me?.nextWakeAt ?? 0;
-        final wake = view.pendingWake;
-        if (wake != null || at > now) {
+        // A past tool call cannot prove a desk wake is still pending.
+        final desk = _isWakeDesk;
+        final at = (desk ? _deskWakeAt : _me?.nextWakeAt) ?? 0;
+        final wake = desk ? null : view.pendingWake;
+        if (wake != null || at > (desk ? 0 : now)) {
           final due = at > 0 ? at : wake?.dueAt ?? 0;
           lines.add(ComposerWaitLine(
             key: const ValueKey('wait-wake'),

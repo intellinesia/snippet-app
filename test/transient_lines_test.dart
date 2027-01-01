@@ -10,6 +10,8 @@ import 'package:snippet/chat/model/classify_session.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/session.dart';
 import 'package:snippet/theme.dart';
+import 'package:snippet/screens/routing_screen.dart' show limitLabel;
+import 'package:snippet/wake_models.dart';
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -152,6 +154,69 @@ void main() {
     });
   });
 
+  testWidgets('desk wake follows Lead and Hunter across switches', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    await ThemeManager.instance.setName('quiet');
+    final client = _DeskClient();
+    late _Socket socket;
+    DaemonClient.wsConnector =
+        (uri, {connectTimeout, pingInterval}) => socket = _Socket();
+    addTearDown(() => DaemonClient.wsConnector = null);
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1100, 760);
+    addTearDown(t.view.reset);
+
+    Future<void> showDesk(String id, int? due, {bool live = true}) async {
+      await t.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: SessionScreen(
+          client: client,
+          sessionId: id,
+          live: live,
+          title: id,
+          onMenu: () {},
+        ),
+      ));
+      await t.pump(const Duration(milliseconds: 400));
+      if (!live) return;
+      socket.controller.add(jsonEncode({
+        'wire': 'snapshot',
+        'status': 'idle',
+        'event_offset': 0,
+        'events': _events(),
+      }));
+      for (var i = 0; i < 6; i++) {
+        await t.pump(const Duration(milliseconds: 400));
+      }
+      expect(find.byKey(const ValueKey('wait-wake')),
+          due == null ? findsNothing : findsOneWidget);
+      if (due != null) {
+        expect(find.textContaining('Wake-up pending at ${limitLabel(due)}'),
+            findsOneWidget);
+      }
+    }
+
+    await showDesk('lead', client.lead);
+    await showDesk('lead', null, live: false);
+    client.lead = null;
+    await showDesk('lead', null);
+    await showDesk('inbox-hunter', client.hunter);
+    final delayed = Completer<List<SessionInfo>>();
+    client.delayed = delayed;
+    await showDesk('lead', null);
+    client.delayed = null;
+    await showDesk('inbox-hunter', client.hunter);
+    delayed.complete([SessionInfo.fromJson({'id': 'lead', 'next_wake_at': _now + 120})]);
+    await t.pump();
+    await t.pump();
+    expect(find.textContaining('Wake-up pending at ${limitLabel(client.hunter)}'),
+        findsOneWidget);
+    await showDesk('lead', null);
+    await showDesk('inbox-hunter', client.hunter);
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 3));
+  });
+
   for (final plat in [TargetPlatform.android, TargetPlatform.linux]) {
     testWidgets('a pending wake shows above the composer (${plat.name})',
         (t) async {
@@ -204,6 +269,36 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
   }
+}
+
+class _DeskClient extends DaemonClient {
+  _DeskClient() : super('http://127.0.0.1:9090', 'tok');
+  Completer<List<SessionInfo>>? delayed;
+  int? lead = _now + 1800;
+  final hunter = _now + 3600;
+
+  @override
+  Future<List<SessionInfo>> sessions({String? folder, int? limit}) async =>
+      delayed?.future ?? [
+        SessionInfo.fromJson({
+          'id': 'lead',
+          'status': 'idle',
+          if (lead != null) 'next_wake_at': lead,
+        }),
+      ];
+
+  @override
+  Future<WakeBook> wakeBook({String? owner, String? kind}) async =>
+      WakeBook.fromJson({
+        'wakes': [
+          for (final (id, at) in [
+            ('inbox-other', _now + 60),
+            ('inbox-hunter', hunter + 900),
+            ('inbox-hunter', hunter),
+          ])
+            {'kind': 'once', 'session_id': id, 'next_run_at': at},
+        ],
+      });
 }
 
 class _Socket extends StreamChannelMixin implements WebSocketChannel {
