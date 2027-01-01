@@ -25,9 +25,16 @@ typedef PdfFirstPage = Future<ui.Image?> Function(Uri uri, int width);
 @visibleForTesting
 PdfFirstPage pdfFirstPage = _pdfrxFirstPage;
 
+/// Sets the PDF engine up once: where it keeps what it reads by ranges, and
+/// the engine itself. The full viewer does this for itself, but a preview
+/// opens a document directly, so without it a first page never draws until
+/// a PDF has been opened in the viewer.
+Future<void> _pdfEngineReady() => pdfrxFlutterInitialize();
+
 Future<ui.Image?> _pdfrxFirstPage(Uri uri, int width) async {
   PdfDocument? doc;
   try {
+    await _pdfEngineReady();
     doc = await PdfDocument.openUri(uri,
             preferRangeAccess: true,
             useProgressiveLoading: true,
@@ -195,6 +202,7 @@ Future<ui.Image?> _pdfrxLocalFirstPage(
     {String? path, Uint8List? bytes, required int width}) async {
   PdfDocument? doc;
   try {
+    await _pdfEngineReady();
     final open = path != null
         ? PdfDocument.openFile(path,
             firstAttemptByEmptyPassword: true, passwordProvider: null)
