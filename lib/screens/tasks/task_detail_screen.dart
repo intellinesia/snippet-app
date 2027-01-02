@@ -149,18 +149,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   void _update(VoidCallback change) => setState(change);
 
-  String _noteSignature(String? to) {
+  /// The leading null is where a recipient once stood: a note an older
+  /// version left unanswered keeps its key.
+  String _noteSignature() {
     final body = _attachments.bodyWith(_composer.text);
     return jsonEncode(
-        [to, body, for (final a in _attachments.outgoing(body)) a.toSend()]);
-  }
-
-  /// An unsettled note goes back to whoever it was for, under the same key.
-  void _restoreRecipient() {
-    final held = Drafts.instance.attemptSignature(_kit.draftKey);
-    if (held == null) return;
-    final to = (jsonDecode(held) as List).first as String?;
-    if (_noteSignature(to) == held) addressee = to;
+        [null, body, for (final a in _attachments.outgoing(body)) a.toSend()]);
   }
 
   final _noteFocus = FocusNode(debugLabel: 'task-note');
@@ -208,7 +202,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool _briefOpen = false;
   bool _details = false;
   SessionInfo? session;
-  String? addressee;
   int _lastSequence = -1;
   Timer? _crewDebounce;
   Revalidator? _crewLive;
@@ -223,7 +216,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       session = widget.sessions[widget.seed?.sessionId];
     }
     _kit.start();
-    _restoreRecipient();
     _load();
   }
 
@@ -599,79 +591,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
-  Future<void> _pickAddressee() async {
-    final members = roster.where((a) => a.active).map((a) => a.agentId);
-    final choice = await showAppSheet<String>(
-      context,
-      title: 'Who is this for?',
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final (value, label) in [
-          ('', 'Whoever has it now'),
-          for (final m in members) (m, _agentName(m)),
-          ('lead', 'Lead'),
-        ])
-          InkWell(
-            onTap: () => Navigator.of(context).pop(value),
-            child: SizedBox(
-              height: 44,
-              child: Row(children: [
-                if (value.isNotEmpty) ...[
-                  AgentMochi(value, size: 18),
-                  SizedBox(width: S.of(10)),
-                ],
-                Expanded(
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(14, color: AppColors.fg1)),
-                ),
-              ]),
-            ),
-          ),
-      ]),
-    );
-    if (choice == null || !mounted) return;
-    setState(() => addressee = choice.isEmpty ? null : choice);
-  }
-
-  String get _defaultAddressee {
-    final holder =
-        roster.where((a) => a.active && a.hasSessionLease).firstOrNull;
-    return holder == null || _closed
-        ? 'whoever has it now'
-        : _agentName(holder.agentId);
-  }
-
-  Widget _addresseeBar() {
-    // With one agent there is nobody to choose between.
-    if (roster.where((a) => a.active).length < 2) {
-      return const SizedBox.shrink();
-    }
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: InkWell(
-        onTap: _postingNote ? null : _pickAddressee,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: S.s20),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(
-                child: Text(
-                    'To ${addressee == null ? _defaultAddressee : _agentName(addressee!)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13, color: AppColors.fg3)),
-              ),
-              SizedBox(width: S.s4),
-              AppIcon('chevron-down', size: 12, color: AppColors.fg3),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
   String _turnSummary(TaskTurn t) {
     if (t.open) return 'working now';
     String count(int n, String one) =>
@@ -829,17 +748,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final body = _attachments.bodyWith(text);
     if (!_attachments.checkMessage(body)) return;
     final files = _attachments.outgoing(body);
-    final to = addressee;
     final draftKey = _kit.draftKey;
     final sentFiles = _attachments.readyDrafts().map((d) => d.id).join('|');
-    final signature = _noteSignature(to);
+    final signature = _noteSignature();
     // Saved before it goes, so a lost answer or a restart cannot post it twice.
     final key = Drafts.instance.attempt(draftKey, signature) ??
         'task-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}';
     Drafts.instance.keepAttempt(draftKey, signature, key);
     setState(() => _postingNote = true);
     final sent = await room.send(
-      to: to == null ? const [] : [to],
       actorKind: 'human',
       actorId: 'local',
       body: body,
@@ -866,7 +783,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ? _composer.text = now.substring(typed.length)
           : _composer.clear();
       _attachments.clear();
-      setState(() => addressee = null);
     }
   }
 

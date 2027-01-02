@@ -7,6 +7,7 @@ import 'package:snippet/api.dart';
 import 'package:snippet/composer/chat_composer.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/tasks/task_detail_screen.dart';
+import 'package:snippet/screens/tasks/task_sheet_parts.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
@@ -270,6 +271,22 @@ void main() {
         'Fix the badge. It stays lit.');
     expect(about('Tier: complex. Ship it.'), 'Ship it.');
     expect(about('- only a list\n- here'), 'only a list');
+  });
+
+  test('exact detail and proof are kept apart from what you read', () {
+    final t = TaskItem.fromJson({
+      ...row('todo',
+          desc: 'Tier: standard\n\nThe badge stays lit.\n\n'
+              '## For the agent\n\nSee `badge.dart`.')
+    });
+    expect(taskBrief(t), 'The badge stays lit.');
+    expect(taskForTheAgent(t), 'See `badge.dart`.');
+    final old = TaskItem.fromJson({...row('todo', desc: 'Fix it.\n\n## Scope\n\nAll')});
+    expect(taskBrief(old), 'Fix it.\n\n## Scope\n\nAll');
+    expect(taskForTheAgent(old), '');
+    expect(taskReportParts('It works.\n\nChecked: 4 tests'),
+        ('It works.', 'Checked: 4 tests'));
+    expect(taskReportParts('It works.'), ('It works.', ''));
   });
 
   phoneTest('no amber or red while nothing needs you', (tester) async {

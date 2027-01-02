@@ -275,7 +275,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
             mine: false,
             blockGap: 12,
             softLineBreak: true),
-      TaskChecklistSection(t, foldEarlier: true),
+      if (brief) ..._agentNotes(t),
+      TaskChecklistSection(t),
       if (_artifacts.isNotEmpty) ...[
         _deskHead('Files'),
         for (final a in _artifacts) _deskArtifact(t, a),
@@ -287,6 +288,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
       ],
       _deskHead('About'),
       ..._deskAbout(t),
+      if (!brief) ..._agentNotes(t),
       ..._deskPeople(t),
     ];
   }
@@ -681,16 +683,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
 
   // Composer ---------------------------------------------------------------
 
-  String get _noteFor {
-    final to = addressee;
-    if (to != null) return _agentName(to);
-    final holder =
-        roster.where((a) => a.active && a.hasSessionLease).firstOrNull;
-    return holder == null || _closed ? '' : _agentName(holder.agentId);
-  }
-
   Widget _deskComposer(TaskItem t) {
-    final to = _noteFor;
     bool has() => _composer.text.trim().isNotEmpty || _attachments.isNotEmpty;
     bool canSend() =>
         !_postingNote &&
@@ -705,12 +698,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
         focus: _noteFocus,
         hint: _sendBackTo != null
             ? _kSendBackHint
-            // The phone's line above the box already says who gets it.
-            : kMobile && roster.where((a) => a.active).length > 1
-                ? 'Message'
-                : to.isEmpty
-                ? 'Message this task'
-                : 'Message $to',
+            : 'Message this task',
         voice: _voice,
         listen: _attachments,
         highlight: dragging,
@@ -723,10 +711,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
                 child: _attachments.buildBar(context,
                     input: _composer, onInsertText: _kit.putBackText)),
         onAttach: () => unawaited(_attachments.pickFiles()),
-        deskAttach: Builder(
-          builder: (anchor) => DeskRoundPlus(
-              onTap: _postingNote ? null : () => _plusMenu(anchor)),
-        ),
+        deskAttach: DeskRoundPlus(
+            onTap: _postingNote
+                ? null
+                : () => unawaited(_attachments.pickFiles())),
         sending: _postingNote,
         fileCount: _attachments.fileCount,
         uploading: _attachments.isUploading,
@@ -735,35 +723,5 @@ extension _DeskTaskView on _TaskDetailScreenState {
         onSend: send,
       ),
     );
-  }
-
-  Future<void> _plusMenu(BuildContext anchor) async {
-    final members = {
-      for (final a in roster)
-        if (a.active) a.agentId
-    };
-    final pick = await showAppMenu<String>(context,
-        anchor: anchor,
-        items: [
-          appMenuItem(value: 'file', label: 'Attach files', icon: 'file'),
-          appMenuHeading('Send to'),
-          appMenuItem(
-              value: 'to:',
-              label: 'Whoever has it now',
-              selected: addressee == null),
-          for (final id in {...members, 'lead'})
-            appMenuItem(
-                value: 'to:$id',
-                label: _agentName(id),
-                selected: addressee == id),
-        ]);
-    if (pick == null || !mounted) return;
-    if (pick == 'file') {
-      await _attachments.pickFiles();
-    } else {
-      final id = pick.substring(3);
-      _update(() => addressee = id.isEmpty ? null : id);
-      _noteFocus.requestFocus();
-    }
   }
 }

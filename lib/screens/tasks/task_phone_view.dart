@@ -178,7 +178,6 @@ extension _TaskPhoneView on _TaskDetailScreenState {
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 16)),
                 )),
                 if (t.status == TaskStatus.inReview) _phoneReview(t),
-                _addresseeBar(),
                 _deskComposer(t),
               ]),
             ),
@@ -244,6 +243,7 @@ extension _TaskPhoneView on _TaskDetailScreenState {
               mine: false,
               blockGap: 12,
               softLineBreak: true),
+        ..._agentNotes(t),
         Padding(
           padding: EdgeInsets.only(top: brief.isEmpty ? 0 : 12),
           child: Text(

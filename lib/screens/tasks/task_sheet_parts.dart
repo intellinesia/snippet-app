@@ -67,6 +67,76 @@ String taskWhen(String iso, {DateTime? now}) {
   return '${mo[at.month - 1]} ${at.day}, $clock';
 }
 
+final _tier =
+    RegExp(r'^tier\s*:\s*[a-z]+[.,]?[ \t]*\n*', caseSensitive: false);
+final _forTheAgent =
+    RegExp(r'^#{1,6}[ \t]+for the agent[ \t]*$', caseSensitive: false, multiLine: true);
+
+/// The task's brief in two parts: what it is for, and the exact detail kept
+/// for the agent under its own heading. The tier on the first line picks a
+/// model; it says nothing about the task.
+(String, String) _briefParts(TaskItem t) {
+  final words =
+      (t.description.trim().isNotEmpty ? t.description : t.plan).trimLeft();
+  final text = words.replaceFirst(_tier, '').trim();
+  final at = _forTheAgent.firstMatch(text);
+  if (at == null) return (text, '');
+  return (text.substring(0, at.start).trim(), text.substring(at.end).trim());
+}
+
+String taskBrief(TaskItem t) => _briefParts(t).$1;
+String taskForTheAgent(TaskItem t) => _briefParts(t).$2;
+
+/// A report in two parts: what it tells the reader, and how it was checked.
+(String, String) taskReportParts(String body) {
+  final at = RegExp(r'\n\n(?=(?:Scope|Checked): )').firstMatch(body);
+  return at == null
+      ? (body, '')
+      : (body.substring(0, at.start).trim(), body.substring(at.end).trim());
+}
+
+/// Words that stay closed until asked for, under one quiet line.
+class TaskFold extends StatefulWidget {
+  const TaskFold(this.label, {super.key, required this.child});
+  final String label;
+  final Widget child;
+  @override
+  State<TaskFold> createState() => _TaskFoldState();
+}
+
+class _TaskFoldState extends State<TaskFold> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _open,
+            child: TapDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _open = !_open),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: kMobile ? 44 : 28),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                    child: Text(widget.label,
+                        style: sans(_small, color: AppColors.fg3)),
+                  ),
+                  const SizedBox(width: 4),
+                  AppIcon(_open ? 'chevron-up' : 'chevron-down',
+                      size: 12, color: AppColors.fg3),
+                ]),
+              ),
+            ),
+          ),
+          if (_open) widget.child,
+        ],
+      );
+}
+
 class TaskSheetLabel extends StatelessWidget {
   const TaskSheetLabel(this.text, {super.key, this.top = 28});
   final String text;

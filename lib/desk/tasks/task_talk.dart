@@ -1,16 +1,5 @@
 part of '../../screens/tasks/task_detail_screen.dart';
 
-/// The task's brief. The tier on its first line picks a model; it says
-/// nothing about the task.
-String taskBrief(TaskItem t) {
-  final words = t.description.trim().isNotEmpty ? t.description : t.plan;
-  return words
-      .trimLeft()
-      .replaceFirst(RegExp(r'^tier\s*:\s*[a-z]+[.,]?[ \t]*\n*', caseSensitive: false),
-          '')
-      .trim();
-}
-
 final _listLine = RegExp(r'^\s*(#+|[-*>]|\d+\.)\s+');
 
 /// What the task is for, as one run of plain words: the brief up to its
@@ -175,6 +164,25 @@ extension _TaskTalk on _TaskDetailScreenState {
     );
   }
 
+  /// The exact detail the agent works from, closed until asked for.
+  List<Widget> _agentNotes(TaskItem t) {
+    final notes = taskForTheAgent(t);
+    return [
+      if (notes.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: TaskFold('Notes for the agent',
+              key: const ValueKey('task-agent-notes'),
+              child: ChatMessageBody(
+                  client: widget.client,
+                  body: notes,
+                  mine: false,
+                  blockGap: 12,
+                  softLineBreak: true)),
+        ),
+    ];
+  }
+
   // Conversation -----------------------------------------------------------
 
   DateTime? _postedAt(TaskPost p) => DateTime.tryParse(p.at)?.toLocal();
@@ -189,16 +197,15 @@ extension _TaskTalk on _TaskDetailScreenState {
   Widget _taskThread(TaskItem t, {required EdgeInsets padding}) {
     final posts = _posts;
     if (posts.isEmpty) {
-      final to = _noteFor;
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
               _closed
                   ? 'Nothing was written on this task'
-                  : to.isEmpty
-                      ? 'No messages yet'
-                      : 'No messages yet. What you write goes to $to.',
+                  : roster.any((a) => a.active)
+                      ? 'No messages yet. Everyone on the task sees what you write.'
+                      : 'No messages yet',
               textAlign: TextAlign.center,
               style: sans(kMobile ? 15 : 13.5,
                   height: 1.45, color: AppColors.fg3)),
@@ -260,7 +267,9 @@ extension _TaskTalk on _TaskDetailScreenState {
     }
     final mine = e?.actorKind == 'human';
     final by = e == null ? p.entry!.agentId : _speakerId(e);
-    final body = e == null ? taskUpdateText(p.entry!) : taskPostText(e.body);
+    final said = e == null ? taskUpdateText(p.entry!) : taskPostText(e.body);
+    // A report's proof stays a tap away from what it says.
+    final (body, proof) = mine ? (said, '') : taskReportParts(said);
     final name = mine ? 'You' : _agentName(by);
     final to = e?.addressedTo.map(_agentName).join(', ') ?? '';
     final at = _postedAt(p);
@@ -276,6 +285,19 @@ extension _TaskTalk on _TaskDetailScreenState {
           wrapText: wrap,
         );
     final id = e?.eventId ?? 'log-${p.entry!.id}';
+    final checked = proof.isEmpty
+        ? null
+        : Padding(
+            padding: EdgeInsets.only(left: kMobile ? 12 : 0),
+            child: TaskFold('How it was checked',
+                key: ValueKey('proof-$id'),
+                child: ChatMessageBody(
+                    client: widget.client,
+                    body: proof.replaceFirst(RegExp('^Checked: '), ''),
+                    mine: false,
+                    blockGap: 12,
+                    softLineBreak: true)),
+          );
     if (!kMobile) {
       return MessageBubbleInteractive(
         key: ValueKey('post-$id'),
@@ -291,7 +313,12 @@ extension _TaskTalk on _TaskDetailScreenState {
           time: at == null ? null : wallClock(at),
           name: name,
           note: to.isEmpty ? null : 'to $to',
-          child: content(),
+          child: checked == null
+              ? content()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [content(), checked]),
         ),
       );
     }
@@ -323,6 +350,7 @@ extension _TaskTalk on _TaskDetailScreenState {
               mine: mine,
               child: MessageLiftSlot(key: bubbleKey, child: bubble())),
         ),
+        if (checked != null) checked,
       ],
     );
   }

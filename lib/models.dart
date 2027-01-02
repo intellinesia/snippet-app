@@ -2379,14 +2379,13 @@ class TaskTurn {
 /// The desk defines the checklist; only the assigned session reports progress.
 enum ChecklistStatus {
   pending('Not started'),
-  inProgress('In progress'),
+  inProgress('Working'),
   blocked('Blocked'),
   done('Done'),
   unknown('Status unavailable');
 
-  const ChecklistStatus(this._label);
-  final String _label;
-  String get label => !kMobile && this == inProgress ? 'Working' : _label;
+  const ChecklistStatus(this.label);
+  final String label;
 
   static ChecklistStatus parse(Object? value) => switch (value) {
         'pending' => pending,

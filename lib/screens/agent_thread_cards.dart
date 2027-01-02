@@ -47,6 +47,7 @@ import '../tap_detector.dart';
 import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 import 'tasks/task_checklist.dart' show TaskChecklistSection, TaskDetailUpdates;
 import '../error_text.dart';
+import 'tasks/task_sheet_parts.dart' show taskBrief;
 
 String daemonRelativeUrl(DaemonClient client, String url) {
   final raw = url.trim();
@@ -983,7 +984,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
         ? widget.event.body.trim()
         : ((task.currentStep ?? '').trim().isNotEmpty
             ? task.currentStep!.trim()
-            : task.description.trim());
+            : taskBrief(task));
     final inReview = task.status == TaskStatus.inReview;
     final showFooter = inReview || _error != null;
     void open() => openTaskDetail(context, widget.client, widget.taskId);
