@@ -21,7 +21,9 @@ enum SessionsFilter { all, working, needs, done }
 bool sessionFailed(SessionInfo s) => sessionStoppedStatus(s.status);
 
 bool sessionDone(SessionInfo s) =>
-    !sessionNeedsYou(s) && !sessionBusy(s) && activeLimit(s.limit) == null;
+    !sessionNeedsYou(s) &&
+    !sessionBusy(s) &&
+    (s.settled || activeLimit(s.limit) == null);
 
 /// Title rule: title, else "New session in FOLDER". The sessions payload
 /// carries no first user message, so that middle step is not available.
@@ -514,7 +516,8 @@ class SessionIndexRow extends StatelessWidget {
       ],
     ]);
 
-    final limit = needs || busy || failed ? null : activeLimit(s.limit);
+    final limit =
+        needs || busy || failed || s.settled ? null : activeLimit(s.limit);
     final limitText = limit == null ? null : deskLimitText(limit);
     final Widget glyph = selecting
         ? AppIcon(selected ? 'check-circle' : 'circle',

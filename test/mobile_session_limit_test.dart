@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snippet/mobile_kit.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/mobile_home/sessions_list_phone.dart';
 import 'package:snippet/screens/routing_screen.dart' show limitLabel;
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
 
-SessionInfo _row(String id, {Map<String, dynamic>? why}) =>
+SessionInfo _row(String id,
+        {Map<String, dynamic>? why, bool settled = false}) =>
     SessionInfo.fromJson({
       'id': id,
       'title': 'Session $id',
       'folder': '/w/repo',
       'status': 'idle',
+      'settled': settled,
       'last_active': DateTime.now().millisecondsSinceEpoch ~/ 1000,
       if (why != null) 'why': why,
     });
@@ -75,6 +78,25 @@ void main() {
     expect(
         find.textContaining('Limit reached', findRichText: true), findsNothing);
     expect(_timer, findsOneWidget);
+    expect(find.text('2 finished today'), findsOneWidget);
+  }, variant: android);
+
+  testWidgets('a settled session reads as done despite its limit',
+      (tester) async {
+    phone(tester);
+    final at = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+    await tester.pumpWidget(_screen([
+      _row('known', why: {'kind': 'limit', 'resets_at': at}, settled: true),
+      _row('unknown', why: {'kind': 'limit'}, settled: true),
+    ]));
+    expect(_timer, findsNothing);
+    expect(find.textContaining('limit', findRichText: true), findsNothing);
+    expect(
+        find.textContaining('Limit reached', findRichText: true), findsNothing);
+    expect(
+        find.byWidgetPredicate(
+            (w) => w is MkStateMark && w.state == MkState.done),
+        findsNWidgets(2));
     expect(find.text('2 finished today'), findsOneWidget);
   }, variant: android);
 }
