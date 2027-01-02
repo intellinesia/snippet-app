@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/ambient_loop.dart';
 import 'package:snippet/mochi.dart';
@@ -6,6 +9,7 @@ import 'package:snippet/models.dart';
 import 'package:snippet/theme.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     rememberAgentCharacters(const []);
   });
@@ -14,10 +18,10 @@ void main() {
     rememberAgentCharacters(const []);
   });
 
-  test('roster loads all 46 characters and eye styles as WebP assets',
+  test('roster loads all 58 characters and eye styles as WebP assets',
       () async {
     final roster = await CharacterRoster.load();
-    expect(roster.characters.length, 46);
+    expect(roster.characters.length, 58);
     expect(roster.eyeStyles.keys, containsAll(['glossy-black', 'white-pill']));
     expect(roster.character('01')!.fitEyeWidths, isFalse);
     for (var id = 37; id <= 46; id++) {
@@ -40,6 +44,132 @@ void main() {
         CharacterRoster.eyeAsset(
             roster.eyeStyle('glossy-black')!.files['open']!),
         'assets/avatars/eyes/glossy-black-open.webp');
+  });
+
+  test('new mascot assets decode and eyes sit on the body', () async {
+    final roster = await CharacterRoster.load();
+    const names = [
+      'Miso',
+      'Puddle',
+      'Moth',
+      'Postie',
+      'Kintsu',
+      'Puff',
+      'Riff',
+      'Taffy',
+      'Bento',
+      'Fjord',
+      'Lumen',
+      'Ink',
+    ];
+    for (var i = 0; i < names.length; i++) {
+      final id = (47 + i).toString();
+      // Use the actual map rather than the fallback character.
+      final c = roster.characters[id]!;
+      expect(c.colour, names[i]);
+      expect(c.fitEyeWidths, isTrue);
+      expect(c.eyeStyle, 'glossy-black');
+      expect(c.eyes, hasLength(2));
+      expect(c.eyes.first.x, lessThan(0.5));
+      expect(c.eyes.last.x, greaterThan(0.5));
+      expect(c.over != null, id == '53' || id == '58');
+
+      final paths = <String, int?>{
+        c.body: 512,
+        c.body256: 256,
+        c.shadow.file: null,
+        c.shadow.file256: null,
+        if (c.over != null) c.over!: 512,
+        if (c.over256 != null) c.over256!: 256,
+      };
+      for (final entry in paths.entries) {
+        final bytes = await rootBundle.load(
+          CharacterRoster.plateAsset(id, entry.key),
+        );
+        final codec = await ui.instantiateImageCodec(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        );
+        final image = (await codec.getNextFrame()).image;
+        try {
+          if (entry.value != null) {
+            expect(image.width, entry.value);
+            expect(image.height, entry.value);
+          }
+          if (entry.key == c.body) {
+            final pixels = (await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            ))!;
+            for (final eye in c.eyes) {
+              expect(eye.rx, greaterThan(0));
+              expect(eye.ry, greaterThan(0));
+              expect(eye.y, inInclusiveRange(c.bodyTop, 1.0));
+              final x = (eye.x * image.width).round();
+              final y = (eye.y * image.height).round();
+              expect(x, inInclusiveRange(0, image.width - 1));
+              expect(y, inInclusiveRange(0, image.height - 1));
+              expect(
+                pixels.getUint8((y * image.width + x) * 4 + 3),
+                greaterThan(200),
+                reason: '$id: eye lies on the body',
+              );
+            }
+          }
+        } finally {
+          image.dispose();
+          codec.dispose();
+        }
+      }
+    }
+  });
+
+  testWidgets('new glasses mascot renders eyes and overlay at both densities', (
+    tester,
+  ) async {
+    await CharacterRoster.load();
+    addTearDown(tester.view.reset);
+    for (final dpr in [1.0, 2.0]) {
+      tester.view.devicePixelRatio = dpr;
+      for (final state in [
+        AgentCharacterState.idle,
+        AgentCharacterState.done,
+        AgentCharacterState.needs,
+        AgentCharacterState.sleeping,
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildAppTheme(),
+            home: Scaffold(
+              body: Center(
+                child: AgentCharacter(
+                  '53',
+                  size: dpr == 1 ? 60 : 200,
+                  state: state,
+                  staggerKey: 'riff',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        final images = tester
+            .widgetList<Image>(find.byType(Image))
+            .map((w) => w.image)
+            .whereType<AssetImage>()
+            .map((a) => a.assetName);
+        final suffix = dpr == 1 ? '256' : '512';
+        expect(images, contains('assets/avatars/53/body-$suffix.webp'));
+        expect(images, contains('assets/avatars/53/over-$suffix.webp'));
+        final eye = switch (state) {
+          AgentCharacterState.done => 'happy',
+          AgentCharacterState.needs => 'wide',
+          AgentCharacterState.sleeping => 'closed',
+          _ => 'open',
+        };
+        expect(images, contains('assets/avatars/eyes/glossy-black-$eye.webp'));
+        expect(tester.takeException(), isNull);
+      }
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test(
