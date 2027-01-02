@@ -379,9 +379,9 @@ void main() {
       ),
     );
     expect(find.byIcon(SnippetIcons.checks), findsNothing);
-    // The agent's small face under the bubble's corner says it was read.
+    // A quiet "Seen" under the bubble: the agent's name is at the top.
     expect(find.byType(SeenFaces), findsOneWidget);
-    expect(find.text('Seen'), findsNothing);
+    expect(find.text('Seen'), findsOneWidget);
     expect(find.text('Read 10:00 am'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });

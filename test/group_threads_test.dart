@@ -483,14 +483,15 @@ void main() {
           contains('@argon'));
       expect(find.textContaining('Replied by Argon · Seen by Fable'),
           findsNothing);
-      // No ticks; the faces of who read it sit under your last bubble.
+      // No ticks; the faces of who read it, then the words, sit under your
+      // last bubble.
       expect(
         find.byWidgetPredicate((w) =>
             w is Semantics &&
             w.properties.label == 'Delivered to all recipients'),
         findsNothing,
       );
-      expect(find.textContaining('Seen by'), findsNothing);
+      expect(find.textContaining('Seen by'), findsOneWidget);
       final seen = tester.widget<SeenFaces>(find.byType(SeenFaces));
       expect(seen.names, contains('Fable'));
 

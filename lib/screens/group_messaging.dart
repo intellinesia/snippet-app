@@ -2718,7 +2718,7 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
           if (notSent)
             Align(alignment: Alignment.centerRight, child: _notSentLine(e)),
           // Seen: who read it, as faces under the run's last bubble.
-          if (mine && run.last) _seenByLine(e, lift: reactions.isEmpty),
+          if (mine) run.last ? _seenByLine(e) : const SeenSlot(),
           if (choices.isNotEmpty)
             LayoutBuilder(
               builder: (_, box) {
@@ -2861,10 +2861,11 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
   }
 
   /// Seen: the faces of the agents whose receipt says seen (or replied),
-  /// tucked under the run's last bubble; nothing until someone has read it.
-  Widget _seenByLine(CoordinationEvent e, {bool lift = true}) {
+  /// and the words, under the run's last bubble; nothing until someone has
+  /// read it.
+  Widget _seenByLine(CoordinationEvent e) {
     final receipts = e.receipts;
-    if (receipts == null) return const SizedBox.shrink();
+    if (receipts == null) return const SeenSlot();
     final ids = <String>{
       for (final r in receipts.agents)
         if (r.seenAt != null ||
@@ -2872,32 +2873,12 @@ class _GroupThreadScreenState extends State<GroupThreadScreen>
             r.bestState == 'replied')
           r.agentId,
     }.toList();
-    if (ids.isEmpty) return const SizedBox.shrink();
-    if (!kMobile) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 6, right: 4),
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: SeenFaces(
-            key: const ValueKey('seen-faces'),
-            agentIds: ids,
-            names: [for (final id in ids) _agentName(id)],
-            size: 14,
-          ),
-        ),
-      );
-    }
-    return Transform.translate(
-      offset: Offset(-6, lift ? -7 : 2),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: SeenFaces(
-          key: const ValueKey('seen-faces'),
-          agentIds: ids,
-          names: [for (final id in ids) _agentName(id)],
-        ),
-      ),
-    );
+    if (ids.isEmpty) return const SeenSlot();
+    return SeenSlot(
+        line: SeenLine(
+      agentIds: ids,
+      names: [for (final id in ids) _agentName(id)],
+    ));
   }
 
   /// Your post on the phone, variant C: s3, radius 16, a squared tail corner

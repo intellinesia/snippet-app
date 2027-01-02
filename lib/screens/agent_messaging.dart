@@ -2191,41 +2191,22 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
   /// under that one message only; nothing while delivered or sending.
   String? _seenEventId;
 
-  Widget _seenLine(CoordinationEvent e, {bool lift = true}) {
+  Widget _seenLine(CoordinationEvent e) {
     if (e.eventId != _seenEventId || _deliveries[e.eventId]?.readAt == null) {
-      return const SizedBox.shrink();
+      return const SeenSlot();
     }
-    // Desktop: a plain "Seen" under the bubble's corner.
-    if (!kMobile) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 6, right: 4),
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: Semantics(
-            label: 'Seen by ${widget.agentName}',
-            excludeSemantics: true,
-            child: SeenFaces(
-              key: const ValueKey('seen-faces'),
-              agentIds: [widget.agentId],
-              names: [widget.agentName],
-              size: 14,
-            ),
-          ),
-        ),
-      );
-    }
-    // The agent's small face tucked under the bubble's corner.
-    return Transform.translate(
-      offset: Offset(-6, lift ? -7 : 2),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: SeenFaces(
-          key: const ValueKey('seen-faces'),
-          agentIds: [widget.agentId],
-          names: [widget.agentName],
-        ),
+    // A quiet line under your newest message. The phone says only "Seen":
+    // the agent's name is at the top of the chat.
+    return SeenSlot(
+        line: Semantics(
+      label: 'Seen by ${widget.agentName}',
+      excludeSemantics: true,
+      child: SeenLine(
+        agentIds: [widget.agentId],
+        names: [widget.agentName],
+        faces: !kMobile,
       ),
-    );
+    ));
   }
 
   Widget _systemRow(ThreadSystemLine item, {required bool showStamp}) {
@@ -2642,7 +2623,7 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 ),
               if (notSent) _notSentLine(e),
               // Variant C: "Seen" under your newest message, once read.
-              if (mine) _seenLine(e, lift: chips == null),
+              if (mine) _seenLine(e),
             ],
           ),
         );

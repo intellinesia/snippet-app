@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -171,17 +170,21 @@ class SeenFaces extends StatelessWidget {
     required this.agentIds,
     required this.names,
     this.size = 16,
+    this.faces = true,
   });
 
   final List<String> agentIds;
   final List<String> names;
   final double size;
 
+  /// Without faces it is the one word: in a chat with one agent, whose name
+  /// is already at the top.
+  final bool faces;
+
   @override
   Widget build(BuildContext context) {
     if (agentIds.isEmpty) return const SizedBox.shrink();
     final shown = agentIds.take(3).toList();
-    final extra = agentIds.length - shown.length;
     final d = size + 3; // face plus its ring
     final step = size * 0.62;
     final stack = SizedBox(
@@ -200,7 +203,8 @@ class SeenFaces extends StatelessWidget {
                 color: AppColors.bg,
                 border: Border.all(color: AppColors.bg, width: 1.5),
               ),
-              child: bareOnPhone(AgentMochi(shown[shown.length - 1 - i], size: size)),
+              child: bareOnPhone(
+                  AgentMochi(shown[shown.length - 1 - i], size: size)),
             ),
           ),
       ]),
@@ -210,36 +214,70 @@ class SeenFaces extends StatelessWidget {
         : names.length == 1
             ? 'Seen by ${names.first}'
             : 'Seen by ${names.take(names.length - 1).join(', ')} and ${names.last}';
-    if (!kMobile) {
-      // Desktop: the faces, then the words, quiet, under your newest message.
-      final words = names.isEmpty
-          ? 'Seen'
-          : names.length == 1
-              ? 'Seen by ${names.first}'
-              : 'Seen by ${names.length}';
-      return Semantics(
-        label: label,
-        excludeSemantics: true,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          stack,
-          const SizedBox(width: 6),
-          Text(words, style: sans(12, height: 16 / 12, color: AppColors.fg3)),
-        ]),
-      );
-    }
+    // The faces, then the words, quiet, under your newest message: the same
+    // on desktop and the phone.
+    final words = !faces || names.isEmpty
+        ? 'Seen'
+        : names.length == 1
+            ? 'Seen by ${names.first}'
+            : 'Seen by ${names.length}';
     return Semantics(
       label: label,
       excludeSemantics: true,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (extra > 0) ...[
-          Text('+$extra',
-              style: sans(11, color: AppColors.fg3, tabular: true)),
-          const SizedBox(width: 3),
-        ],
-        stack,
+        if (faces) ...[stack, const SizedBox(width: 6)],
+        Text(words,
+            style: kMobile
+                ? sans(13, height: 18 / 13, color: AppColors.fg3)
+                : sans(12, height: 16 / 12, color: AppColors.fg3)),
       ]),
     );
   }
+}
+
+/// Where a seen line can show. When the line moves on to a newer message,
+/// the old place closes and the new one opens over a moment, so the chat
+/// eases instead of jumping.
+class SeenSlot extends StatelessWidget {
+  const SeenSlot({super.key, this.line});
+  final Widget? line;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+        duration: Motion.fast,
+        curve: Motion.enter,
+        alignment: Alignment.topCenter,
+        child: line ?? const SizedBox(width: double.infinity),
+      );
+}
+
+/// The seen line under your newest message, at the bubble's right edge. It
+/// is laid out where it shows, so the gap under the bubble stays the same
+/// as between any two messages.
+class SeenLine extends StatelessWidget {
+  const SeenLine(
+      {super.key,
+      required this.agentIds,
+      required this.names,
+      this.faces = true});
+  final List<String> agentIds;
+  final List<String> names;
+  final bool faces;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(top: kMobile ? 4 : 6, right: 4),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: SeenFaces(
+            key: const ValueKey('seen-faces'),
+            agentIds: agentIds,
+            names: names,
+            size: 14,
+            faces: faces,
+          ),
+        ),
+      );
 }
 
 /// Phone: the focused reply replaces the transcript with the selected
@@ -414,8 +452,7 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
               height: 96,
               child: Stack(children: [
                 Align(
-                    alignment: const Alignment(0, -0.2),
-                    child: widget.header),
+                    alignment: const Alignment(0, -0.2), child: widget.header),
                 Positioned(
                   right: 12,
                   top: 8,
@@ -536,17 +573,15 @@ class _PhoneReplyFocusState extends State<PhoneReplyFocus> {
                             width: 34,
                             height: 34,
                             decoration: FillDecoration(
-                              color: canSend
-                                  ? AppColors.fg1
-                                  : AppColors.surface3,
+                              color:
+                                  canSend ? AppColors.fg1 : AppColors.surface3,
                               shape: BoxShape.circle,
                             ),
                             child: Center(
                               child: AppIcon('arrow-up',
                                   size: 17,
-                                  color: canSend
-                                      ? AppColors.bg
-                                      : AppColors.fg3),
+                                  color:
+                                      canSend ? AppColors.bg : AppColors.fg3),
                             ),
                           ),
                         ),
