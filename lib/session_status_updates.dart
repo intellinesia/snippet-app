@@ -10,7 +10,16 @@ class SessionStatusUpdates {
   final Map<String, LimitStop> _rowLimits = {};
 
   int get revision => _revision;
-  LimitStop? limitFor(String? id) => _limits[id] ?? _rowLimits[id];
+  LimitStop? limitFor(String? id) => activeLimit(_limits[id] ?? _rowLimits[id]);
+
+  int? get nextReset {
+    int? next;
+    for (final stop in _limits.values.followedBy(_rowLimits.values)) {
+      final at = activeLimit(stop)?.resetsAt;
+      if (at != null && (next == null || at < next)) next = at;
+    }
+    return next;
+  }
 
   /// An idle update without a [limit] keeps an earlier one: leaving idle clears
   /// it, so both describe the same stop.
@@ -93,10 +102,10 @@ LimitStop? sessionLimitStop(HarnessState state) {
       return limitStop(e['resets_at']);
     }
     if (_pastLimit.contains(kind)) {
-      return kind == 'profile_switched' ? null : state.limit;
+      return kind == 'profile_switched' ? null : activeLimit(state.limit);
     }
   }
-  return state.limit;
+  return activeLimit(state.limit);
 }
 
 /// A tab's status: [sessionDisplayStatus], plus `failed` once the transcript

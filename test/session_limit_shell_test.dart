@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart' show clock;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/desk/desk_rows.dart' show deskLimitText;
 import 'package:snippet/models.dart' show GitFile;
@@ -25,7 +26,10 @@ Map<String, dynamic> _session(String id, String title, String report) => {
 final _limited = find.textContaining('Limit reached, resets');
 
 void _expectExportTab(
-    {required bool limited, bool knownReset = true, bool diff = false}) {
+    {required bool limited,
+    bool knownReset = true,
+    bool diff = false,
+    int? reset}) {
   final chip = find.byWidgetPredicate((w) =>
       w is TopWorkspaceTabChip &&
       w.tab.sessionId == 's-export' &&
@@ -35,8 +39,10 @@ void _expectExportTab(
       find.byWidgetPredicate((w) => w is AppIcon && w.name == 'timer');
   expect(find.descendant(of: chip, matching: timer),
       limited ? findsOneWidget : findsNothing);
-  final limit = (resetsAt: knownReset ? _reset : null);
-  final tooltip = find.byTooltip(RegExp(RegExp.escape(deskLimitText(limit))));
+  final limit = (resetsAt: knownReset ? reset ?? _reset : null);
+  final tooltip = find.byTooltip(limited
+      ? RegExp(RegExp.escape(deskLimitText(limit)))
+      : RegExp('Limit reached, resets|Stopped at a usage limit'));
   expect(find.descendant(of: chip, matching: tooltip),
       limited ? findsOneWidget : findsNothing);
 }
@@ -95,6 +101,7 @@ void main() {
     await _mountRows(t, {
       'why': {'kind': 'limit', 'resets_at': _reset},
     });
+    expect(_limited, findsOneWidget);
     expect(
         find.textContaining(deskLimitText((resetsAt: _reset))), findsOneWidget);
     expect(find.text('Export half done'), findsNothing);
@@ -123,7 +130,27 @@ void main() {
     await closeShell(t);
   });
 
-  for (final row in const {
+  testWidgets('an open list and tab clear at the reset second', (t) async {
+    final at = clock.now().millisecondsSinceEpoch ~/ 1000 + 120;
+    await _mountRows(t, {
+      'why': {'kind': 'limit', 'resets_at': at},
+    });
+    await t.tap(find.text('Add the export button').first, warnIfMissed: false);
+    await settle(t);
+    final until = at * 1000 - clock.now().millisecondsSinceEpoch;
+    await t.pump(Duration(milliseconds: until - 1));
+    expect(_limited, findsOneWidget);
+    _expectExportTab(limited: true, reset: at);
+    await t.pump(const Duration(milliseconds: 1));
+    expect(_limited, findsNothing);
+    _expectExportTab(limited: false);
+    await closeShell(t);
+  });
+
+  for (final row in {
+    'expired limit': {
+      'why': {'kind': 'limit', 'resets_at': _now - 10},
+    },
     'turn_end': {
       'why': {'kind': 'turn_end'}
     },

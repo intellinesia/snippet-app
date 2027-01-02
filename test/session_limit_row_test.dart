@@ -195,11 +195,13 @@ void main() {
       expect(spoken, isNot(contains('Added the export button')));
     });
 
-    testWidgets('gives no time once the reset is past or unknown', (t) async {
-      for (final at in [null, _now - 60]) {
-        await _pump(t, _row('s').withLimit((resetsAt: at)));
-        expect(find.text('Stopped at a usage limit'), findsOneWidget);
-      }
+    testWidgets('an expired limit clears but an unknown reset stays',
+        (t) async {
+      await _pump(t, _row('s').withLimit((resetsAt: null)));
+      expect(find.text('Stopped at a usage limit'), findsOneWidget);
+      await _pump(t, _row('s').withLimit((resetsAt: _now - 60)));
+      expect(_timer, findsNothing);
+      expect(find.text('Added the export button'), findsOneWidget);
     });
 
     testWidgets('an ordinary, working or settled session is unchanged',

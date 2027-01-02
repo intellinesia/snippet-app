@@ -1,6 +1,7 @@
 // Dart models mirroring the snippet `serve` daemon wire shapes. Fields the daemon
 // omits when empty/None are treated as optional here.
 
+import 'package:clock/clock.dart' show clock;
 import 'package:flutter/foundation.dart';
 import 'envelope.dart';
 import 'markdown_preview.dart';
@@ -276,9 +277,16 @@ String? displayAgentIdForSessionId(
 /// the service did not say.
 typedef LimitStop = ({int? resetsAt});
 
-LimitStop limitStop(Object? resetsAt) {
+LimitStop? activeLimit(LimitStop? stop) {
+  final at = stop?.resetsAt;
+  return at != null && at <= clock.now().millisecondsSinceEpoch ~/ 1000
+      ? null
+      : stop;
+}
+
+LimitStop? limitStop(Object? resetsAt) {
   final at = resetsAt is num ? resetsAt.toInt() : 0;
-  return (resetsAt: at > 0 ? at : null);
+  return activeLimit((resetsAt: at > 0 ? at : null));
 }
 
 /// The limit in a status reason, as the service sends it in `why`.
