@@ -45,7 +45,8 @@ class DeviceEvent {
       state: raw['state']?.toString() ?? '',
       detail: raw['detail']?.toString() ?? '',
       since: raw['since'] is num ? (raw['since'] as num).toInt() : 0,
-      limit: limitWhy(raw['why']),
+      // An expired reset clears earlier evidence; a missing reason does not.
+      limit: reportedLimitWhy(raw['why']),
       notification: raw['notification'] is Map<String, dynamic>
           ? raw['notification'] as Map<String, dynamic>
           : null,

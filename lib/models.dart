@@ -1,6 +1,7 @@
 // Dart models mirroring the snippet `serve` daemon wire shapes. Fields the daemon
 // omits when empty/None are treated as optional here.
 
+import 'package:clock/clock.dart' show clock;
 import 'package:flutter/foundation.dart';
 import 'envelope.dart';
 import 'markdown_preview.dart';
@@ -276,14 +277,26 @@ String? displayAgentIdForSessionId(
 /// the service did not say.
 typedef LimitStop = ({int? resetsAt});
 
-LimitStop limitStop(Object? resetsAt) {
+LimitStop? activeLimit(LimitStop? stop) {
+  final at = stop?.resetsAt;
+  return at != null && at <= clock.now().millisecondsSinceEpoch ~/ 1000
+      ? null
+      : stop;
+}
+
+LimitStop _reportedLimit(Object? resetsAt) {
   final at = resetsAt is num ? resetsAt.toInt() : 0;
   return (resetsAt: at > 0 ? at : null);
 }
 
+LimitStop? limitStop(Object? resetsAt) => activeLimit(_reportedLimit(resetsAt));
+
 /// The limit in a status reason, as the service sends it in `why`.
-LimitStop? limitWhy(Object? why) =>
-    why is Map && why['kind'] == 'limit' ? limitStop(why['resets_at']) : null;
+LimitStop? reportedLimitWhy(Object? why) => why is Map && why['kind'] == 'limit'
+    ? _reportedLimit(why['resets_at'])
+    : null;
+
+LimitStop? limitWhy(Object? why) => activeLimit(reportedLimitWhy(why));
 
 class SessionInfo {
   final String id;
@@ -353,8 +366,7 @@ class SessionInfo {
   /// while it is waiting. Null for an approval the daemon could not describe.
   final Map<String, dynamic>? attention;
 
-  /// The usage limit it stopped at. The session list does not carry this, so
-  /// null means unknown, not "no limit".
+  final String? stopKind;
   final LimitStop? limit;
 
   bool get needsInput => status == 'waiting_for_input';
@@ -456,7 +468,13 @@ class SessionInfo {
         pr = j['pr'] is Map
             ? SessionPr.fromJson((j['pr'] as Map).cast<String, dynamic>())
             : null,
-        limit = null;
+        stopKind = switch (j['why']) {
+          {'kind': final String kind} => kind,
+          _ => null,
+        },
+        limit = j['status'] == 'idle' && j['running'] != true
+            ? limitWhy(j['why'])
+            : null;
 
   SessionInfo _copy(
           {String? title,
@@ -496,6 +514,7 @@ class SessionInfo {
         lanes: lanes,
         nextWakeAt: nextWakeAt,
         pr: pr,
+        stopKind: status == null ? stopKind : null,
         limit: limit != null
             ? limit()
             : status == null || status == 'idle'
@@ -546,6 +565,7 @@ class SessionInfo {
     this.lanes,
     this.nextWakeAt,
     this.pr,
+    required this.stopKind,
     this.limit,
   });
 }
