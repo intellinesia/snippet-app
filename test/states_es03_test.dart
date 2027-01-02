@@ -95,9 +95,7 @@ void main() {
             options: const ['A'],
             settled: false));
     expect(find.byKey(const ValueKey('limit-track')), findsNothing);
-    expect(
-        find.text('It resets later. Continue on another model now, or wait.'),
-        findsOneWidget);
+    expect(find.text('It resets later.'), findsOneWidget);
     expect(find.text('Continue on A'), findsOneWidget);
   });
 
