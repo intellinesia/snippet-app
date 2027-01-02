@@ -199,8 +199,8 @@ class _PhoneLimitCard extends StatelessWidget {
       : reset == null
           ? 'It resets later.'
           : countdown == null
-              ? null
-              : 'Resets $countdown.';
+              ? 'Resets at $reset.'
+              : 'Resets at $reset, $countdown.';
 
   Widget _glyph() => AppIcon('clock', size: 18, color: AppColors.run);
 
