@@ -183,23 +183,9 @@ extension _DeskTaskView on _TaskDetailScreenState {
   /// The head, the conversation, and the message box, on one column.
   Widget _deskTalk(TaskItem t, {required bool wide, required double height}) {
     final open = _details && !wide;
-    final head = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _taskTitle(t),
-        const SizedBox(height: 6),
-        _taskStanding(t),
-        if (!open && taskAbout(t).isNotEmpty) ...[
-          const SizedBox(height: 8),
-          _taskBrief(t),
-        ],
-        if (!wide)
-          _taskMore(t,
-              open: open, onTap: () => _update(() => _details = !_details))
-        else
-          const SizedBox(height: 14),
-      ],
-    );
+    final head = _taskHead(t,
+        open: open,
+        onTap: wide ? null : () => _update(() => _details = !_details));
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(
@@ -262,20 +248,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
   /// What the page knows about the task besides what was said on it. A part
   /// with nothing in it is left out.
   List<Widget> _deskDetails(TaskItem t, {required bool brief}) {
-    final words = taskBrief(t);
     final files = _changedFiles();
     final commits = [for (final turn in turns) ...turn.commits];
     return [
-      if (brief && words.isNotEmpty)
-        // A brief keeps the lines it was written in, as markdown would
-        // otherwise run them on.
-        ChatMessageBody(
-            client: widget.client,
-            body: words,
-            mine: false,
-            blockGap: 12,
-            softLineBreak: true),
-      if (brief) ..._agentNotes(t),
+      ..._briefMessage(t, beside: !brief),
       TaskChecklistSection(t),
       if (_artifacts.isNotEmpty) ...[
         _deskHead('Files'),
@@ -288,7 +264,6 @@ extension _DeskTaskView on _TaskDetailScreenState {
       ],
       _deskHead('About'),
       ..._deskAbout(t),
-      if (!brief) ..._agentNotes(t),
       ..._deskPeople(t),
     ];
   }
