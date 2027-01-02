@@ -7,6 +7,7 @@ class SessionStatusUpdates {
   final Map<String, LimitStop> _limits = {};
 
   int get revision => _revision;
+  LimitStop? limitFor(String? id) => _limits[id];
 
   /// An idle update without a [limit] keeps an earlier one: leaving idle clears
   /// it, so both describe the same stop.
