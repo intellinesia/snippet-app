@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../desk/reader/density.dart' show kQuietPhoneRow;
 import '../desk/desk_press.dart';
 import '../desk/desk_rail.dart' show deskFocusRing;
 import '../desk_tokens.dart';
@@ -73,7 +74,8 @@ class _WokeRowState extends State<WokeRow> {
     if (!kMobile) return _event(parts);
     const size = 13.0;
     final line = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
+      // The height of every quiet line on the phone.
+      constraints: const BoxConstraints(minHeight: kQuietPhoneRow),
       child: Row(children: [
         SizedBox.square(
             dimension: _glyph,

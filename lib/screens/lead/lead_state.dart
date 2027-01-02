@@ -183,6 +183,40 @@ String _readableStall(String summary) {
       '${said.isEmpty ? '' : '\n\nIts last message:\n\n$said'}';
 }
 
+/// A task's reports as one line, which sits where the newest report
+/// landed, so news such as a blocker shows where it happened. A report the
+/// newest overtook takes no row: [latest] holds each task's newest report
+/// by its index, [earlier] the reports it replaced. A task's messages are
+/// words to read, so each keeps its own row.
+({Map<int, MissionEnvelope> latest, Set<int> earlier}) taskReportLines(
+    List<Map<String, dynamic>> events) {
+  final byTask = <String, List<(int, MissionEnvelope)>>{};
+  for (var i = 0; i < events.length; i++) {
+    final kind = events[i]['kind'];
+    if (kind != 'user_input' && kind != 'steer') continue;
+    final envelope = parseMissionEnvelope(events[i]['text'] as String? ?? '');
+    if (envelope == null ||
+        !envelope.isReport ||
+        envelope.isRecurring ||
+        envelope.review.isNotEmpty ||
+        envelope.eventKind == 'message' ||
+        envelope.taskId.isEmpty) {
+      continue;
+    }
+    (byTask[envelope.taskId] ??= []).add((i, envelope));
+  }
+  final latest = <int, MissionEnvelope>{};
+  final earlier = <int>{};
+  for (final reports in byTask.values) {
+    if (reports.length < 2) continue;
+    latest[reports.last.$1] = reports.last.$2;
+    for (final (i, _) in reports.take(reports.length - 1)) {
+      earlier.add(i);
+    }
+  }
+  return (latest: latest, earlier: earlier);
+}
+
 /// Stall reports overtaken by a later report on the same task.
 Set<int> supersededStalls(List<Map<String, dynamic>> events) {
   final seen = <String>{};

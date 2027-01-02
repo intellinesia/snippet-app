@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/clock.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
 import 'package:snippet/screens/session_coordination_cards.dart';
 import 'package:snippet/theme.dart';
@@ -14,6 +15,26 @@ String _report(String status, String summary, {String id = 'task-1'}) =>
     '<summary>\n$summary\n</summary>\n</mission_task_report>';
 
 void main() {
+  test('a task keeps one line, where its newest report landed', () {
+    final events = [
+      _input(_report('update', 'Started')),
+      _reply('Noted.'),
+      _input(_report('working', 'Other task', id: 'task-2')),
+      _input(_report('blocked', 'Needs the key')),
+    ];
+    final lines = taskReportLines(events);
+    expect(lines.earlier, {0});
+    // The blocker shows where it landed.
+    expect(lines.latest.keys, [3]);
+    expect(lines.latest[3]!.eventKind, 'blocked');
+    // A task's message is words to read: it keeps its row.
+    final withMessage = taskReportLines([
+      _input(_report('message', 'Which repo?')),
+      _input(_report('done', 'Shipped')),
+    ]);
+    expect(withMessage.earlier, isEmpty);
+  });
+
   test('review findings parse to their list, without the ledger repeat', () {
     final e = parseMissionEnvelope('<review_findings task_id="2d1cba9c-1249" title="Build Dude browser" reviewer="snippet" round="1">\n'
         '<findings>\n'
@@ -141,8 +162,27 @@ void main() {
     expect(stale, {0, 2});
   });
 
+  testWidgets('a wake row uses the clock the rest of the chat uses',
+      (tester) async {
+    ClockFormat.instance.setForTest(false);
+    addTearDown(() => ClockFormat.instance.setForTest(true));
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: const Scaffold(
+        body: QuietWakesRow(
+          run: QuietWakeRun(end: 3, wakes: [
+            QuietWake(time: 'Thu 09:58', reply: 'Nothing new, boss.'),
+            QuietWake(time: 'Thu 18:58', reply: 'Still quiet.'),
+          ]),
+        ),
+      ),
+    ));
+    expect(find.text('9:58 am to 6:58 pm'), findsOneWidget);
+  });
+
   testWidgets('the quiet row summarises and opens to the replies',
       (tester) async {
+    ClockFormat.instance.setForTest(true);
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: const Scaffold(

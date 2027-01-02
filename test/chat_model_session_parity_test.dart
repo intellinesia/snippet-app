@@ -288,9 +288,10 @@ void main() {
           EnvelopeKind.wakeNote, EnvelopeKind.watch,
         }));
     // The background voice notes, and a bad call or a restart the agent
-    // then got past, no longer take a row.
+    // then got past, no longer take a row. A stall a later report overtook
+    // is no row of its own either: the task's one line shows the newest.
     expect(notices, {
-      NoticeKind.stalledMission, NoticeKind.routing, //
+      NoticeKind.routing, //
       NoticeKind.voiceClassifier, NoticeKind.denied,
     });
   });
