@@ -80,7 +80,7 @@ import '../desk/reader/reader_focus.dart';
 import '../desk/reader/reader_header.dart';
 import '../desk/reader/reader_bubble.dart';
 import '../desk/reader/reader_search.dart';
-import '../desk/reader/session_report.dart';
+import '../desk/reader/session_reader_header.dart';
 import '../chat/chat_faces.dart';
 import '../desk/reader/artifact_stack.dart';
 import '../desk/reader/picture_stack.dart' show PictureStack, StackItem;
@@ -479,10 +479,6 @@ class _SessionScreenState extends State<SessionScreen>
   @override
   FocusNode get deskFocus => _inputFocus;
 
-  /// Shows the transcript even when there is a report. Set by Open session, a
-  /// sent message and a live run, so a turn ending never swaps the page away.
-  bool _transcriptOpen = false;
-
   /// Jump-to-latest control over the transcript.
   Widget _newMessagesPill() {
     void jump() {
@@ -752,7 +748,6 @@ class _SessionScreenState extends State<SessionScreen>
     SendFlight.arm(_inputFieldKey);
     // Sending into a brand-new empty chat should still animate the first row.
     _rowsSeeded = true;
-    _transcriptOpen = true;
     _pending.add(sent..echoes = _userEchoCount(_state?.events ?? const []));
   }
 
@@ -2326,7 +2321,6 @@ class _SessionScreenState extends State<SessionScreen>
               ),
             ),
           ];
-    final report = _transcriptOpen ? null : _finishedReport;
     final viewItems = _view.items;
     final newestKey = viewItems.isEmpty ? null : viewItems.last.key;
     if (newestKey != _lastItemKey) {
@@ -2529,10 +2523,7 @@ class _SessionScreenState extends State<SessionScreen>
                                                         ? _couldNotLoad()
                                                         : s == null
                                                         ? const ChatSkeleton()
-                                                        : report != null
-                                                            ? _reportView(
-                                                                report)
-                                                            : NotificationListener<
+                                                        : NotificationListener<
                                                                     ScrollNotification>(
                                                                 onNotification:
                                                                     _onScroll,
@@ -2805,7 +2796,6 @@ class _SessionScreenState extends State<SessionScreen>
                                                       ),
                                                     // Painted over the fade so the controls are never veiled.
                                                     if (_unseenBelow &&
-                                                        report == null &&
                                                         s != null)
                                                       Positioned(
                                                         left:

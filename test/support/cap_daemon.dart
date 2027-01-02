@@ -640,6 +640,9 @@ Object? capRoutes(String path, Map<String, String> q) {
           'last_active': _now - 4000,
           'agent_id': 'snippet',
           'result_summary': 'Found the socket stays closed after sleep; the fix is ready to try.',
+          'branch': 'snippet/ws-reconnect-fix',
+          'changes': {'files': 4, 'added': 86, 'removed': 12},
+          'pr': {'number': 358, 'title': 'Websocket reconnect after the Mac wakes', 'state': 'OPEN'},
         },
         {
           'id': 'flaky-1',
