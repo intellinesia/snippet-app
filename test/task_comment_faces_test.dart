@@ -1,10 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:snippet/chat/fold_card.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/mochi.dart';
 
 import 'task_checklist_test.dart' show ChecklistDaemon, showDetail;
 
@@ -48,18 +46,18 @@ class _Room extends ChecklistDaemon {
   Future<List<BoardEntry>> taskLog(String id, {int limit = 50}) async => log;
 }
 
-/// The speaker lines on show, top to bottom.
-List<String> _speakers(WidgetTester t) {
-  final found = find.byType(ReaderSpeaker).evaluate().toList()
+/// The names over the runs, top to bottom.
+List<String?> _speakers(WidgetTester t) {
+  final found = find
+      .byWidgetPredicate((w) => w is ReaderBubble && !w.mine && w.firstOfRun)
+      .evaluate()
+      .toList()
     ..sort((a, b) => t
         .getTopLeft(find.byWidget(a.widget))
         .dy
         .compareTo(t.getTopLeft(find.byWidget(b.widget)).dy));
-  return [for (final e in found) (e.widget as ReaderSpeaker).id];
+  return [for (final e in found) (e.widget as ReaderBubble).faceId];
 }
-
-Finder _card(String words) => find.ancestor(
-    of: find.textContaining(words), matching: find.byType(FoldCard));
 
 Future<void> _show(WidgetTester t, List<CoordinationEvent> posts,
     {List<BoardEntry> log = const [], double scale = 1}) async {
@@ -80,7 +78,7 @@ void _desk(String name, Future<void> Function(WidgetTester t) body) =>
 void main() {
   setUp(() => _sequence = 0);
 
-  _desk('an author is named once over a run, with group chat\'s face',
+  _desk('the conversation reads down, an author named once over a run',
       (t) async {
     await _show(t, [
       _post('moss', 'First pass is up', kind: 'status'),
@@ -89,22 +87,11 @@ void main() {
       _post('moss', 'Nit fixed', kind: 'status'),
     ]);
     expect(_speakers(t), ['moss', 'ada', 'moss']);
-    for (final e in find.byType(ReaderSpeaker).evaluate()) {
-      final face = t.widget<AgentMochi>(find.descendant(
-          of: find.byWidget(e.widget), matching: find.byType(AgentMochi)));
-      expect((face.size, face.tile), (20, false));
-    }
-    // The cards under it leave the face and name to it.
-    expect(
-        find.descendant(
-            of: find.byType(FoldCard), matching: find.byType(AgentMochi)),
-        findsNothing);
     expect(find.text('Ada'), findsOneWidget);
-
-    double gap(String above, String below) =>
-        t.getTopLeft(_card(below)).dy - t.getBottomLeft(_card(above)).dy;
-    expect(gap('One nit', 'Looks right'), kBubbleRunGap);
-    expect(gap('Nit fixed', 'One nit'), greaterThan(kBubbleTurnGap + 20));
+    double top(String words) => t.getTopLeft(find.textContaining(words)).dy;
+    expect(top('First pass'), lessThan(top('Looks right')));
+    expect(top('Looks right'), lessThan(top('One nit')));
+    expect(top('One nit'), lessThan(top('Nit fixed')));
   });
 
   _desk('log entries and room posts by one agent make one run', (t) async {
@@ -119,21 +106,22 @@ void main() {
         'created_at': '2026-12-20T08:59:00Z',
       })
     ]);
-    expect(find.byType(FoldCard), findsNWidgets(2));
+    expect(find.byType(ReaderBubble), findsNWidgets(2));
     expect(_speakers(t), ['moss']);
   });
 
-  _desk('your words and quiet lines end a run', (t) async {
+  _desk('your words sit on the right and end a run', (t) async {
     await _show(t, [
       _post('moss', 'Before', kind: 'status'),
       _post('local', 'Please check the light theme', actor: 'human'),
       _post('moss', 'After', kind: 'status'),
     ]);
     expect(_speakers(t), ['moss', 'moss']);
-    expect(find.text('You'), findsOneWidget);
+    expect(t.getTopLeft(find.textContaining('light theme')).dx,
+        greaterThan(t.getTopLeft(find.text('After')).dx));
   });
 
-  _desk('a review verdict ends a run', (t) async {
+  _desk('an approval is one quiet line and ends a run', (t) async {
     await _show(t, [
       _post('ada', 'Reading it now', kind: 'note'),
       CoordinationEvent.fromJson({
@@ -144,7 +132,6 @@ void main() {
         'actor_kind': 'agent',
         'actor_id': 'ada',
         'payload': {
-          'at': 1797757320,
           'by': 'ada',
           'findings_count': 0,
           'reason': '',
@@ -156,54 +143,11 @@ void main() {
       }),
       _post('ada', 'Good to go', kind: 'note'),
     ]);
-    expect(find.textContaining('approved Prepare the release'), findsOneWidget);
+    expect(find.text('Ada approved this'), findsOneWidget);
     expect(_speakers(t), ['ada', 'ada']);
   });
 
-  _desk('an opened comment starts where its closed line did', (t) async {
-    final long = 'Measured every header. ${'More detail. ' * 30}';
-    await _show(t, [_post('moss', long, kind: 'status')]);
-    final words = find.textContaining('Measured every');
-    final closed = t.getTopLeft(words).dx;
-    await t.tap(find.byType(FoldCard));
-    await t.pump(const Duration(milliseconds: 500));
-    expect(find.textContaining('More detail. More detail.'), findsWidgets);
-    expect(t.getTopLeft(words.last).dx, closed);
-  });
-
-  _desk('a question always says who asks, with the same face', (t) async {
-    await _show(t, [
-      _post('moss', 'Which theme first?', kind: 'question'),
-      _post('moss', 'Started on the row', kind: 'status'),
-    ]);
-    expect(_speakers(t), ['moss', 'moss']);
-    expect(find.textContaining('question'), findsOneWidget);
-    expect(
-        t.getTopLeft(find.byType(ReaderSpeaker).last).dy -
-            t.getBottomLeft(_card('Started on the row')).dy,
-        kBubbleTurnGap);
-    expect(t.widgetList<AgentMochi>(find.byType(AgentMochi)).map((f) => f.size),
-        isNot(contains(32)));
-  });
-
-  _desk('a screen reader hears who wrote every card', (t) async {
-    final handle = t.ensureSemantics();
-    await _show(t, [
-      _post('ada', 'Looks right to me', kind: 'note'),
-      _post('ada', 'One nit on the copy', kind: 'note'),
-    ]);
-    for (final words in ['Looks right', 'One nit']) {
-      expect(
-          find.ancestor(
-              of: _card(words),
-              matching: find.byWidgetPredicate(
-                  (w) => w is Semantics && w.properties.label == 'Ada')),
-          findsOneWidget);
-    }
-    handle.dispose();
-  });
-
-  _desk('speaker lines fit at 200% text', (t) async {
+  _desk('the page fits at 200% text', (t) async {
     await _show(
         t,
         [
@@ -211,7 +155,7 @@ void main() {
           _post('ada', 'Which theme should go first?', kind: 'question'),
         ],
         scale: 2);
-    expect(_speakers(t), ['ada', 'moss']);
+    expect(_speakers(t), ['moss', 'ada']);
     expect(t.takeException(), isNull);
   });
 }

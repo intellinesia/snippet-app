@@ -138,7 +138,6 @@ Future<void> _pump(WidgetTester t, {String state = 'idle'}) async {
           sub: 'mobile-ui-design · swe-2.1',
           agent: _agent(state: state),
           onInbox: () {},
-          onBoard: () {},
           onMemory: () {},
           onTasks: () {},
           settings: [AgentSettingRow('activity', 'Automated wakes', () {})],

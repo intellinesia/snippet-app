@@ -3,20 +3,25 @@ import 'dart:convert';
 import '../../error_text.dart';
 import '../../composer/message_item_strip.dart' show MessageItemInput;
 import '../../desk/approval_card.dart' show DeskNeedsButton;
-import '../../desk/reader/density.dart' show kInlineIconGap, kTightChat;
+import '../../desk/reader/density.dart' show kInlineIconGap, kTightChat, kTranscriptEnd, kTranscriptSide;
 import '../../composer/desk_plus_menu.dart' show DeskRoundPlus;
 import '../../plain_error.dart';
 import '../session_list_row.dart' show diffLabel;
 import '../../task_reason.dart';
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import '../../chat/fold_card.dart';
+import '../../chat/chat_style.dart';
+import '../../chat/group_post.dart' show GroupPostHeader;
+import '../../message_reactions.dart';
+import '../../mobile_kit.dart';
+import '../../clock.dart' show wallClock;
+import '../../toast_avoid.dart';
 import '../../chat/open_cards.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
+import '../../glass.dart';
 import '../../chat/message_body.dart'
     show ChatMessageBody, ChatMessageWithAttachments;
 import '../../composer/chat_composer.dart';
@@ -24,20 +29,18 @@ import '../../composer/thread_composer_kit.dart';
 import '../../composer/voice_note.dart';
 import '../../desk/desk_list.dart' show DeskRetry;
 import '../../desk/desk_rows.dart' show DeskCardButton, DeskRaised;
+import '../../desk/desk_status_row.dart' show DeskStatusGlyph;
 import '../../desk/reader/reader_bubble.dart'
-    show ReaderSpeaker, kBubbleRunGap, kBubbleTurnGap;
+    show ReaderBubble, kBubbleRunGap, kBubbleTurnGap;
 import '../../desk/reader/reader_header.dart';
-import '../../desk/reader/reader_markdown.dart' show readerBody, readerStrong;
-import '../../desk/reader/reader_post.dart';
+import '../../desk/reader/reader_markdown.dart' show readerStrong;
 import '../../desk/tasks/desk_tasks_page.dart' show showDeskTask;
 import '../../desk/tasks/task_updates.dart';
 import '../../desk_prefs.dart';
 import '../../desk_tokens.dart';
 import '../../drafts.dart';
-import '../../media_views.dart' show SentAttachmentMedia, parseSentAttachments;
 import '../../composer/composer_attachments.dart';
 import '../../desktop_pick.dart' show PickedLocalFile;
-import '../../composer/composer_card.dart' show ComposerIconButton;
 import '../../swr.dart';
 import '../../coordination/coordination_thread_state.dart';
 import '../../models.dart';
@@ -48,22 +51,21 @@ import '../../widgets.dart';
 import '../../mochi.dart';
 import '../../panel.dart' show presentScreen;
 import '../../shell_panel.dart' show openSessionInTab;
-import '../mobile_chrome.dart';
-import '../agent_records.dart' show BoardLog;
 import '../session.dart' show SessionScreen;
-import 'task_common.dart' show openTaskDetail, openTasksInTab, taskAge;
+import 'task_common.dart' show openTaskDetail, openTasksInTab;
 import 'task_view.dart' show showWorktreeFacts, taskGroupOrder;
-import 'task_rows.dart' show taskHairline, TaskStatusIcon;
 import '../../tap_detector.dart';
 import 'task_sheet_parts.dart';
 import 'task_checklist.dart';
-import '../agent_thread_cards.dart' show promptTaskReviewFinding;
+import '../agent_thread_cards.dart'
+    show promptTaskReviewFinding, taskStatusLook;
 import 'task_phone.dart' show priorityWord, taskOwnerAgent;
 import '../artifact_viewer.dart' show artifactIcon, openArtifact;
-import '../../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 import '../../desk/work_mark.dart' show WorkMark, WorkState;
 
 part '../../desk/tasks/desk_task_view.dart';
+part '../../desk/tasks/task_talk.dart';
+part 'task_phone_view.dart';
 
 /// The message box's hint while Send back waits for its note.
 const _kSendBackHint = 'What should change? Sending returns the task';
@@ -73,11 +75,6 @@ const _kSendBackHint = 'What should change? Sending returns the task';
 /// The room is the whole point of a task owning a thread. Agents assigned to
 /// this task — and the human — read and post here, and nobody on a DIFFERENT
 /// task is woken by it, which is what a single global board could not give.
-// Desktop desks are neutral: failures and blockers read as words in fg1/fg2,
-// never red or amber text; amber is kept for the needs-you dot.
-Color get _deskDanger => kMobile ? AppColors.danger : AppColors.fg1;
-Color get _deskRun => kMobile ? AppColors.run : AppColors.fg2;
-
 class TaskDetailScreen extends StatefulWidget {
   const TaskDetailScreen({
     super.key,
@@ -152,24 +149,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   void _update(VoidCallback change) => setState(change);
 
-  String _noteSignature(String? to) {
+  /// The leading null is where a recipient once stood: a note an older
+  /// version left unanswered keeps its key.
+  String _noteSignature() {
     final body = _attachments.bodyWith(_composer.text);
     return jsonEncode(
-        [to, body, for (final a in _attachments.outgoing(body)) a.toSend()]);
-  }
-
-  /// An unsettled note goes back to whoever it was for, under the same key.
-  void _restoreRecipient() {
-    final held = Drafts.instance.attemptSignature(_kit.draftKey);
-    if (held == null) return;
-    final to = (jsonDecode(held) as List).first as String?;
-    if (_noteSignature(to) == held) addressee = to;
+        [null, body, for (final a in _attachments.outgoing(body)) a.toSend()]);
   }
 
   final _noteFocus = FocusNode(debugLabel: 'task-note');
   // Desktop only.
   final _scroll = ScrollController();
-  final _openAutomatic = <int>{};
   List<ArtifactInfo> _artifacts = const [];
   Map<String, String> _loadedNames = const {};
   late final VoiceNoteController _voice = VoiceNoteController(
@@ -207,9 +197,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   List<TaskTurn> turns = const [];
   List<BoardEntry> log = const [];
-  bool logExpanded = false;
+
+  /// The brief in the head, and what the details hold, opened.
+  bool _briefOpen = false;
+  bool _details = false;
   SessionInfo? session;
-  String? addressee;
   int _lastSequence = -1;
   Timer? _crewDebounce;
   Revalidator? _crewLive;
@@ -224,7 +216,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       session = widget.sessions[widget.seed?.sessionId];
     }
     _kit.start();
-    _restoreRecipient();
     _load();
   }
 
@@ -270,17 +261,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   Future<void> _refreshCrew() async {
-    try {
-      final roster = await widget.client.taskAgents(widget.taskId);
-      final turns = await widget.client.taskTurns(widget.taskId);
-      final log = await widget.client.taskLog(widget.taskId);
-      if (!mounted) return;
-      setState(() {
-        this.roster = roster;
-        this.turns = turns;
-        this.log = log;
-      });
-    } catch (_) {}
+    final c = widget.client;
+    Future<void> read<T>(Future<T> from, void Function(T) keep) async {
+      try {
+        final got = await from;
+        if (mounted) setState(() => keep(got));
+      } catch (_) {}
+    }
+
+    await Future.wait([
+      read(c.taskAgents(widget.taskId), (v) => roster = v),
+      read(c.taskTurns(widget.taskId), (v) => turns = v),
+      read(c.taskLog(widget.taskId), (v) => log = v),
+    ]);
   }
 
   bool get _closed => const {
@@ -315,54 +308,76 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   Future<void> _load() async {
+    final TaskItem read;
     try {
-      final task = await _taskUpdates.read();
-      if (!kMobile) unawaited(_loadDeskExtras(task));
-      final roster = await widget.client.taskAgents(widget.taskId);
-      final links = await widget.client.taskLinks(widget.taskId);
-      Map<String, String> titles = const {};
-      try {
-        titles = {for (final x in await widget.client.tasks()) x.id: x.title};
-      } catch (_) {}
-      SessionInfo? routed;
-      try {
-        if (task.sessionId.isNotEmpty) {
-          final all = await widget.client.sessions();
-          routed = all.where((s) => s.id == task.sessionId).firstOrNull;
-        }
-      } catch (_) {}
-      if (!mounted) return;
-      this.titles = titles;
-      // The room is keyed by the task's own thread id, which the daemon derives
-      // from the task — so a client never invents one, and reconnecting lands in
-      // the same conversation.
-      final room = CoordinationThreadState(
-          client: widget.client, threadId: task.threadId)
-        ..addListener(_onRoomChanged);
-      room.attachLive();
-      unawaited(room.refresh());
-      unawaited(_refreshCrew());
-      _crewLive?.dispose();
-      _crewLive = Revalidator(
-          client: widget.client,
-          on: (e) => e['kind'] == 'agent_board',
-          debounce: const Duration(seconds: 2),
-          onRevalidate: ({required bool force}) {
-            if (turns.lastOrNull?.open ?? false) unawaited(_refreshCrew());
-          });
-      setState(() {
-        this.task = _taskUpdates.latest ?? task;
-        this.roster = roster;
-        this.links = links;
-        this.room = room;
-        session = routed ?? session;
-        error = null;
-      });
+      read = await _taskUpdates.read();
     } catch (e) {
-      if (mounted) setState(() => error = thrownText(e));
-    } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) {
+        setState(() {
+          error = thrownText(e);
+          loading = false;
+        });
+      }
+      return;
     }
+    if (!mounted) return;
+    // The room is keyed by the task's own thread id, which the daemon derives
+    // from the task, so a client never invents one, and reconnecting lands in
+    // the same conversation.
+    room?.dispose();
+    final talk =
+        CoordinationThreadState(client: widget.client, threadId: read.threadId)
+          ..addListener(_onRoomChanged)
+          ..attachLive();
+    unawaited(talk.refresh());
+    unawaited(_refreshCrew());
+    unawaited(_loadDeskExtras(read));
+    unawaited(_loadRelated(read));
+    _crewLive?.dispose();
+    _crewLive = Revalidator(
+        client: widget.client,
+        on: (e) => e['kind'] == 'agent_board',
+        debounce: const Duration(seconds: 2),
+        onRevalidate: ({required bool force}) {
+          if (turns.lastOrNull?.open ?? false) unawaited(_refreshCrew());
+        });
+    setState(() {
+      task = _taskUpdates.latest ?? read;
+      room = talk;
+      error = null;
+      loading = false;
+    });
+  }
+
+  /// What the task links to, its titles, and its session: the page reads
+  /// without them, so each fills in when it arrives.
+  Future<void> _loadRelated(TaskItem task) async {
+    Future<T?> quietly<T>(Future<T> f) async {
+      try {
+        return await f;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final found = await Future.wait<Object?>([
+      quietly(widget.client.taskLinks(widget.taskId)),
+      if (task.sessionId.isNotEmpty) quietly(widget.client.sessions()),
+    ]);
+    if (!mounted) return;
+    final linked = found[0] as TaskLinks?;
+    final sessions = found.length > 1 ? found[1] as List<SessionInfo>? : null;
+    setState(() {
+      links = linked ?? links;
+      session =
+          sessions?.where((s) => s.id == task.sessionId).firstOrNull ?? session;
+    });
+    if (links.blockedBy.isEmpty &&
+        links.links.isEmpty &&
+        (task.supersededBy ?? '').isEmpty) return;
+    final all = await quietly(widget.client.tasks());
+    if (!mounted || all == null) return;
+    setState(() => titles = {for (final x in all) x.id: x.title});
   }
 
   void _publish(TaskItem t) {
@@ -576,73 +591,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
-  Future<void> _pickAddressee() async {
-    final members = roster.where((a) => a.active).map((a) => a.agentId);
-    final choice = await showAppSheet<String>(
-      context,
-      title: 'Who is this for?',
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final (value, label) in [
-          ('', _defaultAddressee),
-          for (final m in members) (m, m),
-          ('lead', 'Lead'),
-        ])
-          InkWell(
-            onTap: () => Navigator.of(context).pop(value),
-            child: SizedBox(
-              height: 44,
-              child: Row(children: [
-                if (value.isNotEmpty) ...[
-                  AgentMochi(value, size: 18),
-                  SizedBox(width: S.of(10)),
-                ],
-                Expanded(
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(14, color: AppColors.fg1)),
-                ),
-              ]),
-            ),
-          ),
-      ]),
-    );
-    if (choice == null || !mounted) return;
-    setState(() => addressee = choice.isEmpty ? null : choice);
-  }
-
-  String get _defaultAddressee {
-    final holder =
-        roster.where((a) => a.active && a.hasSessionLease).firstOrNull;
-    return holder == null || _closed ? 'The room' : holder.agentId;
-  }
-
-  Widget _addresseeBar() {
-    if (!roster.any((a) => a.active)) return const SizedBox.shrink();
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: InkWell(
-        onTap: _postingNote ? null : _pickAddressee,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: S.s20),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(
-                child: Text('To ${addressee ?? _defaultAddressee}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(13, color: AppColors.fg3)),
-              ),
-              SizedBox(width: S.s4),
-              AppIcon('chevron-down', size: 12, color: AppColors.fg3),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
   String _turnSummary(TaskTurn t) {
     if (t.open) return 'working now';
     String count(int n, String one) =>
@@ -720,53 +668,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   /// A review verdict reads as one quiet line, not a message bubble.
   String? _verdictLine(CoordinationEvent e) =>
       taskVerdictLine(e, (id) => id, knownTitle: task?.title);
-
-  /// The speaker's name and what the post is doing: who it names, whose turn
-  /// it passes, or that it needs an answer.
-  Widget _speaker(CoordinationEvent e, double size) {
-    final passing = e.eventType == 'task.lease_transferred';
-    final name = _speakerId(e);
-    final kind = e.payload['kind']?.toString();
-    final to = e.addressedTo;
-    return Expanded(
-      child: Text.rich(
-        TextSpan(children: [
-          TextSpan(
-              text: name,
-              style: sans(size, weight: W.label, color: AppColors.fg2)),
-          if (passing)
-            TextSpan(
-                text: ' passed the turn to ${e.payload['to_agent_id'] ?? ''}',
-                style: sans(size, color: AppColors.accent))
-          else if (to.isNotEmpty)
-            TextSpan(
-                text: ' to ${to.join(', ')}',
-                style: sans(size, color: AppColors.fg3)),
-          if (kind == 'question' || kind == 'blocker')
-            TextSpan(
-                text: ' · $kind',
-                style: sans(size,
-                    color: kind == 'blocker' ? _deskDanger : AppColors.fg3)),
-        ]),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-  }
-
-  Widget _addressed(CoordinationEvent e, Widget message) {
-    if (e.addressedTo.isEmpty) return message;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('To ${e.addressedTo.join(', ')}',
-            style: sans(12, color: AppColors.fg3)),
-        SizedBox(height: S.s4),
-        message,
-      ],
-    );
-  }
 
   Future<void> _linkTask() async {
     final cached =
@@ -847,17 +748,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final body = _attachments.bodyWith(text);
     if (!_attachments.checkMessage(body)) return;
     final files = _attachments.outgoing(body);
-    final to = addressee;
     final draftKey = _kit.draftKey;
     final sentFiles = _attachments.readyDrafts().map((d) => d.id).join('|');
-    final signature = _noteSignature(to);
+    final signature = _noteSignature();
     // Saved before it goes, so a lost answer or a restart cannot post it twice.
     final key = Drafts.instance.attempt(draftKey, signature) ??
         'task-${widget.taskId}-${DateTime.now().microsecondsSinceEpoch}';
     Drafts.instance.keepAttempt(draftKey, signature, key);
     setState(() => _postingNote = true);
     final sent = await room.send(
-      to: to == null ? const [] : [to],
       actorKind: 'human',
       actorId: 'local',
       body: body,
@@ -884,28 +783,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           ? _composer.text = now.substring(typed.length)
           : _composer.clear();
       _attachments.clear();
-      setState(() => addressee = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = task;
-    if (!kMobile) {
-      return Material(color: AppColors.surface1, child: _deskPage(t));
-    }
-    return Scaffold(
-      backgroundColor: AppColors.paneBg,
-      body: SafeArea(
-        bottom: false,
-        child: Column(children: [
-          _mobileTopBar(t),
-          Expanded(
-            child: _body(t),
-          ),
-        ]),
-      ),
-    );
+    return kMobile
+        ? _phonePage(t)
+        : Material(color: AppColors.surface1, child: _deskPage(t));
   }
 
   Map<String, String> titles = const {};
@@ -918,23 +804,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         supersededBy: t.supersededBy,
         titleOf: (id) => titles[id],
       );
-
-  Widget _body(TaskItem? t) {
-    return loading
-        ? const DeskPageSkeleton()
-        : error != null
-            ? Center(
-                child: Padding(
-                  padding: EdgeInsets.all(S.s24),
-                  child: ErrorText(error!,
-                      textAlign: TextAlign.center,
-                      style: sans(12, color: _deskRun)),
-                ),
-              )
-            : t == null
-                ? const EmptyState(icon: 'layers', title: 'Task not found')
-                : _mobileBody(t);
-  }
 
   // ---- desktop one-page layout ----
 
@@ -955,333 +824,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     return _memberLabel(a);
   }
 
-  // ---- phone v5 layout ----
-
-  Widget _mobileTopBar(TaskItem? t) => MobileBackBar(
-        title: 'Task',
-        onBack: widget.onClose ?? () => Navigator.of(context).maybePop(),
-        trailing: [
-          RoundBtn(
-            icon: 'more-horizontal',
-            size: 44,
-            iconSize: 19,
-            tooltip: 'Task actions',
-            onTap: t == null ? null : _statusMenu,
-          ),
-        ],
-      );
-
-  /// The status moves the old column picker offered, behind the ⋯ button.
-  void _statusMenu() {
-    final t = task;
-    if (t == null || busy) return;
-    final allowed = [
-      for (final s in TaskStatus.values)
-        if (s == t.status ||
-            (s != TaskStatus.inProgress &&
-                (s == TaskStatus.todo ||
-                    !{TaskStatus.done, TaskStatus.failed, TaskStatus.cancelled}
-                        .contains(t.status))))
-          s,
-    ];
-    final size = MediaQuery.sizeOf(context);
-    showMenu<TaskStatus>(
-      context: context,
-      position:
-          RelativeRect.fromLTRB(size.width - 56, M.appBarHeight + 8, 16, 0),
-      items: [
-        for (final s in allowed)
-          PopupMenuItem(
-            value: s,
-            enabled: s != t.status && (s != TaskStatus.done || !t.hasChecklist),
-            child: Text(s.label,
-                style: sans(15,
-                    color: s == t.status ? AppColors.fg3 : AppColors.fg1)),
-          ),
-      ],
-    ).then((s) {
-      if (s != null && s != t.status) _setStatus(s);
-    });
-  }
-
-  Widget _mobileBody(TaskItem t) => Column(children: [
-        Expanded(
-          child: CustomScrollView(slivers: [
-            SliverToBoxAdapter(child: _mobileV5Head(t)),
-            SliverToBoxAdapter(child: _mobileV5Groups(t)),
-            ..._roomSlivers(),
-            SliverToBoxAdapter(child: SizedBox(height: S.s40)),
-          ]),
-        ),
-        _addresseeBar(),
-        _composerBar(),
-      ]);
-
-  Widget _mobileV5Head(TaskItem t) {
-    final age = taskAge(t);
-    final inReview = t.status == TaskStatus.inReview;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(M.gutter, S.s4, M.gutter, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(t.title,
-            style: sans(17,
-                weight: W.strong, height: 22 / 17, color: AppColors.fg1)),
-        SizedBox(height: S.s6),
-        Row(children: [
-          TaskStatusIcon(t.status, size: 16),
-          SizedBox(width: S.s8),
-          Flexible(
-            child: Text(
-                [
-                  t.status.label,
-                  if (t.createdById.isNotEmpty) _name(t.createdById),
-                  if (age.isNotEmpty) age,
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(14, color: inReview ? _deskRun : AppColors.fg3)),
-          ),
-        ]),
-        if (inReview) ...[
-          SizedBox(height: S.of(14)),
-          Row(children: [
-            Expanded(
-                child: _v5Action('Send back',
-                    onTap: busy
-                        ? null
-                        : () =>
-                            _setStatus(TaskStatus.inProgress, sendBack: true))),
-            SizedBox(width: S.s8),
-            Expanded(
-                child: _v5Action('Approve',
-                    primary: !busy && t.checklistCompletionHold == null,
-                    onTap: busy || t.checklistCompletionHold != null
-                        ? null
-                        : () => _setStatus(TaskStatus.done))),
-          ]),
-        ],
-      ]),
-    );
-  }
-
-  static String _name(String id) =>
-      id.isEmpty ? id : id[0].toUpperCase() + id.substring(1);
-
-  Widget _v5Action(String label, {bool primary = false, VoidCallback? onTap}) =>
-      TapDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          height: 44,
-          child: Container(
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: primary ? AppColors.accentFill : AppColors.tint2,
-              borderRadius: BorderRadius.circular(R.of(8)),
-              border: primary ? null : Border.all(color: taskHairline),
-            ),
-            child: Text(label,
-                style: sans(14,
-                    weight: W.label,
-                    color: primary ? AppColors.accentFg : AppColors.fg1)),
-          ),
-        ),
-      );
-
-  Widget _v5Label(String text) => Padding(
-        padding: EdgeInsets.fromLTRB(S.s16, S.of(14), 0, S.s6),
-        child: Text(text, style: sans(13, color: AppColors.fg3)),
-      );
-
-  Widget _v5Card({required Widget child, EdgeInsets? padding}) => Container(
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: AppColors.tint1,
-          borderRadius: BorderRadius.circular(R.of(14)),
-          border: Border.all(color: taskHairline),
-        ),
-        padding: padding ?? EdgeInsets.symmetric(horizontal: S.of(14)),
-        child: child,
-      );
-
-  Widget _mobileV5Groups(TaskItem t) {
-    final brief = t.description.trim().isNotEmpty ? t.description : t.plan;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(M.gutter, 0, M.gutter, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _v5Label('Brief'),
-        _v5Card(
-          padding: EdgeInsets.fromLTRB(S.of(14), S.s12, S.of(14), S.s12),
-          child: brief.trim().isEmpty
-              ? Text('No brief yet.', style: sans(15, color: AppColors.fg3))
-              : _Description(markdown: brief, size: 13, clamp: true),
-        ),
-        TaskChecklistSection(t),
-        if (_detailRows(t).isNotEmpty) ...[
-          _v5Label('Details'),
-          _v5Card(
-              padding:
-                  EdgeInsets.symmetric(horizontal: S.of(14), vertical: S.s8),
-              child: Column(children: _detailRows(t))),
-        ],
-        _v5AgentsLabel(),
-        if (roster.isEmpty)
-          _v5Card(
-            padding:
-                EdgeInsets.symmetric(horizontal: S.of(14), vertical: S.s12),
-            child: Text('Nobody assigned yet.',
-                style: sans(14, color: AppColors.fg3)),
-          )
-        else
-          _v5Card(
-              child: Column(children: [
-            for (final a in roster) _v5AgentRow(a),
-          ])),
-        SizedBox(height: S.s8),
-        _v5Label('Log'),
-        _v5Card(
-          padding: EdgeInsets.fromLTRB(S.of(14), S.s8, S.of(14), S.s8),
-          child: log.isEmpty
-              ? Text('No log entries yet.',
-                  style: sans(15, color: AppColors.fg3))
-              : Column(children: [
-                  SizeEase(
-                    child: BoardLog(
-                        entries: logExpanded || log.length <= 4
-                            ? log
-                            : log.sublist(0, 4),
-                        showAgent: true),
-                  ),
-                  if (log.length > 4)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextAction(
-                          logExpanded ? 'Show less' : 'Show all ${log.length}',
-                          onTap: () =>
-                              setState(() => logExpanded = !logExpanded)),
-                    ),
-                ]),
-        ),
-      ]),
-    );
-  }
-
-  Widget _v5AgentsLabel() => Padding(
-        padding: EdgeInsets.fromLTRB(S.s16, S.of(14), 0, S.s6),
-        child: Row(children: [
-          Expanded(
-              child: Text('Agents', style: sans(13, color: AppColors.fg3))),
-          IconBtn('plus',
-              size: 32, iconSize: 16, tooltip: 'Add agent', onTap: _addAgent),
-        ]),
-      );
-
-  Widget _v5AgentRow(TaskAgent a) => InkWell(
-        onTap: (!_closed && a.active && !a.hasSessionLease)
-            ? () => _transferLeaseTo(a)
-            : null,
-        child: SizedBox(
-          height: 44,
-          child: Row(children: [
-            AgentMochi(a.agentId,
-                size: 22,
-                state: _holdsTurn(a)
-                    ? AgentCharacterState.working
-                    : AgentCharacterState.idle),
-            SizedBox(width: S.s12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_name(a.agentId),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: sans(14,
-                          weight: W.label,
-                          color: a.active ? AppColors.fg1 : AppColors.fg3)),
-                  if (_memberLabel(a).isNotEmpty)
-                    Text(_memberLabel(a),
-                        style: sans(12, color: AppColors.fg3)),
-                ],
-              ),
-            ),
-          ]),
-        ),
-      );
-
-  List<Widget> _detailRows(TaskItem t) {
-    final holder =
-        roster.where((a) => a.active && a.hasSessionLease).firstOrNull ??
-            roster.where((a) => a.active).firstOrNull;
-    final agentId =
-        holder?.agentId ?? (t.createdByKind == 'agent' ? t.createdById : '');
-    final reviewers = roster
-        .where((a) => a.active && a.role.toLowerCase().contains('review'))
-        .map((a) => a.agentId)
-        .toList();
-    final workspace = session?.projectFolder.split('/').last ?? '';
-    final seat = [workspace, taskAge(t)].where((s) => s.isNotEmpty).join(' · ');
-    final branch = _fs(t)?.branch ?? '';
-    final changes = _fs(t)?.shownChanges;
-    final files = _changedFiles();
-    final changesText = changes != null
-        ? '${diffLabel(changes.added, changes.removed) ?? ''}'
-            '${changes.files > 0 ? ' · ${changes.files} ${changes.files == 1 ? 'file' : 'files'}' : ''}'
-        : files.isEmpty
-            ? ''
-            : '${files.length} ${files.length == 1 ? 'file' : 'files'}';
-    final paths = roster
-        .where((a) => a.active && a.scope.trim().isNotEmpty)
-        .map((a) => a.scope.trim())
-        .toSet()
-        .toList();
-    final rows = <(String, String)>[
-      ('Holder', _name(agentId)),
-      ('Review', reviewers.isEmpty ? '' : reviewers.map(_name).join(', ')),
-      ('Seat', seat),
-      ('Branch', branch.trim()),
-      ('Changes', changesText),
-      ('Owned paths', paths.join(', ')),
-    ];
-    final shown = [
-      for (final r in rows)
-        if (r.$2.trim().isNotEmpty) r
-    ];
-    return [
-      for (var i = 0; i < shown.length; i++)
-        _detailRow(shown[i].$1, shown[i].$2,
-            last: i == shown.length - 1,
-            code: shown[i].$1 == 'Branch' || shown[i].$1 == 'Owned paths'),
-    ];
-  }
-
-  /// Dim label left, value right (code face for paths), as a tight key list.
-  Widget _detailRow(String label, String value,
-          {bool last = false, bool code = false}) =>
-      Container(
-        constraints: const BoxConstraints(minHeight: 26),
-        padding: EdgeInsets.symmetric(vertical: S.of(3)),
-        child: Row(children: [
-          Text(label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: sans(13, color: AppColors.fg3)),
-          SizedBox(width: S.s12),
-          Expanded(
-            child: Text(value.isEmpty ? '—' : value,
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: code && value.isNotEmpty
-                    ? codeMono(12, color: AppColors.fg3)
-                    : sans(13,
-                        color: value.isEmpty ? AppColors.fg3 : AppColors.fg1)),
-          ),
-        ]),
-      );
-
   List<String> _changedFiles() {
     final seen = <String>{};
     final out = <String>[];
@@ -1291,321 +833,5 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       }
     }
     return out;
-  }
-
-  List<Widget> _roomSlivers() {
-    final room = this.room;
-    if (room == null) return const [];
-    final events = room.visibleEvents;
-    if (events.isEmpty) {
-      return [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(top: S.s16),
-            child: const EmptyState(
-              icon: 'message-text',
-              title: 'No messages yet',
-              body: 'Agents on this task talk here. You can add a note too.',
-            ),
-          ),
-        ),
-      ];
-    }
-    return [
-      SliverPadding(
-        padding: EdgeInsets.fromLTRB(S.s20, S.of(18), S.s20, S.s12),
-        sliver: SliverList.builder(
-          itemCount: events.length,
-          itemBuilder: (_, i) {
-            final e = events[i];
-            final mine = e.actorKind == 'human';
-            if (e.payload['meta'] case List(isNotEmpty: true)) {
-              final verdict = _verdictLine(e);
-              final message = ChatMessageWithAttachments(
-                client: widget.client,
-                body: verdict ?? e.body,
-                mine: mine,
-                attachments: e.payload['attachments'],
-                meta: e.payload['meta'],
-                eventId: e.eventId,
-                wrapText: mine ? (text) => _noteBubble(e, text) : null,
-              );
-              return Padding(
-                padding: EdgeInsets.only(
-                    left: mine ? S.of(48) : 0, bottom: S.of(mine ? 14 : 18)),
-                child: Column(
-                    crossAxisAlignment: mine
-                        ? CrossAxisAlignment.end
-                        : CrossAxisAlignment.start,
-                    children: [
-                      if (!mine && verdict == null) ...[
-                        Row(children: [
-                          AgentMochi(_speakerId(e), size: 18),
-                          SizedBox(width: S.s8),
-                          _speaker(e, 13)
-                        ]),
-                        SizedBox(height: S.s6),
-                      ],
-                      message,
-                    ]),
-              );
-            }
-            final raw = e.payload['body']?.toString() ?? '';
-            final body = hideAttachmentMarkers(raw).trim();
-            final field = e.payload['attachments'];
-            final align =
-                mine ? CrossAxisAlignment.end : CrossAxisAlignment.start;
-            final media = SentAttachmentMedia.hasAttachments(raw, field: field)
-                ? SentAttachmentMedia(
-                    client: widget.client,
-                    text: raw,
-                    attachments: field,
-                    crossAxisAlignment: align,
-                  )
-                : null;
-            // Attachments sit above the text, outside its bubble.
-            Widget withMedia(Widget text) => media == null
-                ? text
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: align,
-                    children: [
-                      media,
-                      if (body.isNotEmpty) ...[SizedBox(height: S.s6), text],
-                    ],
-                  );
-            final verdictLine = _verdictLine(e);
-            if (verdictLine != null) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Center(
-                  child:
-                      Text(verdictLine, style: sans(12, color: AppColors.fg3)),
-                ),
-              );
-            }
-            if (body.isEmpty && media == null) return const SizedBox.shrink();
-            final md = MarkdownBody(
-              data: body,
-              selectable: true,
-              styleSheet:
-                  mine ? markdownStyle(context) : agentMarkdownStyle(context),
-              inlineSyntaxes: refInlineSyntaxes,
-              builders: {'pre': PreBlockBuilder(), ...refBuilders},
-              onTapLink: (txt, href, title) => openMarkdownLink(href, context),
-            );
-            if (mine) {
-              return Padding(
-                padding: EdgeInsets.only(left: S.of(48), bottom: S.of(14)),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: withMedia(_noteBubble(e, md)),
-                ),
-              );
-            }
-            return Padding(
-              padding: EdgeInsets.only(bottom: S.of(18)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    AgentMochi(_speakerId(e), size: 18),
-                    SizedBox(width: S.s8),
-                    _speaker(e, 13),
-                  ]),
-                  SizedBox(height: S.s6),
-                  withMedia(md),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    ];
-  }
-
-  Widget _noteBubble(CoordinationEvent e, Widget child) => Container(
-        padding: EdgeInsets.fromLTRB(S.of(15), S.of(10), S.of(15), S.of(11)),
-        decoration: BoxDecoration(
-          color: AppColors.surface2,
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(R.of(20)),
-            topRight: Radius.circular(R.of(20)),
-            bottomLeft: Radius.circular(R.of(20)),
-            bottomRight: Radius.circular(R.sm),
-          ),
-        ),
-        child: _addressed(e, child),
-      );
-
-  Widget _attachButton() => Builder(
-        builder: (anchor) => ComposerIconButton('plus',
-            tooltip: 'Attach', target: 48, onTap: () {
-          if (!_postingNote) {
-            unawaited(_attachments.pickFromSheet(context, anchor: anchor));
-          }
-        }),
-      );
-
-  // The picked file sits above the input, as in the chat composers.
-  Widget _withAttachmentBar(Widget row) => _attachments.isEmpty
-      ? row
-      : Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-              IgnorePointer(
-                ignoring: _postingNote,
-                child: _attachments.buildBar(context,
-                    input: _composer, onInsertText: _kit.putBackText),
-              ),
-              row,
-            ]);
-
-  Widget _composerBar() => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(S.s12, S.s4, S.s12, S.of(10)),
-          child: Container(
-            padding: EdgeInsets.fromLTRB(S.s6, S.s4, S.s6, S.s4),
-            decoration: BoxDecoration(
-              color: AppColors.surface1,
-              borderRadius: BorderRadius.circular(R.of(26)),
-              boxShadow: [
-                BoxShadow(
-                    color: AppColors.fg1.withValues(alpha: 0.08),
-                    spreadRadius: 1),
-              ],
-            ),
-            child: _withAttachmentBar(Row(children: [
-              _attachButton(),
-              Expanded(
-                child: TextField(
-                  controller: _composer,
-                  focusNode: _noteFocus,
-                  readOnly: _postingNote,
-                  minLines: 1,
-                  maxLines: 4,
-                  onSubmitted: (_) => _send(),
-                  style: sans(16, color: AppColors.fg1),
-                  cursorColor: AppColors.accent,
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: _sendBackTo != null
-                        ? _kSendBackHint
-                        : 'Add a note…',
-                    hintStyle: sans(16, color: AppColors.fg3),
-                  ),
-                ),
-              ),
-              TapDetector(
-                onTap: _postingNote || _attachments.isUploading ? null : _send,
-                child: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                      color: AppColors.accentFill, shape: BoxShape.circle),
-                  alignment: Alignment.center,
-                  child:
-                      AppIcon('arrow-up', size: 16, color: AppColors.accentFg),
-                ),
-              ),
-            ])),
-          ),
-        ),
-      );
-}
-
-class _Description extends StatefulWidget {
-  const _Description({required this.markdown, this.size, this.clamp = false});
-
-  /// Fold to about two lines with a "Show more" (pane and phone).
-  final bool clamp;
-
-  final String markdown;
-
-  /// Body size for a compact card, e.g. the phone Brief; null keeps the
-  /// markdown default.
-  final double? size;
-
-  @override
-  State<_Description> createState() => _DescriptionState();
-}
-
-class _DescriptionState extends State<_Description> {
-  double get _foldHeight => widget.clamp ? (kMobile ? 42.0 : 44.0) : 260.0;
-  bool _expanded = false;
-
-  bool get _long => widget.clamp
-      ? widget.markdown.length > 120 ||
-          '\n'.allMatches(widget.markdown).isNotEmpty
-      : widget.markdown.length > 700 ||
-          '\n'.allMatches(widget.markdown).length > 14;
-
-  @override
-  Widget build(BuildContext context) {
-    final body = MarkdownBody(
-      data: widget.markdown,
-      selectable: true,
-      styleSheet: widget.size == null
-          ? markdownStyle(context)
-          : markdownStyle(context).copyWith(
-              p: sans(widget.size!, height: 1.5, color: AppColors.fg1)),
-      inlineSyntaxes: refInlineSyntaxes,
-      builders: {'pre': PreBlockBuilder(), ...refBuilders},
-      onTapLink: (txt, href, title) => openMarkdownLink(href, context),
-    );
-    if (!_long) return body;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizeEase(
-          child: _expanded
-              ? body
-              : SizedBox(
-                  height: _foldHeight,
-                  child: ShaderMask(
-                    blendMode: BlendMode.dstIn,
-                    shaderCallback: (r) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.7, 1],
-                      colors: [Colors.white, Colors.transparent],
-                    ).createShader(r),
-                    child: ClipRect(
-                      child: OverflowBox(
-                        alignment: Alignment.topLeft,
-                        minHeight: 0,
-                        maxHeight: double.infinity,
-                        child: body,
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-        Align(
-          alignment: kMobile ? Alignment.center : Alignment.centerLeft,
-          child: InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            borderRadius: BorderRadius.circular(R.sm),
-            child: Container(
-              constraints:
-                  BoxConstraints(minHeight: kMobile ? M.minTarget : 24),
-              padding: EdgeInsets.symmetric(horizontal: kMobile ? S.s8 : 0),
-              alignment: kMobile ? Alignment.center : null,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(_expanded ? 'Show less' : 'Show more',
-                    style: TS.label(AppColors.accent)),
-                SizedBox(width: S.s4),
-                DisclosureChevron(
-                    open: _expanded,
-                    down: true,
-                    size: 14,
-                    color: AppColors.accent),
-              ]),
-            ),
-          ),
-        ),
-      ],
-    );
   }
 }

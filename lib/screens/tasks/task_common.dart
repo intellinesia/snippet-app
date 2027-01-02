@@ -4,6 +4,7 @@ import '../../task_reason.dart';
 import '../../api.dart';
 import '../../desk/tasks/desk_tasks_page.dart' show showDeskTask;
 import '../../models.dart';
+import '../../motion_routes.dart';
 import '../../panel.dart';
 import '../../plain_error.dart';
 import '../../platform.dart';
@@ -12,7 +13,6 @@ import '../../theme.dart';
 import '../../widgets.dart';
 import 'create_task_form.dart';
 import 'task_detail_screen.dart';
-import 'task_phone_detail.dart';
 import 'task_phone_new.dart';
 
 /// The live task list for one machine, shared by every task surface.
@@ -167,7 +167,12 @@ Future<void> openTaskDetail(
     showDeskTask(client, taskId);
     return Future.value();
   }
-  if (kMobile) return openTaskPhoneDetail(context, client, taskId);
+  if (kMobile) {
+    return Navigator.of(context).push<void>(AppPageRoute<void>(
+      grow: true,
+      builder: (_) => TaskDetailScreen(client: client, taskId: taskId),
+    ));
+  }
   return presentScreen<void>(
     context,
     style: PanelStyle.drawer,

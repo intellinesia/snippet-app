@@ -1,9 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import '../../chat/fold_card.dart';
-import '../../chat/brief_disclosure.dart';
-import '../../chat/signal_row.dart';
 
 import '../../clock.dart';
 import '../../mobile_kit.dart';
@@ -19,15 +16,23 @@ import '../../widgets.dart';
 double get _big => kMobile ? 16 : 14;
 double get _small => kMobile ? 14 : 12.5;
 
-const _automatic = 'Automatic, the session wrote no report: ';
+final _reported = RegExp(r'^Task reported (done|blocked|failed): ');
 final _leadingId = RegExp(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[—:-]?\s*',
     caseSensitive: false);
 
-/// An update as a sentence: no raw ids, no automatic prefix, first letter up.
+final _sentBack = RegExp(r'^\S+ sent the work back \(round \d+\):\s*');
+
+/// An update's words: what it says first, not what the service puts before it.
+String taskPostText(String body) => body
+    .trim()
+    .replaceFirst(_reported, '')
+    .replaceFirst(_sentBack, 'Sent back: ')
+    .trim();
+
+/// An update as a sentence: no raw ids, first letter up.
 String taskUpdateText(BoardEntry e) {
-  var text = e.summary.trim();
-  if (text.startsWith(_automatic)) text = text.substring(_automatic.length);
+  var text = taskPostText(e.summary);
   final id = e.correlationId;
   if (id != null && id.isNotEmpty && text.startsWith(id)) {
     text = text.substring(id.length).replaceFirst(RegExp(r'^\s*[—:-]\s*'), '');
@@ -60,6 +65,76 @@ String taskWhen(String iso, {DateTime? now}) {
   ];
   if (days > 0 && days < 7) return '${wd[at.weekday - 1]}, $clock';
   return '${mo[at.month - 1]} ${at.day}, $clock';
+}
+
+final _tier =
+    RegExp(r'^tier\s*:\s*[a-z]+[.,]?[ \t]*\n*', caseSensitive: false);
+final _forTheAgent =
+    RegExp(r'^#{1,6}[ \t]+for the agent[ \t]*$', caseSensitive: false, multiLine: true);
+
+/// The task's brief in two parts: what it is for, and the exact detail kept
+/// for the agent under its own heading. The tier on the first line picks a
+/// model; it says nothing about the task.
+(String, String) _briefParts(TaskItem t) {
+  final words =
+      (t.description.trim().isNotEmpty ? t.description : t.plan).trimLeft();
+  final text = words.replaceFirst(_tier, '').trim();
+  final at = _forTheAgent.firstMatch(text);
+  if (at == null) return (text, '');
+  return (text.substring(0, at.start).trim(), text.substring(at.end).trim());
+}
+
+String taskBrief(TaskItem t) => _briefParts(t).$1;
+String taskForTheAgent(TaskItem t) => _briefParts(t).$2;
+
+/// A report in two parts: what it tells the reader, and how it was checked.
+(String, String) taskReportParts(String body) {
+  final at = RegExp(r'\n\n(?=(?:Scope|Checked): )').firstMatch(body);
+  return at == null
+      ? (body, '')
+      : (body.substring(0, at.start).trim(), body.substring(at.end).trim());
+}
+
+/// Words that stay closed until asked for, under one quiet line.
+class TaskFold extends StatefulWidget {
+  const TaskFold(this.label, {super.key, required this.child});
+  final String label;
+  final Widget child;
+  @override
+  State<TaskFold> createState() => _TaskFoldState();
+}
+
+class _TaskFoldState extends State<TaskFold> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _open,
+            child: TapDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _open = !_open),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: kMobile ? 44 : 28),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Flexible(
+                    child: Text(widget.label,
+                        style: sans(_small, color: AppColors.fg3)),
+                  ),
+                  const SizedBox(width: 4),
+                  AppIcon(_open ? 'chevron-up' : 'chevron-down',
+                      size: 12, color: AppColors.fg3),
+                ]),
+              ),
+            ),
+          ),
+          if (_open) widget.child,
+        ],
+      );
 }
 
 class TaskSheetLabel extends StatelessWidget {
@@ -159,71 +234,6 @@ class _DashPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashPainter old) => old.color != color;
-}
-
-/// The soft wave that separates the plan from the news.
-class TaskWavyRule extends StatelessWidget {
-  const TaskWavyRule({super.key});
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 22),
-        child: ExcludeSemantics(
-          child: CustomPaint(
-              size: const Size(double.infinity, 8),
-              painter: _WavePainter(AppColors.fg3.withValues(alpha: 0.55))),
-        ),
-      );
-}
-
-class _WavePainter extends CustomPainter {
-  _WavePainter(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-    final path = Path();
-    const wave = 14.0;
-    final mid = size.height / 2;
-    path.moveTo(0, mid);
-    for (double x = 0; x <= size.width; x += 1) {
-      path.lineTo(x, mid + math.sin(x / wave * 2 * math.pi) * 2.2);
-    }
-    canvas.drawPath(path, p);
-  }
-
-  @override
-  bool shouldRepaint(_WavePainter old) => old.color != color;
-}
-
-/// One update: who, the first words and when, until opened.
-class TaskUpdateLine extends StatelessWidget {
-  const TaskUpdateLine(
-      {super.key, this.agentId = '', required this.text, required this.when});
-  final String agentId;
-  final String text;
-  final String when;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: AgentNamesBuilder(
-          builder: (_, names) => FoldCard(
-            folds: true,
-            tonal: true,
-            icon: 'message',
-            agentId: agentId,
-            name: agentId.isEmpty ? '' : agentDisplayName(agentId, names),
-            text: firstWords(text),
-            time: when,
-            more: moreThanFirstWords(text),
-            body: (_) => CardMarkdownBody(
-                body: text, blockSpacing: 8, style: FoldCard.bodyStyle),
-          ),
-        ),
-      );
 }
 
 /// A resource: an icon in a soft tile, a title and a quiet line.

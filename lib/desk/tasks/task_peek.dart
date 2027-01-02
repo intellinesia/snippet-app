@@ -8,6 +8,7 @@ import '../../models.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
 import '../desk_status_row.dart';
+import '../../screens/tasks/task_sheet_parts.dart' show taskBrief;
 
 /// Which task row's card shows beside the Tasks list, and when.
 ///
@@ -157,7 +158,7 @@ class TaskPeekCard extends StatelessWidget {
   }
 
   static String _summary(TaskItem t) {
-    final about = t.description.trim();
+    final about = taskBrief(t);
     if (about.isNotEmpty) {
       return about
           .split('\n')

@@ -63,12 +63,12 @@ void main() {
         }
         expect(find.textContaining('Needs you'), findsOneWidget);
         expect(find.textContaining('Assignment'), findsOneWidget);
-        await t.tap(find.text('Board'));
+        await t.tap(find.text('Tasks'));
         await t.pump();
         expect(find.text('Todo  2'), findsOneWidget);
         expect(find.text('Doing  1'), findsOneWidget);
         expect(find.text('Done  1'), findsOneWidget);
-        final card = t.getSize(find.byKey(const ValueKey('board-card')).first);
+        final card = t.getSize(find.byKey(const ValueKey('task-card')).first);
         expect(card.height, greaterThanOrEqualTo(48));
       });
     }

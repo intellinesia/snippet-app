@@ -155,7 +155,7 @@ void main() {
   _desk('older inbox entries that fail stay retryable at the end',
       (t, c) async {
     await _show(t,
-        agentRecordsBody(c, 'scout', 'Scout', board: false));
+        agentRecordsBody(c, 'scout', 'Scout'));
     final list = find.byType(Scrollable).last;
     for (var i = 0; i < 12; i++) {
       await t.drag(list, const Offset(0, -900));

@@ -31,6 +31,7 @@ import '../reader/reader_header.dart';
 import '../../keyboard_moves.dart' show movingByKeyboard;
 import 'task_peek.dart';
 import 'task_sections.dart';
+import '../../screens/tasks/task_sheet_parts.dart' show taskBrief;
 
 /// A task another screen asked the Tasks page to show.
 typedef DeskTaskRequest = ({String url, String id, bool full});
@@ -1070,7 +1071,7 @@ class _DeskTasksPageState extends State<DeskTasksPage> {
       final repo = _workspace(t);
       if (repo.isNotEmpty) return repo;
     }
-    final about = t.description.trim().split('\n').first.trim();
+    final about = taskBrief(t).split('\n').first.trim();
     return about.replaceAll(RegExp(r'^[#>*\-\s]+'), '');
   }
 

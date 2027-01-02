@@ -218,9 +218,6 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('Attach files'));
-    await t.pump(const Duration(milliseconds: 400));
-    await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Q4 report.pdf'), findsWidgets);
     expect(find.text('appendix.pdf'), findsWidgets);
     await t.enterText(
@@ -277,9 +274,6 @@ void main() {
     await t.tap(find.byTooltip('Add'));
     await t.pump(const Duration(milliseconds: 400));
     await t.pump(const Duration(milliseconds: 400));
-    await t.tap(find.text('Attach files'));
-    await t.pump(const Duration(milliseconds: 400));
-    await t.pump(const Duration(milliseconds: 400));
     await t.enterText(
         find.byType(TextField), 'see this');
     final send =
@@ -304,7 +298,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
-  _on('an unanswered task note keeps its key and reader after a restart',
+  _on('an unanswered task note keeps its key after a restart',
       TargetPlatform.linux, (t) async {
     final c = _RoomDaemon()..failNext = true;
     SharedPreferences.setMockInitialValues({});
@@ -324,15 +318,7 @@ void main() {
     final send =
         find.byWidgetPredicate((w) => w is AppIcon && w.name == 'arrow-up');
     await open();
-    await t.tap(find.byTooltip('Add'));
-    await t.pump(const Duration(milliseconds: 400));
-    await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Attach files'), findsOneWidget);
-    expect(find.text('Write a note'), findsNothing);
-    await t.tap(find.text('Lead').last);
-    await t.pump(const Duration(milliseconds: 400));
-    await t.pump(const Duration(milliseconds: 400));
-    await t.enterText(find.byType(TextField), 'only for Lead');
+    await t.enterText(find.byType(TextField), 'for everyone here');
     await t.pump();
     await t.tap(send);
     await t.pump();
@@ -342,15 +328,13 @@ void main() {
     await t.pumpWidget(const SizedBox.shrink());
     await t.pump(const Duration(seconds: 5));
     await open();
-    expect(find.text('only for Lead'), findsOneWidget);
+    expect(find.text('for everyone here'), findsOneWidget);
     await t.tap(send);
     await t.pump();
     await t.pump();
     expect(c.posts, hasLength(1));
-    expect(c.sentTo, [
-      ['lead'],
-      ['lead']
-    ]);
+    // It names nobody, so everyone on the task gets it.
+    expect(c.sentTo, [isEmpty, isEmpty]);
     expect(c.keys.first, isNotNull);
     expect(c.keys.toSet(), hasLength(1));
     await t.pump(const Duration(seconds: 5));

@@ -4,9 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:snippet/api.dart';
+import 'package:snippet/composer/chat_composer.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/tasks/task_phone_detail.dart';
-import 'package:snippet/mobile_kit.dart';
+import 'package:snippet/screens/tasks/task_detail_screen.dart';
+import 'package:snippet/screens/tasks/task_sheet_parts.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart';
@@ -19,6 +20,32 @@ class Fake extends DaemonClient {
   DeviceEventHub get deviceEvents => _hub;
   Map<String, dynamic> row;
   bool refuse;
+  List<CoordinationEvent> said = const [];
+  final sent = <String>[];
+  @override
+  Future<CoordinationEvent> postCoordinationMessage(String threadId,
+      {required String actorKind,
+      required String actorId,
+      required String body,
+      String? idempotencyKey,
+      List<String> to = const [],
+      List<MessageAttachment> attachments = const []}) async {
+    sent.add(body);
+    return CoordinationEvent.fromJson({
+      'event_id': 'sent${sent.length}',
+      'thread_id': threadId,
+      'sequence': 100 + sent.length,
+      'event_type': 'message.posted',
+      'actor_kind': actorKind,
+      'actor_id': actorId,
+      'payload': {'body': body},
+      'created_at': '2026-12-01T11:00:00Z',
+    });
+  }
+  @override
+  Future<List<CoordinationEvent>> coordinationEvents(String threadId,
+          {int afterSequence = 0, int limit = 100}) async =>
+      [for (final e in said) if (e.sequence > afterSequence) e];
   List<Map<String, dynamic>> entries;
   @override
   Future<TaskItem> getTask(String id) async => TaskItem.fromJson(row);
@@ -88,37 +115,64 @@ Future<void> pump(WidgetTester tester, Fake c, double w, double scale) async {
   tester.view.physicalSize = Size(w, 852);
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-      wrap(scale, TaskPhoneDetail(key: UniqueKey(), client: c, taskId: 't1')));
+      wrap(scale, TaskDetailScreen(key: UniqueKey(), client: c, taskId: 't1')));
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
 
 void main() {
+  phoneTest('updates are what was written, messages too', (tester) async {
+    CoordinationEvent said(int n, String type, String body) =>
+        CoordinationEvent.fromJson({
+          'event_id': 'e$n',
+          'thread_id': 'task:t1',
+          'sequence': n,
+          'event_type': type,
+          'actor_kind': 'agent',
+          'actor_id': 'buddy',
+          'payload': {'body': body},
+          'created_at': '2026-12-01T10:0$n:00Z',
+        });
+    final c = Fake({...row('in_progress'), 'thread_id': 'task:t1'})
+      ..said = [
+        said(1, 'task.agent_assigned', 'Buddy joined'),
+        said(2, 'task.progress', 'Found the cause'),
+        said(3, 'coordination_message.posted', 'Should it also cover tablets?'),
+      ];
+    await pump(tester, c, 393, 1);
+    await tester.scrollUntilVisible(find.textContaining('Found the cause'), 120,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('Should it also cover tablets?'), findsOneWidget);
+    expect(find.textContaining('Buddy joined'), findsNothing);
+  });
+
   for (final w in [360.0, 393.0, 430.0]) {
     for (final scale in [1.0, 1.35, 2.0]) {
-      phoneTest('detail w=$w s=$scale', (tester) async {
+      phoneTest('page and details w=$w s=$scale', (tester) async {
         await pump(tester, Fake(row('in_review')), w, scale);
         expect(tester.takeException(), isNull);
-        // The fake answers every task id with this row, so the blocker
-        // row repeats the title; the heading is the first.
-        final heading = find.text('Re-QA toast principle').first;
-        final title = tester.getTopLeft(heading);
-        expect(tester.widget<Text>(heading).style!.fontSize, 26);
+        final title =
+            tester.getTopLeft(find.byKey(const ValueKey('task-page-title')));
         expect(title.dx, 20);
-        // One full-width pill pinned at the bottom, like the task sheet.
-        final btn = tester.getRect(find.byKey(const ValueKey('mark-done')));
-        expect(btn.height, 52);
-        expect(btn.left, 16);
-        expect(btn.right, w - 16);
-        expect(852 - btn.bottom, 12);
-        expect(find.text('Approve and mark done'), findsOneWidget);
-        // The sheet's sections, in order.
-        final stands = tester.getTopLeft(find.text('Where it stands'));
+        final stands =
+            tester.getTopLeft(find.byKey(const ValueKey('task-standing')));
         expect(stands.dy, greaterThan(title.dy));
         expect(find.byKey(const ValueKey('task-summary')), findsOneWidget);
+        // The message box and the review's two answers are always there.
+        expect(find.byType(ChatComposer), findsOneWidget);
+        final approve = tester.getRect(find.text('Approve'));
+        expect(approve.bottom,
+            lessThan(tester.getTopLeft(find.byType(ChatComposer)).dy));
+        expect(find.text('Send back'), findsOneWidget);
+
+        await tester.ensureVisible(find.byKey(const ValueKey('task-more')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('task-more')));
+        await tester.pump();
+        expect(find.byType(ChatComposer), findsNothing);
         expect(find.byKey(const ValueKey('task-meta')), findsOneWidget);
-        for (final k in ['result-a1', 'session-row', 'blocked-other']) {
+        for (final k in ['result-a1', 'blocked-other', 'session-row']) {
           await tester.scrollUntilVisible(find.byKey(ValueKey(k)), 120,
               scrollable: find.byType(Scrollable).first);
           final r = tester.getRect(find.byKey(ValueKey(k)).first);
@@ -126,15 +180,29 @@ void main() {
           expect(r.left, 20, reason: k);
           expect(r.width, w - 40, reason: k);
         }
-        expect(find.text('Resources'), findsOneWidget);
-        expect(find.text('Activity'), findsNothing);
-        expect(find.text('Decisions and updates'), findsNothing);
-        // body scrolls above the pinned button
-        final list = tester.getRect(find.byKey(const ValueKey('task-detail-scroll')));
-        expect(list.bottom, lessThanOrEqualTo(btn.top));
+        // Back closes the details, not the page.
+        await tester.tap(find.bySemanticsLabel('Back').first);
+        await tester.pump();
+        expect(find.byType(ChatComposer), findsOneWidget);
+        expect(tester.takeException(), isNull);
       });
     }
   }
+
+  phoneTest('a note is sent from the phone and shows in the conversation',
+      (tester) async {
+    final c = Fake({...row('in_progress'), 'thread_id': 'task:t1'});
+    await pump(tester, c, 393, 1);
+    await tester.enterText(find.byType(EditableText), 'Try it on a tablet too');
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Send').last);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(c.sent, ['Try it on a tablet too']);
+    expect(find.textContaining('Try it on a tablet too'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+  });
 
   phoneTest('a task that finishes under the prompt is not cancelled',
       (tester) async {
@@ -170,33 +238,13 @@ void main() {
   for (final st in ['todo', 'in_progress', 'in_review', 'blocked', 'done', 'cancelled']) {
     phoneTest('mark done visibility $st', (tester) async {
       await pump(tester, Fake(row(st, desc: '')), 393, 1);
-      final shown = {'todo', 'in_progress', 'in_review'}.contains(st);
+      // In review it is Approve, beside Send back.
+      final shown = {'todo', 'in_progress'}.contains(st);
       expect(find.byKey(const ValueKey('mark-done')), shown ? findsOneWidget : findsNothing);
       expect(find.text('Brief'), findsNothing);
       expect(find.byType(DraggableScrollableSheet), findsNothing);
     });
   }
-
-  phoneTest('mark done is the primary pill in every state', (tester) async {
-    Future<(Color, Color)> colours(String status) async {
-      await pump(tester, Fake(row(status, desc: '')), 393, 1);
-      final container = tester.widget<Container>(find
-          .descendant(
-              of: find.byKey(const ValueKey('mark-done')),
-              matching: find.byType(Container))
-          .first);
-      final decoration = container.decoration as BoxDecoration;
-      final text = tester.widget<Text>(find.descendant(
-          of: find.byKey(const ValueKey('mark-done')),
-          matching: find.byType(Text)));
-      return (decoration.color!, text.style!.color!);
-    }
-
-    // The pinned pill is the one primary action in every state, as on the
-    // task sheet it follows.
-    expect(await colours('in_progress'), (AppColors.fg1, MK.onPrimary));
-    expect(await colours('in_review'), (AppColors.fg1, MK.onPrimary));
-  });
 
   phoneTest('mark done completes and refusal toasts', (tester) async {
     final ok = Fake(row('in_progress'));
@@ -216,22 +264,32 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
   });
 
-  phoneTest('updates and the long brief appear when present', (tester) async {
-    final c = Fake(row('todo', desc: List.filled(30, 'line').join('\n')), entries: [
-      {'id': 1, 'agent_id': 'buddy', 'kind': 'noted', 'summary': 'Picked it up', 'created_at': '2026-11-25T10:00:00Z'}
-    ]);
-    await pump(tester, c, 393, 1);
-    expect(find.text('Updates'), findsOneWidget);
-    expect(find.text('Picked it up'), findsOneWidget);
-    expect(find.text('Brief'), findsNothing);
-    expect(find.byKey(const ValueKey('brief-more')), findsOneWidget);
-    final more = tester.getRect(find.byKey(const ValueKey('brief-more')));
-    expect(more.height, 44);
-    // ignore: avoid_print
-    print('brief-more height=${more.height}');
+  test('the summary is the brief up to its first list, without its tier', () {
+    String about(String d) =>
+        taskAbout(TaskItem.fromJson({...row('todo', desc: d)}));
+    expect(about('Tier: standard\n\nFix the **badge**.\nIt stays lit.\n\n- one\n- two'),
+        'Fix the badge. It stays lit.');
+    expect(about('Tier: complex. Ship it.'), 'Ship it.');
+    expect(about('- only a list\n- here'), 'only a list');
   });
 
-  phoneTest('amber only on the in-review dot, never red', (tester) async {
+  test('exact detail and proof are kept apart from what you read', () {
+    final t = TaskItem.fromJson({
+      ...row('todo',
+          desc: 'Tier: standard\n\nThe badge stays lit.\n\n'
+              '## For the agent\n\nSee `badge.dart`.')
+    });
+    expect(taskBrief(t), 'The badge stays lit.');
+    expect(taskForTheAgent(t), 'See `badge.dart`.');
+    final old = TaskItem.fromJson({...row('todo', desc: 'Fix it.\n\n## Scope\n\nAll')});
+    expect(taskBrief(old), 'Fix it.\n\n## Scope\n\nAll');
+    expect(taskForTheAgent(old), '');
+    expect(taskReportParts('It works.\n\nChecked: 4 tests'),
+        ('It works.', 'Checked: 4 tests'));
+    expect(taskReportParts('It works.'), ('It works.', ''));
+  });
+
+  phoneTest('no amber or red while nothing needs you', (tester) async {
     Set<Color> pageColours() {
       final out = <Color>{};
       void walk(InlineSpan? s) {
@@ -267,18 +325,5 @@ void main() {
       expect(colours.contains(AppColors.danger), isFalse,
           reason: 'red present on $st detail');
     }
-    await pump(tester, Fake(row('in_review')), 393, 1);
-    final runDots = find.byWidgetPredicate((x) =>
-        x is Container &&
-        x.decoration is BoxDecoration &&
-        (x.decoration as BoxDecoration).color == AppColors.run &&
-        (x.decoration as BoxDecoration).shape == BoxShape.circle);
-    expect(runDots, findsOneWidget);
-    expect(tester.getSize(runDots), const Size(9, 9));
-    final colours = pageColours();
-    expect(colours.contains(AppColors.danger), isFalse);
-    // ignore: avoid_print
-    print('detail in_review runDots=${runDots.evaluate().length} '
-        'dot size=${tester.getSize(runDots).width}x${tester.getSize(runDots).height}');
   });
 }

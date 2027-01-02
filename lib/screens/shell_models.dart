@@ -420,7 +420,6 @@ class RightTab {
           ShellPanelPurpose.task || ShellPanelPurpose.tasks => 'task',
           ShellPanelPurpose.agent => switch (request!.id.split(':').last) {
               'inbox' => 'inbox',
-              'board' => 'kanban',
               'memory' => 'book',
               'wakes' => 'clock',
               'threads' => 'list-checks',

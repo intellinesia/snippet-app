@@ -512,16 +512,8 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                     agentId: widget.agentId,
                     agentName: widget.agentName))
             : () => _setView(AgentView.inbox),
-        onOpenBoard: kMobile
-            ? () => openAgentRecordsPage(
-                context,
-                'Board',
-                widget.agentName,
-                () => AgentBoardView(
-                    client: widget.client,
-                    agentId: widget.agentId,
-                    agentName: widget.agentName))
-            : () => _setView(AgentView.board),
+        onOpenTasks: () => openAgentTasks(
+            context, widget.client, widget.agentId, widget.agentName),
         onOpenDesk: () => openAgentDesk(
             context, widget.client, widget.agentId, widget.agentName),
       ));
@@ -537,7 +529,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         for (final (v, icon, label) in const [
           (AgentView.thread, 'message', 'Thread'),
           (AgentView.inbox, 'inbox', 'Inbox'),
-          (AgentView.board, 'clipboard', 'Board'),
         ])
           appMenuRow<AgentView>(
             value: v,
@@ -566,7 +557,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
                 constraints: const BoxConstraints(maxWidth: 720),
                 child: agentRecordsBody(
                     widget.client, widget.agentId, widget.agentName,
-                    board: _view == AgentView.board,
                     filter: _filter,
                     filterChips: !kMobile),
               ),
@@ -594,7 +584,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
 
   List<(String, String?)> get _filters => switch (_view) {
         AgentView.inbox => agentInboxFilters,
-        AgentView.board => agentBoardFilters,
         AgentView.thread => const [],
       };
 
@@ -602,7 +591,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
     final view = switch (_view) {
       AgentView.thread => 'Chat',
       AgentView.inbox => 'Inbox',
-      AgentView.board => 'Board',
     };
     final f = _filters.where((f) => f.$2 != null && f.$2 == _filter);
     return f.isEmpty ? view : '$view \u00b7 ${f.first.$1}';
@@ -619,7 +607,6 @@ class _AgentThreadScreenState extends State<AgentThreadScreen>
         for (final (v, icon, label) in const [
           (AgentView.thread, 'message', 'Chat'),
           (AgentView.inbox, 'inbox', 'Inbox'),
-          (AgentView.board, 'clipboard', 'Board'),
         ])
           appMenuRow<String>(
             value: 'view:${v.name}',

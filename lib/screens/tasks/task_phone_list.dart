@@ -9,6 +9,7 @@ import '../../mobile_kit.dart';
 import '../../mochi.dart';
 import '../mobile_home/collapsing_root.dart';
 import 'task_phone.dart';
+import 'task_sheet_parts.dart' show taskBrief;
 
 enum TaskScope { all, mine, agents }
 
@@ -431,7 +432,7 @@ Color taskReadyColour() {
 /// The one line that says where the task is: why it waits, the step under
 /// way, or the first line of its description.
 String taskSummary(TaskItem t) {
-  for (final v in [t.statusReason, t.currentStep, t.description]) {
+  for (final v in [t.statusReason, t.currentStep, taskBrief(t)]) {
     if (v == null) continue;
     final line = v
         .split('\n')

@@ -199,13 +199,13 @@ void main() {
     });
   }
 
-  test('DM rows: acks and verdicts are system lines; echoes hide', () {
+  test('DM rows: acks are system lines; echoes, verdicts and passed turns hide', () {
     final view = classifyThread(
         _all, const ThreadCtx(surface: ThreadSurface.dm, desktop: true));
     expect(view.items.map((i) => i.event), [
       _human, _ack, _question, _questions, _deskApproval, _approval, //
       _taskResult, _tools, _artifact, _audio, _canvas, _taskOld, _taskNew,
-      _forwarded, _choices, _verdict, _lease, _plainA, _plainB,
+      _forwarded, _choices, _plainA, _plainB,
     ]);
     expect(view.items.map((i) => i.kind), [
       ThreadItemKind.plain,
@@ -215,19 +215,13 @@ void main() {
       ThreadItemKind.card,
       ThreadItemKind.forwarded,
       ThreadItemKind.choice,
-      ThreadItemKind.system,
-      ThreadItemKind.system,
       ThreadItemKind.plain,
       ThreadItemKind.plain,
     ]);
     final system = {
       for (final i in view.items.whereType<ThreadSystemLine>()) i.event: i.text
     };
-    expect(system, {
-      _ack: 'Got it',
-      _verdict: 'You approved the task',
-      _lease: 'astra passed the turn to acra',
-    });
+    expect(system, {_ack: 'Got it'});
     expect(view.indexOf(_ack.eventId), 1);
     expect(view.indexOf(_forwarded.eventId), 13);
   });
@@ -241,16 +235,28 @@ void main() {
     expect(items.map((i) => i.event), [
       _human, _ack, _question, _questions, _deskApproval, _approval, //
       _taskResult, _tools, _artifact, _audio, _canvas, _taskOld, _taskNew,
-      _forwarded, _choices, _verdict, _lease, _plainA, _plainB,
+      _forwarded, _choices, _plainA, _plainB,
     ]);
     final system = {
       for (final i in items.whereType<ThreadSystemLine>()) i.event: i.text
     };
-    expect(system, {
-      _ack: 'Got it',
-      _verdict: 'You approved the task',
-      _lease: 'ASTRA passed the turn to ACRA',
-    });
+    expect(system, {_ack: 'Got it'});
+  });
+
+  test('a verdict after an update leaves the task its line', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    final done = _ev({'verdict': 'approved', 'by': 'human', 'task_id': 't1'},
+        eventType: 'task.verdict', minute: 3);
+    final view = classifyThread([_taskOld, _taskNew, done],
+        const ThreadCtx(surface: ThreadSurface.group, desktop: true));
+    expect([for (final i in view.items) i.kind],
+        [ThreadItemKind.plain, ThreadItemKind.card]);
+    expect(
+        agentThreadEventCard(_taskNew,
+            client: DaemonClient('http://127.0.0.1:9090', 'tok'),
+            agentId: 'astra',
+            events: [_taskOld, _taskNew, done]),
+        isNotNull);
   });
 
   test('runs: same sender within five minutes, broken by cards and choices',

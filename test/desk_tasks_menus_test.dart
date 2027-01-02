@@ -31,7 +31,8 @@ class _Fake extends DaemonClient {
   Future<TaskItem> getTask(String id) async => TaskItem.fromJson({
         'id': id,
         'title': 'A $id task',
-        'status': moved[id] ?? id,
+        'status': moved[id] ?? (id == 'review' ? 'in_review' : id),
+        if (id == 'review') 'checklist_summary': {'done': 1, 'total': 3},
         'updated_at': '2026-11-01T00:00:00Z',
       });
 

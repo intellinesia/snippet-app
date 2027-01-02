@@ -242,7 +242,7 @@ Future<void> showAgentInfo(
   required String name,
   CoordinationAgent? agent,
   VoidCallback? onOpenInbox,
-  VoidCallback? onOpenBoard,
+  VoidCallback? onOpenTasks,
   VoidCallback? onOpenDesk,
   VoidCallback? onChanged,
 }) {
@@ -252,7 +252,7 @@ Future<void> showAgentInfo(
         name: name,
         agent: agent,
         onOpenInbox: onOpenInbox,
-        onOpenBoard: onOpenBoard,
+        onOpenTasks: onOpenTasks,
         onOpenDesk: onOpenDesk,
         onChanged: onChanged,
         onClose: close,
@@ -304,7 +304,6 @@ class AgentInfoPanel extends StatefulWidget {
     required this.name,
     this.agent,
     this.onOpenInbox,
-    this.onOpenBoard,
     this.onOpenDesk,
     this.onOpenMemory,
     this.onOpenReach,
@@ -342,7 +341,6 @@ class AgentInfoPanel extends StatefulWidget {
   final VoidCallback? onCompact;
   final VoidCallback? onAutonomy;
   final VoidCallback? onOpenInbox;
-  final VoidCallback? onOpenBoard;
   final VoidCallback? onOpenDesk;
   final VoidCallback? onOpenMemory;
   final VoidCallback? onOpenReach;
@@ -644,12 +642,12 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                 subtitle: 'Everything sent to this agent',
                 icon: 'inbox',
                 onTap: () => _go(widget.onOpenInbox!)),
-          if (widget.onOpenBoard != null)
+          if (widget.onOpenTasks != null)
             AgentPageRow(
-                label: 'Board',
-                subtitle: 'What it dispatched, reported and noted',
-                iconData: SnippetIcons.columns,
-                onTap: () => _go(widget.onOpenBoard!)),
+                label: 'Tasks',
+                subtitle: 'What it is working on and has done',
+                icon: 'task',
+                onTap: () => _go(widget.onOpenTasks!)),
           if (widget.onOpenDesk != null && !mc)
             AgentPageRow(
                 label: 'Desk session',
@@ -698,13 +696,13 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
                 icon: 'inbox',
                 chevron: true,
                 onTap: () => _go(widget.onOpenInbox!)),
-          if (widget.onOpenBoard != null)
+          if (widget.onOpenTasks != null)
             DeskPanelRow(
-                label: 'Board',
-                sub: 'What it dispatched, reported and noted',
-                icon: 'kanban',
+                label: 'Tasks',
+                sub: 'What it is working on and has done',
+                icon: 'task',
                 chevron: true,
-                onTap: () => _go(widget.onOpenBoard!)),
+                onTap: () => _go(widget.onOpenTasks!)),
           DeskPanelRow(
               label: 'Memory',
               sub: 'What this agent remembers',
@@ -879,8 +877,6 @@ class _AgentInfoPanelState extends State<AgentInfoPanel> {
           : null,
       onInbox:
           widget.onOpenInbox == null ? null : () => _go(widget.onOpenInbox!),
-      onBoard:
-          widget.onOpenBoard == null ? null : () => _go(widget.onOpenBoard!),
       onMemory: () => _openMemory(ctx),
       onTasks: () => _openTasks(ctx),
       onDesk: widget.onOpenDesk,

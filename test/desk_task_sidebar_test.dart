@@ -338,7 +338,11 @@ void main() {
     expect(find.byType(TaskPeekCard), findsNothing, reason: 'waits a moment');
     await t.pump(const Duration(milliseconds: 700));
     expect(find.byType(TaskPeekCard), findsOneWidget);
-    expect(find.text('What this task is for.'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(TaskPeekCard),
+            matching: find.text('What this task is for.')),
+        findsOneWidget);
     expect(find.text('2 earlier steps'), findsOneWidget);
     expect(find.text('Step 2'), findsOneWidget);
     expect(find.text('1 more step'), findsOneWidget);

@@ -2,6 +2,8 @@ import '../desk/reader/artifact_stack.dart';
 import '../desk/reader/picture_stack.dart' show StackItem;
 import '../diagnostics.dart';
 import 'package:flutter/material.dart';
+import '../chat/model/classify_thread.dart'
+    show eventTaskId, isLatestForTask;
 import '../chat/fold_card.dart';
 import '../chat/brief_disclosure.dart';
 import '../plain_error.dart';
@@ -45,6 +47,7 @@ import '../tap_detector.dart';
 import '../chat/inline_refs.dart' show refBuilders, refInlineSyntaxes;
 import 'tasks/task_checklist.dart' show TaskChecklistSection, TaskDetailUpdates;
 import '../error_text.dart';
+import 'tasks/task_sheet_parts.dart' show taskBrief;
 
 String daemonRelativeUrl(DaemonClient client, String url) {
   final raw = url.trim();
@@ -61,32 +64,6 @@ String daemonRelativeUrl(DaemonClient client, String url) {
         'token': client.token,
     },
   ).toString();
-}
-
-String? _eventTaskId(CoordinationEvent e) {
-  final about = '${e.payload['about_task'] ?? ''}'.trim();
-  if (about.isNotEmpty) return about;
-  final tid = '${e.payload['task_id'] ?? ''}'.trim();
-  if (tid.isNotEmpty) return tid;
-  return null;
-}
-
-bool _isLatestForTask(
-  CoordinationEvent e,
-  String taskId,
-  List<CoordinationEvent> events,
-) {
-  if (events.isEmpty) return true;
-  CoordinationEvent? latest;
-  for (final ev in events) {
-    if (ev.actorKind == 'human') continue;
-    if (_eventTaskId(ev) == taskId) latest = ev;
-  }
-  if (latest == null) return true;
-  if (e.eventId.isNotEmpty && latest.eventId.isNotEmpty) {
-    return e.eventId == latest.eventId;
-  }
-  return identical(e, latest) || e.sequence == latest.sequence;
 }
 
 Widget? agentThreadEventCard(
@@ -175,8 +152,8 @@ Widget? agentThreadEventCard(
       );
     }
   }
-  final taskId = _eventTaskId(e);
-  if (taskId != null && _isLatestForTask(e, taskId, events)) {
+  final taskId = eventTaskId(e);
+  if (taskId != null && isLatestForTask(e, taskId, events)) {
     return _TaskThreadCard(
       key: ValueKey('task-card-$taskId-${e.eventId}'),
       event: e,
@@ -839,7 +816,7 @@ class _TaskThreadCard extends StatefulWidget {
 class _TaskThreadCardState extends State<_TaskThreadCard> {
   Future<TaskItem?>? _future;
   TaskItem? _task;
-  TaskDetailUpdates? _reviewUpdates;
+  TaskDetailUpdates? _updates;
   int _request = 0;
   bool _loaded = false;
   bool _busy = false;
@@ -859,8 +836,8 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.taskId != widget.taskId ||
         oldWidget.client != widget.client) {
-      _reviewUpdates?.dispose();
-      _reviewUpdates = null;
+      _updates?.dispose();
+      _updates = null;
       _task = null;
       _loaded = false;
       _busy = false;
@@ -887,14 +864,9 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
       _task = t;
       _loaded = true;
     });
-    // Only open review cards need a live snapshot. Resolved tasks in a long
-    // chat don't create subscriptions or repeatedly fetch historical tasks.
-    if (t?.status != TaskStatus.inReview) {
-      _reviewUpdates?.dispose();
-      _reviewUpdates = null;
-      return;
-    }
-    _reviewUpdates ??= TaskDetailUpdates(widget.client, widget.taskId, (fresh) {
+    // The line follows its task, also one that finished and reopens.
+    if (t == null) return;
+    _updates ??= TaskDetailUpdates(widget.client, widget.taskId, (fresh) {
       _TaskCardCache.put(context, widget.taskId, fresh);
       _apply(fresh);
     });
@@ -902,7 +874,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
 
   @override
   void dispose() {
-    _reviewUpdates?.dispose();
+    _updates?.dispose();
     super.dispose();
   }
 
@@ -1012,7 +984,7 @@ class _TaskThreadCardState extends State<_TaskThreadCard> {
         ? widget.event.body.trim()
         : ((task.currentStep ?? '').trim().isNotEmpty
             ? task.currentStep!.trim()
-            : task.description.trim());
+            : taskBrief(task));
     final inReview = task.status == TaskStatus.inReview;
     final showFooter = inReview || _error != null;
     void open() => openTaskDetail(context, widget.client, widget.taskId);
@@ -1779,7 +1751,7 @@ class TaskResultCard extends StatelessWidget {
         : (fallback.isNotEmpty ? firstWords(fallback) : 'Task result');
     final summary = _s('summary');
     final taskId =
-        _s('task_id').isNotEmpty ? _s('task_id') : (_eventTaskId(event) ?? '');
+        _s('task_id').isNotEmpty ? _s('task_id') : (eventTaskId(event) ?? '');
     final sessionId = _s('session_id');
     final status = _s('status').replaceAll('_', ' ').toLowerCase();
     return TaskGoCard(

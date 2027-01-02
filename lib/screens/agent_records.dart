@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'tasks/task_common.dart' show openTaskDetail;
+import 'tasks/tasks_panel.dart' show TasksPanel;
 import 'mobile_home/agent_work_phone.dart';
 import 'package:flutter/material.dart';
 
@@ -9,11 +11,8 @@ import '../clock.dart';
 import '../swr.dart';
 import '../crew_widgets.dart';
 import '../desk/desk_lines.dart' show DeskAct, DeskLineNote;
-import '../desk/panels/board_groups.dart';
 import '../desk/panels/panel_parts.dart';
 import '../desk/panels/record_entry.dart';
-import '../desk/reader/reader_header.dart' show ReaderIconButton;
-import '../desk_tokens.dart';
 import '../media_views.dart' show DaemonScope;
 import '../models.dart';
 import '../motion_routes.dart';
@@ -87,32 +86,20 @@ String _plain(String text) => text
 String _paragraphs(String text) =>
     text.split('\n').map(_plain).where((l) => l.isNotEmpty).join('\n');
 
-String _folder(String path) {
-  final parts = path.split('/').where((p) => p.isNotEmpty).toList();
-  return parts.length <= 2
-      ? parts.join('/')
-      : parts.sublist(parts.length - 2).join('/');
-}
-
 void _presentRecords(BuildContext host, String title, String agentName,
         Widget Function() view) =>
     openAgentRecordsPage(host, title, agentName, view);
 
-/// Inbox or board as its own page. On a phone it stacks on whatever opened
+/// A records view as its own page. On a phone it stacks on whatever opened
 /// it, so back returns there.
 void openAgentRecordsPage(
     BuildContext host, String title, String agentName, Widget Function() view) {
   if (kMobile) {
     final v = view();
-    final (c, id, n, tab) = switch (v) {
-      AgentInboxView() => (v.client, v.agentId, v.agentName, 0),
-      AgentBoardView() => (v.client, v.agentId, v.agentName, 1),
-      _ => (null, '', '', 0),
-    };
-    if (c != null) {
+    if (v is AgentInboxView) {
       Navigator.of(host, rootNavigator: true).push<void>(AppPageRoute<void>(
           builder: (_) => AgentWorkPage(
-              client: c, agentId: id, agentName: n, initialTab: tab)));
+              client: v.client, agentId: v.agentId, agentName: v.agentName)));
       return;
     }
     Navigator.of(host, rootNavigator: true).push<void>(AppPageRoute<void>(
@@ -149,34 +136,40 @@ const agentInboxFilters = [
   ('Task rooms', 'room'),
 ];
 
-const agentBoardFilters = [
-  ('All', null),
-  ('By task', 'by-task'),
-  ('By folder', 'by-folder'),
-  ('Waiting', 'waiting'),
-  ('Dispatched', 'dispatched'),
-  ('Reported', 'reported'),
-  ('Progress', 'progress'),
-  ('Notes', 'noted'),
-];
-
-/// The inbox or board body, to sit inside another screen. With [filterChips]
-/// off the host picks the filter and passes it as [filter].
+/// The inbox body, to sit inside another screen. With [filterChips] off the
+/// host picks the filter and passes it as [filter].
 Widget agentRecordsBody(DaemonClient client, String agentId, String agentName,
-        {required bool board, String? filter, bool filterChips = true}) =>
-    board
-        ? AgentBoardView(
+        {String? filter, bool filterChips = true}) =>
+    AgentInboxView(
+        client: client,
+        agentId: agentId,
+        agentName: agentName,
+        filter: filter,
+        filterChips: filterChips);
+
+/// The agent's tasks, as its own page.
+void openAgentTasks(BuildContext host, DaemonClient client, String agentId,
+    String agentName) {
+  if (kMobile) {
+    Navigator.of(host, rootNavigator: true).push<void>(AppPageRoute<void>(
+        builder: (_) => AgentWorkPage(
             client: client,
             agentId: agentId,
             agentName: agentName,
-            filter: filter,
-            filterChips: filterChips)
-        : AgentInboxView(
-            client: client,
-            agentId: agentId,
-            agentName: agentName,
-            filter: filter,
-            filterChips: filterChips);
+            initialTab: 1)));
+    return;
+  }
+  _presentRecords(
+      host,
+      'Tasks',
+      agentName,
+      () => Builder(
+          builder: (page) => TasksPanel(
+              client: client,
+              agentIds: {agentId},
+              phoneHeader: false,
+              onOpenTask: (t) => openTaskDetail(page, client, t.id))));
+}
 
 void openAgentDesk(BuildContext context, DaemonClient client, String agentId,
         String agentName, {String? sessionId, String? title}) =>
@@ -522,14 +515,11 @@ class AgentActionsState extends State<AgentActions> {
               () => AgentInboxView(
                   client: client, agentId: id, agentName: name))),
       _WorkTile(
-          icon: 'columns-3',
-          label: 'Board',
+          icon: 'task',
+          label: 'Tasks',
           sub: plural(open, 'open', 'open'),
-          onTap: () => _openRecords(
-              'board',
-              'Board',
-              () => AgentBoardView(
-                  client: client, agentId: id, agentName: name))),
+          onTap: () => _run(
+              (host) => openAgentTasks(host, client, id, name), 'tasks')),
       _WorkTile(
           icon: 'message-circle',
           label: 'Desk',
@@ -689,12 +679,9 @@ class AgentActionsState extends State<AgentActions> {
                     () => AgentInboxView(
                         client: client, agentId: id, agentName: name))),
           if (!inShell)
-            _row('kanban', 'Board', 'What it dispatched, reported and noted',
-                onTap: () => _openRecords(
-                    'board',
-                    'Board',
-                    () => AgentBoardView(
-                        client: client, agentId: id, agentName: name))),
+            _row('task', 'Tasks', 'What it is working on and has done',
+                onTap: () => _run(
+                    (host) => openAgentTasks(host, client, id, name), 'tasks')),
           _row(
               'chat', 'Desk session', 'The conversation where its mail arrives',
               onTap: () => _run(
@@ -856,32 +843,16 @@ class _RecordList<T> extends StatefulWidget {
     required this.empty,
     required this.client,
     required this.liveOn,
-    this.groupedFilters = const {},
     this.filter,
     this.filterChips = true,
-    this.card = false,
-    this.moreFilters = const [],
-    this.deskRows,
   });
-
-  /// Desktop: the filters behind the filter button.
-  final List<(String, String?)> moreFilters;
-
-  /// Desktop: the loaded entries as panel rows, when neighbours can merge.
-  final List<Widget> Function(List<T> items)? deskRows;
 
   final String? filter;
   final bool filterChips;
 
-  /// Rows in one grouped card, with the first three filters as a segmented
-  /// control and the rest as outlined pills.
-  final bool card;
   final DaemonClient client;
   final SwrTrigger liveOn;
 
-  /// Filters whose rows stand for groups: a group's newest row changes, so a
-  /// poll replaces the list rather than prepending to it.
-  final Set<String> groupedFilters;
   final String hint;
   final List<(String, String?)> filters;
   final _Load<T> load;
@@ -983,12 +954,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
       final fresh = page.where((e) => widget.idOf(e) > newest).toList();
       if (fresh.isEmpty) return;
       setState(() {
-        if (widget.groupedFilters.contains(_filter)) {
-          _items = page;
-          _more = page.length >= _pageSize;
-        } else {
-          _items = [...fresh, ..._items];
-        }
+        _items = [...fresh, ..._items];
       });
     } catch (_) {
       // The next poll or a pull retries; a blip shouldn't replace the list.
@@ -1065,8 +1031,7 @@ class _RecordListState<T> extends State<_RecordList<T>> {
           onChanged: _searchChanged,
         ),
       ),
-      if (widget.filterChips && widget.card) _cardFilters(),
-      if (widget.filterChips && !widget.card)
+      if (widget.filterChips)
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.fromLTRB(_gutter, 0, _gutter, S.s6),
@@ -1084,7 +1049,6 @@ class _RecordListState<T> extends State<_RecordList<T>> {
   }
 
   Widget _desktop() {
-    final more = widget.moreFilters.where((f) => f.$2 == _filter).firstOrNull;
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -1113,18 +1077,6 @@ class _RecordListState<T> extends State<_RecordList<T>> {
                           label: label,
                           selected: value == _filter,
                           onTap: () => _pickFilter(value)),
-                    if (more != null)
-                      DeskPanelFilter(
-                          label: more.$1,
-                          selected: true,
-                          onTap: () => _pickFilter(null)),
-                    if (widget.moreFilters.isNotEmpty)
-                      Builder(
-                        builder: (anchor) => ReaderIconButton('filter',
-                            size: 30,
-                            tooltip: 'More filters',
-                            onTap: () => _pickMore(anchor)),
-                      ),
                   ],
                 ),
               ),
@@ -1135,82 +1087,12 @@ class _RecordListState<T> extends State<_RecordList<T>> {
     );
   }
 
-  Future<void> _pickMore(BuildContext anchor) async {
-    final pick = await showAppMenu<String>(anchor,
-        anchor: anchor,
-        items: [
-          for (final (label, value) in widget.moreFilters)
-            appMenuRow<String>(
-                value: value!,
-                icon: 'filter',
-                label: label,
-                selected: value == _filter),
-        ]);
-    if (pick != null && mounted) _pickFilter(pick);
-  }
-
-  List<Widget> _deskList() =>
-      widget.deskRows?.call(_items) ??
-      [
+  List<Widget> _deskList() => [
         for (final (i, item) in _items.indexed) ...[
           if (i > 0) const DeskRecordDivider(),
           widget.row(item),
         ],
       ];
-
-  Widget _cardFilters() {
-    final segs = widget.filters.take(3).toList();
-    final pills = widget.filters.skip(3).toList();
-    return Padding(
-      padding: EdgeInsets.fromLTRB(_gutter, 0, _gutter, S.s8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: _SegBar(
-            labels: [for (final (l, _) in segs) l],
-            selected: segs.indexWhere((f) => f.$2 == _filter),
-            onTap: (i) => _pickFilter(segs[i].$2),
-          ),
-        ),
-        SizedBox(height: S.of(10)),
-        Wrap(spacing: S.s6, runSpacing: S.s6, children: [
-          for (final (label, value) in pills)
-            _PillChip(
-              label: label,
-              selected: value == _filter,
-              onTap: () => _pickFilter(value == _filter ? null : value),
-            ),
-        ]),
-      ]),
-    );
-  }
-
-  Widget _cardRows(List<Object> rows) {
-    final entries = [
-      for (final r in rows)
-        if (r is! String) r as T
-    ];
-    return Padding(
-      padding: EdgeInsets.fromLTRB(_gutter, 0, _gutter, 0),
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: AppColors.surface1,
-          borderRadius: BorderRadius.circular(R.lg),
-          border: Border.all(color: AppColors.line),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(children: [
-            for (var i = 0; i < entries.length; i++) ...[
-              if (i > 0) Container(height: 1, color: AppColors.line),
-              widget.row(entries[i]),
-            ],
-          ]),
-        ),
-      ),
-    );
-  }
 
   Widget _list() {
     if (_loading) {
@@ -1274,10 +1156,9 @@ class _RecordListState<T> extends State<_RecordList<T>> {
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.only(bottom: S.s32),
-        itemCount: (widget.card ? 1 : rows.length) + (_more ? 1 : 0),
+        itemCount: rows.length + (_more ? 1 : 0),
         itemBuilder: (context, i) {
-          if (widget.card && i == 0) return _cardRows(rows);
-          if (i == (widget.card ? 1 : rows.length)) {
+          if (i == rows.length) {
             return Padding(
               padding: EdgeInsets.all(S.s16),
               child: Center(
@@ -1331,86 +1212,6 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-/// The segmented control of the mockup: a rounded track with the chosen
-/// segment raised.
-class _SegBar extends StatelessWidget {
-  const _SegBar(
-      {required this.labels, required this.selected, required this.onTap});
-
-  final List<String> labels;
-  final int selected;
-  final ValueChanged<int> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final h = 32.0;
-    final radius = BorderRadius.circular(R.md);
-    return Container(
-      padding: EdgeInsets.all(S.of(3)),
-      decoration: BoxDecoration(
-        color: AppColors.surface1,
-        borderRadius: BorderRadius.circular(R.lg),
-        border: Border.all(color: AppColors.line),
-      ),
-      child: Row(children: [
-        for (var i = 0; i < labels.length; i++)
-          Expanded(
-            child: Material(
-              color: i == selected ? AppColors.surface3 : Colors.transparent,
-              borderRadius: radius,
-              child: InkWell(
-                borderRadius: radius,
-                onTap: () => onTap(i),
-                child: SizedBox(
-                  height: h,
-                  child: Center(
-                    child: Text(labels[i],
-                        maxLines: 1,
-                        style: sans(13,
-                            weight: i == selected ? W.label : W.body,
-                            color:
-                                i == selected ? AppColors.fg1 : AppColors.fg3)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ]),
-    );
-  }
-}
-
-class _PillChip extends StatelessWidget {
-  const _PillChip(
-      {required this.label, required this.selected, required this.onTap});
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        color: selected ? AppColors.surface3 : AppColors.surface1,
-        shape: StadiumBorder(
-            side: BorderSide(
-                color: selected ? AppColors.accent : AppColors.line)),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: onTap,
-          child: Container(
-            height: 30,
-            padding: EdgeInsets.symmetric(horizontal: S.of(10)),
-            child: Center(
-              widthFactor: 1,
-              child: Text(label,
-                  style: sans(12,
-                      color: selected ? AppColors.fg1 : AppColors.fg2)),
-            ),
-          ),
-        ),
-      );
-}
-
 class _DayHeading extends StatelessWidget {
   const _DayHeading(this.label, {required this.first});
 
@@ -1456,19 +1257,16 @@ class _Notice extends StatelessWidget {
 }
 
 class _StateTag extends StatelessWidget {
-  const _StateTag(this.label, this.color, {this.neutral = false});
+  const _StateTag(this.label, this.color);
 
   final String label;
   final Color color;
-
-  /// A raised-surface background instead of the colour's 13% tint.
-  final bool neutral;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.symmetric(horizontal: S.s6, vertical: S.s2),
         decoration: BoxDecoration(
-          color: neutral ? AppColors.surface3 : color.withValues(alpha: 0.13),
+          color: color.withValues(alpha: 0.13),
           borderRadius: BorderRadius.circular(R.xs),
         ),
         child: Text(label,
@@ -1541,50 +1339,6 @@ class _RecordRow extends StatelessWidget {
               ),
           ]),
         ),
-      ),
-    );
-  }
-}
-
-/// One board row: a lead (kind pill or group title), the text, and its time.
-class _BoardRow extends StatelessWidget {
-  const _BoardRow({
-    required this.lead,
-    required this.child,
-    required this.time,
-    required this.onTap,
-  });
-
-  final Widget lead;
-  final Widget child;
-  final String time;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = _time(time);
-    final grouped = lead is Row;
-    return InkWell(
-      onTap: onTap,
-      hoverColor: AppColors.tint3,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: S.of(12), vertical: S.of(10)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (!grouped) ...[lead, SizedBox(width: S.of(10))],
-          Expanded(
-            child: grouped
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [lead, SizedBox(height: S.s2), child])
-                : child,
-          ),
-          if (t != null) ...[
-            SizedBox(width: S.of(10)),
-            Text(_short(t),
-                style: TS.meta(AppColors.fg3).copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()])),
-          ],
-        ]),
       ),
     );
   }
@@ -1929,389 +1683,4 @@ class _AgentInboxViewState extends State<AgentInboxView> {
       empty: 'Nothing has reached ${widget.agentName} yet.',
     );
   }
-}
-
-/// An agent's work log: what it dispatched, what came back, its notes and the
-/// progress its sessions reported.
-class AgentBoardView extends StatefulWidget {
-  const AgentBoardView(
-      {super.key,
-      required this.client,
-      required this.agentId,
-      required this.agentName,
-      this.filter,
-      this.filterChips = true});
-
-  final String? filter;
-  final bool filterChips;
-  final DaemonClient client;
-  final String agentId;
-  final String agentName;
-
-  @override
-  State<AgentBoardView> createState() => _AgentBoardViewState();
-}
-
-class _AgentBoardViewState extends State<AgentBoardView> {
-  Set<String> _awaiting = const {};
-  final Map<String, BoardEntry> _reports = {};
-  bool _groupedByFolder = false;
-
-  Future<List<BoardEntry>> _load(
-      {int? before, String? query, String? filter}) async {
-    _groupedByFolder = filter == 'by-folder';
-    _groupedView = filter == 'by-folder' || filter == 'by-task';
-    final group = switch (filter) {
-      'by-task' => 'task',
-      'by-folder' => 'folder',
-      _ => null,
-    };
-    final page = await widget.client.agentBoardPage(
-      widget.agentId,
-      before: before,
-      contains: query,
-      kind: filter == 'waiting' || group != null ? null : filter,
-      outstanding: filter == 'waiting',
-      limit: _pageSize,
-      group: group,
-    );
-    if (mounted) {
-      setState(() {
-        _awaiting = page.awaiting.toSet();
-        for (final e in page.entries) {
-          final id = e.correlationId;
-          if (e.kind == 'reported' && id != null) _reports[id] = e;
-        }
-      });
-    }
-    return page.entries;
-  }
-
-  (String, String, Color, bool) _look(BoardEntry e) => switch (e.kind) {
-        'dispatched' => ('send', 'Dispatched', AppColors.fg2, true),
-        'reported' => ('check-circle', 'Reported', AppColors.fg2, false),
-        'progress' => (
-            'activity',
-            boardEntryAutomatic(e) ? 'Progress, automatic' : 'Progress',
-            AppColors.accent,
-            false
-          ),
-        'noted' => ('file-text', 'Noted', AppColors.fg2, true),
-        _ => ('file-text', e.kind, AppColors.fg2, true),
-      };
-
-  /// The summary without what the row already says: the automatic prefix, and
-  /// the task id that dispatch and report rows lead with.
-  String _summary(BoardEntry e) {
-    var text = boardEntryAutomatic(e)
-        ? e.summary.substring(kAutomaticEntry.length)
-        : e.summary;
-    final id = e.correlationId;
-    if (id != null && text.startsWith(id)) {
-      text =
-          text.substring(id.length).replaceFirst(RegExp(r'^\s*[—:-]\s*'), '');
-      if (text.isNotEmpty) text = text[0].toUpperCase() + text.substring(1);
-    }
-    return text;
-  }
-
-  bool _waiting(BoardEntry e) =>
-      e.kind == 'dispatched' && _awaiting.contains(e.correlationId);
-
-  void _open(BoardEntry e) {
-    final look = _look(e);
-    final session = e.sessionId;
-    final folder = e.workspace;
-    final report = e.kind == 'dispatched' ? _reports[e.correlationId] : null;
-    _showRecord(
-      context,
-      title: look.$2,
-      meta: [
-        _fullTime(e.createdAt),
-        if (folder != null) _folder(folder),
-      ].join(' · '),
-      text: _summary(e),
-      extra: [
-        if (report != null) ...[
-          SizedBox(height: S.s16),
-          Text('Reported back, ${_fullTime(report.createdAt)}',
-              style: sans(_meta, weight: W.label, color: AppColors.fg2)),
-          SizedBox(height: S.s4),
-          CardMarkdownBody(body: report.summary),
-        ],
-        if (_waiting(e)) ...[
-          SizedBox(height: S.s12),
-          Text('No report has come back yet.',
-              style: sans(_body, color: AppColors.busy)),
-        ],
-      ],
-      actions: [
-        if (session != null)
-          (
-            'Open session',
-            () =>
-                _openSession(context, widget.client, session, widget.agentName)
-          ),
-      ],
-    );
-  }
-
-  void _openGroup(BoardEntry e, {required bool byFolder}) {
-    final folder = e.folder ?? e.workspace;
-    final task = e.correlationId;
-    final Future<List<BoardEntry>>? rows = byFolder
-        ? (folder == null
-            ? null
-            : widget.client
-                .agentBoardPage(widget.agentId, workspace: folder, limit: 100)
-                .then((p) => p.entries))
-        : (task == null
-            ? null
-            : widget.client
-                .agentBoardPage(widget.agentId, correlationId: task, limit: 100)
-                .then((p) => p.entries));
-    if (rows == null) {
-      _open(e);
-      return;
-    }
-    _showRecord(
-      context,
-      title: byFolder ? _folder(folder!) : (e.taskTitle ?? 'Task'),
-      meta: '${e.groupCount} entries'
-          '${e.taskStatus == null ? '' : ' · ${e.taskStatus!.replaceAll('_', ' ')}'}',
-      text: '',
-      extra: [
-        FutureBuilder<List<BoardEntry>>(
-          future: rows,
-          builder: (context, snap) {
-            final data = snap.data;
-            if (data == null) {
-              return Text(
-                  snap.hasError ? 'Could not load this log.' : 'Loading',
-                  style: sans(_body, color: AppColors.fg3));
-            }
-            return BoardLog(entries: data);
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _groupRow(BoardEntry e, {required bool byFolder}) {
-    final folder = e.folder ?? e.workspace;
-    final String title = byFolder
-        ? (folder == null ? 'No folder' : _folder(folder))
-        : (e.taskTitle ??
-            (e.correlationId == null ? 'Not on a task' : 'Earlier work'));
-    final status = e.taskStatus?.replaceAll('_', ' ');
-    final count = e.groupCount ?? 1;
-    if (!kMobile) {
-      final t = _time(e.createdAt);
-      return DeskRecordEntry(
-          kind: title,
-          tag: [
-            '$count ${count == 1 ? 'entry' : 'entries'}',
-            if (!byFolder && status != null) status,
-          ].join(', '),
-          time: t == null ? '' : _short(t),
-          text: _paragraphs(_summary(e)),
-          onTap: () => _openGroup(e, byFolder: byFolder));
-    }
-    return _BoardRow(
-      time: e.createdAt,
-      onTap: () => _openGroup(e, byFolder: byFolder),
-      lead: Row(mainAxisSize: MainAxisSize.min, children: [
-        AppIcon(byFolder ? 'folder' : 'file-text',
-            size: kMobile ? 15 : 13, color: AppColors.fg2),
-        SizedBox(width: S.s6),
-        Flexible(
-          child: Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: sans(_body, weight: W.label, color: AppColors.fg1)),
-        ),
-        SizedBox(width: S.s8),
-        Text(
-            [
-              '$count',
-              if (!byFolder && status != null) status,
-            ].join(' · '),
-            maxLines: 1,
-            style: sans(_meta, color: AppColors.fg3)),
-      ]),
-      child: Text(_plain(_summary(e)),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: sans(_body, color: AppColors.fg2, height: 1.4)),
-    );
-  }
-
-  Widget _row(BoardEntry e) {
-    if (e.groupCount != null) {
-      return _groupRow(e, byFolder: _groupedByFolder);
-    }
-    final look = _look(e);
-    final folder = e.workspace;
-    if (!kMobile) {
-      final t = _time(e.createdAt);
-      return DeskRecordEntry(
-          kind: e.kind == 'noted' ? 'Note' : look.$2.split(',').first,
-          time: t == null ? '' : _short(t),
-          text: _paragraphs(_summary(e)),
-          note: [
-            if (_waiting(e)) 'Waiting for a report',
-            if (folder != null) _folder(folder),
-          ].join(', '),
-          onTap: () => _open(e));
-    }
-    return _BoardRow(
-      time: e.createdAt,
-      onTap: () => _open(e),
-      lead: _StateTag(look.$2, look.$3, neutral: look.$4),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_plain(_summary(e)),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: sans(_body, color: AppColors.fg1, height: 1.4)),
-        if (folder != null)
-          Padding(
-            padding: EdgeInsets.only(top: S.s2),
-            child: Text(_folder(folder),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: sans(_meta, color: AppColors.fg3)),
-          ),
-        if (_waiting(e))
-          Padding(
-            padding: EdgeInsets.only(top: S.of(5)),
-            child: _WaitingTag(),
-          ),
-      ]),
-    );
-  }
-
-  static const _inline = {null, 'waiting', 'reported', 'noted'};
-
-  static final _shownFilters = [
-    for (final f in agentBoardFilters)
-      if (_inline.contains(f.$2)) f
-  ];
-  static final _otherFilters = [
-    for (final f in agentBoardFilters)
-      if (!_inline.contains(f.$2)) f
-  ];
-
-  /// Entries of the runs of automatic updates the user has opened.
-  final _openRuns = <int>{};
-  bool _groupedView = false;
-
-  List<Widget> _deskRows(List<BoardEntry> items) {
-    final out = <Widget>[];
-    for (final run in boardRuns(items)) {
-      if (out.isNotEmpty) out.add(const DeskRecordDivider());
-      if (!boardEntryAutomatic(run.first)) {
-        out.add(_row(run.first));
-        continue;
-      }
-      final open = run.any((e) => _openRuns.contains(e.id));
-      out.add(DeskPanelRow(
-          key: ValueKey('automatic-${run.last.id}'),
-          label: automaticUpdates(run.length),
-          labelStyle: panelNote(size: 13.5),
-          trailing:
-              DisclosureChevron(open: open, size: 14, color: Desk.readerIcon),
-          onTap: () => setState(() {
-                final ids = [for (final e in run) e.id];
-                open ? _openRuns.removeAll(ids) : _openRuns.addAll(ids);
-              })));
-      if (!open) continue;
-      for (final e in run) {
-        out
-          ..add(const DeskRecordDivider())
-          ..add(_row(e));
-      }
-    }
-    return out;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return _RecordList<BoardEntry>(
-      client: widget.client,
-      liveOn: (e) => e['kind'] == 'agent_board' && e['agent'] == widget.agentId,
-      hint: "Search ${widget.agentName}'s work",
-      groupedFilters: const {'by-task', 'by-folder'},
-      filters: kMobile ? agentBoardFilters : _shownFilters,
-      moreFilters: kMobile ? const [] : _otherFilters,
-      deskRows: _groupedView ? null : _deskRows,
-      card: true,
-      filter: widget.filter,
-      filterChips: widget.filterChips,
-      load: _load,
-      idOf: (e) => e.id,
-      timeOf: (e) => e.createdAt,
-      row: _row,
-      empty: 'No work recorded for ${widget.agentName} yet.',
-    );
-  }
-}
-
-/// A running log, newest first. Automatic entries only show when nothing was
-/// written, since they say little beside what the agent recorded itself.
-class BoardLog extends StatelessWidget {
-  const BoardLog({super.key, required this.entries, this.showAgent = false});
-
-  final List<BoardEntry> entries;
-  final bool showAgent;
-
-  String _text(BoardEntry e) {
-    var text = boardEntryAutomatic(e)
-        ? e.summary.substring(kAutomaticEntry.length)
-        : e.summary;
-    final id = e.correlationId;
-    if (id != null && text.startsWith(id)) {
-      text =
-          text.substring(id.length).replaceFirst(RegExp(r'^\s*[—:-]\s*'), '');
-      if (text.isNotEmpty) text = text[0].toUpperCase() + text.substring(1);
-    }
-    return text.replaceAllMapped(
-        RegExp(r'\n(Why|Learned): '), (m) => '\n\n**${m[1]}:** ');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final written = entries.where((e) => !boardEntryAutomatic(e)).toList();
-    final rows = written.isEmpty ? entries : written;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final e in rows)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: S.s6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                    [
-                      _fullTime(e.createdAt),
-                      if (showAgent) e.agentId,
-                      if (e.kind != 'progress') e.kind,
-                    ].join(' · '),
-                    style: sans(_meta, color: AppColors.fg3)),
-                SizedBox(height: S.s2),
-                CardMarkdownBody(body: _text(e)),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _WaitingTag extends StatelessWidget {
-  const _WaitingTag();
-
-  @override
-  Widget build(BuildContext context) =>
-      _StateTag('Waiting for report', AppColors.busy);
 }

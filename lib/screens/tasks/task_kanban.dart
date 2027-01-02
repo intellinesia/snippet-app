@@ -18,6 +18,7 @@ import 'task_list.dart' show TaskLoadMore;
 import 'task_rows.dart' show TaskStatusIcon;
 import '../../tap_detector.dart';
 import '../../fill_decoration.dart';
+import 'task_sheet_parts.dart' show taskBrief;
 
 /// Desktop task board: four status columns with filter chips and drag/drop.
 ///
@@ -485,7 +486,7 @@ class _TaskKanbanState extends State<TaskKanban> {
     if (note != null && note.isNotEmpty) return note;
     final step = task.currentStep?.trim();
     if (step != null && step.isNotEmpty) return step;
-    final desc = task.description.trim();
+    final desc = taskBrief(task);
     if (desc.isEmpty) return '';
     return desc.split('\n').first.trim();
   }

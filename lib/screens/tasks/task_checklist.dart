@@ -4,13 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../api.dart';
 import '../../chat/brief_disclosure.dart' show QuietPillButton;
+import '../../desk/desk_status_row.dart' show DeskStatusInk;
 import '../../models.dart';
 import '../../plain_error.dart';
 import '../../platform.dart';
 import '../../swr.dart';
 import '../../theme.dart';
-import '../../widgets.dart' show AppIcon;
-import 'task_rows.dart' show TaskStatusIcon;
 import 'task_sheet_parts.dart' show taskWhen;
 
 /// Subscribe before the initial detail GET so a desk edit during screen load
@@ -25,6 +24,9 @@ class TaskDetailUpdates {
         if (event is! Map ||
             !const {
               'task.checklist_updated',
+              'task.progress',
+              'task.state_updated',
+              'task.updated',
               'task.reported',
               'task.in_review',
               'task.report_superseded',
@@ -110,15 +112,15 @@ class TaskDetailUpdates {
   }
 }
 
-/// A read-only view, never an alternative way to check off session work.
+/// The steps as a timeline, the same on the phone and the desktop: one line
+/// down the side in the order they were written, each step with its state on
+/// it and the one under way standing out. A read-only view, never an
+/// alternative way to check off session work.
 class TaskChecklistSection extends StatefulWidget {
-  const TaskChecklistSection(this.task,
-      {this.compact = false, this.foldEarlier = false, super.key});
-  final bool compact;
+  const TaskChecklistSection(this.task, {this.compact = false, super.key});
 
-  /// Folds the finished steps before the first open one into one
-  /// "N earlier steps" row (the desktop task page).
-  final bool foldEarlier;
+  /// In a chat card: a long list shows its first steps until asked for more.
+  final bool compact;
   final TaskItem task;
 
   @override
@@ -128,7 +130,9 @@ class TaskChecklistSection extends StatefulWidget {
 class _TaskChecklistSectionState extends State<TaskChecklistSection> {
   bool _history = false;
   bool _showAll = false;
-  bool _earlier = false;
+
+  double get _textSize => kMobile ? 15 : 14;
+  double get _small => kMobile ? 13 : 12.5;
 
   @override
   Widget build(BuildContext context) {
@@ -140,18 +144,7 @@ class _TaskChecklistSectionState extends State<TaskChecklistSection> {
         ? 'No remaining items'
         : '${contract.doneCount} of ${current.length} done';
     final folded = widget.compact && current.length > 3;
-    var visible = folded && !_showAll ? current.take(2) : current;
-    var lead = 0;
-    if (widget.foldEarlier) {
-      while (lead < current.length &&
-          current[lead].status == ChecklistStatus.done) {
-        lead++;
-      }
-      // Fold only when it saves room; an all-done list keeps its last step.
-      if (lead == current.length) lead -= 1;
-      if (lead < 2) lead = 0;
-      if (lead > 0 && !_earlier) visible = current.skip(lead);
-    }
+    final visible = folded && !_showAll ? current.sublist(0, 2) : current;
     final hold = widget.task.status == TaskStatus.inReview ||
             (current.isNotEmpty && contract.doneCount == current.length)
         ? widget.task.checklistCompletionHold
@@ -182,9 +175,11 @@ class _TaskChecklistSectionState extends State<TaskChecklistSection> {
               child: Text(hold,
                   style: sans(kMobile ? 14 : 12.5, color: AppColors.fg2)),
             ),
-          const SizedBox(height: 6),
-          if (lead > 0) _earlierRow(lead),
-          for (final item in visible) _row(item),
+          const SizedBox(height: 10),
+          for (final (i, item) in visible.indexed)
+            _step(item,
+                before: i == 0 ? null : visible[i - 1],
+                last: i == visible.length - 1),
           if (folded)
             Semantics(
               expanded: _showAll,
@@ -210,79 +205,158 @@ class _TaskChecklistSectionState extends State<TaskChecklistSection> {
               ),
             ),
           if (_history)
-            for (final item in removed) _row(item),
+            for (final (i, item) in removed.indexed)
+              _step(item,
+                  before: i == 0 ? null : removed[i - 1],
+                  last: i == removed.length - 1),
         ],
       ),
     );
   }
 
-  Widget _earlierRow(int n) => Semantics(
-        button: true,
-        expanded: _earlier,
-        child: InkWell(
-          key: const ValueKey('checklist-earlier'),
-          borderRadius: BorderRadius.circular(R.of(6)),
-          onTap: () => setState(() => _earlier = !_earlier),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(children: [
-              SizedBox(
-                width: 14,
-                child: AnimatedRotation(
-                  turns: _earlier ? 0.25 : 0,
-                  duration: Motion.quick,
-                  child:
-                      AppIcon('chevron-right', size: 12, color: AppColors.fg3),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Text(_earlier ? 'Hide earlier steps' : '$n earlier steps',
-                  style: sans(13.5, color: AppColors.fg2)),
-            ]),
-          ),
-        ),
-      );
-
-  Widget _row(TaskChecklistItem item) {
-    final mark = item.removed
-        ? TaskStatus.cancelled
-        : switch (item.status) {
-            ChecklistStatus.pending ||
-            ChecklistStatus.unknown =>
-              TaskStatus.todo,
-            ChecklistStatus.inProgress => TaskStatus.inProgress,
-            ChecklistStatus.blocked => TaskStatus.blocked,
-            ChecklistStatus.done => TaskStatus.done,
-          };
-    final when = item.updatedAt == null ? '' : taskWhen(item.updatedAt!);
+  Widget _step(TaskChecklistItem item,
+      {required TaskChecklistItem? before, required bool last}) {
+    final mark = _StepMark.of(item);
+    final started = !item.removed &&
+        item.status != ChecklistStatus.pending &&
+        item.status != ChecklistStatus.unknown;
+    final when =
+        started && item.updatedAt != null ? taskWhen(item.updatedAt!) : '';
+    final now = mark == _StepMark.working || mark == _StepMark.blocked;
+    final done = mark == _StepMark.done;
+    final line = MediaQuery.textScalerOf(context).scale(_textSize) * 1.4;
     return MergeSemantics(
       key: ValueKey(item.id),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: ExcludeSemantics(child: TaskStatusIcon(mark, size: 14)),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(item.text,
-                  style: sans(kMobile ? 15 : 14, color: AppColors.fg1)),
-              Text(
-                  [
-                    item.removed ? 'Removed' : item.status.label,
-                    if (when.isNotEmpty) 'Updated $when',
-                  ].join(' · '),
-                  style: sans(kMobile ? 13 : 12, color: AppColors.fg2)),
-              if (item.note case final note?)
-                Text(note,
-                    style: sans(kMobile ? 14 : 13, color: AppColors.fg2)),
-            ]),
-          ),
-        ]),
+      child: CustomPaint(
+        painter: _StepPainter(mark,
+            centre: line / 2,
+            up: before == null
+                ? null
+                : _StepMark.of(before) == _StepMark.done && (done || now),
+            down: last ? null : done),
+        child: Padding(
+          padding: EdgeInsets.only(left: 30, bottom: last ? 4 : 16),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(item.text,
+                style: sans(_textSize,
+                    height: 1.4,
+                    weight: now ? W.title : null,
+                    color: now || done ? AppColors.fg1 : AppColors.fg2)),
+            const SizedBox(height: 1),
+            Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: item.removed ? 'Removed' : item.status.label,
+                    style: now ? TextStyle(color: mark.ink) : null),
+                if (when.isNotEmpty) TextSpan(text: '  \u00b7  $when'),
+              ]),
+              style: sans(_small, height: 1.4, color: AppColors.fg3),
+            ),
+            if (item.note case final note?)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(note,
+                    style: sans(kMobile ? 14 : 13,
+                        height: 1.45, color: AppColors.fg2)),
+              ),
+          ]),
+        ),
       ),
     );
   }
+}
+
+enum _StepMark {
+  todo,
+  working,
+  blocked,
+  done,
+  removed;
+
+  static _StepMark of(TaskChecklistItem i) => i.removed
+      ? removed
+      : switch (i.status) {
+          ChecklistStatus.pending || ChecklistStatus.unknown => todo,
+          ChecklistStatus.inProgress => working,
+          ChecklistStatus.blocked => blocked,
+          ChecklistStatus.done => done,
+        };
+
+  Color get ink => switch (this) {
+        todo || removed => AppColors.fg3,
+        working => DeskStatusInk.working,
+        blocked => DeskStatusInk.blocked,
+        done => DeskStatusInk.done,
+      };
+}
+
+/// A step's mark and its share of the line. [up] and [down] are null where
+/// the line ends, and true where the work has already passed.
+class _StepPainter extends CustomPainter {
+  _StepPainter(this.mark, {required this.centre, this.up, this.down})
+      : ink = mark.ink,
+        rest = AppColors.fg3.withValues(alpha: 0.35),
+        ground = AppColors.surface1;
+  final _StepMark mark;
+  final double centre;
+  final bool? up, down;
+  final Color ink, rest, ground;
+
+  static const _x = 9.0, _r = 7.0, _gap = 4.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(_x, centre);
+    Paint stroke(Color color, double width) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round;
+    void run(bool? passed, double from, double to) {
+      if (passed == null || to <= from) return;
+      canvas.drawLine(
+          Offset(_x, from),
+          Offset(_x, to),
+          stroke(passed ? DeskStatusInk.done.withValues(alpha: 0.55) : rest, 1.5)
+            ..strokeCap = StrokeCap.butt);
+    }
+
+    run(up, 0, centre - _r - _gap);
+    run(down, centre + _r + _gap, size.height);
+    switch (mark) {
+      case _StepMark.todo:
+        canvas.drawCircle(c, _r - 1, stroke(ink, 1.5));
+      case _StepMark.working:
+        canvas.drawCircle(c, _r - 1, stroke(ink, 1.5));
+        canvas.drawCircle(c, 3, Paint()..color = ink);
+      case _StepMark.done:
+        canvas.drawCircle(c, _r, Paint()..color = ink);
+        canvas.drawPath(
+            Path()
+              ..moveTo(c.dx - 3, c.dy + 0.2)
+              ..lineTo(c.dx - 0.8, c.dy + 2.4)
+              ..lineTo(c.dx + 3.1, c.dy - 2.2),
+            stroke(ground, 1.6));
+      case _StepMark.blocked:
+        canvas.drawCircle(c, _r, Paint()..color = ink);
+        canvas.drawLine(c - const Offset(0, 3.2), c + const Offset(0, 0.6),
+            stroke(ground, 1.7));
+        canvas.drawCircle(
+            c + const Offset(0, 3.4), 1, Paint()..color = ground);
+      case _StepMark.removed:
+        canvas.drawCircle(c, _r - 1, stroke(ink, 1.5));
+        canvas.drawLine(
+            c - const Offset(2.6, 0), c + const Offset(2.6, 0), stroke(ink, 1.5));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StepPainter old) =>
+      old.mark != mark ||
+      old.centre != centre ||
+      old.up != up ||
+      old.down != down ||
+      old.ink != ink ||
+      old.ground != ground;
 }

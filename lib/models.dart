@@ -1687,60 +1687,29 @@ class CoordinationAgent {
   bool get isLead => kind == 'lead' || id == 'lead';
 }
 
-/// One row of an agent's coordination memory: what it dispatched, what came
-/// back, or what it concluded.
+/// One entry of a task's log: an update or report an agent wrote.
 class BoardEntry {
   final int id;
   final String agentId;
 
-  /// `dispatched`, `reported`, `noted` or `progress`.
+  /// `reported` or `progress`; older services also send `dispatched` and
+  /// `noted`.
   final String kind;
-  final String? sessionId;
-
-  /// The folder the row concerns, when it concerns one.
-  final String? workspace;
   final String summary;
 
-  /// Links a dispatch to its later report.
+  /// The task.
   final String? correlationId;
   final String createdAt;
-
-  /// The project the row belongs to, the same across its worktrees.
-  final String? folder;
-
-  /// Set on a grouped read: how many rows this group holds, and its task.
-  final int? groupCount;
-  final String? taskTitle;
-  final String? taskStatus;
 
   BoardEntry.fromJson(Map<String, dynamic> j)
       : id = (j['id'] as num?)?.toInt() ?? 0,
         agentId = j['agent_id'] as String? ?? '',
         kind = j['kind'] as String? ?? '',
-        sessionId = (j['session_id'] as String?)?.trim().isEmpty ?? true
-            ? null
-            : (j['session_id'] as String).trim(),
-        workspace = (j['workspace'] as String?)?.trim().isEmpty ?? true
-            ? null
-            : (j['workspace'] as String).trim(),
         summary = j['summary'] as String? ?? '',
         correlationId = (j['correlation_id'] as String?)?.trim().isEmpty ?? true
             ? null
             : (j['correlation_id'] as String).trim(),
-        createdAt = j['created_at'] as String? ?? '',
-        folder = (j['folder'] as String?)?.trim().isEmpty ?? true
-            ? null
-            : (j['folder'] as String).trim(),
-        groupCount = (j['group_count'] as num?)?.toInt(),
-        taskTitle = j['task_title'] as String?,
-        taskStatus = j['task_status'] as String?;
-}
-
-/// A page of an agent's board, and the dispatches still waiting for a report.
-class BoardPage {
-  final List<BoardEntry> entries;
-  final List<String> awaiting;
-  const BoardPage(this.entries, this.awaiting);
+        createdAt = j['created_at'] as String? ?? '';
 }
 
 /// Something that reached an agent: a task offer, a direct message, or a task
@@ -2410,14 +2379,13 @@ class TaskTurn {
 /// The desk defines the checklist; only the assigned session reports progress.
 enum ChecklistStatus {
   pending('Not started'),
-  inProgress('In progress'),
+  inProgress('Working'),
   blocked('Blocked'),
   done('Done'),
   unknown('Status unavailable');
 
-  const ChecklistStatus(this._label);
-  final String _label;
-  String get label => !kMobile && this == inProgress ? 'Working' : _label;
+  const ChecklistStatus(this.label);
+  final String label;
 
   static ChecklistStatus parse(Object? value) => switch (value) {
         'pending' => pending,

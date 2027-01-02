@@ -32,7 +32,7 @@ String _ago(String iso) {
   return '${m ~/ 1440}d';
 }
 
-/// Agent work and records (HM-08): Inbox and Board tabs.
+/// Agent work and records (HM-08): Inbox and Tasks tabs.
 class AgentWorkPage extends StatefulWidget {
   const AgentWorkPage(
       {super.key,
@@ -101,7 +101,7 @@ class _AgentWorkPageState extends State<AgentWorkPage> {
     ];
   }
 
-  List<Widget> _boardBody() {
+  List<Widget> _tasksBody() {
     final l = _tasks;
     if (l == null) return [const MkEmpty('Loading', mochi: false)];
     final cols = <(String, bool Function(TaskItem))>[
@@ -125,7 +125,7 @@ class _AgentWorkPageState extends State<AgentWorkPage> {
       out.add(MkGroup(header: '$label  ${items.length}', children: [
         for (final t in items)
           MkGroupRow(
-            key: const ValueKey('board-card'),
+            key: const ValueKey('task-card'),
             icon: 'list-checks',
             label: t.title,
             subtitle: widget.agentName,
@@ -148,13 +148,13 @@ class _AgentWorkPageState extends State<AgentWorkPage> {
           filters: MkFilterGroup<int>(
             selected: _tab,
             onSelect: (i) => setState(() => _tab = i),
-            options: const [MkFilter(0, 'Inbox'), MkFilter(1, 'Board')],
+            options: const [MkFilter(0, 'Inbox'), MkFilter(1, 'Tasks')],
           ),
           slivers: [
             SliverList(
                 delegate: SliverChildListDelegate([
               const SizedBox(height: 8),
-              ..._tab == 0 ? _inboxBody() : _boardBody(),
+              ..._tab == 0 ? _inboxBody() : _tasksBody(),
               const SizedBox(height: 24),
             ])),
           ],

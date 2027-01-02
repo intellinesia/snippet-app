@@ -2,8 +2,7 @@ part of '../../screens/tasks/task_detail_screen.dart';
 
 /// The width a full view needs before its side column stands beside the text.
 const double _kSideMin = 1092;
-const double _kSideWidth = 316;
-const double _kSideGap = 64;
+const double _kSideWidth = 320;
 
 String _capital(String s) =>
     s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
@@ -159,193 +158,139 @@ extension _DeskTaskView on _TaskDetailScreenState {
         listenable: DeskPrefs.instance,
         builder: (context, _) => LayoutBuilder(builder: (context, box) {
           final width = box.maxWidth;
-          final measure = DeskPrefs.instance.chatMeasure;
           // Large text would break words in the side column.
           final wide = _isFull &&
               width >= MediaQuery.textScalerOf(context).scale(_kSideMin);
-          final double main, left;
-          if (wide) {
-            main = math.min(measure, width - 48 - _kSideGap - _kSideWidth);
-            // 12 left of centre, where the design puts it.
-            left =
-                math.max(24, (width - main - _kSideGap - _kSideWidth - 12) / 2);
-          } else {
-            main = math.max(0, math.min(measure, width - 48));
-            left = (width - main) / 2;
-          }
-          final right = width - left - main;
-          final updates = _updates;
-          final page = OpenCards(
-              chat: t.id,
-              child: CustomScrollView(
-            controller: _scroll,
-            slivers: [
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(left, 32, right, 0),
-                sliver: SliverToBoxAdapter(
-                    child: _deskIntro(t, wide: wide, updates: updates)),
+          final talk = _deskTalk(t, wide: wide, height: box.maxHeight);
+          if (!wide) return talk;
+          return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: talk),
+            Container(width: 1, color: Desk.factsLine),
+            SizedBox(
+              width: _kSideWidth,
+              child: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _deskDetails(t, brief: false)),
               ),
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(left, 0, right, 22),
-                sliver: SliverList.separated(
-                  itemCount: updates.length,
-                  separatorBuilder: (_, i) => SizedBox(
-                      height: _startsRun(updates, i + 1)
-                          ? kBubbleTurnGap
-                          : kBubbleRunGap),
-                  itemBuilder: (_, i) => _deskUpdate(updates[i],
-                      first: _startsRun(updates, i)),
-                ),
-              ),
-            ],
-          ));
-          return Column(children: [
-            Expanded(
-              child: Stack(children: [
-                Positioned.fill(child: page),
-                if (wide)
-                  Positioned(
-                    left: left + main + _kSideGap,
-                    top: 0,
-                    bottom: 0,
-                    width: _kSideWidth,
-                    child: SingleChildScrollView(
-                      primary: false,
-                      padding: const EdgeInsets.only(top: 36, bottom: 24),
-                      child: _deskSide(t),
-                    ),
-                  ),
-              ]),
-            ),
-            Padding(
-              padding: EdgeInsets.only(
-                  left: math.max(0, left - 24), right: math.max(0, right - 24)),
-              child: _deskComposer(t),
             ),
           ]);
         }),
       );
 
-  List<TaskUpdate> get _updates => taskUpdates(log, [
-        for (final e in room?.visibleEvents ?? const <CoordinationEvent>[])
-          if (_verdictLine(e) != null ||
-              (e.payload['meta'] is List &&
-                  (e.payload['meta'] as List).isNotEmpty) ||
-              e.body.trim().isNotEmpty ||
-              SentAttachmentMedia.hasAttachments('',
-                  field: e.payload['attachments']))
-            e
-      ]);
-
-  /// Everything above the updates.
-  Widget _deskIntro(TaskItem t,
-      {required bool wide, required List<TaskUpdate> updates}) {
-    final review = t.status == TaskStatus.inReview;
-    final brief = t.description.trim().isNotEmpty ? t.description : t.plan;
-    final note = _note(t);
-    // A stalled task says so in its status, not again under the title.
-    final stalled = (t.statusReason ?? '').trim() == 'stalled';
-    final line =
-        (note.step ?? (stalled ? null : note.reason) ?? note.replacedBy ?? '')
-            .trim();
-    final files = _changedFiles();
-    final commits = [for (final turn in turns) ...turn.commits];
-    return Column(
+  /// The head, the conversation, and the message box, on one column.
+  Widget _deskTalk(TaskItem t, {required bool wide, required double height}) {
+    final open = _details && !wide;
+    final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The title and its one quiet line of facts sit on the page's line;
-        // everything under them on the chats' text line, as on the pull
-        // request pages.
-        Semantics(
-          header: true,
-          child: Text(t.title,
-              key: const ValueKey('task-page-title'),
-              style: readerStrong(20, height: 27 / 20, spacing: -0.02 * 20)),
-        ),
-        if (!wide) ...[
-          const SizedBox(height: 4),
-          Wrap(
-            key: const ValueKey('task-facts-line'),
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 2,
-            children: [
-              for (final (i, (label, value))
-                  in _deskFacts(t, all: _isFull, compact: true)
-                      // The review row already says it is waiting.
-                      .where((f) => f.$1 != 'Status' || !review)
-                      .indexed) ...[
-                if (i > 0)
-                  Text('  \u00b7  ',
-                      style: sans(12.5, height: 18 / 12.5, color: Desk.time)),
-                Text('$label ',
-                    style: sans(12.5, height: 18 / 12.5, color: Desk.time)),
-                value,
-              ],
-            ],
-          ),
-          const SizedBox(height: 14),
-          Container(height: 1, color: Desk.factsLine),
-        ],
-        // Everything under the title starts on the title's own line.
-        Padding(
-          padding: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Row(children: [
-              Expanded(
-                  child: Text("Couldn't load the latest on this task",
-                      style: sans(13.5, height: 20 / 13.5, color: Desk.time))),
-              DeskRetry(onTap: _retry),
-            ]),
-          ),
-        if (line.isNotEmpty && !review) ...[
-          const SizedBox(height: 16),
-          Text(line, style: readerBody()),
-        ],
-        if (review) ...[
-          SizedBox(height: wide ? 22 : 24),
-          _deskReview(t),
-        ],
-        _deskHead('Brief'),
-        if (brief.trim().isEmpty)
-          Text('No brief yet.',
-              style: readerBody(color: Desk.time, bubble: true))
-        else
-          // A brief keeps the lines it was written in ("Tier: standard" on
-          // a line of its own), as markdown would otherwise run them on.
-          ChatMessageBody(
-              client: widget.client,
-              body: brief,
-              mine: false,
-              blockGap: 12,
-              softLineBreak: true),
-        TaskChecklistSection(t, foldEarlier: true),
-        if (_artifacts.isNotEmpty) ...[
-          _deskHead('Artifacts'),
-          for (final a in _artifacts) _deskArtifact(t, a),
-        ],
-        if (files.isNotEmpty || commits.isNotEmpty) ...[
-          _deskHead('Changed files'),
-          for (final f in files) _deskPath('file', f),
-          for (final c in commits) _deskPath('git-branch', c),
-        ],
-        if (_isFull && !wide) ...[
-          const SizedBox(height: 28),
-          ..._deskPeople(t),
-        ],
-        if (updates.isNotEmpty) ...[
-          _deskHead('Updates'),
+        _taskTitle(t),
+        const SizedBox(height: 6),
+        _taskStanding(t),
+        if (!open && taskAbout(t).isNotEmpty) ...[
           const SizedBox(height: 8),
+          _taskBrief(t),
         ],
-            ],
-          ),
-        ),
+        if (!wide)
+          _taskMore(t,
+              open: open, onTap: () => _update(() => _details = !_details))
+        else
+          const SizedBox(height: 14),
       ],
     );
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+            kTranscriptSide, 20, kTranscriptSide, 0),
+        child: ChatMeasure(
+            child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: head)),
+      ),
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+              kTranscriptSide, 4, kTranscriptSide, 10),
+          child: ChatMeasure(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(children: [
+                Expanded(
+                    child: Text("Couldn't load the latest on this task",
+                        style:
+                            sans(13.5, height: 20 / 13.5, color: Desk.time))),
+                DeskRetry(onTap: _retry),
+              ]),
+            ),
+          ),
+        ),
+      Container(height: 1, color: Desk.factsLine),
+      Expanded(
+        child: open
+            ? SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.fromLTRB(
+                    kTranscriptSide, 16, kTranscriptSide, 24),
+                child: ChatMeasure(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _deskDetails(t, brief: true)),
+                  ),
+                ),
+              )
+            : _taskThread(t,
+                padding: const EdgeInsets.fromLTRB(kTranscriptSide, 20,
+                    kTranscriptSide, kTranscriptEnd)),
+      ),
+      if (t.status == TaskStatus.inReview)
+        Padding(
+          padding:
+              const EdgeInsets.fromLTRB(kTranscriptSide, 4, kTranscriptSide, 6),
+          child: ChatMeasure(
+              child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: _deskReview(t))),
+        ),
+      _deskComposer(t),
+    ]);
+  }
+
+  /// What the page knows about the task besides what was said on it. A part
+  /// with nothing in it is left out.
+  List<Widget> _deskDetails(TaskItem t, {required bool brief}) {
+    final words = taskBrief(t);
+    final files = _changedFiles();
+    final commits = [for (final turn in turns) ...turn.commits];
+    return [
+      if (brief && words.isNotEmpty)
+        // A brief keeps the lines it was written in, as markdown would
+        // otherwise run them on.
+        ChatMessageBody(
+            client: widget.client,
+            body: words,
+            mine: false,
+            blockGap: 12,
+            softLineBreak: true),
+      if (brief) ..._agentNotes(t),
+      TaskChecklistSection(t),
+      if (_artifacts.isNotEmpty) ...[
+        _deskHead('Files'),
+        for (final a in _artifacts) _deskArtifact(t, a),
+      ],
+      if (files.isNotEmpty || commits.isNotEmpty) ...[
+        _deskHead('Changed files'),
+        for (final f in files) _deskPath('file', f),
+        for (final c in commits) _deskPath('git-branch', c),
+      ],
+      _deskHead('About'),
+      ..._deskAbout(t),
+      if (!brief) ..._agentNotes(t),
+      ..._deskPeople(t),
+    ];
   }
 
   Widget _deskHead(String label) => Padding(
@@ -480,16 +425,15 @@ extension _DeskTaskView on _TaskDetailScreenState {
     ];
   }
 
-  Widget _deskSide(TaskItem t) {
+  List<Widget> _deskAbout(TaskItem t) {
     final label = sans(13, height: 18 / 13, color: Desk.time);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (name, value) in _deskFacts(t, all: true))
+    return [
+      for (final (name, value) in _deskFacts(t, all: true))
+        if (name != 'Status')
           ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 36),
+            constraints: const BoxConstraints(minHeight: 32),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(children: [
                 SizedBox(
                     width: MediaQuery.textScalerOf(context).scale(104),
@@ -500,29 +444,11 @@ extension _DeskTaskView on _TaskDetailScreenState {
               ]),
             ),
           ),
-        const SizedBox(height: 16),
-        ..._deskPeople(t),
-      ],
-    );
+    ];
   }
 
-  /// Agents and Related, each under a line.
+  /// Agents and Related, when there are any; More adds the first.
   List<Widget> _deskPeople(TaskItem t) {
-    Widget head(String label, String add, String tip, VoidCallback onAdd) =>
-        Container(
-          padding: const EdgeInsets.only(top: 13),
-          decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: Desk.factsLine))),
-          child: Row(children: [
-            Expanded(
-                child: Semantics(
-                    header: true,
-                    child: Text(label,
-                        style: readerStrong(14.5, height: 20 / 14.5)))),
-            ReaderIconButton(add,
-                tooltip: tip, size: 30, iconSize: 18, onTap: onAdd),
-          ]),
-        );
     final quiet = sans(13, height: 18 / 13, color: Desk.time);
     final related = <(String, String)>[
       for (final id in links.blockedBy) ('Blocked by', id),
@@ -531,27 +457,27 @@ extension _DeskTaskView on _TaskDetailScreenState {
           ('Relates to', l.toTaskId == t.id ? l.fromTaskId : l.toTaskId),
     ];
     return [
-      head('Agents', 'plus', 'Add an agent', _addAgent),
-      if (roster.isEmpty)
-        Text('Nobody assigned yet', style: quiet)
-      else
+      if (roster.isNotEmpty) ...[
+        _deskHead('Agents'),
         for (final a in roster) _deskAgent(a),
-      const SizedBox(height: 16),
-      head('Related', 'plus', 'Link a task', _linkTask),
-      if (related.isEmpty) Text('No linked tasks', style: quiet),
-      for (final (kind, id) in related)
-        ReaderPressable(
-          radius: 8,
-          onTap: () => openTaskDetail(context, widget.client, id),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(kind, style: quiet),
-              Text(titles[id] ?? id, style: _factStyle),
-            ]),
+      ],
+      if (related.isNotEmpty) ...[
+        _deskHead('Related'),
+        for (final (kind, id) in related)
+          ReaderPressable(
+            radius: 8,
+            onTap: () => openTaskDetail(context, widget.client, id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(kind, style: quiet),
+                    Text(titles[id] ?? id, style: _factStyle),
+                  ]),
+            ),
           ),
-        ),
+      ],
     ];
   }
 
@@ -738,9 +664,8 @@ extension _DeskTaskView on _TaskDetailScreenState {
   // Updates ----------------------------------------------------------------
 
   /// The agent an update is shown under, null when it names nobody.
-  String? _updateAuthor(TaskUpdate u) {
+  String? _updateAuthor(TaskPost u) {
     final id = switch (u) {
-      TaskAutomatic() => '',
       TaskPost(entry: final e?) => e.agentId,
       TaskPost(:final event) =>
         event!.actorKind == 'human' || _verdictLine(event) != null
@@ -750,192 +675,15 @@ extension _DeskTaskView on _TaskDetailScreenState {
     return id.isEmpty ? null : id;
   }
 
-  bool _asks(CoordinationEvent e) =>
-      const {'question', 'blocker'}.contains(e.payload['kind']);
-
-  /// Whether update [i] names its author: a new speaker, or a question, which
-  /// always says who asks.
-  bool _startsRun(List<TaskUpdate> updates, int i) {
-    final u = updates[i];
-    if (u case TaskPost(:final event?) when _asks(event)) return true;
-    final by = _updateAuthor(u);
+  /// Whether post [i], oldest first, names its author.
+  bool _startsRun(List<TaskPost> updates, int i) {
+    final by = _updateAuthor(updates[i]);
     return i == 0 || by == null || by != _updateAuthor(updates[i - 1]);
-  }
-
-  Widget _deskUpdate(TaskUpdate u, {required bool first}) => switch (u) {
-        TaskAutomatic(:final entries) => _deskAutomatic(entries),
-        TaskPost(entry: final e?) => _deskFold(
-            id: e.id,
-            agentId: e.agentId,
-            at: e.createdAt,
-            first: first,
-            body: taskUpdateText(e)),
-        TaskPost(:final event) => _deskMessage(event!, first: first),
-      };
-
-  Widget _deskFold({
-    required Object id,
-    required String agentId,
-    required String at,
-    required bool first,
-    required String body,
-    String kind = '',
-    Object? attachments,
-  }) {
-    final files = parseSentAttachments(body, field: attachments).length;
-    final name = _agentName(agentId);
-    // The name already shows above: "cadence claimed the task" under
-    // "Cadence" reads as "Claimed the task".
-    var words = hideAttachmentMarkers(body).trim();
-    if (agentId.isNotEmpty) {
-      final low = words.toLowerCase();
-      for (final who in {agentId.toLowerCase(), name.toLowerCase()}) {
-        if (who.isNotEmpty && low.startsWith('$who ')) {
-          final rest = words.substring(who.length + 1).trimLeft();
-          if (rest.isNotEmpty) {
-            words = rest[0].toUpperCase() + rest.substring(1);
-          }
-          break;
-        }
-      }
-    }
-    final card = FoldCard(
-      folds: true,
-      tonal: true,
-      id: id,
-      icon: agentId.isEmpty ? 'message' : null,
-      name: agentId.isEmpty ? name : '',
-      kind: kind,
-      text: firstWords(words),
-      files: files,
-      time: taskWhen(at),
-      more: files > 0 || moreThanFirstWords(words),
-      body: (_) => ChatMessageBody(
-          client: widget.client,
-          body: body,
-          attachments: attachments,
-          mine: false),
-    );
-    // No box: an update reads as a line under its writer's name, on the
-    // title's left line, and opens in place when there is more.
-    final plain = InBubble(child: card);
-    if (agentId.isEmpty) return plain;
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: name,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (first) ReaderSpeaker(id: agentId, name: name),
-          plain,
-        ],
-      ),
-    );
-  }
-
-  Widget _deskMessage(CoordinationEvent e, {required bool first}) {
-    final hasItems =
-        e.payload['meta'] is List && (e.payload['meta'] as List).isNotEmpty;
-    if (_verdictLine(e) case final line?) {
-      if (hasItems)
-        return ChatMessageBody(
-            client: widget.client,
-            body: line,
-            mine: false,
-            meta: e.payload['meta'],
-            eventId: e.eventId);
-      return Text(line, style: sans(13, height: 18 / 13, color: Desk.time));
-    }
-    final mine = e.actorKind == 'human';
-    final by = _speakerId(e);
-    final kind = e.payload['kind']?.toString();
-    final to = e.addressedTo.map(_agentName).join(', ');
-    final asks = _asks(e);
-    // The user's own words, and a question someone may answer, stay open.
-    if (!mine && !asks && !hasItems) {
-      return _deskFold(
-          id: e.eventId,
-          agentId: by,
-          at: e.createdAt,
-          first: first,
-          kind: e.eventType == 'task.lease_transferred'
-              ? 'passed the turn to ${_agentName('${e.payload['to_agent_id'] ?? ''}')}'
-              : (to.isEmpty ? '' : 'to $to'),
-          body: e.body,
-          attachments: e.payload['attachments']);
-    }
-    return ReaderPost(
-      agentId: mine ? null : by,
-      name: mine ? 'You' : _agentName(by),
-      time: taskWhen(e.createdAt),
-      note: [
-        if (e.eventType == 'task.lease_transferred')
-          'passed the turn to ${_agentName('${e.payload['to_agent_id'] ?? ''}')}'
-        else if (to.isNotEmpty)
-          'to $to',
-        if (asks) kind!,
-      ].join(', '),
-      child: ChatMessageBody(
-          client: widget.client,
-          body: e.body,
-          attachments: e.payload['attachments'],
-          meta: e.payload['meta'],
-          eventId: e.eventId,
-          mine: mine),
-    );
-  }
-
-  Widget _deskAutomatic(List<BoardEntry> entries) {
-    final open = _openAutomatic.contains(entries.last.id);
-    final n = entries.length;
-    final quiet = sans(13.5, height: 20 / 13.5, color: Desk.time);
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Semantics(
-        expanded: open,
-        child: ReaderPressable(
-          radius: 8,
-          onTap: () => _update(() => open
-              ? _openAutomatic.remove(entries.last.id)
-              : _openAutomatic.add(entries.last.id)),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 28),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const SizedBox(width: kReaderIndent),
-              Flexible(
-                  child: Text('$n automatic ${n == 1 ? 'update' : 'updates'}',
-                      style: quiet)),
-              const SizedBox(width: 6),
-              AppIcon(open ? 'chevron-up' : 'chevron-down',
-                  size: 14, color: Desk.time),
-              const SizedBox(width: 8),
-            ]),
-          ),
-        ),
-      ),
-      if (open)
-        for (final e in entries)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(kReaderIndent, 6, 0, 0),
-            child: Text(
-                '${_agentName(e.agentId)}, ${taskWhen(e.createdAt)}: ${taskUpdateText(e)}',
-                style: quiet),
-          ),
-    ]);
   }
 
   // Composer ---------------------------------------------------------------
 
-  String get _noteFor {
-    final to = addressee;
-    if (to != null) return _agentName(to);
-    final holder =
-        roster.where((a) => a.active && a.hasSessionLease).firstOrNull;
-    return holder == null || _closed ? '' : _agentName(holder.agentId);
-  }
-
   Widget _deskComposer(TaskItem t) {
-    final to = _noteFor;
     bool has() => _composer.text.trim().isNotEmpty || _attachments.isNotEmpty;
     bool canSend() =>
         !_postingNote &&
@@ -950,9 +698,7 @@ extension _DeskTaskView on _TaskDetailScreenState {
         focus: _noteFocus,
         hint: _sendBackTo != null
             ? _kSendBackHint
-            : to.isEmpty
-                ? 'Add a note'
-                : 'Add a note to $to',
+            : 'Message this task',
         voice: _voice,
         listen: _attachments,
         highlight: dragging,
@@ -965,10 +711,10 @@ extension _DeskTaskView on _TaskDetailScreenState {
                 child: _attachments.buildBar(context,
                     input: _composer, onInsertText: _kit.putBackText)),
         onAttach: () => unawaited(_attachments.pickFiles()),
-        deskAttach: Builder(
-          builder: (anchor) => DeskRoundPlus(
-              onTap: _postingNote ? null : () => _plusMenu(anchor)),
-        ),
+        deskAttach: DeskRoundPlus(
+            onTap: _postingNote
+                ? null
+                : () => unawaited(_attachments.pickFiles())),
         sending: _postingNote,
         fileCount: _attachments.fileCount,
         uploading: _attachments.isUploading,
@@ -977,35 +723,5 @@ extension _DeskTaskView on _TaskDetailScreenState {
         onSend: send,
       ),
     );
-  }
-
-  Future<void> _plusMenu(BuildContext anchor) async {
-    final members = {
-      for (final a in roster)
-        if (a.active) a.agentId
-    };
-    final pick = await showAppMenu<String>(context,
-        anchor: anchor,
-        items: [
-          appMenuItem(value: 'file', label: 'Attach files', icon: 'file'),
-          appMenuHeading('Send to'),
-          appMenuItem(
-              value: 'to:',
-              label: 'Everyone on this task',
-              selected: addressee == null),
-          for (final id in {...members, 'lead'})
-            appMenuItem(
-                value: 'to:$id',
-                label: _agentName(id),
-                selected: addressee == id),
-        ]);
-    if (pick == null || !mounted) return;
-    if (pick == 'file') {
-      await _attachments.pickFiles();
-    } else {
-      final id = pick.substring(3);
-      _update(() => addressee = id.isEmpty ? null : id);
-      _noteFocus.requestFocus();
-    }
   }
 }

@@ -7,13 +7,11 @@ import 'package:snippet/api.dart';
 import 'package:snippet/chat/stage_bar.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/agent_messaging.dart';
-import 'package:snippet/screens/agent_view_switcher.dart';
 import 'package:snippet/swr.dart';
 
 class _Client extends DaemonClient {
   _Client() : super('https://daemon.invalid', 'test-token');
   final _events = DeviceEventHub.local();
-  final boardCalls = <(String?, bool, String?)>[];
   final inboxKinds = <String?>[];
 
   @override
@@ -36,19 +34,6 @@ class _Client extends DaemonClient {
             {'id': 'growth', 'display_name': 'Growth', 'handle': 'growth'}),
       ];
 
-  @override
-  Future<BoardPage> agentBoardPage(String agentId,
-      {String? contains,
-      String? kind,
-      int? before,
-      bool outstanding = false,
-      int limit = 50,
-      String? group,
-      String? correlationId,
-      String? workspace}) async {
-    boardCalls.add((kind, outstanding, group));
-    return const BoardPage([], []);
-  }
 
   @override
   Future<List<InboxEntry>> agentInbox(String agentId,
@@ -82,31 +67,29 @@ void main() {
             client: client, agentId: 'growth', agentName: 'Growth')));
     await _settle(t);
 
-    expect(find.byType(AgentViewSwitcher), findsNothing);
     // The chat view's header shows presence, not the view name.
     expect(find.text('Chat'), findsNothing);
 
     await t.tap(find.descendant(of: find.byType(StageBar), matching: find.text('Growth')));
     await _settle(t);
     // The chat title opens the agent page; its Work rows switch views.
-    for (final row in ['Inbox', 'Board', 'Desk session']) {
+    for (final row in ['Inbox', 'Tasks', 'Desk session']) {
       expect(find.text(row), findsOneWidget, reason: row);
     }
-    expect(find.text('Tasks'), findsNothing);
-    // Name and Picture now lead the page, so Board sits below the fold.
-    await t.ensureVisible(find.text('Board'));
+    // Name and Picture now lead the page, so Tasks sits below the fold.
+    await t.ensureVisible(find.text('Tasks'));
     await _settle(t);
-    await t.tap(find.text('Board'));
+    await t.tap(find.text('Tasks'));
     await _settle(t);
 
-    // Board opens the agent's work page on its Board tab.
+    // Tasks opens the agent's work page on its Tasks tab.
     expect(find.text('Work'), findsWidgets);
     expect(find.text('No tasks yet'), findsOneWidget);
 
     // Back returns to the agent page, not the agent list.
     await t.binding.handlePopRoute();
     await _settle(t);
-    for (final row in ['Inbox', 'Board', 'Desk session']) {
+    for (final row in ['Inbox', 'Tasks', 'Desk session']) {
       expect(find.text(row), findsOneWidget, reason: row);
     }
     await t.binding.handlePopRoute();

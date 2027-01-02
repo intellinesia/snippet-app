@@ -35,7 +35,6 @@ import '../tap_detector.dart';
 /// and `delete` a confirm.
 const agentPanelPages = [
   'inbox',
-  'board',
   'memory',
   'wakes',
   'threads',
@@ -49,7 +48,6 @@ const agentPanelPages = [
 
 String _pageTitle(String action) => switch (action) {
       'inbox' => 'Inbox',
-      'board' => 'Board',
       'memory' => 'Memory',
       'wakes' => 'Wakes',
       'threads' => 'Open threads',
@@ -95,9 +93,7 @@ ShellPanelRequest agentPanelRequest(
           headed: action == 'memory' || action == 'tasks',
           switch (action) {
             'inbox' =>
-              agentRecordsBody(client, agentId, agentName, board: false),
-            'board' =>
-              agentRecordsBody(client, agentId, agentName, board: true),
+              agentRecordsBody(client, agentId, agentName),
             'memory' => MemoryScreen(
                 client: client,
                 embedded: true,
@@ -528,11 +524,9 @@ class _AgentSidePanelState extends State<AgentSidePanel> {
                   name: widget.agentName,
                   agent: widget.agent,
                   docked: true,
-                  // Lead has no inbox or board of its own.
+                  // Lead has no inbox of its own.
                   onOpenInbox:
                       widget.agentId == 'lead' ? null : () => widget.onAction('inbox'),
-                  onOpenBoard:
-                      widget.agentId == 'lead' ? null : () => widget.onAction('board'),
                   onOpenDesk: () => widget.onAction('desk'),
                   onOpenMemory: () => widget.onAction('memory'),
                   onOpenReach: () => widget.onAction('reach'),
