@@ -3,15 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/desk/reader/density.dart';
-import 'package:snippet/api.dart';
 import 'package:snippet/chat/desktop_rich_cards.dart';
 import 'package:snippet/desk/reader/work_log.dart';
 import 'package:snippet/composer/desktop_composer.dart';
 import 'package:snippet/desk/reader/reader_header.dart';
 import 'package:snippet/desk/reader/reader_bubble.dart';
 import 'package:snippet/desk/reader/reader_search.dart';
-import 'package:snippet/desk/reader/session_report.dart';
-import 'package:snippet/models.dart';
+import 'package:snippet/desk/reader/session_reader_header.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/tool_activity.dart';
 import 'package:snippet/transcript.dart';
@@ -33,7 +31,7 @@ Map<String, Widget Function()> _surfaces() => {
             ],
           ),
       'session header': () =>
-          const SessionReaderHeader(itemKey: 'session:a', onOpenSession: _noop),
+          const SessionReaderHeader(itemKey: 'session:a', title: 'Fix the outage check'),
       'search bar': () => ReaderHeader(
           child: ReaderSearchBar(
               search: ReaderSearch(rows: () => const [], onShow: (_) {}),
@@ -47,23 +45,6 @@ Map<String, Widget Function()> _surfaces() => {
       'your message': () => const ReaderBubble(
           mine: true,
           name: 'You', note: 'Sending', child: Text('Go')),
-      'report': () => SizedBox(
-            height: 600,
-            child: SessionReportView(
-              client: DaemonClient('https://daemon.invalid', 't'),
-              agentId: 'acra',
-              agentName: 'An agent with a rather long display name',
-              title: 'Fix false group outage failover profile check',
-              report: 'All tests passed.\n\n- One\n- Two',
-              finishedAt: DateTime(2026, 12, 20, 19, 56),
-              session: SessionInfo.fromJson({
-                'id': 'a',
-                'branch': 'snippet/2df582f5-with-a-long-name',
-                'total_changes': {'files': 3, 'added': 6100, 'removed': 1500},
-                'pr': {'number': 356, 'state': 'merged'},
-              }),
-            ),
-          ),
       'composer': () => DeskComposerCard(
             field: TextField(
                 style: DeskComposerCard.fieldStyle,

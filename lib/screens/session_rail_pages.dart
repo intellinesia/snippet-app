@@ -339,6 +339,15 @@ extension _RailPages on _SessionRailState {
     final ws = (s?.workspace ?? '').trim();
     final pct = _contextPct(s);
     final shared = _artifacts.reversed.take(4).toList();
+    final pr = w.session?.pr;
+    final lines = w.session?.shownChanges;
+    final lifetime = lines == null || lines.added + lines.removed == 0
+        ? null
+        : [
+            '+${compactCount(lines.added)} \u2212${compactCount(lines.removed)}',
+            if (lines.files > 0)
+              'in ${lines.files} ${lines.files == 1 ? 'file' : 'files'}',
+          ].join(' ');
 
     return [
       _hero(s),
@@ -350,9 +359,23 @@ extension _RailPages on _SessionRailState {
                 value: '${pct.round()}%',
                 fraction: pct / 100)),
       const DeskPanelLabel('Open'),
+      // The session's own pull request, which its report page used to show.
+      if (pr != null && pr.number > 0)
+        DeskPanelRow(
+            icon: 'git-pull-request-arrow',
+            label: 'Pull request',
+            value: ['#${pr.number}', if (pr.state.isNotEmpty) pr.state]
+                .join(' '),
+            chevron: w.onOpenPullRequest != null,
+            onTap: w.onOpenPullRequest == null
+                ? null
+                : () => w.onOpenPullRequest!(pr.number)),
       DeskPanelRow(
           leading: const DeskDiffGlyph(),
           label: 'Changes',
+          // What the session changed over its whole life, quietly under
+          // what Git has open now; once committed, only this is left.
+          sub: lifetime,
           value: unread
               ? 'Not checked'
               : git == null
@@ -511,10 +534,16 @@ extension _RailPages on _SessionRailState {
         (s?.status.startsWith('waiting_') ?? false);
     final live =
         !waiting && const {'running', 'thinking', 'tool'}.contains(s?.status);
+    // When it last did anything: its newest event, or for a session too old
+    // to carry times on its events, when the list says it finished.
     final last = [
-      for (final e in s?.events ?? const <Map<String, dynamic>>[])
-        if (e['at_ms'] case final num at) at.toInt()
-    ].lastOrNull;
+          for (final e in s?.events ?? const <Map<String, dynamic>>[])
+            if (e['at_ms'] case final num at) at.toInt()
+        ].lastOrNull ??
+        switch (widget.session?.finishedAt) {
+          final int at when at > 0 => at * 1000,
+          _ => null,
+        };
     final word = waiting
         ? 'Needs you'
         : live
