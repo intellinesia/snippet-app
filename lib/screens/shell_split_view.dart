@@ -13,6 +13,7 @@ import '../desk_tokens.dart';
 import '../memory_budget.dart' show scheduleMemoryRelief;
 import '../theme.dart';
 import '../widgets.dart' show SidePaneHead;
+import '../models.dart' show LimitStop;
 import 'shell_models.dart';
 import 'shell_nav.dart' show kPaneSplitHandleWidth;
 import 'shell_pane_view.dart';
@@ -44,6 +45,7 @@ class ShellSplitView extends StatefulWidget {
     required this.activeKey,
     required this.focusedPane,
     required this.statusForTab,
+    this.limitForTab,
     required this.canCloseTab,
     required this.tabBodyBuilder,
     required this.readoutBodyBuilder,
@@ -77,6 +79,7 @@ class ShellSplitView extends StatefulWidget {
   final Map<ShellPane, String> activeKey;
   final ShellPane focusedPane;
   final String? Function(ShellTab tab) statusForTab;
+  final LimitStop? Function(ShellTab)? limitForTab;
   final bool Function(ShellTab tab) canCloseTab;
   final Widget Function(ShellTab tab, bool primary, bool visible)
       tabBodyBuilder;
@@ -385,6 +388,7 @@ class _ShellSplitViewState extends State<ShellSplitView>
                 readouts: readouts,
                 activeKey: shownTab?.key ?? shownReadout?.key,
                 statusForTab: widget.statusForTab,
+                limitForTab: widget.limitForTab,
                 canDismissTab: (t) => widget.canCloseTab(t) || t.isTerminal,
                 onActivateTab: (t) => widget.onActivateTab(p, t),
                 onDismissTab: (t) => widget.onDismissTab(p, t),

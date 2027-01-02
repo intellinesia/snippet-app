@@ -183,6 +183,13 @@ class _DesktopShellState extends State<DesktopShell>
   /// Prefers the live status the session publishes (`_macSessionStatuses`, kept
   /// current by `_setMacSessionStatus`) and falls back to the list's cached
   /// status, so a tab reads correctly even before its session first reports.
+  LimitStop? _limitForTab(_ShellTab t) {
+    if (_isAuxiliary(t)) return null;
+    final live = _macSessionStatuses[t.key];
+    if (live?.state?.pendingQuestion != null) return null;
+    return _liveStatus.limitFor(t.sessionId);
+  }
+
   String? _statusForTab(_ShellTab t) {
     final live = _macSessionStatuses[t.key];
     if (live != null) {
