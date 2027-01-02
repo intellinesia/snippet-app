@@ -183,11 +183,11 @@ String _readableStall(String summary) {
       '${said.isEmpty ? '' : '\n\nIts last message:\n\n$said'}';
 }
 
-/// A task's reports as one line: the line sits where the newest report
-/// landed, so news such as a blocker shows where it happened, and it opens
-/// to the earlier reports under the newest. [latest] maps the newest
-/// report's index to what its line shows; [earlier] holds the reports that
-/// line replaced.
+/// A task's reports as one line, which sits where the newest report
+/// landed, so news such as a blocker shows where it happened. A report the
+/// newest overtook takes no row: [latest] holds each task's newest report
+/// by its index, [earlier] the reports it replaced. A task's messages are
+/// words to read, so each keeps its own row.
 ({Map<int, MissionEnvelope> latest, Set<int> earlier}) taskReportLines(
     List<Map<String, dynamic>> events) {
   final byTask = <String, List<(int, MissionEnvelope)>>{};
@@ -199,6 +199,7 @@ String _readableStall(String summary) {
         !envelope.isReport ||
         envelope.isRecurring ||
         envelope.review.isNotEmpty ||
+        envelope.eventKind == 'message' ||
         envelope.taskId.isEmpty) {
       continue;
     }
@@ -208,40 +209,13 @@ String _readableStall(String summary) {
   final earlier = <int>{};
   for (final reports in byTask.values) {
     if (reports.length < 2) continue;
-    final (at, newest) = reports.last;
-    final before = [
-      for (final (_, e) in reports.reversed.skip(1))
-        if (e.summary.trim().isNotEmpty)
-          '- ${_statusWord(e.eventKind)}: ${e.summary.trim().split('\n').first}',
-    ];
-    latest[at] = MissionEnvelope(
-      isReport: true,
-      taskId: newest.taskId,
-      title: newest.title,
-      status: newest.status,
-      summary: [
-        newest.summary.trim(),
-        if (before.isNotEmpty) 'Earlier:\n${before.join('\n')}',
-      ].where((s) => s.isNotEmpty).join('\n\n'),
-    );
+    latest[reports.last.$1] = reports.last.$2;
     for (final (i, _) in reports.take(reports.length - 1)) {
       earlier.add(i);
     }
   }
   return (latest: latest, earlier: earlier);
 }
-
-String _statusWord(String kind) => switch (kind) {
-      'done' => 'Done',
-      'failed' => 'Failed',
-      'cancelled' => 'Cancelled',
-      'blocked' => 'Blocked',
-      'stalled' => 'Stalled',
-      'working' => 'Working',
-      'message' => 'Message',
-      'update' => 'Update',
-      _ => 'New task',
-    };
 
 /// Stall reports overtaken by a later report on the same task.
 Set<int> supersededStalls(List<Map<String, dynamic>> events) {

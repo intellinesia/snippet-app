@@ -24,10 +24,15 @@ void main() {
     ];
     final lines = taskReportLines(events);
     expect(lines.earlier, {0});
-    // The blocker shows where it landed, and the line opens to the start.
+    // The blocker shows where it landed.
     expect(lines.latest.keys, [3]);
     expect(lines.latest[3]!.eventKind, 'blocked');
-    expect(lines.latest[3]!.summary, 'Needs the key\n\nEarlier:\n- Update: Started');
+    // A task's message is words to read: it keeps its row.
+    final withMessage = taskReportLines([
+      _input(_report('message', 'Which repo?')),
+      _input(_report('done', 'Shipped')),
+    ]);
+    expect(withMessage.earlier, isEmpty);
   });
 
   test('review findings parse to their list, without the ledger repeat', () {
