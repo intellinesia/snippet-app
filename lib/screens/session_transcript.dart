@@ -288,6 +288,13 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
       // On the phone, rows keep some room inside themselves; the gap gives
       // it back so it holds between what you see.
       if (kMobile && prev != null) g -= phoneEdge(prev) + phoneEdge(kind);
+      // Lead's messages each open with its name: a little more room above
+      // the name than under it, so the name reads as the start of its
+      // message, not the end of the row above.
+      if (kMobile && prev != null && kind == RowKind.said &&
+          isDedicatedLeadSession(widget.sessionId)) {
+        g += 4;
+      }
       prev = kind;
       return g < 0 ? 0 : g;
     }
@@ -486,6 +493,16 @@ extension _SessionScreenTranscriptExt on _SessionScreenState {
 
   /// What a row is, for the one gap rule every chat shares.
   RowKind _kindOf(TranscriptItem item) => switch (item) {
+        // On the phone a task's report and a wake are one quiet line each,
+        // so they keep the gap quiet lines keep.
+        EnvelopeItem(:final kind, :final parsed)
+            when kMobile &&
+                (kind == EnvelopeKind.autonomousRound ||
+                    kind == EnvelopeKind.systemNotice ||
+                    kind == EnvelopeKind.mission &&
+                        parsed is MissionEnvelope &&
+                        parsed.review.isEmpty) =>
+          RowKind.quiet,
         UserTurnItem() => RowKind.you,
         AgentReplyItem(:final quiet) => quiet ? RowKind.quiet : RowKind.said,
         SpeakItem() => RowKind.said,

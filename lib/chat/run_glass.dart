@@ -386,24 +386,37 @@ class PhoneMarkedReply extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final line = _fits(context, c.maxWidth);
+        // The marks take no room of their own: their row hangs a little past
+        // the words, so a message ends the same distance from the next one
+        // with marks or without.
         if (line != null) {
-          // The circles' middle on the last line's middle: the row runs a
-          // little below the words, so it never reaches the line above.
+          // The circles' middle on the last line's middle.
           final below = math.max(0.0, (_tagHeight - line) / 2);
-          return Stack(children: [
-            Padding(
-                padding: EdgeInsets.only(bottom: below),
-                child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                        minHeight: math.max(0.0, _tagHeight - below)),
-                    child:
-                        Align(alignment: Alignment.bottomLeft, child: child))),
-            Positioned(right: 0, bottom: 0, child: tag),
+          return Stack(clipBehavior: Clip.none, children: [
+            child,
+            Positioned(right: 0, bottom: -below, child: tag),
           ]);
         }
+        // The last line is full: the marks take one line under it.
+        final own = (TextPainter(
+          text: TextSpan(text: 'M', style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout())
+            .height;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [child, tag],
+          children: [
+            child,
+            SizedBox(
+              height: own,
+              child: OverflowBox(
+                  minHeight: 0,
+                  maxHeight: _tagHeight,
+                  alignment: Alignment.centerRight,
+                  child: tag),
+            ),
+          ],
         );
       });
 }

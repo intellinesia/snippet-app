@@ -15,19 +15,19 @@ String _report(String status, String summary, {String id = 'task-1'}) =>
     '<summary>\n$summary\n</summary>\n</mission_task_report>';
 
 void main() {
-  test('a task keeps one line: its later reports change it, not add rows',
-      () {
+  test('a task keeps one line, where its newest report landed', () {
     final events = [
       _input(_report('update', 'Started')),
       _reply('Noted.'),
-      _input(_report('done', 'Found one blocker')),
       _input(_report('working', 'Other task', id: 'task-2')),
+      _input(_report('blocked', 'Needs the key')),
     ];
     final lines = taskReportLines(events);
-    expect(lines.later, {2});
-    expect(lines.latest[0]!.status, 'done');
-    expect(lines.latest[0]!.summary, 'Found one blocker');
-    expect(lines.latest[3]!.taskId, 'task-2');
+    expect(lines.earlier, {0});
+    // The blocker shows where it landed, and the line opens to the start.
+    expect(lines.latest.keys, [3]);
+    expect(lines.latest[3]!.eventKind, 'blocked');
+    expect(lines.latest[3]!.summary, 'Needs the key\n\nEarlier:\n- Update: Started');
   });
 
   test('review findings parse to their list, without the ledger repeat', () {

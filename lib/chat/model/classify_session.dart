@@ -138,7 +138,7 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
   final taskLines = taskReportLines(events);
   // A task's one line already shows its newest state.
   final staleStalls = supersededStalls(events)
-      .difference({...taskLines.latest.keys, ...taskLines.later});
+      .difference({...taskLines.latest.keys, ...taskLines.earlier});
 
   // tool_call -> tool_result pairing. A result right after its call stays
   // out of [resultOf] and joins through `pending`.
@@ -269,8 +269,8 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         if (looksLikeQuestionAnswer(text)) break;
         final envelope = parseEnvelope(text);
         if (envelope != null) {
-          // A task's later reports change its one line, not add rows.
-          if (taskLines.later.contains(idx)) break;
+          // A task keeps one line, where its newest report landed.
+          if (taskLines.earlier.contains(idx)) break;
           final newest = taskLines.latest[idx];
           final item = _envelopeItem(
               newest == null

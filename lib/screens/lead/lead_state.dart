@@ -183,14 +183,14 @@ String _readableStall(String summary) {
       '${said.isEmpty ? '' : '\n\nIts last message:\n\n$said'}';
 }
 
-/// One line per task in a chat: reports on a task after its first are left
-/// out, and the first shows the newest, so the line changes in place.
-/// Returns the newest report for each first one's index, and the later ones.
-({Map<int, MissionEnvelope> latest, Set<int> later}) taskReportLines(
+/// A task's reports as one line: the line sits where the newest report
+/// landed, so news such as a blocker shows where it happened, and it opens
+/// to the earlier reports under the newest. [latest] maps the newest
+/// report's index to what its line shows; [earlier] holds the reports that
+/// line replaced.
+({Map<int, MissionEnvelope> latest, Set<int> earlier}) taskReportLines(
     List<Map<String, dynamic>> events) {
-  final first = <String, int>{};
-  final latest = <int, MissionEnvelope>{};
-  final later = <int>{};
+  final byTask = <String, List<(int, MissionEnvelope)>>{};
   for (var i = 0; i < events.length; i++) {
     final kind = events[i]['kind'];
     if (kind != 'user_input' && kind != 'steer') continue;
@@ -202,17 +202,46 @@ String _readableStall(String summary) {
         envelope.taskId.isEmpty) {
       continue;
     }
-    final at = first[envelope.taskId];
-    if (at == null) {
-      first[envelope.taskId] = i;
-      latest[i] = envelope;
-    } else {
-      later.add(i);
-      latest[at] = envelope;
+    (byTask[envelope.taskId] ??= []).add((i, envelope));
+  }
+  final latest = <int, MissionEnvelope>{};
+  final earlier = <int>{};
+  for (final reports in byTask.values) {
+    if (reports.length < 2) continue;
+    final (at, newest) = reports.last;
+    final before = [
+      for (final (_, e) in reports.reversed.skip(1))
+        if (e.summary.trim().isNotEmpty)
+          '- ${_statusWord(e.eventKind)}: ${e.summary.trim().split('\n').first}',
+    ];
+    latest[at] = MissionEnvelope(
+      isReport: true,
+      taskId: newest.taskId,
+      title: newest.title,
+      status: newest.status,
+      summary: [
+        newest.summary.trim(),
+        if (before.isNotEmpty) 'Earlier:\n${before.join('\n')}',
+      ].where((s) => s.isNotEmpty).join('\n\n'),
+    );
+    for (final (i, _) in reports.take(reports.length - 1)) {
+      earlier.add(i);
     }
   }
-  return (latest: latest, later: later);
+  return (latest: latest, earlier: earlier);
 }
+
+String _statusWord(String kind) => switch (kind) {
+      'done' => 'Done',
+      'failed' => 'Failed',
+      'cancelled' => 'Cancelled',
+      'blocked' => 'Blocked',
+      'stalled' => 'Stalled',
+      'working' => 'Working',
+      'message' => 'Message',
+      'update' => 'Update',
+      _ => 'New task',
+    };
 
 /// Stall reports overtaken by a later report on the same task.
 Set<int> supersededStalls(List<Map<String, dynamic>> events) {

@@ -53,6 +53,9 @@ void main() {
       // Level with the last line's middle, and clear of the line above.
       expect(dots.center.dy, closeTo(words.bottom - line / 2, 1.5));
       expect(dots.top, greaterThanOrEqualTo(words.bottom - line));
+      // The marks take no room: the message ends where its words do.
+      expect(t.getRect(find.byType(PhoneMarkedReply)).bottom,
+          closeTo(words.bottom, 0.5));
       debugDefaultTargetPlatformOverride = null;
     });
   }
