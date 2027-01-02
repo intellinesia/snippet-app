@@ -23,10 +23,10 @@ void main() {
     final semantics = t.ensureSemantics();
     try {
       await hmPump(t, PhoneCreateAgentPage(client: _C()), 390, 1, h: 1800);
-      expect(find.bySemanticsLabel('Character 46'), findsNothing);
+      expect(find.bySemanticsLabel('Character 58'), findsNothing);
       await t.tap(find.text('Show all avatars'));
       await t.pump();
-      final lastAvatar = find.bySemanticsLabel('Character 46');
+      final lastAvatar = find.bySemanticsLabel('Character 58');
       expect(lastAvatar, findsOneWidget);
       await t.ensureVisible(lastAvatar);
       await t.tap(lastAvatar);
