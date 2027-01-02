@@ -1315,36 +1315,18 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   bool get _isProjectSession =>
       !_isLead && _inboxAgentId(widget.sessionId) == null;
 
-  /// The report to open on: only once finished, and only in the main reader.
-  ({String text, DateTime? at})? get _finishedReport {
-    final s = _state;
-    if (!_ownsReaderHeader || !_isProjectSession || s == null) return null;
-    const open = {'running', 'waiting_for_input', 'failed', 'error'};
-    if (open.contains(s.status)) return null;
-    return sessionReport(s.events);
-  }
-
   Widget _readerHeader() {
     if (_isLead && _search.open) {
       return ReaderHeader(
           child: ReaderSearchBar(search: _search, partial: _transcriptStart > 0));
     }
     final s = _state;
-    final report = _finishedReport;
-    final onReport = report != null && !_transcriptOpen;
-    void show(bool transcript) {
-      _stickToBottom = true;
-      _setState(() => _transcriptOpen = transcript);
-    }
-
     final needs = s?.status == 'waiting_for_input' && _pendingDecision == null;
     return SessionReaderHeader(
       itemKey: _isProjectSession ? deskKey : null,
-      title: onReport ? null : _title,
+      title: _title,
       detail: s?.status == 'running' ? 'Working' : null,
       status: needs ? const ReaderNeedsYou() : null,
-      onOpenSession: onReport ? () => show(true) : null,
-      onOpenReport: report != null && !onReport ? () => show(false) : null,
       extra: [
         if (_isLead) ...[
           ReaderIconButton('search',
@@ -1355,30 +1337,6 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
           if (widget.deskActions == null) _mcHeaderActions(s),
         ],
       ],
-    );
-  }
-
-  Widget _reportView(({String text, DateTime? at}) report) {
-    final finished = _me?.finishedAt ?? 0;
-    return SessionReportView(
-      client: widget.client,
-      agentId: _sessionAgentId ?? 'snippet',
-      agentName: (_meAgentName ?? '').trim().isEmpty
-          ? 'Snippet'
-          : _meAgentName!.trim(),
-      title: _title.trim().isEmpty ? 'Session' : _title.trim(),
-      report: report.text,
-      finishedAt: report.at ?? sinceOf(finished),
-      session: _me,
-      onPullRequest: _github == null
-          ? null
-          : (pr) => widget.onShowPullRequests != null
-              ? _openPullRequests()
-              : openPullRequest(context,
-                  client: widget.client,
-                  session: widget.sessionId,
-                  status: _github!,
-                  number: pr.number),
     );
   }
 
@@ -1462,6 +1420,16 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
               : _performMacAction('files'),
       onGit: mc ? null : () => _performMacAction('git'),
       onPullRequests: _github == null ? null : _openPullRequests,
+      session: _me,
+      onOpenPullRequest: _github == null
+          ? null
+          : (number) => widget.onShowPullRequests != null
+              ? _openPullRequests()
+              : openPullRequest(context,
+                  client: widget.client,
+                  session: widget.sessionId,
+                  status: _github!,
+                  number: number),
       onLanes: () => open != null ? open('lanes') : _showLanes(),
       onProcesses: mc ? null : _openProcesses,
       onShell: mc ? null : _openTerm,

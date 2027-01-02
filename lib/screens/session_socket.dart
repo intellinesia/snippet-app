@@ -435,7 +435,6 @@ extension _SessionScreenSocketExt on _SessionScreenState {
       if (next.status != 'running') _stopSettled();
       _setState(() {
         _state = next;
-        if (next.status == 'running') _transcriptOpen = true;
         if (!_isLead) {
           final nextTitle = next.title ?? widget.title;
           if (nextTitle != _title && nextTitle.isNotEmpty) {

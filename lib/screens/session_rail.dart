@@ -19,6 +19,7 @@ import '../desk/resize_band.dart';
 import '../platform.dart' show kMobile;
 import '../desk_tokens.dart';
 import '../keyboard_moves.dart';
+import '../diff_counts.dart' show compactCount;
 import '../models.dart';
 import '../tool_activity.dart';
 import 'artifact_viewer.dart' show artifactIcon;
@@ -178,7 +179,16 @@ class SessionRail extends StatefulWidget {
     this.ownAgent,
     this.headerActions,
     this.headerChips,
+    this.session,
+    this.onOpenPullRequest,
   });
+
+  /// The session as the list has it: its pull request and the lines it
+  /// changed over its whole life, which Git's current status can't show.
+  final SessionInfo? session;
+
+  /// Opens the session's own pull request.
+  final void Function(int number)? onOpenPullRequest;
 
   final DaemonClient client;
   final String sessionId;
