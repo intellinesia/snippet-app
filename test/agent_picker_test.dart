@@ -118,15 +118,18 @@ void main() {
                   client: c, agentId: 'rook', onDone: () {}))),
     ));
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.byTooltip('Character 46'));
+    final last = find.byTooltip('Character 58');
+    await tester.ensureVisible(last);
+    await tester.tap(last);
     await tester.pump();
-    expect(c.saved, ['46']);
-    expect(agentCharacterFor('rook'), '46');
+    expect(c.saved, ['58']);
+    expect(agentCharacterFor('rook'), '58');
 
     c.failSave = true;
+    await tester.ensureVisible(find.byTooltip('Character 09'));
     await tester.tap(find.byTooltip('Character 09'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(agentCharacterFor('rook'), '46');
+    expect(agentCharacterFor('rook'), '58');
     await tester.pump(const Duration(seconds: 4));
 
     c.failSave = false;
