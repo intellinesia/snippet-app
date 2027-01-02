@@ -326,8 +326,9 @@ void main() {
       options: const ['GPT-5'],
       settled: false,
     )));
-    expect(find.text('Usage limit'), findsOneWidget);
-    expect(find.textContaining('Claude limit reached'), findsOneWidget);
+    expect(find.byKey(const ValueKey('limit-needs-you')), findsOneWidget);
+    expect(find.textContaining('Claude is at its usage limit until',
+        findRichText: true), findsOneWidget);
     expect(find.text('Continue on GPT-5'), findsOneWidget);
 
     await tester.pumpWidget(_host(LimitCard(
@@ -338,7 +339,7 @@ void main() {
       options: const [],
       settled: false,
     )));
-    expect(find.text('Usage limit'), findsNothing);
+    expect(find.byKey(const ValueKey('limit-neutral')), findsOneWidget);
     expect(find.text('Wait for reset'), findsOneWidget);
   });
 }
