@@ -13,7 +13,6 @@ import '../crew_widgets.dart';
 import '../desk/desk_lines.dart' show DeskAct, DeskLineNote;
 import '../desk/panels/panel_parts.dart';
 import '../desk/panels/record_entry.dart';
-import '../desk/reader/reader_header.dart' show ReaderIconButton;
 import '../media_views.dart' show DaemonScope;
 import '../models.dart';
 import '../motion_routes.dart';
@@ -1682,53 +1681,6 @@ class _AgentInboxViewState extends State<AgentInboxView> {
       timeOf: (e) => e.createdAt,
       row: _row,
       empty: 'Nothing has reached ${widget.agentName} yet.',
-    );
-  }
-}
-
-/// A running log, newest first.
-class BoardLog extends StatelessWidget {
-  const BoardLog({super.key, required this.entries, this.showAgent = false});
-
-  final List<BoardEntry> entries;
-  final bool showAgent;
-
-  String _text(BoardEntry e) {
-    var text = e.summary;
-    final id = e.correlationId;
-    if (id != null && text.startsWith(id)) {
-      text =
-          text.substring(id.length).replaceFirst(RegExp(r'^\s*[—:-]\s*'), '');
-      if (text.isNotEmpty) text = text[0].toUpperCase() + text.substring(1);
-    }
-    return text.replaceAllMapped(
-        RegExp(r'\n(Why|Learned): '), (m) => '\n\n**${m[1]}:** ');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final e in entries)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: S.s6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                    [
-                      _fullTime(e.createdAt),
-                      if (showAgent) e.agentId,
-                      if (e.kind != 'progress') e.kind,
-                    ].join(' · '),
-                    style: sans(_meta, color: AppColors.fg3)),
-                SizedBox(height: S.s2),
-                CardMarkdownBody(body: _text(e)),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }

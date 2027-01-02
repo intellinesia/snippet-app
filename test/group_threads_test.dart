@@ -26,7 +26,7 @@ import 'package:snippet/swr.dart';
 import 'package:snippet/chat/chat_style.dart';
 import 'package:snippet/chat/stage_bar.dart';
 import 'package:snippet/message_reactions.dart';
-import 'package:snippet/screens/tasks/task_phone_detail.dart';
+import 'package:snippet/screens/tasks/task_detail_screen.dart';
 import 'package:snippet/theme.dart';
 
 import 'support/uploads.dart';
@@ -929,7 +929,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       final opened =
-          tester.widget<TaskPhoneDetail>(find.byType(TaskPhoneDetail));
+          tester.widget<TaskDetailScreen>(find.byType(TaskDetailScreen));
       expect(opened.taskId, 't-res-1');
 
       await tester.pumpWidget(const SizedBox());

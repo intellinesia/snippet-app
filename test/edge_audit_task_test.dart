@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:snippet/composer/chat_composer.dart';
+
 import 'support/edge_audit.dart';
 import 'task_checklist_test.dart' show ChecklistDaemon, checklist, showDetail;
 
@@ -46,6 +48,14 @@ void main() {
               EdgeExemption('the bar above the page has its own edges',
                   (e) => t.getRect(find.byElementPredicate((x) => x == e)).top <
                       title.top - 8),
+              EdgeExemption(
+                  'the message box has its own edges, as in every chat',
+                  (e) => find
+                      .ancestor(
+                          of: find.byElementPredicate((x) => x == e),
+                          matching: find.byType(ChatComposer))
+                      .evaluate()
+                      .isNotEmpty),
             ]);
         expect(issues, isEmpty, reason: issues.join('\n'));
         await t.pumpWidget(const SizedBox());

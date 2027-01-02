@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/models.dart';
 import 'package:snippet/screens/tasks/task_detail_screen.dart';
-import 'package:snippet/screens/tasks/task_phone_detail.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/theme.dart';
 
@@ -122,7 +121,7 @@ Future<void> showDetail(WidgetTester t, ChecklistDaemon client,
               textScaler: TextScaler.linear(scale), disableAnimations: true),
           child: child!),
       home: phone
-          ? TaskPhoneDetail(client: client, taskId: 't1')
+          ? TaskDetailScreen(client: client, taskId: 't1')
           : TaskDetailScreen(client: client, taskId: 't1', pane: true),
     ),
   ));
@@ -218,7 +217,7 @@ void main() {
       };
     try {
       await showDetail(t, c, phone: true);
-      expect(find.text('1 of 1 done'), findsOneWidget);
+      expect(find.textContaining('1 of 1 step'), findsOneWidget);
       c.checklist = {
         'revision': 3,
         'items': [
@@ -226,14 +225,17 @@ void main() {
           {'id': 'b', 'text': 'Verify the signature', 'status': 'pending'},
         ]
       };
-      await t.tap(find.text('Approve and mark done'));
+      await t.tap(find.text('Approve'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 150));
       expect(c.approvals, [2]);
       expect(c.status, 'in_review');
-      expect(find.text('1 of 2 done'), findsOneWidget);
-      expect(find.text('1 checklist item still open'), findsOneWidget);
-      expect(find.byKey(const ValueKey('mark-done')), findsNothing);
+      expect(find.textContaining('1 of 2 steps'), findsOneWidget);
+      expect(find.text('1 step is still open'), findsOneWidget);
+      // Approve waits for the last step.
+      await t.tap(find.text('Approve'));
+      await t.pump();
+      expect(c.approvals, [2]);
 
       // The session finishes the last item *before* reporting its result.
       c.status = 'in_progress';
@@ -242,8 +244,9 @@ void main() {
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
       await t.pump();
-      expect(find.text('Waiting for the session’s report'), findsOneWidget);
-      expect(find.text('Approve and mark done'), findsNothing);
+      expect(find.textContaining('2 of 2 steps'), findsOneWidget);
+      expect(find.byKey(const ValueKey('mark-done')), findsNothing);
+      expect(find.text('Approve'), findsNothing);
 
       // The distinct review signal, not a checklist edit, enables review.
       c.status = 'in_review';
@@ -251,12 +254,12 @@ void main() {
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
       await t.pump();
-      await t.tap(find.text('Approve and mark done'));
+      await t.tap(find.text('Approve'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 150));
       expect(c.approvals, [2, 3]);
       expect(c.status, 'done');
-      expect(find.text('Approve and mark done'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
       expect(t.takeException(), isNull);
     } finally {
       await t.pumpWidget(const SizedBox());
@@ -272,6 +275,13 @@ void main() {
       final c = ChecklistDaemon();
       try {
         await showDetail(t, c, phone: phone, scale: phone ? 2 : 1);
+        // A wide desktop page shows the details beside the conversation.
+        if (phone) {
+          await t.ensureVisible(find.byKey(const ValueKey('task-more')));
+          await t.pump();
+          await t.tap(find.byKey(const ValueKey('task-more')));
+          await t.pump();
+        }
         expect(find.text('Checklist'), findsNothing);
         final initial = c.reads;
         c.checklist = checklist();

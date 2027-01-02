@@ -1,14 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import '../../chat/fold_card.dart';
-import '../../api.dart';
-import '../../chat/brief_disclosure.dart';
-import '../../chat/message_body.dart' show ChatMessageBody;
-import '../../chat/signal_row.dart';
 
 import '../../clock.dart';
-import '../../media_views.dart' show parseSentAttachments;
 import '../../mobile_kit.dart';
 import '../../models.dart';
 import '../../platform.dart';
@@ -170,95 +164,6 @@ class _DashPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DashPainter old) => old.color != color;
-}
-
-/// The soft wave that separates the plan from the news.
-class TaskWavyRule extends StatelessWidget {
-  const TaskWavyRule({super.key});
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 22),
-        child: ExcludeSemantics(
-          child: CustomPaint(
-              size: const Size(double.infinity, 8),
-              painter: _WavePainter(AppColors.fg3.withValues(alpha: 0.55))),
-        ),
-      );
-}
-
-class _WavePainter extends CustomPainter {
-  _WavePainter(this.color);
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1;
-    final path = Path();
-    const wave = 14.0;
-    final mid = size.height / 2;
-    path.moveTo(0, mid);
-    for (double x = 0; x <= size.width; x += 1) {
-      path.lineTo(x, mid + math.sin(x / wave * 2 * math.pi) * 2.2);
-    }
-    canvas.drawPath(path, p);
-  }
-
-  @override
-  bool shouldRepaint(_WavePainter old) => old.color != color;
-}
-
-/// One update: who, the first words and when, until opened.
-class TaskUpdateLine extends StatelessWidget {
-  const TaskUpdateLine(
-      {super.key,
-      this.agentId = '',
-      this.by = '',
-      required this.text,
-      required this.when,
-      this.client,
-      this.attachments});
-  final String agentId;
-
-  /// Who wrote it when it was no agent.
-  final String by;
-  final String text;
-  final String when;
-
-  /// With [client], the files sent along open under the words.
-  final DaemonClient? client;
-  final Object? attachments;
-
-  @override
-  Widget build(BuildContext context) {
-    final files =
-        client == null ? 0 : parseSentAttachments('', field: attachments).length;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: AgentNamesBuilder(
-        builder: (_, names) => FoldCard(
-          folds: true,
-          tonal: true,
-          icon: 'message',
-          agentId: agentId,
-          name: agentId.isEmpty ? by : agentDisplayName(agentId, names),
-          text: firstWords(text),
-          files: files,
-          time: when,
-          more: files > 0 || moreThanFirstWords(text),
-          body: (_) => files > 0
-              ? ChatMessageBody(
-                  client: client!,
-                  body: text,
-                  attachments: attachments,
-                  mine: false)
-              : CardMarkdownBody(
-                  body: text, blockSpacing: 8, style: FoldCard.bodyStyle),
-        ),
-      ),
-    );
-  }
 }
 
 /// A resource: an icon in a soft tile, a title and a quiet line.

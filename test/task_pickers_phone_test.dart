@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/api.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/models.dart';
-import 'package:snippet/screens/tasks/task_phone_detail.dart';
+import 'package:snippet/screens/tasks/task_detail_screen.dart';
 import 'package:snippet/screens/tasks/task_phone_new.dart';
 import 'package:snippet/theme.dart';
 import 'package:snippet/widgets.dart' show AppIcon;
@@ -51,7 +51,7 @@ void main() {
   testWidgets('a task reopened elsewhere is not moved back', (tester) async {
     final client = _Client();
     await tester.pumpWidget(
-        _app(TaskPhoneDetail(client: client, taskId: 't1')));
+        _app(TaskDetailScreen(client: client, taskId: 't1')));
     await _settle(tester);
     await tester.tap(find.byWidgetPredicate(
         (w) => w is AppIcon && w.name == 'more-horizontal'));
