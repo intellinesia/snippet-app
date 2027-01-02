@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/clock.dart';
 import 'package:snippet/screens/lead/lead_state.dart';
 import 'package:snippet/screens/session_coordination_cards.dart';
 import 'package:snippet/theme.dart';
@@ -14,6 +15,21 @@ String _report(String status, String summary, {String id = 'task-1'}) =>
     '<summary>\n$summary\n</summary>\n</mission_task_report>';
 
 void main() {
+  test('a task keeps one line: its later reports change it, not add rows',
+      () {
+    final events = [
+      _input(_report('update', 'Started')),
+      _reply('Noted.'),
+      _input(_report('done', 'Found one blocker')),
+      _input(_report('working', 'Other task', id: 'task-2')),
+    ];
+    final lines = taskReportLines(events);
+    expect(lines.later, {2});
+    expect(lines.latest[0]!.status, 'done');
+    expect(lines.latest[0]!.summary, 'Found one blocker');
+    expect(lines.latest[3]!.taskId, 'task-2');
+  });
+
   test('review findings parse to their list, without the ledger repeat', () {
     final e = parseMissionEnvelope('<review_findings task_id="2d1cba9c-1249" title="Build Dude browser" reviewer="snippet" round="1">\n'
         '<findings>\n'
@@ -141,8 +157,27 @@ void main() {
     expect(stale, {0, 2});
   });
 
+  testWidgets('a wake row uses the clock the rest of the chat uses',
+      (tester) async {
+    ClockFormat.instance.setForTest(false);
+    addTearDown(() => ClockFormat.instance.setForTest(true));
+    await tester.pumpWidget(MaterialApp(
+      theme: buildAppTheme(),
+      home: const Scaffold(
+        body: QuietWakesRow(
+          run: QuietWakeRun(end: 3, wakes: [
+            QuietWake(time: 'Thu 09:58', reply: 'Nothing new, boss.'),
+            QuietWake(time: 'Thu 18:58', reply: 'Still quiet.'),
+          ]),
+        ),
+      ),
+    ));
+    expect(find.text('9:58 am to 6:58 pm'), findsOneWidget);
+  });
+
   testWidgets('the quiet row summarises and opens to the replies',
       (tester) async {
+    ClockFormat.instance.setForTest(true);
     await tester.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       home: const Scaffold(

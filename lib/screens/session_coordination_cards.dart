@@ -552,10 +552,10 @@ class QuietWakesRow extends StatelessWidget {
   String get _span {
     final wakes = run.wakes;
     final first = _roundTime(wakes.first.time);
-    final firstTime = first.split(' ').last;
+    final firstTime = first.substring(first.indexOf(' ') + 1);
     if (wakes.length == 1) return firstTime;
     final last = _roundTime(wakes.last.time);
-    final lastTime = last.split(' ').last;
+    final lastTime = last.substring(last.indexOf(' ') + 1);
     final sameDay = first.split(' ').first == last.split(' ').first;
     return sameDay ? '$firstTime to $lastTime' : '$first to $last';
   }
@@ -570,10 +570,15 @@ class QuietWakesRow extends StatelessWidget {
       );
 }
 
+/// "Fri 15:19" from the service, on the clock the rest of the chat uses:
+/// "Fri 3:19 pm" on a 12-hour one.
 String _roundTime(String time) {
   final parts = time.trim().split(RegExp(r'\s+'));
   if (parts.length < 2) return time.isEmpty ? 'Wake' : time;
-  return '${parts.first} ${parts.last}';
+  final clock = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(parts.last);
+  if (clock == null) return '${parts.first} ${parts.last}';
+  final at = DateTime(2000, 1, 1, int.parse(clock[1]!), int.parse(clock[2]!));
+  return '${parts.first} ${wallClock(at)}';
 }
 
 class WorkerQuestionCard extends StatelessWidget {

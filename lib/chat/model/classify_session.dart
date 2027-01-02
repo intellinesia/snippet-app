@@ -135,7 +135,10 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
       if (e['kind'] == 'user_input' || e['kind'] == 'steer') _s(e['text']),
   ]);
   final quietWakes = quietWakeRuns(events);
-  final staleStalls = supersededStalls(events);
+  final taskLines = taskReportLines(events);
+  // A task's one line already shows its newest state.
+  final staleStalls = supersededStalls(events)
+      .difference({...taskLines.latest.keys, ...taskLines.later});
 
   // tool_call -> tool_result pairing. A result right after its call stays
   // out of [resultOf] and joins through `pending`.
@@ -266,8 +269,19 @@ SessionView classifySession(List<Map<String, dynamic>> events, SessionCtx ctx) {
         if (looksLikeQuestionAnswer(text)) break;
         final envelope = parseEnvelope(text);
         if (envelope != null) {
+          // A task's later reports change its one line, not add rows.
+          if (taskLines.later.contains(idx)) break;
+          final newest = taskLines.latest[idx];
           final item = _envelopeItem(
-              envelope, key, idx, events, ctx, staleStalls, superseded);
+              newest == null
+                  ? envelope
+                  : (kind: EnvelopeKind.mission, parsed: newest),
+              key,
+              idx,
+              events,
+              ctx,
+              staleStalls,
+              superseded);
           if (item != null) add(item);
           break;
         }

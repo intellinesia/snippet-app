@@ -183,6 +183,37 @@ String _readableStall(String summary) {
       '${said.isEmpty ? '' : '\n\nIts last message:\n\n$said'}';
 }
 
+/// One line per task in a chat: reports on a task after its first are left
+/// out, and the first shows the newest, so the line changes in place.
+/// Returns the newest report for each first one's index, and the later ones.
+({Map<int, MissionEnvelope> latest, Set<int> later}) taskReportLines(
+    List<Map<String, dynamic>> events) {
+  final first = <String, int>{};
+  final latest = <int, MissionEnvelope>{};
+  final later = <int>{};
+  for (var i = 0; i < events.length; i++) {
+    final kind = events[i]['kind'];
+    if (kind != 'user_input' && kind != 'steer') continue;
+    final envelope = parseMissionEnvelope(events[i]['text'] as String? ?? '');
+    if (envelope == null ||
+        !envelope.isReport ||
+        envelope.isRecurring ||
+        envelope.review.isNotEmpty ||
+        envelope.taskId.isEmpty) {
+      continue;
+    }
+    final at = first[envelope.taskId];
+    if (at == null) {
+      first[envelope.taskId] = i;
+      latest[i] = envelope;
+    } else {
+      later.add(i);
+      latest[at] = envelope;
+    }
+  }
+  return (latest: latest, later: later);
+}
+
 /// Stall reports overtaken by a later report on the same task.
 Set<int> supersededStalls(List<Map<String, dynamic>> events) {
   final seen = <String>{};

@@ -353,34 +353,51 @@ class PhoneMarkedReply extends StatelessWidget {
 
   static final _md = RegExp(r'[*_`#>\[\]]|\(https?://[^)]*\)');
 
-  bool _fits(BuildContext context, double width) {
+  /// The height of the reply's last line when the marks fit beside it, or
+  /// null when they go on a line of their own.
+  double? _fits(BuildContext context, double width) {
     final paras = text.trim().split(RegExp(r'\n\s*\n'));
     final last = paras.last;
     if (RegExp(r'^\s*([-*+]|\d+\.|```|\|)', multiLine: true).hasMatch(last)) {
-      return false;
+      return null;
     }
     // The reply's own padding can wrap a word earlier or later than a plain
     // measure, so the last line must leave room either way.
-    bool leaves(double w) {
+    double? leaves(double w) {
       final p = TextPainter(
         text: TextSpan(text: last.replaceAll(_md, ''), style: style),
         textDirection: TextDirection.ltr,
         textScaler: MediaQuery.textScalerOf(context),
       )..layout(maxWidth: w);
       final lines = p.computeLineMetrics();
-      return lines.isNotEmpty && lines.last.width + tagWidth + 12 <= width;
+      if (lines.isEmpty || lines.last.width + tagWidth + 12 > width) {
+        return null;
+      }
+      return lines.last.height;
     }
 
-    return leaves(width) && leaves(width - 24);
+    final wide = leaves(width);
+    return wide != null && leaves(width - 24) != null ? wide : null;
   }
+
+  /// The marks' row height: their circles sit in its middle.
+  static const double _tagHeight = 40;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        if (_fits(context, c.maxWidth)) {
+        final line = _fits(context, c.maxWidth);
+        if (line != null) {
+          // The circles' middle on the last line's middle: the row runs a
+          // little below the words, so it never reaches the line above.
+          final below = math.max(0.0, (_tagHeight - line) / 2);
           return Stack(children: [
-            ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 40),
-                child: Align(alignment: Alignment.bottomLeft, child: child)),
+            Padding(
+                padding: EdgeInsets.only(bottom: below),
+                child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                        minHeight: math.max(0.0, _tagHeight - below)),
+                    child:
+                        Align(alignment: Alignment.bottomLeft, child: child))),
             Positioned(right: 0, bottom: 0, child: tag),
           ]);
         }
