@@ -3,6 +3,7 @@ import 'draft_sink.dart';
 import 'package:flutter/services.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import '../desk/reader/density.dart' show kCentredGap;
 import '../api.dart';
 import '../canvas/canvas_link.dart';
 import '../desk/reader/reader_markdown.dart';
@@ -850,7 +851,8 @@ class ChatMessageBody extends StatelessWidget {
             PastedTextCard(text: block),
           ],
           if (tiles != null) ...[
-            if (styledText != null) SizedBox(height: S.s6),
+            // The same room as above a picture anywhere in a message.
+            if (styledText != null) const SizedBox(height: kCentredGap),
             tiles,
           ],
         ],
@@ -1091,7 +1093,9 @@ class ChatMessageWithAttachments extends StatelessWidget {
         if (hasMedia && hasText) gap,
         if (hasText) textOrPieces(),
         if (hasTiles) ...[
-          gap,
+          // A picture or file after the words keeps a little more room than
+          // a paragraph, so it never sits on the last line.
+          if (hasMedia || hasText) const SizedBox(height: kCentredGap),
           MessageItemTiles(items: items, filesShown: hasMedia),
         ],
       ],

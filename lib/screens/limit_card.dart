@@ -107,7 +107,13 @@ class _LimitCardState extends State<LimitCard> {
         : one
             ? 'Continue on ${widget.options.first}'
             : 'Switch profile';
-    final waitLabel = _busy == 'wait' ? 'Waiting...' : 'Wait for reset';
+    // Once the reset time has passed there is nothing to wait for: the same
+    // call tries the same model again, a minute on.
+    final waitLabel = _busy == 'wait'
+        ? (passed ? 'Trying again...' : 'Waiting...')
+        : passed
+            ? 'Try ${widget.profile} again'
+            : 'Wait for reset';
     VoidCallback? onSwitch() => busy
         ? null
         : (one ? () => _act('switch', profile: widget.options.first) : _pickProfile);
@@ -141,29 +147,195 @@ class _LimitCardState extends State<LimitCard> {
         ],
       );
     }
-    // The shared outlined state card, flush with the bubbles.
-    return TranscriptStateCard(
+    return _PhoneLimitCard(
       key: const ValueKey('limit-card'),
-      glyph: 'clock',
-      // A narrow screen: the short line first, the time under it.
-      title: passed
-          ? "${widget.profile}'s usage limit should be over"
-          : '${widget.profile} hit its usage limit',
-      detail: !has
+      profile: widget.profile,
+      reset: reset,
+      countdown: countdown,
+      passed: passed,
+      switchLabel: one ? 'Use ${widget.options.first}' : 'Switch profile',
+      switchBusy: _busy == 'switch',
+      onSwitch: widget.options.isEmpty ? null : onSwitch(),
+      waitLabel: passed ? 'Try again' : 'Wait',
+      waitBusy: _busy == 'wait',
+      onWait: onWait(),
+    );
+  }
+}
+
+/// The phone card, on the composer's surface and corners: its words say whose
+/// limit and when it ends, and its buttons are the phone's 48 dp targets with
+/// the main one filled.
+class _PhoneLimitCard extends StatelessWidget {
+  const _PhoneLimitCard({
+    super.key,
+    required this.profile,
+    required this.reset,
+    required this.countdown,
+    required this.passed,
+    required this.switchLabel,
+    required this.switchBusy,
+    required this.onSwitch,
+    required this.waitLabel,
+    required this.waitBusy,
+    required this.onWait,
+  });
+
+  final String profile;
+  final String? reset;
+  final String? countdown;
+  final bool passed;
+  final String switchLabel;
+  final bool switchBusy;
+  final VoidCallback? onSwitch;
+  final String waitLabel;
+  final bool waitBusy;
+  final VoidCallback? onWait;
+
+  bool get _canSwitch => onSwitch != null || switchBusy;
+
+  String? get _under => passed
+      ? 'It reset at $reset.'
+      : reset == null
           ? 'It resets later.'
-          : passed
-              ? 'It reset at $reset.'
-              : 'Resets at $reset, $countdown.',
-      actions: [
-        if (widget.options.isNotEmpty)
-          StateCardAction(switchLabel,
-              primary: true, busy: _busy == 'switch', onTap: onSwitch()),
-        // The card says when it resets, so one word is enough here.
-        StateCardAction(_busy == 'wait' ? 'Waiting...' : 'Wait',
-            primary: widget.options.isEmpty,
-            busy: _busy == 'wait',
-            onTap: onWait()),
-      ],
+          : countdown == null
+              ? null
+              : 'Resets $countdown.';
+
+  Widget _glyph() => AppIcon('clock', size: 18, color: AppColors.run);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      // The composer's own fill, hairline and corners, so the two read as
+      // one family.
+      decoration: BoxDecoration(
+        color: AppColors.surface2,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.border2, width: 1),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+      child: _twoButtons(),
+    );
+  }
+
+  Widget _words() => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: sans(15, height: 21 / 15, color: AppColors.fg1)),
+          if (_under != null)
+            Text(_under!,
+                style: sans(13, height: 18 / 13, color: AppColors.fg3)),
+        ],
+      );
+
+  String get _title => passed
+      ? "$profile's usage limit should be over"
+      : '$profile hit its usage limit';
+
+  // The words, then the two buttons across the card.
+  Widget _twoButtons() => Padding(
+        padding: const EdgeInsets.only(right: 12, top: 10, bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.only(top: 2), child: _glyph()),
+              const SizedBox(width: 12),
+              Expanded(child: _words()),
+            ]),
+            const SizedBox(height: 8),
+            // The main button gets the longer share, so a profile's name fits.
+            Row(children: [
+              Expanded(
+                  flex: _canSwitch ? 2 : 1,
+                  child: _PhoneLimitButton(waitLabel,
+                      primary: !_canSwitch,
+                      busy: waitBusy,
+                      onTap: onWait,
+                      wide: true)),
+              if (_canSwitch) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                    flex: 3,
+                    child: _PhoneLimitButton(switchLabel,
+                        primary: true,
+                        busy: switchBusy,
+                        onTap: onSwitch,
+                        wide: true)),
+              ],
+            ]),
+          ],
+        ),
+      );
+}
+
+/// A 48 dp target around a 40 dp pill, filled for the main action.
+class _PhoneLimitButton extends StatelessWidget {
+  const _PhoneLimitButton(this.label,
+      {required this.primary,
+      required this.busy,
+      required this.onTap,
+      this.wide = false});
+  final String label;
+
+  /// Across the room it is given.
+  final bool wide;
+  final bool primary;
+  final bool busy;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null && !busy;
+    final fill = primary ? AppColors.fg1 : AppColors.surface3;
+    final ink = primary ? AppColors.bg : AppColors.fg1;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 48,
+        child: Center(
+          child: Material(
+            color: enabled || busy ? fill : fill.withValues(alpha: 0.5),
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: enabled ? onTap : null,
+              child: SizedBox(
+                height: 40,
+                width: wide ? double.infinity : null,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (busy) ...[
+                          Spinner(size: 13, color: ink),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: sans(14.5,
+                                  weight: FontWeight.w500, color: ink)),
+                        ),
+                      ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

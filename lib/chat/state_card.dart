@@ -62,9 +62,8 @@ class _TranscriptStateCardState extends State<TranscriptStateCard> {
       children: [
         Semantics(
           header: true,
-          // Two lines before dots, so a long name still says what happened.
           child: Text(widget.title,
-              maxLines: 2,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: sans(14.5, height: 20 / 14.5, color: AppColors.fg1)),
         ),
@@ -116,14 +115,7 @@ class _TranscriptStateCardState extends State<TranscriptStateCard> {
             if (below)
               Padding(
                 padding: const EdgeInsets.only(top: 2, left: 22),
-                // One row: a long label ends in dots before a button drops
-                // to a line of its own.
-                child: Row(children: [
-                  for (final (i, a) in actions.indexed) ...[
-                    if (i > 0) const SizedBox(width: 2),
-                    if (a.primary) Flexible(child: a) else a,
-                  ],
-                ]),
+                child: Wrap(spacing: 2, children: actions),
               ),
           ],
         ),
@@ -246,13 +238,7 @@ class StateCardAction extends StatelessWidget {
                         Spinner(size: 13, color: ink),
                         const SizedBox(width: 6),
                       ],
-                      // A long profile name ends in dots, never past the card.
-                      Flexible(
-                        child: Text(label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: sans(13.5, color: ink)),
-                      ),
+                      Text(label, style: sans(13.5, color: ink)),
                     ]),
                   ),
                 ),

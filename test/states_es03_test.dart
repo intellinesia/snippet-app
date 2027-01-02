@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:snippet/api.dart';
-import 'package:snippet/chat/state_card.dart';
 import 'package:snippet/swr.dart';
 import 'package:snippet/screens/limit_card.dart';
 import 'package:snippet/state_cards.dart';
@@ -47,12 +46,13 @@ void main() {
                 options: const ['A', 'B'],
                 settled: false));
         expect(t.takeException(), isNull);
-        // Variant C: the shared outlined state card, flush with the bubbles
-        // (the transcript list owns the side gutter).
+        // The phone card, flush with the bubbles (the transcript list owns
+        // the side gutter), with two 48 dp buttons.
         final card = t.getRect(find.byKey(const ValueKey('limit-card')));
         expect(card.left, 0);
         expect(card.width, w);
-        final b = find.byType(StateCardAction);
+        final b = find.byWidgetPredicate(
+            (w) => w.runtimeType.toString() == '_PhoneLimitButton');
         expect(b, findsNWidgets(2));
         for (final i in [0, 1]) {
           expect(t.getSize(b.at(i)).height, greaterThanOrEqualTo(48));
@@ -96,7 +96,7 @@ void main() {
             settled: false));
     expect(find.byKey(const ValueKey('limit-track')), findsNothing);
     expect(find.text('It resets later.'), findsOneWidget);
-    expect(find.text('Continue on A'), findsOneWidget);
+    expect(find.text('Use A'), findsOneWidget);
   });
 
   testWidgets(

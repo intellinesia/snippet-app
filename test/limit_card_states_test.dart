@@ -59,6 +59,9 @@ void main() {
     expect(find.textContaining('should be past its usage limit', findRichText: true),
         findsOneWidget);
     expect(find.textContaining('in 0m', findRichText: true), findsNothing);
+    // Nothing to wait for: the button tries the same model again.
+    expect(find.text('Wait for reset'), findsNothing);
+    expect(find.text('Try gpt-astra again'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -72,7 +75,13 @@ void main() {
           profile: 'gpt-astra-pro-extended-reasoning-2026-11',
           options: const ['claude-work-account-main']);
       expect(t.takeException(), isNull);
-      expect(find.text('Wait'), findsOneWidget);
+      // Two named buttons, each a full 48 dp target, the main one longer.
+      final buttons = find.byWidgetPredicate(
+          (w) => w.runtimeType.toString() == '_PhoneLimitButton');
+      final wait = t.getRect(buttons.first);
+      final use = t.getRect(buttons.last);
+      expect(wait.height, greaterThanOrEqualTo(48));
+      expect(use.width, greaterThan(wait.width));
       debugDefaultTargetPlatformOverride = null;
     });
   }
