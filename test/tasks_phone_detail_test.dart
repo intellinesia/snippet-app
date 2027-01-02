@@ -189,6 +189,32 @@ void main() {
     }
   }
 
+  phoneTest('details show the brief as a message with its notes', (tester) async {
+    final c = Fake({
+      ...row('in_progress'),
+      'current_step': 'Working',
+      'brief': {
+        'words': 'The badge stays lit.',
+        'message_id': 'sm-1',
+        // What a follow-up adds joins the list, past what one message may hold.
+        'meta': [
+          for (var i = 0; i < 9; i++)
+            {'id': 'n$i', 'kind': 'note', 'ref': 'sha256:$i.md', 'title': 'Note $i', 'size': 9, 'attach': true}
+        ],
+      },
+    });
+    await pump(tester, c, 393, 1);
+    // The state is said once.
+    expect(find.byKey(const ValueKey('task-now')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('task-more')));
+    await tester.pump();
+    expect(find.textContaining('The badge stays lit.'), findsOneWidget);
+    for (final i in [0, 8]) {
+      expect(find.text('Note $i', skipOffstage: false), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('task-agent-notes')), findsNothing);
+  });
+
   phoneTest('a note is sent from the phone and shows in the conversation',
       (tester) async {
     final c = Fake({...row('in_progress'), 'thread_id': 'task:t1'});
@@ -281,6 +307,14 @@ void main() {
     });
     expect(taskBrief(t), 'The badge stays lit.');
     expect(taskForTheAgent(t), 'See `badge.dart`.');
+    final chat = TaskItem.fromJson({
+      ...row('todo', desc: 'The [badge](meta:b) stays lit.'),
+      'description': 'The badge stays lit.\n\n**Badge**\n\nSee `badge.dart`.',
+      'brief': {'words': 'The [badge](meta:b) stays lit.', 'message_id': 'sm-1', 'meta': []},
+    });
+    expect(taskBrief(chat), 'The badge stays lit.');
+    expect(taskBriefBody(chat), contains('(meta:b)'));
+    expect(taskForTheAgent(chat), '');
     final old = TaskItem.fromJson({...row('todo', desc: 'Fix it.\n\n## Scope\n\nAll')});
     expect(taskBrief(old), 'Fix it.\n\n## Scope\n\nAll');
     expect(taskForTheAgent(old), '');

@@ -13,6 +13,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../chat/chat_style.dart';
 import '../../chat/group_post.dart' show GroupPostHeader;
+import '../../chat/message_items.dart' show hasAttachedItem;
 import '../../message_reactions.dart';
 import '../../mobile_kit.dart';
 import '../../clock.dart' show wallClock;
@@ -29,7 +30,7 @@ import '../../composer/thread_composer_kit.dart';
 import '../../composer/voice_note.dart';
 import '../../desk/desk_list.dart' show DeskRetry;
 import '../../desk/desk_rows.dart' show DeskCardButton, DeskRaised;
-import '../../desk/desk_status_row.dart' show DeskStatusGlyph;
+import '../../desk/desk_status_row.dart' show DeskStatusGlyph, kDeskGlyph;
 import '../../desk/reader/reader_bubble.dart'
     show ReaderBubble, kBubbleRunGap, kBubbleTurnGap;
 import '../../desk/reader/reader_header.dart';
