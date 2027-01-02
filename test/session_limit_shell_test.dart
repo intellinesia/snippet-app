@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/desk/desk_rows.dart' show deskLimitText;
+import 'package:snippet/models.dart' show GitFile;
+import 'package:snippet/screens/session.dart' show SessionScreen;
 import 'package:snippet/screens/shell_window_bar.dart' show TopWorkspaceTabChip;
 import 'package:snippet/widgets.dart' show AppIcon;
 
@@ -22,9 +24,12 @@ Map<String, dynamic> _session(String id, String title, String report) => {
 
 final _limited = find.textContaining('Limit reached, resets');
 
-void _expectExportTab({required bool limited, bool knownReset = true}) {
-  final chip = find.byWidgetPredicate(
-      (w) => w is TopWorkspaceTabChip && w.tab.sessionId == 's-export');
+void _expectExportTab(
+    {required bool limited, bool knownReset = true, bool diff = false}) {
+  final chip = find.byWidgetPredicate((w) =>
+      w is TopWorkspaceTabChip &&
+      w.tab.sessionId == 's-export' &&
+      w.tab.isDiff == diff);
   expect(chip, findsOneWidget);
   final timer =
       find.byWidgetPredicate((w) => w is AppIcon && w.name == 'timer');
@@ -102,6 +107,23 @@ void main() {
     await settle(t, 10);
     expect(_limited, findsNothing);
     expect(find.text('Export half done'), findsOneWidget);
+    await closeShell(t);
+  });
+
+  testWidgets('a limited chat keeps its timer without marking its diff',
+      (t) async {
+    await _mount(t);
+    await t.tap(find.text('Add the export button').first, warnIfMissed: false);
+    await settle(t);
+    _status('idle', {'kind': 'limit', 'resets_at': _reset});
+    await settle(t, 10);
+    final chat = t.widget<SessionScreen>(find.byWidgetPredicate(
+        (w) => w is SessionScreen && w.sessionId == 's-export'));
+    chat.onOpenDiffTab!(
+        GitFile.fromJson({'path': 'export.dart', 'unstaged': true}));
+    await settle(t);
+    _expectExportTab(limited: true);
+    _expectExportTab(limited: false, diff: true);
     await closeShell(t);
   });
 
