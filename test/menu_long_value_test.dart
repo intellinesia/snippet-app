@@ -4,7 +4,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snippet/dialog_widgets.dart' show trackPointer;
 import 'package:snippet/menu_widgets.dart';
+import 'package:snippet/api.dart';
 import 'package:snippet/name_value_line.dart';
+import 'package:snippet/screens/limit_card.dart';
 import 'package:snippet/theme.dart';
 
 // A menu row with a name and a quieter value after it, as an inference
@@ -111,6 +113,53 @@ void main() {
         expect(menu.left, greaterThan(0));
         await t.tapAt(const Offset(5, 5));
         await t.pumpAndSettle();
+        debugDefaultTargetPlatformOverride = null;
+      });
+    }
+  }
+
+  // The usage limit card's Switch profile menu names each profile; a long
+  // name is cut with an ellipsis in its row, on the card and in the menu.
+  for (final desk in const [true, false]) {
+    for (final scale in const [1.0, 2.0]) {
+      testWidgets(
+          'the limit card with long profile names, '
+          '${desk ? 'desktop' : 'phone'}, text x$scale', (t) async {
+        debugDefaultTargetPlatformOverride =
+            desk ? TargetPlatform.macOS : TargetPlatform.android;
+        trackPointer();
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(420, 800);
+        addTearDown(t.view.reset);
+        await t.pumpWidget(MaterialApp(
+          theme: buildAppTheme(),
+          builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: LimitCard(
+                  client: DaemonClient('https://x.invalid', 't'),
+                  session: 's',
+                  profile: _longName,
+                  resetsAt:
+                      DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+                  options: const [_longModel, _longName, 'opus'],
+                  settled: false),
+            ),
+          ),
+        ));
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        final open = find.textContaining('Switch');
+        expect(open, findsWidgets);
+        await t.tap(open.last);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        expect(find.text('opus'), findsWidgets);
+        await t.pumpWidget(const SizedBox());
         debugDefaultTargetPlatformOverride = null;
       });
     }
