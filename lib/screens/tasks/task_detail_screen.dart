@@ -21,6 +21,7 @@ import '../../chat/open_cards.dart';
 import 'package:flutter/services.dart';
 
 import '../../api.dart';
+import '../../glass.dart';
 import '../../chat/message_body.dart'
     show ChatMessageBody, ChatMessageWithAttachments;
 import '../../composer/chat_composer.dart';

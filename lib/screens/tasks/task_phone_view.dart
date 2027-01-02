@@ -173,8 +173,10 @@ extension _TaskPhoneView on _TaskDetailScreenState {
             child: MkSubPageSheet(
               child: Column(children: [
                 Expanded(
-                    child: _taskThread(t,
-                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16))),
+                    child: ScrolledTopFadeMask(
+                  child: _taskThread(t,
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16)),
+                )),
                 if (t.status == TaskStatus.inReview) _phoneReview(t),
                 _addresseeBar(),
                 _deskComposer(t),
