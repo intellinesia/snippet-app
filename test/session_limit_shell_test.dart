@@ -56,22 +56,95 @@ void _status(String status, [Map<String, dynamic>? why]) => _event({
       if (why != null) 'why': why,
     });
 
-Future<FakeDaemon> _mount(WidgetTester t) async {
+Future<FakeDaemon> _mountRows(
+    WidgetTester t, Map<String, dynamic> exportFields) async {
   final daemon = (await t.runAsync(() => FakeDaemon.start(
       extra: (path) => path == '/sessions'
           ? [
-              _session('s-export', 'Add the export button', 'Export half done'),
+              {
+                ..._session(
+                    's-export', 'Add the export button', 'Export half done'),
+                ...exportFields
+              },
               _session('s-link', 'Add the settings link', 'Link added'),
             ]
           : null)))!;
   await mountShell(t, daemon);
   expect(find.text('Link added'), findsOneWidget);
+  return daemon;
+}
+
+Future<FakeDaemon> _mount(WidgetTester t) async {
+  final daemon = await _mountRows(t, const {});
   expect(find.text('Export half done'), findsOneWidget);
   expect(_limited, findsNothing);
   return daemon;
 }
 
+Future<void> _openExportDiff(WidgetTester t) async {
+  final chat = t.widget<SessionScreen>(find.byWidgetPredicate(
+      (w) => w is SessionScreen && w.sessionId == 's-export'));
+  chat.onOpenDiffTab!(
+      GitFile.fromJson({'path': 'export.dart', 'unstaged': true}));
+  await settle(t);
+}
+
 void main() {
+  testWidgets('a cold /sessions limit marks the list and chat but not the diff',
+      (t) async {
+    await _mountRows(t, {
+      'why': {'kind': 'limit', 'resets_at': _reset},
+    });
+    expect(
+        find.textContaining(deskLimitText((resetsAt: _reset))), findsOneWidget);
+    expect(find.text('Export half done'), findsNothing);
+
+    await t.tap(find.text('Add the export button').first, warnIfMissed: false);
+    await settle(t);
+    _expectExportTab(limited: true);
+    await _openExportDiff(t);
+    _expectExportTab(limited: true);
+    _expectExportTab(limited: false, diff: true);
+    await closeShell(t);
+  });
+
+  testWidgets('a cold /sessions limit without a reset shows no reset time',
+      (t) async {
+    await _mountRows(t, {
+      'why': {'kind': 'limit'},
+    });
+    expect(find.textContaining('Stopped at a usage limit'), findsOneWidget);
+    expect(_limited, findsNothing);
+    expect(find.text('Export half done'), findsNothing);
+
+    await t.tap(find.text('Add the export button').first, warnIfMissed: false);
+    await settle(t);
+    _expectExportTab(limited: true, knownReset: false);
+    await closeShell(t);
+  });
+
+  for (final row in const {
+    'turn_end': {
+      'why': {'kind': 'turn_end'}
+    },
+    'null': {'why': null},
+    'missing': <String, dynamic>{},
+  }.entries) {
+    testWidgets('a cold idle /sessions row with ${row.key} why stays ordinary',
+        (t) async {
+      await _mountRows(t, row.value);
+      expect(find.text('Export half done'), findsOneWidget);
+      expect(_limited, findsNothing);
+      expect(find.textContaining('Stopped at a usage limit'), findsNothing);
+
+      await t.tap(find.text('Add the export button').first,
+          warnIfMissed: false);
+      await settle(t);
+      _expectExportTab(limited: false);
+      await closeShell(t);
+    });
+  }
+
   testWidgets('a session that stops at a limit says so until it runs again',
       (t) async {
     final daemon = await _mount(t);
@@ -117,11 +190,7 @@ void main() {
     await settle(t);
     _status('idle', {'kind': 'limit', 'resets_at': _reset});
     await settle(t, 10);
-    final chat = t.widget<SessionScreen>(find.byWidgetPredicate(
-        (w) => w is SessionScreen && w.sessionId == 's-export'));
-    chat.onOpenDiffTab!(
-        GitFile.fromJson({'path': 'export.dart', 'unstaged': true}));
-    await settle(t);
+    await _openExportDiff(t);
     _expectExportTab(limited: true);
     _expectExportTab(limited: false, diff: true);
     await closeShell(t);

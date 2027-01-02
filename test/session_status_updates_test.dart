@@ -6,6 +6,39 @@ SessionInfo row(String status) =>
     SessionInfo.fromJson({'id': 's', 'status': status});
 
 void main() {
+  test('cold list and tabs agree on the latest stop reason', () {
+    final updates = SessionStatusUpdates();
+    final reset = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600;
+    final why = {'kind': 'limit', 'resets_at': reset};
+    void reload(Map<String, dynamic>? reason, LimitStop? expected,
+        {int? since, bool running = false}) {
+      final rows = [
+        SessionInfo.fromJson({
+          'id': 's',
+          'status': 'idle',
+          'running': running,
+          'why': reason,
+        }),
+      ];
+      updates.merge(rows, since: since ?? updates.revision);
+      expect(rows.single.limit, expected);
+      expect(updates.limitFor('s'), expected);
+    }
+
+    reload(why, (resetsAt: reset));
+    reload(null, null);
+    reload({'kind': 'limit'}, (resetsAt: null));
+    reload({'kind': 'turn_end'}, null);
+    reload(why, null, running: true);
+    final before = updates.revision;
+    updates.record('s', 'running');
+    updates.record('s', 'idle');
+    reload(why, null, since: before);
+    updates.record('s', 'idle', limit: (resetsAt: reset));
+    reload(null, (resetsAt: reset));
+    reload({'kind': 'turn_end'}, null);
+  });
+
   test('fresh list retires pre-fetch idle and running statuses', () {
     final updates = SessionStatusUpdates();
     for (final old in ['idle', 'running']) {

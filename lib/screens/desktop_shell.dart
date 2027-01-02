@@ -1725,6 +1725,7 @@ class _DesktopShellState extends State<DesktopShell>
     final cached = client.cachedHomeSessions();
     if (cached == null) return;
     _shellSessionRows(cached);
+    _liveStatus.merge(cached, since: 0);
     _noteSessionAgents(cached);
     setState(() => _sessions = cached);
   }

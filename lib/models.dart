@@ -353,8 +353,8 @@ class SessionInfo {
   /// while it is waiting. Null for an approval the daemon could not describe.
   final Map<String, dynamic>? attention;
 
-  /// The usage limit it stopped at. The session list does not carry this, so
-  /// null means unknown, not "no limit".
+  /// An explicit stop reason supersedes an older live limit on reload.
+  final bool hasStopReason;
   final LimitStop? limit;
 
   bool get needsInput => status == 'waiting_for_input';
@@ -456,7 +456,10 @@ class SessionInfo {
         pr = j['pr'] is Map
             ? SessionPr.fromJson((j['pr'] as Map).cast<String, dynamic>())
             : null,
-        limit = null;
+        hasStopReason = j['why'] is Map && j['why']['kind'] is String,
+        limit = j['status'] == 'idle' && j['running'] != true
+            ? limitWhy(j['why'])
+            : null;
 
   SessionInfo _copy(
           {String? title,
@@ -496,6 +499,7 @@ class SessionInfo {
         lanes: lanes,
         nextWakeAt: nextWakeAt,
         pr: pr,
+        hasStopReason: status == null && hasStopReason,
         limit: limit != null
             ? limit()
             : status == null || status == 'idle'
@@ -546,6 +550,7 @@ class SessionInfo {
     this.lanes,
     this.nextWakeAt,
     this.pr,
+    required this.hasStopReason,
     this.limit,
   });
 }
