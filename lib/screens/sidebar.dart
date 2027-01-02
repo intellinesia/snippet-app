@@ -1,3 +1,4 @@
+import '../profile_marks.dart';
 import '../plain_error.dart';
 import 'agent_messaging.dart' show openAgentThread;
 import 'group_messaging.dart' show openGroupThread;
@@ -194,22 +195,13 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
           }
         });
 
-  Map<String, String> _profileProviders = const {};
-  String? _providersFor;
-
-  Future<void> _loadProviders() async {
+  /// Reads the profiles, so each session's mark shows its provider.
+  void _loadProviders() {
     final client = widget.client;
-    if (client == null) return;
-    final key = '${client.baseUrl}|${widget.sessions?.length}';
-    if (_providersFor == key) return;
-    _providersFor = key;
-    try {
-      final cfg = await client.getConfig();
-      if (!mounted) return;
-      setState(() => _profileProviders = {
-            for (final p in cfg.profiles) p.name: p.provider,
-          });
-    } catch (_) {}
+    ProfileMarks.instance.want(client);
+    for (final x in widget.sessions ?? const <SessionInfo>[]) {
+      ProfileMarks.instance.want(client, x.profile);
+    }
   }
 
   Swr<List<GroupSummary>>? _heroGroupFeed;
@@ -297,12 +289,7 @@ class SidebarState extends State<Sidebar> with SingleTickerProviderStateMixin {
     }
     _syncHeroAgentFeed();
     if (kMobile) _loadHeroAgents();
-    if (oldWidget.client != widget.client ||
-        (widget.sessions ?? const <SessionInfo>[]).any((s) =>
-            (s.profile ?? '').isNotEmpty &&
-            !_profileProviders.containsKey(s.profile))) {
-      _loadProviders();
-    }
+    _loadProviders();
     if (oldWidget.mobileHome != widget.mobileHome) {
       if (kMobile) {
         _loadHeroAgents();

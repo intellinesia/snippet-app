@@ -18,6 +18,7 @@ import 'vault_rules.dart';
 import 'response_cache.dart';
 import 'scrubbed_client.dart';
 import 'presence.dart';
+import 'profile_marks.dart';
 import 'swr.dart';
 import 'mochi.dart';
 import 'models.dart';
@@ -550,6 +551,7 @@ class DaemonClient {
       final cfg =
           ServerConfig.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
       if (generation == _configGeneration) _configCache = cfg;
+      ProfileMarks.instance.remember(baseUrl, cfg);
       return cfg;
     }();
     _configInFlight = pending;
@@ -564,6 +566,7 @@ class DaemonClient {
     _configGeneration++;
     _configCache = null;
     _configInFlight = null;
+    ProfileMarks.instance.changed(this);
   }
 
   void _invalidateRecurring() {

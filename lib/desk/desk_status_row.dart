@@ -1,3 +1,4 @@
+import '../profile_marks.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -317,87 +318,60 @@ class DeskProfileMark extends StatefulWidget {
   @override
   State<DeskProfileMark> createState() => _DeskProfileMarkState();
 
-  /// Profile name to provider, and the default's name, per machine.
-  static final _known =
-      <String, ({Map<String, String> providers, String? active})>{};
-
   @visibleForTesting
-  static void forget() => _known.clear();
+  static void forget() => ProfileMarks.instance.forget();
 
   /// What a row shows for [profile]: the provider to draw, whether the
   /// profile is gone, and the words to say.
-  static ({String? provider, bool gone, String spoken}) resolve(
-      String? baseUrl, String? profile) {
-    final name = profile?.trim() ?? '';
-    final known = baseUrl == null ? null : _known[baseUrl];
-    if (known == null) {
-      return (
-        provider: name.isEmpty ? null : name,
-        gone: false,
-        spoken: name.isEmpty ? 'Default profile' : name
-      );
-    }
-    if (name.isEmpty) {
-      final active = known.active;
-      return (
-        provider: active == null ? null : known.providers[active],
-        gone: false,
-        spoken: 'Default profile${active == null ? '' : ', $active'}'
-      );
-    }
-    final provider = known.providers[name];
-    if (provider != null) return (provider: provider, gone: false, spoken: name);
-    return (provider: name, gone: true, spoken: '$name, no longer set up');
-  }
+  static ProfileLook resolve(String? baseUrl, String? profile) =>
+      ProfileMarks.instance.look(baseUrl, profile);
 }
 
 class _DeskProfileMarkState extends State<DeskProfileMark> {
   @override
   void initState() {
     super.initState();
-    _load();
+    ProfileMarks.instance.addListener(_changed);
+    ProfileMarks.instance.want(widget.client, widget.profile);
   }
 
   @override
   void didUpdateWidget(DeskProfileMark old) {
     super.didUpdateWidget(old);
-    if (old.client != widget.client) _load();
+    if (old.client != widget.client || old.profile != widget.profile) {
+      ProfileMarks.instance.want(widget.client, widget.profile);
+    }
   }
 
-  Future<void> _load() async {
-    final client = widget.client;
-    if (client == null ||
-        DeskProfileMark._known.containsKey(client.baseUrl)) {
-      return;
-    }
-    try {
-      final cfg = await client.getConfig();
-      DeskProfileMark._known[client.baseUrl] = (
-        providers: {for (final p in cfg.profiles) p.name: p.provider},
-        active: cfg.active ??
-            cfg.profiles.where((p) => p.active).firstOrNull?.name,
-      );
-      if (mounted) setState(() {});
-    } catch (_) {}
+  @override
+  void dispose() {
+    ProfileMarks.instance.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final r = DeskProfileMark.resolve(widget.client?.baseUrl, widget.profile);
     final ink = Desk.secondText.withValues(alpha: r.gone ? 0.45 : 1);
-    final mark = providerLogoAsset(r.provider) == null
-        ? Container(
-            key: const ValueKey('profile-mark-plain'),
-            width: widget.size * 0.75,
-            height: widget.size * 0.75,
-            decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: ink, width: 1.4)),
-          )
-        : ProviderLogo(r.provider,
-            key: const ValueKey('profile-mark'),
-            size: widget.size == kDeskGlyph ? 14 : widget.size,
-            color: ink);
+    final size = widget.size == kDeskGlyph ? 14.0 : widget.size;
+    // Nothing until the profiles are read, not a guess that changes; a
+    // provider with no mark of its own gets the plain model chip.
+    final url = widget.client?.baseUrl;
+    final Widget mark = widget.client != null &&
+            (!ProfileMarks.instance.has(url) ||
+                (r.gone && ProfileMarks.instance.reading(url)))
+        ? const SizedBox.shrink(key: ValueKey('profile-mark-wait'))
+        : providerLogoAsset(r.provider) == null
+            ? AppIcon('cpu',
+                key: const ValueKey('profile-mark-plain'),
+                size: size,
+                color: ink)
+            : ProviderLogo(r.provider,
+                key: const ValueKey('profile-mark'), size: size, color: ink);
     return Semantics(
       label: 'Model ${r.spoken}',
       child: SizedBox.square(

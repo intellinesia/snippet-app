@@ -1105,7 +1105,11 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         onDragEnd: onDragEnd,
         onNewSession: _newSessionFlow,
         chipKeyFor: (key) => _chipKeys.putIfAbsent(key, () => GlobalKey()),
-        providerFor: (t) => _tabProviders[t.profile],
+        providerFor: (t) {
+          if ((t.profile ?? '').isEmpty) return null;
+          ProfileMarks.instance.want(t.client, t.profile);
+          return ProfileMarks.instance.providersFor(t.client.baseUrl)[t.profile];
+        },
         agentFor: _agentForTab,
         folderFor: _folderForTab,
         unreadFor: _tabUnread,
