@@ -151,22 +151,9 @@ extension _TaskPhoneView on _TaskDetailScreenState {
               constraints: BoxConstraints(maxHeight: box.maxHeight * 0.5),
               child: SingleChildScrollView(
                 primary: false,
-                padding: const EdgeInsets.fromLTRB(side, 0, side, 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _taskTitle(t),
-                    const SizedBox(height: 8),
-                    _taskStanding(t),
-                    if (taskAbout(t).isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      _taskBrief(t),
-                    ],
-                    _taskMore(t,
-                        open: false,
-                        onTap: () => _update(() => _details = true)),
-                  ],
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: side),
+                child: _taskHead(t,
+                    onTap: () => _update(() => _details = true)),
               ),
             ),
           Expanded(
@@ -236,14 +223,7 @@ extension _TaskPhoneView on _TaskDetailScreenState {
       key: const ValueKey('task-detail-scroll'),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
       children: [
-        if (brief.isNotEmpty)
-          ChatMessageBody(
-              client: widget.client,
-              body: brief,
-              mine: false,
-              blockGap: 12,
-              softLineBreak: true),
-        ..._agentNotes(t),
+        ..._briefMessage(t),
         Padding(
           padding: EdgeInsets.only(top: brief.isEmpty ? 0 : 12),
           child: Text(

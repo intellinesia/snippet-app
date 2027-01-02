@@ -2439,6 +2439,12 @@ class TaskItem {
   final String description;
   final String plan;
 
+  /// The brief as a chat message: its words, what is attached, and the id that
+  /// opens it. Null for a brief with nothing attached; [description] always
+  /// holds the whole text.
+  final String? briefWords, briefId;
+  final Object? briefMeta;
+
   final TaskStatus status;
   final int priority;
   final String createdByKind;
@@ -2476,6 +2482,9 @@ class TaskItem {
       : id = j['id'] as String? ?? '',
         title = j['title'] as String? ?? '',
         description = j['description'] as String? ?? '',
+        briefWords = _briefField(j, 'words') as String?,
+        briefId = _briefField(j, 'message_id') as String?,
+        briefMeta = _briefField(j, 'meta'),
         plan = j['plan'] as String? ?? '',
         status = TaskStatus.parse(j['status'] as String?),
         priority = (j['priority'] as num?)?.toInt() ?? 0,
@@ -2502,6 +2511,9 @@ class TaskItem {
       : id = t.id,
         title = t.title,
         description = t.description,
+        briefWords = t.briefWords,
+        briefId = t.briefId,
+        briefMeta = t.briefMeta,
         plan = t.plan,
         status = to,
         priority = t.priority,
@@ -2519,6 +2531,9 @@ class TaskItem {
         checklist = t.checklist,
         _summaryDone = t._summaryDone,
         _summaryTotal = t._summaryTotal;
+
+  static Object? _briefField(Map<String, dynamic> task, String key) =>
+      task['brief'] is Map ? (task['brief'] as Map)[key] : null;
 
   static int? _checklistCount(Map<String, dynamic> task, String key) {
     // A detail response is authoritative if it contains both shapes.

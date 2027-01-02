@@ -7,7 +7,11 @@ final _listLine = RegExp(r'^\s*(#+|[-*>]|\d+\.)\s+');
 String taskAbout(TaskItem t) {
   final words = <String>[];
   for (final line in taskBrief(t).split('\n')) {
-    if (words.isNotEmpty && _listLine.hasMatch(line)) break;
+    if (words.isNotEmpty && _listLine.hasMatch(line)) {
+      // "It covers:" says nothing without its list.
+      if (words.length > 1 && words.last.endsWith(':')) words.removeLast();
+      break;
+    }
     final text = line.replaceFirst(_listLine, '').replaceAll(RegExp('[*`]'), '');
     if (text.trim().isNotEmpty) words.add(text.trim());
   }
@@ -40,39 +44,6 @@ extension _TaskTalk on _TaskDetailScreenState {
     return (word, line);
   }
 
-  Widget _taskStanding(TaskItem t) {
-    final size = kMobile ? 14.5 : 13.5;
-    final (word, line) = _standing(t);
-    final (glyph, ink) = taskStatusLook(word);
-    return Row(
-      key: const ValueKey('task-standing'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-            height: MediaQuery.textScalerOf(context).scale(size * 1.45),
-            child: Center(
-                child: DeskStatusGlyph(glyph,
-                    color: ink, size: kMobile ? 14 : 12))),
-        SizedBox(width: kMobile ? 8 : 7),
-        Expanded(
-          child: Text.rich(
-            TextSpan(children: [
-              TextSpan(text: word, style: TextStyle(color: ink)),
-              if (line.isNotEmpty) ...[
-                TextSpan(
-                    text: '  \u00b7  ', style: TextStyle(color: AppColors.fg3)),
-                TextSpan(text: line),
-              ],
-            ]),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: sans(size, height: 1.45, color: AppColors.fg2),
-          ),
-        ),
-      ],
-    );
-  }
-
   /// "2 of 4 steps", "3 files": what the details hold, in the order to
   /// look at it.
   List<String> _taskTally(TaskItem t) {
@@ -80,48 +51,59 @@ extension _TaskTalk on _TaskDetailScreenState {
     return [
       if (t.hasChecklist && t.checklistTotal > 0)
         '${t.checklistDone} of ${n(t.checklistTotal, 'step')}',
-      if (_artifacts.isNotEmpty) n(_artifacts.length, 'file'),
+      // A phone's line has room for the steps only.
+      if (!kMobile && _artifacts.isNotEmpty) n(_artifacts.length, 'file'),
     ];
   }
 
-  /// One quiet button under the head: who is on it, the tally and Details.
-  Widget _taskMore(TaskItem t, {required bool open, VoidCallback? onTap}) {
+  /// Where it stands, who is on it, and Details, as one line: one row of marks
+  /// beside words, so nothing under the title has to line up with another row.
+  /// Large text wraps it between parts. Without [onTap] the details are
+  /// already beside the page.
+  Widget _taskLine(TaskItem t, {required bool open, VoidCallback? onTap}) {
     final faces = [
       for (final a in roster)
         if (a.active) a.agentId
     ];
     if (faces.isEmpty && _ownerId(t).isNotEmpty) faces.add(_ownerId(t));
-    final style = sans(kMobile ? 14 : 13, height: 1.4, color: AppColors.fg3);
-    return Semantics(
-      button: true,
-      expanded: kMobile ? null : open,
-      child: TapDetector(
-        key: const ValueKey('task-more'),
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: kMobile ? 48 : 32),
-          child: Row(children: [
-            for (final (i, id) in faces.take(3).indexed)
-              Padding(
-                padding: EdgeInsets.only(left: i == 0 ? 0 : 3),
-                child: AgentMochi(id, size: kMobile ? 20 : 18, tile: false),
-              ),
-            if (faces.isNotEmpty) const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                  [
-                    if (!kMobile)
-                      faces.length <= 2
-                          ? faces.map(_agentName).join(' and ')
-                          : '${faces.length} agents',
-                    ..._taskTally(t),
-                  ].where((s) => s.isNotEmpty).join('  \u00b7  '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: style),
-            ),
-            const SizedBox(width: 12),
+    final (word, _) = _standing(t);
+    final (glyph, ink) = taskStatusLook(word);
+    final style = sans(kMobile ? 14.5 : 13.5, height: 1.4, color: AppColors.fg3);
+    Widget part(List<Widget> children) =>
+        Row(mainAxisSize: MainAxisSize.min, children: children);
+    final line = Wrap(
+      spacing: kMobile ? 12 : 16,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        part([
+          DeskStatusGlyph(glyph, color: ink, size: kDeskGlyph),
+          const SizedBox(width: 6),
+          Flexible(
+              child: Text(word,
+                  key: const ValueKey('task-standing'),
+                  style: style.copyWith(color: ink))),
+        ]),
+        if (onTap != null) ...[
+          if (faces.isNotEmpty)
+            part([
+              for (final (i, id) in faces.take(3).indexed)
+                Padding(
+                  padding: EdgeInsets.only(left: i == 0 ? 0 : 3),
+                  child: AgentMochi(id, size: 18, tile: false),
+                ),
+              if (!kMobile) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                    child: Text(
+                        faces.length <= 2
+                            ? faces.map(_agentName).join(' and ')
+                            : '${faces.length} agents',
+                        style: style)),
+              ],
+            ]),
+          for (final n in _taskTally(t)) Text(n, style: style),
+          part([
             Text('Details', style: style.copyWith(color: AppColors.fg1)),
             const SizedBox(width: 4),
             AppIcon(
@@ -133,8 +115,53 @@ extension _TaskTalk on _TaskDetailScreenState {
                 size: 14,
                 color: AppColors.fg3),
           ]),
-        ),
-      ),
+        ],
+      ],
+    );
+    final row = ConstrainedBox(
+        constraints: BoxConstraints(minHeight: kMobile ? 48 : 32),
+        child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Align(
+                alignment: Alignment.centerLeft, heightFactor: 1, child: line)));
+    if (onTap == null) return row;
+    return Semantics(
+      button: true,
+      expanded: kMobile ? null : open,
+      child: TapDetector(
+          key: const ValueKey('task-more'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: row),
+    );
+  }
+
+  /// The top of the page: the title, the line under it, then what is happening
+  /// and what it is for. The line's own height is the gap around it.
+  Widget _taskHead(TaskItem t, {bool open = false, VoidCallback? onTap}) {
+    final (_, now) = _standing(t);
+    // Details beside the page show a longer brief in full.
+    final brief = !open &&
+        taskAbout(t).isNotEmpty &&
+        (onTap != null || _headSaysAll(t));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _taskTitle(t),
+        SizedBox(height: kMobile ? 0 : 3),
+        _taskLine(t, open: open, onTap: onTap),
+        SizedBox(height: kMobile ? 0 : 3),
+        if (now.isNotEmpty)
+          Text(now,
+              key: const ValueKey('task-now'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: sans(kMobile ? 15 : 14, height: 1.5, color: AppColors.fg1)),
+        if (now.isNotEmpty && brief) const SizedBox(height: 4),
+        if (brief) _taskBrief(t),
+        // The line brings its own space when it stands last.
+        SizedBox(height: now.isNotEmpty || brief ? (kMobile ? 16 : 14) : 5),
+      ],
     );
   }
 
@@ -164,14 +191,46 @@ extension _TaskTalk on _TaskDetailScreenState {
     );
   }
 
-  /// The exact detail the agent works from, closed until asked for.
-  List<Widget> _agentNotes(TaskItem t) {
+  /// Whether the head's plain run of words holds the whole brief.
+  bool _headSaysAll(TaskItem t) {
+    int length(String s) => s.replaceAll(RegExp(r'[\s*`]'), '').length;
+    return length(taskAbout(t)) == length(taskBrief(t));
+  }
+
+  /// The brief as the chat message it is, with what came attached to it.
+  /// [beside] the head, its words are left out when the head has them all.
+  List<Widget> _briefMessage(TaskItem t, {bool beside = false}) {
+    final body = beside && _headSaysAll(t) ? '' : taskBriefBody(t);
+    // An older brief keeps the agent's part under a heading of its own.
     final notes = taskForTheAgent(t);
+    final tiles = hasAttachedItem(t.briefMeta);
     return [
+      if (beside && (body.isNotEmpty || tiles || notes.isNotEmpty))
+        const SizedBox(height: 20),
+      if (body.isNotEmpty)
+        ChatMessageBody(
+            client: widget.client,
+            body: body,
+            mine: false,
+            blockGap: 12,
+            softLineBreak: true,
+            showAttachments: false,
+            meta: t.briefMeta,
+            eventId: t.briefId),
+      if (tiles)
+        Padding(
+          padding: EdgeInsets.only(top: body.isEmpty ? 0 : 8),
+          child: ChatMessageWithAttachments(
+              client: widget.client,
+              body: '',
+              mine: false,
+              meta: t.briefMeta,
+              eventId: t.briefId),
+        ),
       if (notes.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: TaskFold('Notes for the agent',
+          child: TaskFold('More details',
               key: const ValueKey('task-agent-notes'),
               child: ChatMessageBody(
                   client: widget.client,

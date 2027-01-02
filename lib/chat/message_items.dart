@@ -133,7 +133,8 @@ List<MessageItem> parseStoredMessageItems(Object? raw) =>
 
 List<MessageItem> _parseItems(Object? raw, bool stored) {
   if (raw == null) return const [];
-  if (raw is! List || raw.length > maxMessageItems) {
+  // What is added to a task later joins its list, so a stored one can be longer.
+  if (raw is! List || !stored && raw.length > maxMessageItems) {
     throw const FormatException('invalid_meta');
   }
   final items = [for (final entry in raw) MessageItem._parse(entry, stored)];
