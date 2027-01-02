@@ -25,7 +25,7 @@ class SessionStatusUpdates {
   /// it, so both describe the same stop.
   void record(String id, String status, {LimitStop? limit}) {
     _updates[id] = (revision: ++_revision, status: status);
-    if (status != 'idle') {
+    if (status != 'idle' || (limit != null && activeLimit(limit) == null)) {
       setLimit(id, null);
     } else if (limit != null) {
       _limits[id] = limit;

@@ -284,14 +284,19 @@ LimitStop? activeLimit(LimitStop? stop) {
       : stop;
 }
 
-LimitStop? limitStop(Object? resetsAt) {
+LimitStop _reportedLimit(Object? resetsAt) {
   final at = resetsAt is num ? resetsAt.toInt() : 0;
-  return activeLimit((resetsAt: at > 0 ? at : null));
+  return (resetsAt: at > 0 ? at : null);
 }
 
+LimitStop? limitStop(Object? resetsAt) => activeLimit(_reportedLimit(resetsAt));
+
 /// The limit in a status reason, as the service sends it in `why`.
-LimitStop? limitWhy(Object? why) =>
-    why is Map && why['kind'] == 'limit' ? limitStop(why['resets_at']) : null;
+LimitStop? reportedLimitWhy(Object? why) => why is Map && why['kind'] == 'limit'
+    ? _reportedLimit(why['resets_at'])
+    : null;
+
+LimitStop? limitWhy(Object? why) => activeLimit(reportedLimitWhy(why));
 
 class SessionInfo {
   final String id;

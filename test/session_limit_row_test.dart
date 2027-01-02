@@ -26,14 +26,14 @@ SessionInfo _row(String id, {String status = 'idle', bool settled = false}) =>
       'result_summary': 'Added the export button',
     });
 
-DeviceEvent _stopped(Map<String, dynamic>? why) =>
+DeviceEvent _stopped(Map<String, dynamic>? why, {bool explicitNull = false}) =>
     DeviceEvent.decode(jsonEncode({
       'session': 's',
       'title': 'Session s',
       'workspace': '/w/repo',
       'kind': 'idle',
       'status': 'idle',
-      if (why != null) 'why': why,
+      if (why != null || explicitNull) 'why': why,
     }))!;
 
 Map<String, dynamic> _reached({int? at}) => {
@@ -133,6 +133,44 @@ void main() {
           sessionLimitStop(
               limited.applyDelta({'status': 'running', 'new_events': []})),
           isNull);
+    });
+  });
+
+  group('live updates without a list reload', () {
+    late SessionStatusUpdates updates;
+    late SessionInfo row;
+    const unknown = (resetsAt: null);
+
+    void receive(DeviceEvent event) {
+      updates.record(event.session, event.status, limit: event.limit);
+      row = updates.apply(row, event.status);
+    }
+
+    setUp(() {
+      updates = SessionStatusUpdates();
+      row = _row('s');
+      receive(_stopped({'kind': 'limit'}));
+      expect(row.limit, unknown);
+      expect(updates.limitFor('s'), unknown);
+    });
+
+    test('an expired reset clears a limit with an unknown reset', () {
+      receive(_stopped({'kind': 'limit', 'resets_at': _now - 1}));
+      expect(row.limit, isNull);
+      expect(updates.limitFor('s'), isNull);
+      expect(updates.nextReset, isNull);
+    });
+
+    test('missing or null why keeps a limit with an unknown reset', () {
+      for (final event in [
+        _stopped(null),
+        _stopped(null, explicitNull: true)
+      ]) {
+        receive(event);
+        expect(row.limit, unknown);
+        expect(updates.limitFor('s'), unknown);
+        expect(updates.nextReset, isNull);
+      }
     });
   });
 
