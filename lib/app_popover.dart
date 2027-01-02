@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 
 import 'mobile_kit/controls.dart' show MkSheetGlass, kIPhoneLook;
 import 'mobile_kit/tokens.dart' show MK;
+import 'desk/desk_tip.dart' show DeskTip;
 import 'desk_tokens.dart';
+import 'name_value_line.dart';
 import 'platform.dart';
 import 'text_size.dart';
 import 'theme.dart';
@@ -190,9 +192,13 @@ class AppPopoverRowBody extends StatelessWidget {
     this.selected = false,
     this.disabled = false,
     this.labelLines = 1,
+    this.trailingStyle,
   });
 
   final String label;
+
+  /// The value's style, where it isn't the usual quiet text (a path in mono).
+  final TextStyle? trailingStyle;
 
   /// Lines the label may take, as a question's words in a list of them.
   final int labelLines;
@@ -237,51 +243,56 @@ class AppPopoverRowBody extends StatelessWidget {
             SizedBox(width: kMobile ? 8 : 10),
           ],
           Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: labelLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: sans(
-                    13,
-                    height: kMobile ? null : 20 / 13,
-                    weight: selected && kMobile
-                        ? FontWeight.w500
-                        : FontWeight.w400,
-                    color: color,
-                  ),
-                ),
-                if (detail != null)
-                  Text(
-                    detail!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: sans(
-                      kMobile ? 11.5 : 12,
-                      height: kMobile ? null : 16 / 12,
-                      weight: FontWeight.w400,
-                      color: AppColors.fg2,
+            child: Builder(builder: (context) {
+              final words = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: labelLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: sans(
+                        13,
+                        height: kMobile ? null : 20 / 13,
+                        weight: selected && kMobile
+                            ? FontWeight.w500
+                            : FontWeight.w400,
+                        color: color,
+                      ),
                     ),
-                  ),
-              ],
-            ),
+                    if (detail != null)
+                      Text(
+                        detail!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: sans(
+                          kMobile ? 11.5 : 12,
+                          height: kMobile ? null : 16 / 12,
+                          weight: FontWeight.w400,
+                          color: AppColors.fg2,
+                        ),
+                      ),
+                  ],
+                );
+              final value = trailing;
+              if (value == null) return words;
+              // The name always shows; the value after it gives way.
+              final fit = FitText(value,
+                  style: trailingStyle ??
+                      sans(kMobile ? 12 : 12.5,
+                          weight: FontWeight.w400,
+                          color: kMobile ? AppColors.fg2 : AppColors.fg3));
+              return NameValueLine(
+                gap: S.s8,
+                name: words,
+                value: kMobile ? fit : DeskTip(title: value, child: fit),
+              );
+            }),
           ),
           if (trailingWidget != null) ...[
             SizedBox(width: S.s8),
             trailingWidget!,
-          ],
-          if (trailing != null) ...[
-            SizedBox(width: S.s8),
-            Text(
-              trailing!,
-              maxLines: 1,
-              style: sans(kMobile ? 12 : 12.5,
-                  weight: FontWeight.w400,
-                  color: kMobile ? AppColors.fg2 : AppColors.fg3),
-            ),
           ],
           if (selected) ...[
             SizedBox(width: S.s8),
