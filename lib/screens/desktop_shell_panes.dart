@@ -540,6 +540,7 @@ extension _DesktopShellPanesExt on _DesktopShellState {
         activeKey: _activeKey,
         focusedPane: _focusedPane,
         statusForTab: _statusForTab,
+        limitForTab: _limitForTab,
         canCloseTab: (t) => _canCloseTab(t) || t.isTerminal,
         tabBodyBuilder: (t, primary, visible) =>
             _tabBody(t, primary: primary, visible: visible),

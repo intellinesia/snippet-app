@@ -1092,6 +1092,7 @@ extension _DesktopShellTabsExt on _DesktopShellState {
         tabs: tabs,
         activeTab: _shownItemInPane(_Pane.left).$1 ?? _activeTab,
         statusForTab: _statusForTab,
+        limitForTab: _limitForTab,
         canCloseTab: (t) => _isAuxiliary(t) || _canCloseTopTab(t),
         onActivateTab: (t) =>
             _isAuxiliary(t) ? _activateIn(_Pane.left, t) : _activateTabAt(t),

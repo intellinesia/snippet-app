@@ -14,6 +14,7 @@ import '../widgets.dart';
 import 'agent_view_mode.dart';
 import 'lead/coordination_agent_detail.dart';
 import 'session.dart' show SessionScreen;
+import '../desk/desk_rows.dart' show deskLimitText;
 import 'shell_models.dart';
 import 'shell_nav.dart';
 import 'shell_window_bar.dart';
@@ -326,6 +327,7 @@ class PaneTabChip extends StatelessWidget {
   final bool active;
   final double width;
   final String? status;
+  final LimitStop? limit;
   final bool canDismiss;
   final VoidCallback onTap;
   final VoidCallback onDismiss;
@@ -339,6 +341,7 @@ class PaneTabChip extends StatelessWidget {
     required this.active,
     required this.width,
     required this.status,
+    this.limit,
     required this.canDismiss,
     required this.onTap,
     required this.onDismiss,
@@ -380,12 +383,18 @@ class PaneTabChip extends StatelessWidget {
               child: Row(
                   mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
                   children: [
-                    SessionStateIcon(
-                      status: status,
-                      icon: chat ? 'chat' : tabIconKind(tab),
-                      size: 14,
-                      animate: false,
-                    ),
+                    if (limit case final stop?)
+                      Tooltip(
+                        message: deskLimitText(stop),
+                        child: AppIcon('timer', size: 14, color: AppColors.run),
+                      )
+                    else
+                      SessionStateIcon(
+                        status: status,
+                        icon: chat ? 'chat' : tabIconKind(tab),
+                        size: 14,
+                        animate: false,
+                      ),
                     SizedBox(width: S.s8),
                     Flexible(
                       fit: compact ? FlexFit.loose : FlexFit.tight,
@@ -462,6 +471,7 @@ class PaneStrip extends StatelessWidget {
   final List<RightTab> readouts;
   final String? activeKey;
   final String? Function(ShellTab) statusForTab;
+  final LimitStop? Function(ShellTab)? limitForTab;
   final bool Function(ShellTab) canDismissTab;
   final void Function(ShellTab) onActivateTab;
   final void Function(ShellTab) onDismissTab;
@@ -484,6 +494,7 @@ class PaneStrip extends StatelessWidget {
     required this.readouts,
     required this.activeKey,
     required this.statusForTab,
+    this.limitForTab,
     required this.canDismissTab,
     required this.onActivateTab,
     required this.onDismissTab,
@@ -544,6 +555,7 @@ class PaneStrip extends StatelessWidget {
                 active: t.key == activeKey,
                 width: w,
                 status: statusForTab(t),
+                limit: limitForTab?.call(t),
                 canDismiss: canDismissTab(t),
                 onTap: () => onActivateTab(t),
                 onDismiss: () => onDismissTab(t),

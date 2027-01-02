@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models.dart';
 import '../../pull_refresh.dart';
+import '../../task_reason.dart' show bareTaskState;
 import '../../tap_detector.dart';
 import '../../theme.dart';
 import '../../widgets.dart';
@@ -440,18 +441,12 @@ String taskSummary(TaskItem t) {
         .firstWhere((l) => l.isNotEmpty, orElse: () => '');
     // A bare state word ("working", "in_progress") repeats the coloured
     // state beside it, so it says nothing.
-    if (line.isNotEmpty && !_bareState.contains(line.toLowerCase())) {
+    if (line.isNotEmpty && !bareTaskState.contains(line.toLowerCase())) {
       return line;
     }
   }
   return '';
 }
-
-const _bareState = {
-  'working', 'in progress', 'in_progress', 'todo', 'to do', 'up next',
-  'blocked', 'in_review', 'in review', 'ready for review', 'review',
-  'done', 'completed', 'cancelled', 'canceled', 'failed', 'needs input',
-};
 
 /// A small ring that shows how far a task has come: a quarter for up next,
 /// half while working, three quarters when it waits on you, whole when it

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../desk/desk_rows.dart' show deskLimitText;
 import '../../models.dart';
 import '../../needs_you.dart' show sessionStoppedStatus;
 import '../../tap_detector.dart';
@@ -19,8 +20,10 @@ enum SessionsFilter { all, working, needs, done }
 /// status 'failed' or 'error' for a turn that ended badly.
 bool sessionFailed(SessionInfo s) => sessionStoppedStatus(s.status);
 
-/// Done = settled, completed or failed (and not needing the user).
-bool sessionDone(SessionInfo s) => !sessionNeedsYou(s) && !sessionBusy(s);
+bool sessionDone(SessionInfo s) =>
+    !sessionNeedsYou(s) &&
+    !sessionBusy(s) &&
+    (s.settled || activeLimit(s.limit) == null);
 
 /// Title rule: title, else "New session in FOLDER". The sessions payload
 /// carries no first user message, so that middle step is not available.
@@ -513,6 +516,9 @@ class SessionIndexRow extends StatelessWidget {
       ],
     ]);
 
+    final limit =
+        needs || busy || failed || s.settled ? null : activeLimit(s.limit);
+    final limitText = limit == null ? null : deskLimitText(limit);
     final Widget glyph = selecting
         ? AppIcon(selected ? 'check-circle' : 'circle',
             size: 22,
@@ -538,11 +544,15 @@ class SessionIndexRow extends StatelessWidget {
       selected: selected,
       child: MkIndexRow(
         title: title,
-        metaWidget: meta,
-        trailing: glyph,
+        metaWidget: limitText == null
+            ? meta
+            : TextSpan(text: limitText, style: TextStyle(color: MK.amber)),
+        trailing: limitText != null && !selecting
+            ? AppIcon('timer', size: 20, color: MK.amber)
+            : glyph,
         onTap: onTap,
         onLongPress: onLongPress,
-        semanticLabel: '$title, $stateWord, $owner, $where',
+        semanticLabel: '$title, ${limitText ?? stateWord}, $owner, $where',
       ),
     );
   }

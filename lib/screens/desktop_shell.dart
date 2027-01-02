@@ -2,6 +2,7 @@ import '../profile_marks.dart';
 import '../plain_error.dart';
 import 'sidebar.dart' show SidebarState;
 import 'dart:async';
+import 'package:clock/clock.dart' show clock;
 
 import '../desk_attention.dart';
 import '../chat/link_preview.dart' show linkPreviewClient;
@@ -184,6 +185,13 @@ class _DesktopShellState extends State<DesktopShell>
   /// Prefers the live status the session publishes (`_macSessionStatuses`, kept
   /// current by `_setMacSessionStatus`) and falls back to the list's cached
   /// status, so a tab reads correctly even before its session first reports.
+  LimitStop? _limitForTab(_ShellTab t) {
+    if (_isAuxiliary(t)) return null;
+    final live = _macSessionStatuses[t.key];
+    if (live?.state?.pendingQuestion != null) return null;
+    return _liveStatus.limitFor(t.sessionId);
+  }
+
   String? _statusForTab(_ShellTab t) {
     final live = _macSessionStatuses[t.key];
     if (live != null) {
@@ -258,6 +266,22 @@ class _DesktopShellState extends State<DesktopShell>
   StreamSubscription? _eventsSub;
   StreamSubscription<String>? _seenSub;
   final _liveStatus = SessionStatusUpdates();
+  Timer? _limitTimer;
+  int? _scheduledReset;
+
+  // The service can keep the stop reason long after the reset.
+  void _scheduleLimitReset() {
+    final at = _liveStatus.nextReset;
+    if (at == _scheduledReset) return;
+    _limitTimer?.cancel();
+    _scheduledReset = at;
+    if (at == null) return;
+    final delay = at * 1000 - clock.now().millisecondsSinceEpoch;
+    _limitTimer = Timer(Duration(milliseconds: delay), () {
+      _scheduledReset = null;
+      if (mounted) setState(() {});
+    });
+  }
 
   /// Which agents are working in each session, as display initials.
   ///
@@ -642,6 +666,7 @@ class _DesktopShellState extends State<DesktopShell>
       HardwareKeyboard.instance.removeHandler(_handleGlobalShortcuts);
     }
     _sessionsTicker?.cancel();
+    _limitTimer?.cancel();
     _directDebounce?.cancel();
     _seenSub?.cancel();
     _stopEventsWatch();
@@ -1716,6 +1741,7 @@ class _DesktopShellState extends State<DesktopShell>
     final cached = client.cachedHomeSessions();
     if (cached == null) return;
     _shellSessionRows(cached);
+    _liveStatus.merge(cached, since: 0);
     _noteSessionAgents(cached);
     setState(() => _sessions = cached);
   }
@@ -2269,6 +2295,7 @@ class _DesktopShellState extends State<DesktopShell>
 
   @override
   Widget build(BuildContext context) {
+    _scheduleLimitReset();
     if (kMobile) return _buildShell(context);
     return MacMenuBar(
       onSettings: () {

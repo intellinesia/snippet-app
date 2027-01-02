@@ -14,6 +14,8 @@ import '../platform.dart';
 import '../text_size.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../models.dart' show LimitStop;
+import '../desk/desk_rows.dart' show deskLimitText;
 import 'shell_models.dart';
 import '../tap_detector.dart';
 
@@ -59,6 +61,7 @@ enum TabMark {
   none(null),
   needsYou('Needs you'),
   failed('Failed'),
+  limited('Stopped at a usage limit'),
   working('Working'),
   unread('Unread');
 
@@ -66,10 +69,12 @@ enum TabMark {
   final String? words;
 }
 
-TabMark tabMark(String? status, {bool unread = false, bool asks = false}) {
+TabMark tabMark(String? status,
+    {bool unread = false, bool asks = false, LimitStop? limit}) {
   if (asks || status == 'waiting_for_input' || status == 'in_review') {
     return TabMark.needsYou;
   }
+  if (limit != null) return TabMark.limited;
   if (status == 'failed' || status == 'error') return TabMark.failed;
   if (status == 'running') return TabMark.working;
   return unread ? TabMark.unread : TabMark.none;
@@ -84,6 +89,7 @@ class TopWorkspaceTabChip extends StatefulWidget {
   final ShellTab tab;
   final bool isActive;
   final String? status;
+  final LimitStop? limit;
   final bool canClose;
   final VoidCallback onTap;
   final VoidCallback? onClose;
@@ -105,6 +111,7 @@ class TopWorkspaceTabChip extends StatefulWidget {
     required this.tab,
     required this.isActive,
     required this.status,
+    this.limit,
     required this.canClose,
     required this.onTap,
     this.onClose,
@@ -174,6 +181,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
         TabMark.needsYou => AppIcon('hand', size: 14, color: AppColors.run),
         TabMark.failed =>
           AppIcon('alert-circle', size: 14, color: AppColors.danger),
+        TabMark.limited => AppIcon('timer', size: 14, color: AppColors.run),
         TabMark.working => DeskWorkingDot(color: Desk.badgeIcon),
         TabMark.unread => SizedBox.square(
             dimension: 8,
@@ -190,8 +198,11 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
     final t = widget.tab;
     final active = widget.isActive;
     final mark = tabMark(widget.status,
+        limit: widget.limit,
         unread: widget.unread,
         asks: widget.tab.isLead && widget.attentionCount > 0);
+    final limitText =
+        mark == TabMark.limited ? deskLimitText(widget.limit!) : null;
     final lead = _lead(mark);
     final group = tabGroupAgentIds(t);
     final closable = widget.canClose && widget.onClose != null;
@@ -246,7 +257,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
             label: [
               _label,
               if (group != null) 'Group, ${group.length + 1} members',
-              if (mark.words case final said?) said,
+              if ((limitText ?? mark.words) case final said?) said,
             ].join(', '),
             child: SizedBox(
               key: widget.chipKey,
@@ -301,7 +312,7 @@ class _TopWorkspaceTabChipState extends State<TopWorkspaceTabChip>
     );
 
     return Tooltip(
-      message: tip,
+      message: limitText == null ? tip : '$tip\n$limitText',
       waitDuration: const Duration(milliseconds: 600),
       child: closable
           ? Listener(
@@ -322,6 +333,7 @@ class MainTabsStrip extends StatefulWidget {
   final List<ShellTab> tabs;
   final ShellTab? activeTab;
   final String? Function(ShellTab) statusForTab;
+  final LimitStop? Function(ShellTab)? limitForTab;
   final bool Function(ShellTab) canCloseTab;
   final void Function(ShellTab) onActivateTab;
   final void Function(ShellTab) onCloseTab;
@@ -346,6 +358,7 @@ class MainTabsStrip extends StatefulWidget {
     required this.tabs,
     required this.activeTab,
     required this.statusForTab,
+    this.limitForTab,
     required this.canCloseTab,
     required this.onActivateTab,
     required this.onCloseTab,
@@ -525,6 +538,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
   final _lastWidth = <String, double>{};
 
   TabMark _markOf(ShellTab t) => tabMark(widget.statusForTab(t),
+      limit: widget.limitForTab?.call(t),
       unread: widget.unreadFor?.call(t) ?? false,
       asks: t.isLead && widget.mcAttentionCount > 0);
 
@@ -614,6 +628,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
                         unread: widget.unreadFor?.call(t) ?? false,
                         isActive: t == widget.activeTab,
                         status: widget.statusForTab(t),
+                        limit: widget.limitForTab?.call(t),
                         canClose: widget.canCloseTab(t),
                         onTap: () => widget.onActivateTab(t),
                         onClose: () => widget.onCloseTab(t),

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../chat/message_items.dart' show visibleMessageWords;
 import '../../clock.dart';
 import '../../mobile_kit.dart';
 import '../../models.dart';
@@ -72,19 +73,23 @@ final _tier =
 final _forTheAgent =
     RegExp(r'^#{1,6}[ \t]+for the agent[ \t]*$', caseSensitive: false, multiLine: true);
 
-/// The task's brief in two parts: what it is for, and the exact detail kept
-/// for the agent under its own heading. The tier on the first line picks a
-/// model; it says nothing about the task.
+/// The task's brief in two parts: what it is for and, in an older one, the
+/// detail it kept for the agent under its own heading. The tier on the first
+/// line picks a model; it says nothing about the task.
 (String, String) _briefParts(TaskItem t) {
-  final words =
-      (t.description.trim().isNotEmpty ? t.description : t.plan).trimLeft();
+  final said = t.briefWords ?? t.description;
+  final words = (said.trim().isNotEmpty ? said : t.plan).trimLeft();
   final text = words.replaceFirst(_tier, '').trim();
   final at = _forTheAgent.firstMatch(text);
   if (at == null) return (text, '');
   return (text.substring(0, at.start).trim(), text.substring(at.end).trim());
 }
 
-String taskBrief(TaskItem t) => _briefParts(t).$1;
+/// The brief as it is shown in full, its links to attached notes included.
+String taskBriefBody(TaskItem t) => _briefParts(t).$1;
+
+/// The brief as plain words.
+String taskBrief(TaskItem t) => visibleMessageWords(taskBriefBody(t));
 String taskForTheAgent(TaskItem t) => _briefParts(t).$2;
 
 /// A report in two parts: what it tells the reader, and how it was checked.

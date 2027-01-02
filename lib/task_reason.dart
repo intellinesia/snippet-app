@@ -53,6 +53,12 @@ String _humanise(String raw) {
   return s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
 
+const bareTaskState = {
+  'working', 'in progress', 'in_progress', 'todo', 'to do', 'up next',
+  'blocked', 'in_review', 'in review', 'ready for review', 'review',
+  'done', 'completed', 'cancelled', 'canceled', 'failed', 'needs input',
+};
+
 /// Builds the notes for a task. [titleOf] resolves a task id to its title and
 /// returns null when the task is not in the loaded list.
 TaskNote taskNote({
@@ -97,7 +103,10 @@ TaskNote taskNote({
   final next = supersededBy?.trim();
   return TaskNote(
     reason,
-    step == null || step.isEmpty ? null : step,
+    // A bare state word repeats the state beside it.
+    step == null || step.isEmpty || bareTaskState.contains(step.toLowerCase())
+        ? null
+        : step,
     next == null || next.isEmpty ? null : 'Replaced by ${name(next)}',
   );
 }
