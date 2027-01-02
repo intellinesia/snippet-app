@@ -5,6 +5,7 @@ class SessionStatusUpdates {
   int _revision = 0;
   final Map<String, ({int revision, String status})> _updates = {};
   final Map<String, LimitStop> _limits = {};
+  final Set<String> _transcriptStops = {};
   // A row-only limit must not survive a fresh row with no reason.
   final Map<String, LimitStop> _rowLimits = {};
 
@@ -16,8 +17,7 @@ class SessionStatusUpdates {
   void record(String id, String status, {LimitStop? limit}) {
     _updates[id] = (revision: ++_revision, status: status);
     if (status != 'idle') {
-      _limits.remove(id);
-      _rowLimits.remove(id);
+      setLimit(id, null);
     } else if (limit != null) {
       _limits[id] = limit;
     }
@@ -27,14 +27,17 @@ class SessionStatusUpdates {
   void setLimit(String id, LimitStop? limit) {
     _rowLimits.remove(id);
     if (limit == null) {
+      _transcriptStops.remove(id);
       _limits.remove(id);
     } else {
+      _transcriptStops.add(id);
       _limits[id] = limit;
     }
   }
 
   /// A run may have started while updates were not arriving.
   void forgetLimits() {
+    _transcriptStops.clear();
     _limits.clear();
     _rowLimits.clear();
   }
@@ -56,8 +59,11 @@ class SessionStatusUpdates {
         continue;
       }
       _rowLimits.remove(s.id);
-      if (s.status != 'idle' || s.running || s.hasStopReason) {
-        _limits.remove(s.id);
+      // Some providers call a transcript-confirmed limit a normal turn end.
+      final fallback = s.stopKind == null ||
+          (s.stopKind == 'turn_end' && _transcriptStops.contains(s.id));
+      if (s.status != 'idle' || s.running || !fallback) {
+        setLimit(s.id, null);
         if (s.limit case final limit?) _rowLimits[s.id] = limit;
       } else if (_limits[s.id] case final limit?) {
         sessions[i] = s.withLimit(limit);

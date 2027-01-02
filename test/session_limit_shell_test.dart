@@ -219,9 +219,12 @@ void main() {
     await closeShell(t);
   });
 
-  testWidgets('opening a session whose transcript ends at a limit marks it',
+  testWidgets('a turn_end refresh keeps the transcript limit in list and tab',
       (t) async {
-    await _mount(t);
+    final daemon = await _mountRows(t, const {
+      'why': {'kind': 'turn_end'},
+    });
+    int loads() => daemon.requests.where((r) => r == 'GET /sessions').length;
     await t.tap(find.text('Add the export button').first, warnIfMissed: false);
     await settle(t);
     shellSockets.lastWhere((s) => s.uri.path.contains('attach')).push({
@@ -249,11 +252,27 @@ void main() {
     expect(_limited, findsOneWidget);
     _expectExportTab(limited: true);
 
+    final before = loads();
+    _status('idle', {'kind': 'turn_end'});
+    await settle(t, 10);
+    expect(loads(), greaterThan(before));
+    expect(_limited, findsOneWidget);
+    _expectExportTab(limited: true);
+
     // The open transcript still vouches for it after a gap.
     _event({'kind': 'resync'});
     await settle(t, 10);
     expect(_limited, findsOneWidget);
     _expectExportTab(limited: true);
+
+    _status('running');
+    await settle(t, 2);
+    expect(_limited, findsNothing);
+    _expectExportTab(limited: false);
+    _status('idle', {'kind': 'turn_end'});
+    await settle(t, 10);
+    expect(_limited, findsNothing);
+    _expectExportTab(limited: false);
     await closeShell(t);
   });
 }
