@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snippet/name_value_line.dart' show FitText;
 import 'package:snippet/app_popover.dart';
 import 'package:snippet/widgets.dart';
 
@@ -137,7 +138,9 @@ void main() {
     expect(t.getTopLeft(find.text('Chosen')).dx - menu.left, 41);
     final tick = find.byWidgetPredicate((w) => w is AppIcon && w.name == 'check');
     expect(t.getRect(tick).left,
-        greaterThan(t.getRect(find.text('Working')).right));
+        greaterThan(t.getRect(find.byWidgetPredicate(
+                (w) => w is FitText && w.text == 'Working'))
+            .right));
     expect(menu.right - t.getRect(tick).right, 16);
     debugDefaultTargetPlatformOverride = null;
   });

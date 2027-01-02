@@ -1075,14 +1075,7 @@ extension _SessionScreenAppBarExt on _SessionScreenState {
   }
 
   Future<void> _loadProviders() async {
-    if (_profileProviders.isNotEmpty) return;
-    try {
-      final cfg = await widget.client.getConfig();
-      if (!mounted) return;
-      _setState(() => _profileProviders = {
-            for (final p in cfg.profiles) p.name: p.provider,
-          });
-    } catch (_) {}
+    ProfileMarks.instance.want(widget.client);
   }
 
   /// Same confirm as the desktop shell rail, then back to the home list.

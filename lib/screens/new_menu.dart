@@ -24,7 +24,11 @@ Future<void> showNewMenu(
   ValueChanged<String>? onNewSessionIn,
 }) async {
   Widget key(String text) => Text(text, style: mono(11, color: AppColors.fg3));
-  final projects = recentProjects.take(5).toList();
+  final seen = <String>{};
+  final projects = [
+    for (final p in recentProjects)
+      if (seen.add(newMenuFolder(p))) newMenuFolder(p),
+  ].take(5).toList();
   final picked = await showAppMenu<Object>(
     anchor,
     anchor: anchor,
@@ -34,26 +38,18 @@ Future<void> showNewMenu(
         value: _NewAction.session,
         icon: 'chat',
         label: 'New session',
-        description: 'Pick a project, agent and model',
         trailingWidget: kMobile ? null : key(kMacOS ? '⌘ N' : 'Ctrl N'),
-        height: 50,
       ),
       appMenuRow<Object>(
         value: _NewAction.agent,
         icon: 'bot',
         label: 'New agent',
-        description: 'A specialist with its own model and memory',
-        height: 50,
       ),
       appMenuRow<Object>(
         value: _NewAction.group,
         icon: 'users',
         label: 'New group',
-        description: 'Several agents in one conversation',
-        height: 50,
       ),
-      if (onNewShell != null || onNewTask != null)
-        const PopupMenuDivider(height: 9),
       if (onNewShell != null)
         appMenuRow<Object>(
             value: _NewAction.shell, icon: 'terminal', label: 'New shell'),
@@ -67,7 +63,9 @@ Future<void> showNewMenu(
             value: p,
             icon: 'folder',
             label: lastPathSegment(p, ifEmpty: p),
-            trailingWidget: key(_parentOf(p)),
+            // The folder's name always shows; its place gives way.
+            trailing: _parentOf(p),
+            trailingStyle: mono(11, color: AppColors.fg3),
           ),
       ],
     ],
@@ -89,7 +87,18 @@ Future<void> showNewMenu(
   }
 }
 
+/// [path] without the slashes after its last name, so one folder written
+/// two ways is one row.
+String newMenuFolder(String path) {
+  var p = path.trim();
+  while (p.length > 1 && p.endsWith('/')) {
+    p = p.substring(0, p.length - 1);
+  }
+  return p;
+}
+
 String _parentOf(String path) {
+  path = newMenuFolder(path);
   final i = path.lastIndexOf('/');
   var parent = i > 0 ? path.substring(0, i) : '/';
   parent = parent.replaceFirst(RegExp(r'^/(home|Users)/[^/]+'), '~');

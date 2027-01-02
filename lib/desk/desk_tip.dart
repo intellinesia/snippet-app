@@ -1,3 +1,4 @@
+import '../name_value_line.dart' show RenderFitText;
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -37,6 +38,11 @@ bool wordsShown(RenderObject? o) {
   var words = false, cut = false;
   void visit(RenderObject r) {
     if (cut) return;
+    if (r is RenderFitText) {
+      words = true;
+      if (r.isCut) cut = true;
+      return;
+    }
     if (r is RenderParagraph) {
       if (!r.hasSize || !letter.hasMatch(r.text.toPlainText())) return;
       words = true;

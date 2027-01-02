@@ -1,3 +1,4 @@
+import '../profile_marks.dart';
 import '../plain_error.dart';
 import 'sidebar.dart' show SidebarState;
 import 'dart:async';
@@ -564,21 +565,16 @@ class _DesktopShellState extends State<DesktopShell>
     }
   }
 
-  Map<String, String> _tabProviders = const {};
-  String? _tabProvidersFor;
-
-  Future<void> _loadTabProviders(DaemonClient c) async {
-    if (_tabProvidersFor == c.baseUrl) return;
-    _tabProvidersFor = c.baseUrl;
-    try {
-      final cfg = await c.getConfig();
-      if (!mounted) return;
-      setState(() {
-        _tabProviders = {for (final p in cfg.profiles) p.name: p.provider};
-      });
-    } catch (_) {
-      _tabProvidersFor = null;
+  /// Tabs take their providers from the one shared list of profiles.
+  void _loadTabProviders(DaemonClient c) {
+    ProfileMarks.instance.want(c);
+    for (final t in _tabs) {
+      if ((t.profile ?? '').isNotEmpty) ProfileMarks.instance.want(c, t.profile);
     }
+  }
+
+  void _profileMarksChanged() {
+    if (mounted) setState(() {});
   }
 
   List<Widget> _headerTools(_ShellTab t) => buildShellRailTools(
@@ -591,6 +587,7 @@ class _DesktopShellState extends State<DesktopShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ProfileMarks.instance.addListener(_profileMarksChanged);
     _loadInstances();
     // Tapping a session notification opens it in-place (consistent with the app),
     // not a separate full-screen route.
@@ -639,6 +636,7 @@ class _DesktopShellState extends State<DesktopShell>
 
   @override
   void dispose() {
+    ProfileMarks.instance.removeListener(_profileMarksChanged);
     if (!kMobile) {
       sessionRailCollapsed.removeListener(_syncPanelFlag);
       sessionRailFloating.removeListener(_syncPanelFlag);

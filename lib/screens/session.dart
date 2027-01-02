@@ -1,3 +1,4 @@
+import '../profile_marks.dart';
 import '../plain_error.dart';
 import '../chat/desk_reply_box.dart';
 import '../app_popover.dart' show DeskGlass;
@@ -529,7 +530,13 @@ class _SessionScreenState extends State<SessionScreen>
         .length;
   }
 
-  Map<String, String> _profileProviders = const {};
+  /// Each profile's provider, from the one shared list of profiles.
+  Map<String, String> get _profileProviders =>
+      ProfileMarks.instance.providersFor(widget.client.baseUrl);
+
+  void _profileMarksChanged() {
+    if (mounted) setState(() {});
+  }
   bool _railProvidersAsked = false;
 
   final Set<Key> _shownRows = {};
@@ -1608,6 +1615,7 @@ class _SessionScreenState extends State<SessionScreen>
   @override
   void initState() {
     super.initState();
+    ProfileMarks.instance.addListener(_profileMarksChanged);
     DraftSink.register(this, (t) {
       _input.text = t;
       _input.selection = TextSelection.collapsed(offset: t.length);
@@ -2130,6 +2138,7 @@ class _SessionScreenState extends State<SessionScreen>
 
   @override
   void dispose() {
+    ProfileMarks.instance.removeListener(_profileMarksChanged);
     for (final m in _runMotion.values) {
       m.dispose();
     }

@@ -526,8 +526,16 @@ class _MainTabsStripState extends State<MainTabsStrip> {
     // between any two names is the same.
     final closes = widget.canCloseTab(t) ? scaledChrome(context, 28) : 10.0;
     final chrome = 10 + (lead ? scaledChrome(context, face) + 6 : 0) + closes;
-    return (painter.width + chrome + 1).clamp(_least, 220.0).toDouble();
+    // Never less than its mark, its close and a little of its name, at
+    // any text size, so nothing in the tab runs past its edge.
+    final least = math.max(_least, chrome + scaledChrome(context, 14));
+    final most = math.max(220.0, least);
+    return (painter.width + chrome + 1).clamp(least, most).toDouble();
   }
+
+  /// Each tab's width as last laid out, so a closing tab shrinks from the
+  /// width it had rather than from a fixed one.
+  final _lastWidth = <String, double>{};
 
   TabMark _markOf(ShellTab t) => tabMark(widget.statusForTab(t),
       limit: widget.limitForTab?.call(t),
@@ -580,6 +588,10 @@ class _MainTabsStripState extends State<MainTabsStrip> {
         // Every open tab shows, each at its own width, and the row scrolls
         // sideways when they don't all fit.
         final widths = {for (final t in tabs) t.key: _tabWidth(context, t)};
+        _lastWidth
+          ..removeWhere(
+              (k, _) => !widths.containsKey(k) && !_leaving.containsKey(k))
+          ..addAll(widths);
         final plus = scaledChrome(context, 28) + 4;
         final room =
             (box.maxWidth - plus - _keepClear).clamp(0.0, double.infinity);
@@ -609,7 +621,7 @@ class _MainTabsStripState extends State<MainTabsStrip> {
                       t,
                       TopWorkspaceTabChip(
                         tab: t,
-                        width: widths[t.key] ?? _least,
+                        width: widths[t.key] ?? _lastWidth[t.key] ?? _tabWidth(context, t),
                         provider: widget.providerFor?.call(t),
                         agentId: widget.agentFor?.call(t),
                         folder: widget.folderFor?.call(t),
